@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 355
     env:
       MOZBUILD_STATE_PATH: C:\mb
-      MOZ_OBJDIR: C:/obj
+      MOZ_OBJDIR: D:/obj
       MOZILLABUILD: C:\mozilla-build\
       MSYSTEM: MSYS
       MSYS2_PATH_TYPE: inherit
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: landmark-surf-windows
-          path: C:/obj/dist/**/*.installer.exe
+          path: D:/obj/dist/**/*.installer.exe
           if-no-files-found: error
 
   macos:
