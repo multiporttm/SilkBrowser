@@ -1,0 +1,91 @@
+name: Landmark Surf installers
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - multiport/hopeful-heisenberg-yulvgx
+    paths:
+      - .github/workflows/landmark-surf.yml
+      - browser/branding/landmark-surf/**
+      - browser/config/mozconfigs/landmark-surf*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: landmark-surf-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MOZCONFIG: browser/config/mozconfigs/landmark-surf-ci
+
+jobs:
+  windows:
+    name: Windows .exe
+    if: github.repository == 'multiporttm/firefox'
+    runs-on: windows-latest
+    timeout-minutes: 355
+    env:
+      MOZBUILD_STATE_PATH: C:\mb
+      MOZ_OBJDIR: C:/obj
+      MOZILLABUILD: C:\mozilla-build\
+      MSYSTEM: MSYS
+      MSYS2_PATH_TYPE: inherit
+      CHERE_INVOKING: "1"
+    steps:
+      - name: Keep Unix line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+      - name: Update Rust
+        run: rustup update stable && rustup default stable
+      - name: Install MozillaBuild
+        run: |
+          curl.exe -fsSLo MozillaBuildSetup.exe https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-Latest.exe
+          Start-Process -Wait .\MozillaBuildSetup.exe -ArgumentList '/S'
+          Remove-Item MozillaBuildSetup.exe
+      - name: Build and package
+        run: |
+          $env:PATH = "C:\mozilla-build\python3;C:\mozilla-build\python3\Scripts;C:\mozilla-build\bin;$env:PATH"
+          C:\mozilla-build\msys2\usr\bin\bash.exe -lc 'echo "mk_add_options MOZ_OBJDIR=$MOZ_OBJDIR" > mozconfig.ci && echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci && export MOZCONFIG=mozconfig.ci && ./mach --no-interactive build && ./mach --no-interactive package'
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: landmark-surf-windows
+          path: C:/obj/dist/**/*.installer.exe
+          if-no-files-found: error
+
+  macos:
+    name: macOS .dmg (Apple Silicon)
+    if: github.repository == 'multiporttm/firefox'
+    runs-on: macos-26
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update Rust
+        run: rustup update stable && rustup default stable
+      - name: Build and package
+        run: |
+          echo "mk_add_options MOZ_OBJDIR=$PWD/obj-ls" > mozconfig.ci
+          echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci
+          export MOZCONFIG=$PWD/mozconfig.ci
+          ./mach --no-interactive build
+          ./mach --no-interactive package
+      # Apple Silicon reports an app bundle with no signature at all as damaged.
+      # An ad-hoc signature is free and needs no Apple account.
+      - name: Ad-hoc sign and rebuild the dmg
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint mnt obj-ls/dist/*.dmg
+          mkdir stage
+          cp -R mnt/*.app stage/
+          hdiutil detach mnt
+          codesign --force --deep --sign - stage/*.app
+          codesign --verify --deep --strict stage/*.app
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "Landmark Surf" -srcfolder stage -format UDZO LandmarkSurf-arm64.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: landmark-surf-macos
+          path: LandmarkSurf-arm64.dmg
+          if-no-files-found: error

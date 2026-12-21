@@ -1,0 +1,9 @@
+# Landmark Surf on standard GitHub-hosted runners, which lack the memory and
+# disk space for LTO and PGO.
+. "$topsrcdir/browser/config/mozconfigs/landmark-surf-common"
+
+ac_add_options --enable-bootstrap
+ac_add_options --disable-debug-symbols
+ac_add_options --disable-tests
+ac_add_options --disable-crashreporter
+ac_add_options --disable-updater
