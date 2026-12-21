@@ -1,0 +1,11 @@
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7542e5"/><stop offset="1" stop-color="#2a1463"/></linearGradient>
+<linearGradient id="sun" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffd567"/><stop offset="1" stop-color="#ff7a59"/></linearGradient></defs>
+<circle cx="256" cy="256" r="240" fill="url(#bg)"/>
+<path fill="#ffd567" opacity=".55" d="M222 150 76 104v100zM290 150l146-46v100z"/>
+<path fill="#fff" d="M256 84l50 42H206zM222 132h68v42h-68zM208 180h96v18h-96zM224 204h64l22 172H202z"/>
+<path fill="#ff7a59" d="M218 251h76l5 38h-86z"/>
+<path fill="url(#sun)" d="M30 342c55-48 108-48 164-8s112 42 172 4c42-26 80-26 116-2-24 94-118 160-226 160S57 431 30 342z"/>
+<path fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" d="M58 388c46-30 88-28 134 2s104 34 164-2c34-20 66-22 98-6"/></svg>
