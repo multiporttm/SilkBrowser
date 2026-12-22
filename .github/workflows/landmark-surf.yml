@@ -77,14 +77,21 @@ jobs:
           export MOZCONFIG=$PWD/mozconfig.ci
           ./mach --no-interactive build
           ./mach --no-interactive package
+      - name: Keep the unsigned package in case a later step fails
+        uses: actions/upload-artifact@v4
+        with:
+          name: landmark-surf-macos-unsigned-tar
+          path: obj-ls/dist/*.mac.tar
+          if-no-files-found: error
       # Apple Silicon reports an app bundle with no signature at all as damaged.
       # An ad-hoc signature is free and needs no Apple account.
-      - name: Ad-hoc sign and rebuild the dmg
+      - name: Ad-hoc sign and make the dmg
         run: |
-          hdiutil attach -nobrowse -readonly -mountpoint mnt obj-ls/dist/*.dmg
-          mkdir stage
-          cp -R mnt/*.app stage/
-          hdiutil detach mnt
+          mkdir unpacked stage
+          tar -xf obj-ls/dist/*.mac.tar -C unpacked
+          app=$(find unpacked -maxdepth 3 -type d -name '*.app' | head -1)
+          test -n "$app"
+          cp -R "$app" stage/
           codesign --force --deep --sign - stage/*.app
           codesign --verify --deep --strict stage/*.app
           ln -s /Applications stage/Applications
