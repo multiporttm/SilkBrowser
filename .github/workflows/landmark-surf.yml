@@ -22,7 +22,9 @@ env:
 jobs:
   windows:
     name: Windows .exe
-    if: github.repository == 'multiporttm/firefox'
+    if: >-
+      github.repository == 'multiporttm/firefox' &&
+      !contains(github.event.head_commit.message, '[mac only]')
     runs-on: windows-latest
     timeout-minutes: 355
     env:
@@ -59,7 +61,8 @@ jobs:
   macos:
     name: macOS .dmg (Apple Silicon)
     if: github.repository == 'multiporttm/firefox'
-    runs-on: macos-26
+    # Apple Silicon runners often have no capacity, so cross-compile on Intel.
+    runs-on: macos-15-intel
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
@@ -69,7 +72,9 @@ jobs:
         run: |
           echo "mk_add_options MOZ_OBJDIR=$PWD/obj-ls" > mozconfig.ci
           echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci
+          echo "ac_add_options --target=aarch64-apple-darwin" >> mozconfig.ci
           export MOZCONFIG=$PWD/mozconfig.ci
+          rustup target add aarch64-apple-darwin
           ./mach --no-interactive build
           ./mach --no-interactive package
       # Apple Silicon reports an app bundle with no signature at all as damaged.
