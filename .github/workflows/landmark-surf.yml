@@ -61,8 +61,8 @@ jobs:
   macos:
     name: macOS .dmg (Apple Silicon)
     if: github.repository == 'multiporttm/firefox'
-    # Apple Silicon runners often have no capacity, so cross-compile on Intel.
-    runs-on: macos-15-intel
+    # The tree needs the macOS 27.2 SDK, which only this image preinstalls.
+    runs-on: xcode-27
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
@@ -72,9 +72,9 @@ jobs:
         run: |
           echo "mk_add_options MOZ_OBJDIR=$PWD/obj-ls" > mozconfig.ci
           echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci
-          echo "ac_add_options --target=aarch64-apple-darwin" >> mozconfig.ci
+          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          echo "ac_add_options --with-macos-sdk=$(xcrun --sdk macosx --show-sdk-path)" >> mozconfig.ci
           export MOZCONFIG=$PWD/mozconfig.ci
-          rustup target add aarch64-apple-darwin
           ./mach --no-interactive build
           ./mach --no-interactive package
       # Apple Silicon reports an app bundle with no signature at all as damaged.
