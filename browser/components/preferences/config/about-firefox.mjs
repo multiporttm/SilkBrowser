@@ -488,7 +488,10 @@ Preferences.addSetting({
     return () =>
       Services.obs.removeObserver(emitChange, "intl:app-locales-changed");
   },
-  visible: () => NEWSLETTER_LOCALES.has(Services.locale.appLocale),
+  // The newsletter is Mozilla's, so other products don't offer it.
+  visible: () =>
+    !Services.prefs.getBoolPref("silk.lookPicker", false) &&
+    NEWSLETTER_LOCALES.has(Services.locale.appLocale),
 });
 
 SettingGroupManager.registerGroups({

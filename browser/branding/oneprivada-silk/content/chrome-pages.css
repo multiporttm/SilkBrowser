@@ -5,6 +5,14 @@
 /* The new tab and settings pages under the Chrome look. */
 /* stylelint-disable stylelint-plugin-mozilla/no-uncommented-important -- this user sheet must override the pages' own author styles */
 @-moz-document url("about:newtab"), url("about:home"), url("about:privatebrowsing") {
+  :root {
+    --button-background-color-primary: light-dark(#d3e3fd, #3c4a66) !important;
+    --button-background-color-primary-hover: light-dark(#c2d7fc, #47587a) !important;
+    --button-background-color-primary-active: light-dark(#b1cbfa, #536690) !important;
+    --button-text-color-primary: light-dark(#041e49, #d3e3fd) !important;
+    --focus-outline-color: light-dark(#0b57d0, #a8c7fa) !important;
+  }
+
   body {
     background: light-dark(#ffffff, #1f1f1f) !important;
   }
@@ -19,9 +27,9 @@
     margin-block: 32px 8px !important;
 
     .logo {
-      width: 92px !important;
+      width: 100px !important;
       height: 92px !important;
-      background-size: contain !important;
+      background: url("chrome://branding/content/silk-mark.svg") center / contain no-repeat !important;
     }
 
     .wordmark {
@@ -46,15 +54,19 @@
     .top-site-icon {
       border-radius: 50% !important;
     }
+  }
 
-    &.add-button-tile .tile {
-      background: light-dark(#d3e3fd, #3c4a66) !important;
-    }
+  /* Line the add button up with the shortcut circles. */
+  .add-button-tile .add-button {
+    --button-size-icon-large: 48px;
+    --button-min-height-large: 48px;
+    transform: translateY(calc(-50% + 8px)) !important;
   }
 }
 
 @-moz-document url-prefix("about:preferences"), url-prefix("about:settings") {
   :root {
+    --background-color-canvas: light-dark(#ffffff, #1f1f1f) !important;
     --color-accent-primary: light-dark(#0b57d0, #a8c7fa) !important;
     --focus-outline-color: light-dark(#0b57d0, #a8c7fa) !important;
     --button-background-color-primary: light-dark(#0b57d0, #a8c7fa) !important;

@@ -80,3 +80,11 @@ pref("browser.aboutPageAlias", "com.surf/");
 // The policies in Silk's own policies.json, plus the one build-mac.sh sets.
 pref("browser.policies.bundled", "DisableFirefoxStudies,DisableTelemetry,AppUpdateURL,DisableAppUpdate,EnableTrackingProtection,SearchEngines,ExtensionSettings");
 pref("silk.lookPicker", true);
+
+// Use less memory, for machines with 8 GB of RAM.
+pref("dom.ipc.processPrelaunch.fission.number", 1);
+pref("dom.ipc.processCount", 4);
+pref("dom.ipc.processCount.webIsolated", 1);
+pref("browser.sessionhistory.max_total_viewers", 2);
+pref("browser.cache.memory.capacity", 65536);
+pref("browser.tabs.min_inactive_duration_before_unload", 300000);
