@@ -4,7 +4,7 @@
 
 silk-look-title = Choose a look
 silk-look-heading = Do you want the Chrome, Brave, Edge, Safari or Firefox look?
-silk-look-hint = You can change this later from the Tools menu.
+silk-look-hint = You can change this later in Settings, under Appearance.
 silk-look-chrome = Chrome look
 silk-look-brave = Brave look
 silk-look-edge = Edge look

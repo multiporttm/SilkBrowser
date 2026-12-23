@@ -2134,6 +2134,19 @@ browser-theme-group =
     .label = Browser theme
     .description = Style { -brand-short-name } your way. Theme colors apply to toolbars, menus, and messages.
 
+browser-look-select =
+    .label = Browser look
+browser-look-chrome =
+    .label = Chrome look
+browser-look-brave =
+    .label = Brave look
+browser-look-edge =
+    .label = Edge look
+browser-look-safari =
+    .label = Safari look
+browser-look-firefox =
+    .label = { -brand-short-name } look
+
 browser-theme-manage-link =
     .label = Manage { -brand-short-name } themes
 

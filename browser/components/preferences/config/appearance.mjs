@@ -213,6 +213,15 @@ Preferences.addSetting({
   },
 });
 
+Preferences.add({ id: "silk.look", type: "string" });
+Preferences.addSetting({
+  id: "silkLook",
+  pref: "silk.look",
+  // Only builds that offer a choice of browser looks set this.
+  visible: () => Services.prefs.getBoolPref("silk.lookPicker", false),
+  get: value => value || "firefox",
+});
+
 Preferences.addSetting({
   id: "browser-icon-button",
   onUserClick: e => {
@@ -358,6 +367,15 @@ SettingGroupManager.registerGroups({
     iconSrc: "chrome://browser/skin/customize.svg",
     headingLevel: 2,
     items: [
+      {
+        id: "silkLook",
+        l10nId: "browser-look-select",
+        control: "moz-select",
+        options: ["chrome", "brave", "edge", "safari", "firefox"].map(look => ({
+          value: look,
+          l10nId: `browser-look-${look}`,
+        })),
+      },
       {
         id: "web-appearance-manage-themes-link",
         l10nId: "browser-theme-manage-link",

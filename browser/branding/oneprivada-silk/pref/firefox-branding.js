@@ -79,3 +79,4 @@ pref("browser.aboutPageAlias", "com.surf/");
 
 // The policies in Silk's own policies.json, plus the one build-mac.sh sets.
 pref("browser.policies.bundled", "DisableFirefoxStudies,DisableTelemetry,AppUpdateURL,DisableAppUpdate,EnableTrackingProtection,SearchEngines,ExtensionSettings");
+pref("silk.lookPicker", true);
