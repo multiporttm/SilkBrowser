@@ -2,14 +2,48 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/* globals CustomizableUI */
+
 {
   const PREF = "silk.look";
   const DIALOG = "chrome://branding/content/welcome.xhtml";
 
+  const PAGES_SHEET = "chrome://branding/content/chrome-pages.css";
+
   const apply = () => {
-    document.documentElement.setAttribute(
-      "silk-look",
-      Services.prefs.getStringPref(PREF, "") || "firefox"
+    const look = Services.prefs.getStringPref(PREF, "") || "firefox";
+    document.documentElement.setAttribute("silk-look", look);
+    applyPages(look == "chrome");
+  };
+
+  const applyPages = enabled => {
+    const sheets = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
+      Ci.nsIStyleSheetService
+    );
+    const uri = Services.io.newURI(PAGES_SHEET);
+    if (enabled == sheets.sheetRegistered(uri, sheets.USER_SHEET)) {
+      return;
+    }
+    if (enabled) {
+      sheets.loadAndRegisterSheet(uri, sheets.USER_SHEET);
+    } else {
+      sheets.unregisterSheet(uri, sheets.USER_SHEET);
+    }
+  };
+
+  // Chrome has a Home button next to reload.
+  const addHomeButton = () => {
+    if (
+      Services.prefs.getStringPref(PREF, "") != "chrome" ||
+      CustomizableUI.getPlacementOfWidget("home-button")
+    ) {
+      return;
+    }
+    const reload = CustomizableUI.getPlacementOfWidget("stop-reload-button");
+    CustomizableUI.addWidgetToArea(
+      "home-button",
+      CustomizableUI.AREA_NAVBAR,
+      reload ? reload.position + 1 : 0
     );
   };
   const open = (query = "") => window.gDialogBox.open(DIALOG + query);
@@ -26,6 +60,9 @@
     item.addEventListener("command", () => open("?look"));
     document.getElementById("menu_ToolsPopup").append(item);
 
+    addHomeButton();
+    Services.prefs.addObserver(PREF, addHomeButton);
+
     if (
       window.toolbar.visible &&
       !Services.prefs.getBoolPref("silk.welcome.done", false) &&
@@ -40,7 +77,10 @@
   Services.obs.addObserver(onStartup, "browser-delayed-startup-finished");
   window.addEventListener(
     "unload",
-    () => Services.prefs.removeObserver(PREF, apply),
+    () => {
+      Services.prefs.removeObserver(PREF, apply);
+      Services.prefs.removeObserver(PREF, addHomeButton);
+    },
     { once: true }
   );
 }

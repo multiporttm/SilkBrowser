@@ -73,3 +73,6 @@ pref("browser.ml.chat.menu", false);
 pref("browser.ml.chat.page", false);
 pref("browser.ml.chat.shortcuts", false);
 pref("browser.newtabpage.activity-stream.default.sites", "https://duckduckgo.com/,https://www.wikipedia.org/,https://www.openstreetmap.org/");
+
+// Internal pages are shown and typed as com.surf/ in place of about:.
+pref("browser.aboutPageAlias", "com.surf/");

@@ -1,0 +1,82 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* The new tab and settings pages under the Chrome look. */
+/* stylelint-disable stylelint-plugin-mozilla/no-uncommented-important -- this user sheet must override the pages' own author styles */
+@-moz-document url("about:newtab"), url("about:home"), url("about:privatebrowsing") {
+  body {
+    background: light-dark(#ffffff, #1f1f1f) !important;
+  }
+
+  .wallpaper,
+  .personalizeButtonWrapper .personalize-button-label {
+    display: none !important;
+  }
+
+  .logo-and-wordmark {
+    justify-content: center !important;
+    margin-block: 32px 8px !important;
+
+    .logo {
+      width: 92px !important;
+      height: 92px !important;
+      background-size: contain !important;
+    }
+
+    .wordmark {
+      display: none !important;
+    }
+  }
+
+  .logo-and-wordmark-wrapper {
+    display: flex;
+    justify-content: center !important;
+  }
+
+  .top-site-outer {
+    .tile {
+      width: 48px !important;
+      height: 48px !important;
+      border-radius: 50% !important;
+      background: light-dark(#f1f3f4, #35363a) !important;
+      box-shadow: none !important;
+    }
+
+    .top-site-icon {
+      border-radius: 50% !important;
+    }
+
+    &.add-button-tile .tile {
+      background: light-dark(#d3e3fd, #3c4a66) !important;
+    }
+  }
+}
+
+@-moz-document url-prefix("about:preferences"), url-prefix("about:settings") {
+  :root {
+    --color-accent-primary: light-dark(#0b57d0, #a8c7fa) !important;
+    --focus-outline-color: light-dark(#0b57d0, #a8c7fa) !important;
+    --button-background-color-primary: light-dark(#0b57d0, #a8c7fa) !important;
+    --button-background-color-primary-hover: light-dark(#0e4eb5, #bfd6fb) !important;
+    --page-nav-button-background-color-selected: light-dark(#d3e3fd, #004a77) !important;
+    --page-nav-button-text-color-selected: light-dark(#041e49, #c2e7ff) !important;
+    --page-nav-button-border-radius: 0 9999px 9999px 0 !important;
+  }
+
+  body {
+    background: light-dark(#ffffff, #1f1f1f) !important;
+  }
+
+  input[type="search"] {
+    background-color: light-dark(#edf2fa, #282a2d) !important;
+    border-color: transparent !important;
+    border-radius: 9999px !important;
+  }
+
+  /* Mozilla's mascot and logo. */
+  img[src*="/illustrations/kit-"],
+  img[src$="mozilla-logo.svg"] {
+    display: none !important;
+  }
+}

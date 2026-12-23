@@ -281,6 +281,12 @@ URIFixup.prototype = {
 
     let info = new URIFixupInfo(uriString);
 
+    // A build may show about: pages under another prefix, such as "com.surf/".
+    let alias = Services.prefs.getStringPref("browser.aboutPageAlias", "");
+    if (alias && uriString.toLowerCase().startsWith(alias)) {
+      uriString = "about:" + uriString.slice(alias.length);
+    }
+
     const { scheme, fixedSchemeUriString, fixupChangedProtocol } =
       extractScheme(uriString, fixupFlags);
     uriString = fixedSchemeUriString;

@@ -29,6 +29,8 @@ browser.jar:
   content/branding/chrome-reload.svg
   content/branding/chrome-tabsearch.svg
   content/branding/fonts.css
+  content/branding/chrome-home.svg
+  content/branding/chrome-pages.css
   content/branding/Inter-Regular.otf
   content/branding/Inter-Medium.otf
   content/branding/Inter-SemiBold.otf

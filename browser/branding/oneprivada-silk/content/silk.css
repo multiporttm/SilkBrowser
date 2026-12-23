@@ -17,13 +17,13 @@
     &[silk-look="chrome"] {
       --color-accent-primary: light-dark(#0b57d0, #a8c7fa);
       --focus-outline-color: light-dark(#0b57d0, #a8c7fa);
-      --toolbar-field-background-color: light-dark(#f1f3f4, #282a2d);
+      --toolbar-field-background-color: light-dark(#edf2fa, #282a2d);
       --toolbar-field-background-color-focus: light-dark(#ffffff, #202124);
       --toolbar-field-border-color: transparent;
       --toolbar-field-border-color-focus: light-dark(#0b57d0, #a8c7fa);
       --toolbar-text-color: light-dark(#444746, #c7c7c7);
       --toolbarbutton-icon-fill: light-dark(#444746, #c7c7c7);
-      --toolbox-background-color: light-dark(#dee1e6, #202124);
+      --toolbox-background-color: light-dark(#d3e3fd, #1f2020);
       --toolbox-background-color-inactive: light-dark(#e8eaed, #28292c);
       --toolbox-text-color: light-dark(#202124, #e8eaed);
       --toolbar-background-color: light-dark(#ffffff, #35363a);
@@ -72,6 +72,10 @@
 }
 
 :root[silk-look="chrome"] {
+  #home-button {
+    list-style-image: url("chrome://branding/content/chrome-home.svg");
+  }
+
   #sidebar-button {
     order: 10;
   }

@@ -1281,6 +1281,10 @@ ${
         } catch (ex) {
           value = "about:blank";
         }
+        let alias = Services.prefs.getStringPref("browser.aboutPageAlias", "");
+        if (alias && uri.schemeIs("about")) {
+          value = alias + value.slice("about:".length);
+        }
       }
       valid =
         // If we update the URI while restoring a session, set the proxyState to
