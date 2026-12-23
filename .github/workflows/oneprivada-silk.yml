@@ -70,19 +70,26 @@ jobs:
   macos:
     name: macOS .dmg (Apple Silicon)
     if: github.repository == 'multiporttm/firefox'
-    # The tree needs the macOS 27.2 SDK, which only this image preinstalls.
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - name: Update Rust
         run: rustup update stable && rustup default stable
+      # The image does not ship the SDK the tree needs, so take it from Apple as
+      # Mozilla's own macos-sdk toolchain does.
+      - name: Download the macOS SDK
+        run: |
+          task=macosx64-sdk-27.2
+          args=$(sed -n "/^$task:/,/toolchain-artifact:/p" taskcluster/kinds/toolchain/macos-sdk.yml |
+            sed -n '/arguments:/,$p' | sed -n 's/^ *- //p')
+          ./mach python taskcluster/scripts/misc/unpack-sdk.py $args "$PWD/MacOSX.sdk"
+          test -f MacOSX.sdk/SDKSettings.plist
       - name: Build and package
         run: |
           echo "mk_add_options MOZ_OBJDIR=$PWD/obj-ls" > mozconfig.ci
           echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci
-          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
-          echo "ac_add_options --with-macos-sdk=$(xcrun --sdk macosx --show-sdk-path)" >> mozconfig.ci
+          echo "ac_add_options --with-macos-sdk=$PWD/MacOSX.sdk" >> mozconfig.ci
           export MOZCONFIG=$PWD/mozconfig.ci
           ./mach --no-interactive build
           ./mach --no-interactive package
