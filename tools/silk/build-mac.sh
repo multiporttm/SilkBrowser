@@ -32,15 +32,14 @@ cd "$(dirname "$0")/../.."
 cat > mozconfig.silk <<'CONFIG'
 ac_add_options --enable-application=browser
 ac_add_options --with-branding=browser/branding/oneprivada-silk
-ac_add_options --with-app-name=oneprivada-silk
-ac_add_options --with-app-basename=OnePrivadaSilk
 ac_add_options --enable-artifact-builds
 export MOZ_APP_REMOTINGNAME=oneprivada-silk
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-silk
 CONFIG
 export MOZCONFIG="$PWD/mozconfig.silk"
 
-rm -f obj-silk/dist/*.dmg
+# The downloaded program is named firefox, so the app keeps that name inside.
+rm -rf obj-silk
 "$python" mach --no-interactive build
 "$python" mach --no-interactive package
 
