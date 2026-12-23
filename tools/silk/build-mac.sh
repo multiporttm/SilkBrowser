@@ -56,6 +56,10 @@ profile="$HOME/Library/Application Support/OnePrivada Silk/Profile"
 mkdir -p "$profile"
 /usr/libexec/PlistBuddy -c "Add :LSEnvironment:XRE_PROFILE_PATH string $profile" \
   "/Applications/$app/Contents/Info.plist"
+# Assets.car holds Nightly's globe icon, and macOS prefers it to firefox.icns.
+/usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" \
+  "/Applications/$app/Contents/Info.plist" 2>/dev/null || true
+rm -f "/Applications/$app/Contents/Resources/Assets.car"
 # This quick build cannot verify Silk updates, so it must not try to.
 "$python" - "/Applications/$app/Contents/Resources/distribution/policies.json" <<'PYTHON'
 import json
@@ -77,5 +81,8 @@ codesign --force --deep --sign - "/Applications/$app"
 # Make macOS read the changed Info.plist rather than a cached copy.
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
   -f "/Applications/$app"
+# The Dock caches icons until it restarts.
+touch "/Applications/$app"
+killall Dock || true
 open "/Applications/$app"
 echo "Installed /Applications/$app"
