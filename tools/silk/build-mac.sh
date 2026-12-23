@@ -12,6 +12,21 @@ if ! xcode-select -p >/dev/null 2>&1; then
   exit 1
 fi
 
+# The Python that ships with macOS is too old for mach.
+python=
+for candidate in python3 python3.13 python3.12 python3.11 python3.10 \
+  /opt/homebrew/bin/python3 /usr/local/bin/python3; do
+  if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+    python=$candidate
+    break
+  fi
+done
+if [ -z "$python" ]; then
+  echo "This needs Python 3.10 or newer. With Homebrew: brew install python@3.12"
+  echo "Or use the macOS installer from https://www.python.org/downloads/"
+  exit 1
+fi
+
 cd "$(dirname "$0")/../.."
 
 cat > mozconfig.silk <<'CONFIG'
@@ -26,8 +41,8 @@ CONFIG
 export MOZCONFIG="$PWD/mozconfig.silk"
 
 rm -f obj-silk/dist/*.dmg
-./mach --no-interactive build
-./mach --no-interactive package
+"$python" mach --no-interactive build
+"$python" mach --no-interactive package
 
 mount=$(mktemp -d)
 hdiutil attach -quiet -nobrowse -mountpoint "$mount" obj-silk/dist/*.dmg
