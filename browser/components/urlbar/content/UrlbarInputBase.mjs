@@ -1291,6 +1291,12 @@ ${
         if (real && uri.schemeIs("https") && uri.asciiHost == real) {
           value = value.replace(real, shown);
         }
+        let [page, target] = Services.prefs
+          .getStringPref("browser.pageAlias", "")
+          .split("=");
+        if (uri.spec == target) {
+          value = page;
+        }
       }
       valid =
         // If we update the URI while restoring a session, set the proxyState to

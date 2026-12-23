@@ -4,6 +4,7 @@
 
 browser.jar:
 % content branding %content/branding/ contentaccessible=yes
+% resource silk-game %content/branding/game/
   content/branding/about.png
   content/branding/about-logo.png
   content/branding/about-logo.svg
@@ -42,3 +43,7 @@ browser.jar:
   content/branding/welcome.css
   content/branding/welcome.js
   content/branding/welcome.xhtml
+  content/branding/game/index.html          (../game/index.html)
+  content/branding/game/game.css            (../game/game.css)
+  content/branding/game/game.js             (../game/game.js)
+  content/branding/game/sound.js            (../game/sound.js)

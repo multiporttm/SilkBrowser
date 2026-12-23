@@ -756,6 +756,13 @@ URIFixupInfo.prototype = {
  * @returns {string}
  */
 function resolveAliases(uriString) {
+  // One built-in page under its own address, as "shown=real".
+  let [page, target] = Services.prefs
+    .getStringPref("browser.pageAlias", "")
+    .split("=");
+  if (target && uriString.toLowerCase() == page) {
+    return target;
+  }
   // about: pages under another prefix, such as "com.surf/".
   let alias = Services.prefs.getStringPref("browser.aboutPageAlias", "");
   if (alias && uriString.toLowerCase().startsWith(alias)) {
