@@ -11,6 +11,10 @@ DEFINES += -DPKG_LOCALE_MANIFEST=$(topobjdir)/browser/installer/locale-manifest.
 
 DEFINES += $(PACKAGE_MANIFEST_DEFINES)
 
+ifeq ($(MOZ_BRANDING_DIRECTORY),browser/branding/oneprivada-silk)
+DEFINES += -DSILK
+endif
+
 include $(topsrcdir)/toolkit/mozapps/installer/packager.mk
 
 BINPATH = $(MOZ_PKG_BINPATH)

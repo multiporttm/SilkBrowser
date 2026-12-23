@@ -10,6 +10,7 @@ on:
       - browser/config/mozconfigs/oneprivada-silk*
       - browser/base/content/browser.xhtml
       - browser/components/genai/**
+      - browser/installer/**
 
 permissions:
   contents: read
