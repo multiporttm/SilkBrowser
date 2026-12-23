@@ -7,7 +7,22 @@
  * own colors. */
 @media not ((forced-colors) or (prefers-contrast)) {
   :root:not([lwtheme], [privatebrowsingmode="temporary"]) {
+    /* The default design's gradients would otherwise cover the colors below. */
+    &:not([silk-look="firefox"]) {
+      --toolbox-background-gradient: none;
+      --toolbox-background-image: none;
+      --tab-border-color-accent: linear-gradient(transparent, transparent);
+    }
+
     &[silk-look="chrome"] {
+      --color-accent-primary: light-dark(#0b57d0, #a8c7fa);
+      --focus-outline-color: light-dark(#0b57d0, #a8c7fa);
+      --toolbar-field-background-color: light-dark(#f1f3f4, #282a2d);
+      --toolbar-field-background-color-focus: light-dark(#ffffff, #202124);
+      --toolbar-field-border-color: transparent;
+      --toolbar-field-border-color-focus: light-dark(#0b57d0, #a8c7fa);
+      --toolbar-text-color: light-dark(#444746, #c7c7c7);
+      --toolbarbutton-icon-fill: light-dark(#444746, #c7c7c7);
       --toolbox-background-color: light-dark(#dee1e6, #202124);
       --toolbox-background-color-inactive: light-dark(#e8eaed, #28292c);
       --toolbox-text-color: light-dark(#202124, #e8eaed);
@@ -48,6 +63,32 @@
 :root[silk-look="chrome"] {
   --tab-margin-block: 4px 0;
   --tab-border-radius: 10px 10px 0 0;
+}
+
+:root:not([silk-look="firefox"]) {
+  #firefox-view-button,
+  #appMenu-fxa-sign-in-promo {
+    display: none;
+  }
+}
+
+:root[silk-look="chrome"] {
+  #sidebar-button {
+    order: 10;
+  }
+
+  /* Chrome's address bar fills the space between the buttons. */
+  #nav-bar toolbarspring {
+    display: none;
+  }
+
+  #PanelUI-menu-button {
+    list-style-image: url("chrome://global/skin/icons/more.svg");
+
+    .toolbarbutton-icon {
+      rotate: 90deg;
+    }
+  }
 }
 
 :root[silk-look="brave"] {
