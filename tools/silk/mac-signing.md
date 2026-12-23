@@ -13,5 +13,5 @@ or paste them into a chat.
 | `APPLE_API_KEY_ID` | That key's ID |
 | `APPLE_API_ISSUER` | The issuer ID shown above the list of keys |
 
-macOS shows the certificate owner's name as the developer. Without the secrets
-the job signs ad-hoc, as before.
+The certificate owner's name and team ID are recorded in the app's signature,
+where anyone can read them. Without the secrets the job signs ad-hoc, as before.
