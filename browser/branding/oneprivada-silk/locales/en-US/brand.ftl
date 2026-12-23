@@ -16,12 +16,12 @@
 ## For further details, consult:
 ## https://mozilla-l10n.github.io/styleguides/mozilla_general/#brands-copyright-and-trademark
 
--brand-shorter-name = Landmark Surf
--brand-short-name = Landmark Surf
--brand-shortcut-name = Landmark Surf
--brand-full-name = Landmark Surf
+-brand-shorter-name = Silk
+-brand-short-name = Silk
+-brand-shortcut-name = OnePrivada Silk
+-brand-full-name = OnePrivada Silk
 # This brand name can be used in messages where the product name needs to
 # remain unchanged across different versions (Nightly, Beta, etc.).
--brand-product-name = Landmark Surf
--vendor-short-name = Landmark Surf
+-brand-product-name = OnePrivada Silk
+-vendor-short-name = OnePrivada
 trademarkInfo = { " " }

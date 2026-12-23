@@ -56,8 +56,9 @@ pref("browser.discovery.enabled", false);
 pref("browser.preferences.moreFromMozilla", false);
 pref("browser.aboutwelcome.enabled", false);
 
-// Empty until the user picks a window look on first use.
-pref("landmark.look", "");
+// First-use welcome, and the window look picked there.
+pref("silk.welcome.done", false);
+pref("silk.look", "");
 
 // No bookmarks bar or account button.
 pref("browser.toolbars.bookmarks.visibility", "never");

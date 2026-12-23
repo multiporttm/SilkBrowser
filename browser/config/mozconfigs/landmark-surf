@@ -1,6 +1,0 @@
-# Optimized Landmark Surf build:
-#   MOZCONFIG=browser/config/mozconfigs/landmark-surf ./mach build
-. "$topsrcdir/browser/config/mozconfigs/landmark-surf-common"
-
-ac_add_options --enable-lto=cross
-ac_add_options MOZ_PGO=1

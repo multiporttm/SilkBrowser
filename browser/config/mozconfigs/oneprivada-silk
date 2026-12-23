@@ -1,0 +1,6 @@
+# Optimized OnePrivada Silk build:
+#   MOZCONFIG=browser/config/mozconfigs/oneprivada-silk ./mach build
+. "$topsrcdir/browser/config/mozconfigs/oneprivada-silk-common"
+
+ac_add_options --enable-lto=cross
+ac_add_options MOZ_PGO=1

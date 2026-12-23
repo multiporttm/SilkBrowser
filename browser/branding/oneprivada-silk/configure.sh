@@ -2,6 +2,5 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-brandShorterName=Landmark Surf
-brandShortName=Landmark Surf
-brandFullName=Landmark Surf
+MOZ_APP_DISPLAYNAME="OnePrivada Silk"
+MOZ_MACBUNDLE_ID=oneprivadasilk

@@ -3,16 +3,16 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 {
-  const PREF = "landmark.look";
-  const DIALOG = "chrome://branding/content/looks.xhtml";
+  const PREF = "silk.look";
+  const DIALOG = "chrome://branding/content/welcome.xhtml";
 
   const apply = () => {
     document.documentElement.setAttribute(
-      "landmark-look",
+      "silk-look",
       Services.prefs.getStringPref(PREF, "") || "firefox"
     );
   };
-  const choose = () => window.gDialogBox.open(DIALOG);
+  const open = (query = "") => window.gDialogBox.open(DIALOG + query);
 
   const onStartup = subject => {
     if (subject != window) {
@@ -21,17 +21,17 @@
     Services.obs.removeObserver(onStartup, "browser-delayed-startup-finished");
 
     const item = document.createXULElement("menuitem");
-    item.id = "menu_landmarkLook";
-    document.l10n.setAttributes(item, "landmark-look-menu");
-    item.addEventListener("command", choose);
+    item.id = "menu_silkLook";
+    document.l10n.setAttributes(item, "silk-look-menu");
+    item.addEventListener("command", () => open("?look"));
     document.getElementById("menu_ToolsPopup").append(item);
 
     if (
       window.toolbar.visible &&
-      !Services.prefs.getStringPref(PREF, "") &&
+      !Services.prefs.getBoolPref("silk.welcome.done", false) &&
       !window.browsingContext.usePrivateBrowsing
     ) {
-      choose();
+      open();
     }
   };
 

@@ -1,23 +1,23 @@
-name: Landmark Surf installers
+name: OnePrivada Silk installers
 on:
   workflow_dispatch:
   push:
     branches:
       - multiport/hopeful-heisenberg-yulvgx
     paths:
-      - .github/workflows/landmark-surf.yml
-      - browser/branding/landmark-surf/**
-      - browser/config/mozconfigs/landmark-surf*
+      - .github/workflows/oneprivada-silk.yml
+      - browser/branding/oneprivada-silk/**
+      - browser/config/mozconfigs/oneprivada-silk*
 
 permissions:
   contents: read
 
 concurrency:
-  group: landmark-surf-${{ github.ref }}
+  group: oneprivada-silk-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  MOZCONFIG: browser/config/mozconfigs/landmark-surf-ci
+  MOZCONFIG: browser/config/mozconfigs/oneprivada-silk-ci
 
 jobs:
   windows:
@@ -54,7 +54,7 @@ jobs:
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         with:
-          name: landmark-surf-windows
+          name: oneprivada-silk-windows
           path: D:/obj/dist/**/*.installer.exe
           if-no-files-found: error
 
@@ -80,7 +80,7 @@ jobs:
       - name: Keep the unsigned package in case a later step fails
         uses: actions/upload-artifact@v4
         with:
-          name: landmark-surf-macos-unsigned-tar
+          name: oneprivada-silk-macos-unsigned-tar
           path: obj-ls/dist/*.mac.tar
           if-no-files-found: error
       # Apple Silicon reports an app bundle with no signature at all as damaged.
@@ -95,9 +95,9 @@ jobs:
           codesign --force --deep --sign - stage/*.app
           codesign --verify --deep --strict stage/*.app
           ln -s /Applications stage/Applications
-          hdiutil create -volname "Landmark Surf" -srcfolder stage -format UDZO LandmarkSurf-arm64.dmg
+          hdiutil create -volname "OnePrivada Silk" -srcfolder stage -format UDZO OnePrivadaSilk-arm64.dmg
       - uses: actions/upload-artifact@v4
         with:
-          name: landmark-surf-macos
-          path: LandmarkSurf-arm64.dmg
+          name: oneprivada-silk-macos
+          path: OnePrivadaSilk-arm64.dmg
           if-no-files-found: error
