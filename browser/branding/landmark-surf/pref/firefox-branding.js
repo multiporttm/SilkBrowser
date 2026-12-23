@@ -56,10 +56,10 @@ pref("browser.discovery.enabled", false);
 pref("browser.preferences.moreFromMozilla", false);
 pref("browser.aboutwelcome.enabled", false);
 
-// Layout that sets Landmark Surf apart: tabs down the side, no bookmarks bar,
-// account button.
-pref("sidebar.verticalTabs", true);
-pref("sidebar.verticalTabs.dragToPinPromo.dismissed", true);
+// Empty until the user picks a window look on first use.
+pref("landmark.look", "");
+
+// No bookmarks bar or account button.
 pref("browser.toolbars.bookmarks.visibility", "never");
 pref("identity.fxaccounts.toolbar.defaultVisible", false);
 

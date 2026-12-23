@@ -2,20 +2,103 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* Landmark Surf window colors. User themes, private windows and high contrast
- * keep their own. */
+/* The looks the user picks on first use. "firefox" has no rules: it is the
+ * default window. User themes, private windows and high contrast keep their
+ * own colors. */
 @media not ((forced-colors) or (prefers-contrast)) {
   :root:not([lwtheme], [privatebrowsingmode="temporary"]) {
-    --toolbox-background-color: light-dark(#e7e0ff, #171033);
-    --toolbox-background-color-inactive: light-dark(#eeebf7, #1e1a2e);
-    --toolbox-text-color: light-dark(#1b0f42, #f3f0ff);
-    --toolbar-background-color: light-dark(#f7f5ff, #241a4a);
-    --sidebar-background-color: light-dark(#f7f5ff, #241a4a);
-    --sidebar-text-color: light-dark(#1b0f42, #f3f0ff);
-
-    #nav-bar {
-      border-bottom: 2px solid;
-      border-image: linear-gradient(90deg, #5b2be0, #d6338a, #ff7a45) 1;
+    &[landmark-look="chrome"] {
+      --toolbox-background-color: light-dark(#dee1e6, #202124);
+      --toolbox-background-color-inactive: light-dark(#e8eaed, #28292c);
+      --toolbox-text-color: light-dark(#202124, #e8eaed);
+      --toolbar-background-color: light-dark(#ffffff, #35363a);
+      --tab-background-color-selected: light-dark(#ffffff, #35363a);
     }
+
+    &[landmark-look="brave"] {
+      --toolbox-background-color: light-dark(#e2e1e9, #13141b);
+      --toolbox-background-color-inactive: light-dark(#ebeaf0, #1a1b22);
+      --toolbox-text-color: light-dark(#1d1f25, #f0f2ff);
+      --toolbar-background-color: light-dark(#f8f8fb, #25262f);
+      --tab-background-color-selected: light-dark(#ffffff, #3a3b46);
+      --focus-outline-color: #fb542b;
+    }
+
+    &[landmark-look="edge"] {
+      --toolbox-background-color: light-dark(#e8eaec, #1f1f1f);
+      --toolbox-background-color-inactive: light-dark(#f0f0f0, #262626);
+      --toolbox-text-color: light-dark(#1b1b1b, #ffffff);
+      --toolbar-background-color: light-dark(#f9fafa, #333333);
+      --tab-background-color-selected: light-dark(#f9fafa, #333333);
+      --focus-outline-color: light-dark(#0f6cbd, #479ef5);
+    }
+
+    &[landmark-look="safari"] {
+      --toolbox-background-color: light-dark(#f6f6f6, #2c2c2e);
+      --toolbox-background-color-inactive: light-dark(#f6f6f6, #2c2c2e);
+      --toolbox-text-color: light-dark(#1d1d1f, #f5f5f7);
+      --toolbar-background-color: light-dark(#f6f6f6, #2c2c2e);
+      --tab-background-color: light-dark(#e6e6e8, #252527);
+      --tab-background-color-selected: light-dark(#ffffff, #48484a);
+      --focus-outline-color: light-dark(#007aff, #0a84ff);
+    }
+  }
+}
+
+:root[landmark-look="chrome"] {
+  --tab-margin-block: 4px 0;
+  --tab-border-radius: 10px 10px 0 0;
+}
+
+:root[landmark-look="brave"] {
+  --tab-border-radius: 8px;
+  --toolbarbutton-border-radius: 8px;
+
+  #urlbar > :is(.urlbar-background, .urlbar-input-container) {
+    border-radius: 10px;
+  }
+}
+
+:root[landmark-look="edge"] {
+  --tab-border-radius: 8px;
+  --toolbarbutton-border-radius: 4px;
+}
+
+:root[landmark-look="safari"] {
+  --tab-border-radius: 7px;
+  --toolbarbutton-border-radius: 6px;
+
+  #urlbar > :is(.urlbar-background, .urlbar-input-container) {
+    border-radius: 9px;
+  }
+
+  #urlbar-container {
+    max-width: 60vw;
+    margin-inline: auto;
+  }
+
+  /* Address bar on top, tabs underneath. The window controls move up with it. */
+  #TabsToolbar {
+    order: 1;
+  }
+
+  #PersonalToolbar {
+    order: 2;
+  }
+
+  #tabbrowser-tabs {
+    flex: 1;
+  }
+
+  .tabbrowser-tab[fadein]:not([pinned]) {
+    max-width: none;
+  }
+
+  #TabsToolbar > :is(.titlebar-buttonbox-container, .titlebar-spacer) {
+    display: none;
+  }
+
+  &[customtitlebar]:not([inFullscreen]) #navigator-toolbox > #nav-bar > .titlebar-buttonbox-container {
+    display: flex;
   }
 }

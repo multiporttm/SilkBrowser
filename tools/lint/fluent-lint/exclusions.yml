@@ -135,6 +135,9 @@ ID02:
 # Check with the localization team for advice.
 CO01:
     messages:
+        # browser/branding/landmark-surf/locales/en-US/landmark.ftl
+        - landmark-look-heading
+        - landmark-look-firefox
         # browser/branding/official/locales/en-US/brand.ftl
         - trademarkInfo
         # browser/addonNotifications.ftl

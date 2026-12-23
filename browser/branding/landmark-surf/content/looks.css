@@ -1,0 +1,132 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+body {
+  width: 620px;
+  margin: 0;
+  padding: var(--space-xlarge);
+  text-align: center;
+}
+
+.looks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-medium);
+}
+
+.look {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-small);
+  margin: 0;
+  padding: var(--space-small);
+}
+
+.preview {
+  --frame: #f0f0f4;
+  --tool: #fff;
+  --radius: 4px;
+
+  display: flex;
+  flex-direction: column;
+  height: 70px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-small);
+  background-color: var(--tool);
+}
+
+.bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px 6px 0;
+  background-color: var(--frame);
+}
+
+.dots {
+  width: 22px;
+  height: 6px;
+  align-self: center;
+  background: radial-gradient(circle 3px at 3px 3px, #ff5f57 98%, transparent) 0 0 / 8px 6px repeat-x;
+}
+
+.tab {
+  width: 36px;
+  height: 14px;
+  border-radius: var(--radius);
+  background-color: color-mix(in srgb, var(--tool) 50%, var(--frame));
+
+  .bar > &:nth-child(2) {
+    background-color: var(--tool);
+  }
+}
+
+.field {
+  height: 12px;
+  margin: 8px 10px;
+  border-radius: var(--radius);
+  background-color: #e4e4ea;
+}
+
+[data-look="chrome"] > .preview {
+  --frame: #dee1e6;
+  --radius: 6px 6px 0 0;
+
+  > .field {
+    border-radius: 6px;
+  }
+}
+
+[data-look="brave"] > .preview {
+  --frame: #e2e1e9;
+  --tool: #f8f8fb;
+
+  > .field {
+    border: 1px solid #fb542b;
+  }
+}
+
+[data-look="edge"] > .preview {
+  --frame: #e8eaec;
+  --tool: #f9fafa;
+  --radius: 6px;
+
+  > .field {
+    border: 1px solid #0f6cbd;
+  }
+}
+
+[data-look="safari"] > .preview {
+  --frame: #f6f6f6;
+  --tool: #f6f6f6;
+
+  > .field {
+    order: -1;
+    width: 55%;
+    align-self: center;
+  }
+
+  > .bar > .tab {
+    flex: 1;
+    background-color: #e6e6e8;
+  }
+
+  > .bar > .tab:nth-child(2) {
+    background-color: #fff;
+  }
+
+  > .bar {
+    padding-block: 0 8px;
+  }
+}
+
+[data-look="firefox"] > .preview {
+  --radius: 8px;
+
+  > .field {
+    border: 1px solid #7542e5;
+  }
+}
