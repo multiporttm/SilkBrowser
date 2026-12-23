@@ -34,17 +34,19 @@ ac_add_options --enable-application=browser
 ac_add_options --with-branding=browser/branding/oneprivada-silk
 ac_add_options --enable-artifact-builds
 export MOZ_APP_REMOTINGNAME=oneprivada-silk
+# Local macOS builds package a .tar unless asked for a .dmg.
+export MOZ_PKG_FORMAT=DMG
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-silk
 CONFIG
 export MOZCONFIG="$PWD/mozconfig.silk"
 
 # The downloaded program is named firefox, so the app keeps that name inside.
-rm -rf obj-silk
+rm -f obj-silk/dist/*.dmg
 "$python" mach --no-interactive build
 "$python" mach --no-interactive package
 
 mount=$(mktemp -d)
-hdiutil attach -quiet -nobrowse -mountpoint "$mount" obj-silk/dist/*.dmg
+hdiutil attach -nobrowse -mountpoint "$mount" obj-silk/dist/*.dmg >/dev/null
 trap 'hdiutil detach -quiet "$mount"' EXIT
 app=$(basename "$mount"/*.app)
 rm -rf "/Applications/$app"
