@@ -27,7 +27,7 @@ jobs:
   windows:
     name: Windows .exe
     if: >-
-      github.repository == 'multiporttm/firefox' &&
+      github.repository == 'multiporttm/SilkBrowser' &&
       !contains(github.event.head_commit.message, '[mac only]')
     runs-on: windows-latest
     timeout-minutes: 355
@@ -69,7 +69,7 @@ jobs:
 
   macos:
     name: macOS .dmg (Apple Silicon)
-    if: github.repository == 'multiporttm/firefox'
+    if: github.repository == 'multiporttm/SilkBrowser'
     runs-on: macos-26
     timeout-minutes: 355
     steps:

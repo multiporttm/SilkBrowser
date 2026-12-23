@@ -25,7 +25,7 @@ Mozilla.
 ## Download
 
 Installers for Apple Silicon Macs and 64-bit Windows are published on the
-[Releases page](https://github.com/multiporttm/firefox/releases) once a build
+[Releases page](https://github.com/multiporttm/SilkBrowser/releases) once a build
 succeeds. They are not signed with Apple or Microsoft certificates, so macOS and
 Windows warn before opening them.
 
