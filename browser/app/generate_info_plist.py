@@ -29,6 +29,8 @@ def main(output, input_path, mac_app_name):
     requirements = substs.get("MOZ_SMPRIVILEGEDEXECUTABLES_REQUIREMENTS") or ""
     pp = Preprocessor()
     pp.context.update(buildconfig.defines["ALLDEFINES"])
+    if substs["MOZ_BRANDING_DIRECTORY"] == "browser/branding/oneprivada-silk":
+        pp.context["SILK"] = True
     pp.out = output
     pp.handleCommandLine(
         [
