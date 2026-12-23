@@ -99,20 +99,68 @@ jobs:
           name: oneprivada-silk-macos-unsigned-tar
           path: obj-ls/dist/*.mac.tar
           if-no-files-found: error
-      # Apple Silicon reports an app bundle with no signature at all as damaged.
-      # An ad-hoc signature is free and needs no Apple account.
-      - name: Ad-hoc sign and make the dmg
+      # With a Developer ID in the secrets (tools/silk/mac-signing.md) the app is
+      # signed and notarized. Without one it gets a free ad-hoc signature, since
+      # Apple Silicon reports an unsigned app as damaged.
+      - name: Sign and make the dmg
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
+          set -eo pipefail
           mkdir unpacked stage
           tar -xf obj-ls/dist/*.mac.tar -C unpacked
           app=$(find unpacked -maxdepth 3 -type d -name '*.app' | head -1)
           test -n "$app"
           cp -R "$app" stage/
-          codesign --force --deep --sign - stage/*.app
-          codesign --verify --deep --strict stage/*.app
+          app=$(echo stage/*.app)
+
+          notarize() {
+            xcrun notarytool submit "$1" --key "$RUNNER_TEMP/api.p8" \
+              --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" \
+              --wait --timeout 1h | tee "$RUNNER_TEMP/notary.log"
+            grep -q "status: Accepted" "$RUNNER_TEMP/notary.log"
+          }
+
+          if [ -n "$MAC_CERT_P12" ]; then
+            keychain=$RUNNER_TEMP/signing.keychain-db
+            password=$(openssl rand -hex 24)
+            trap 'security delete-keychain "$keychain"; rm -f "$RUNNER_TEMP"/{cert.p12,api.p8}' EXIT
+            (umask 077
+              printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+              printf '%s\n' "$APPLE_API_KEY" > "$RUNNER_TEMP/api.p8")
+            security create-keychain -p "$password" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            security import "$RUNNER_TEMP/cert.p12" -k "$keychain" \
+              -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: \
+              -s -k "$password" "$keychain" > /dev/null
+            security list-keychains -d user -s "$keychain" login.keychain-db
+            identity=$(security find-identity -v -p codesigning "$keychain" |
+              sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)
+            test -n "$identity"
+            MOZCONFIG=$PWD/mozconfig.ci ./mach macos-sign -v -a "$app" -s "$identity" \
+              -c release -e production-without-restricted
+            ditto -c -k --keepParent "$app" "$RUNNER_TEMP/app.zip"
+            notarize "$RUNNER_TEMP/app.zip"
+            xcrun stapler staple "$app"
+          else
+            codesign --force --deep --sign - "$app"
+          fi
+          codesign --verify --deep --strict "$app"
+
           tar -C stage -cf silk-mac-app.tar .
           ln -s /Applications stage/Applications
           hdiutil create -volname "OnePrivada Silk" -srcfolder stage -format UDZO OnePrivadaSilk-arm64.dmg
+          if [ -n "$MAC_CERT_P12" ]; then
+            codesign --sign "$identity" --timestamp OnePrivadaSilk-arm64.dmg
+            notarize OnePrivadaSilk-arm64.dmg
+            xcrun stapler staple OnePrivadaSilk-arm64.dmg
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: oneprivada-silk-macos
