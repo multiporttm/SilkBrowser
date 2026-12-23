@@ -1162,7 +1162,17 @@ function appendSearchKeywords(aId, keywords) {
 }
 
 function maybeDisplayPoliciesNotice() {
-  if (Services.policies.status == Services.policies.ACTIVE) {
+  // Policies that ship with the browser as its own defaults don't make it
+  // managed by anyone.
+  let bundled = Services.prefs
+    .getStringPref("browser.policies.bundled", "")
+    .split(",");
+  if (
+    Services.policies.status == Services.policies.ACTIVE &&
+    Object.keys(Services.policies.getActivePolicies()).some(
+      name => !bundled.includes(name)
+    )
+  ) {
     document
       .getElementById("policies-container-content")
       .removeAttribute("hidden");

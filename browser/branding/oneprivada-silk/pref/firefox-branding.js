@@ -76,3 +76,6 @@ pref("browser.newtabpage.activity-stream.default.sites", "https://duckduckgo.com
 
 // Internal pages are shown and typed as com.surf/ in place of about:.
 pref("browser.aboutPageAlias", "com.surf/");
+
+// The policies in Silk's own policies.json, plus the one build-mac.sh sets.
+pref("browser.policies.bundled", "DisableFirefoxStudies,DisableTelemetry,AppUpdateURL,DisableAppUpdate,EnableTrackingProtection,SearchEngines,ExtensionSettings");
