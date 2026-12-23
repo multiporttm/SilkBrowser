@@ -1,0 +1,33 @@
+name: OnePrivada Silk iOS
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - multiport/hopeful-heisenberg-yulvgx
+    paths:
+      - .github/workflows/oneprivada-silk-ios.yml
+      - tools/silk/ios/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oneprivada-silk-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Compile the app
+    if: github.repository == 'multiporttm/SilkBrowser'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/silk/ios
+
+      - name: Build for the simulator
+        working-directory: tools/silk/ios/Silk.swiftpm
+        run: |
+          xcodebuild -scheme Silk -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build
