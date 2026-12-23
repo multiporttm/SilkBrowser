@@ -5,6 +5,9 @@
 with Files("**"):
     BUG_COMPONENT = ("Firefox", "General")
 
+if CONFIG["MOZ_BRANDING_DIRECTORY"] == "browser/branding/landmark-surf":
+    DEFINES["LANDMARK_SURF"] = True
+
 SPHINX_TREES["sslerrorreport"] = "content/docs/sslerrorreport"
 
 with Files("content/test/browser-safebrowsing/**"):

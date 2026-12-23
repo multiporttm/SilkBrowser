@@ -367,6 +367,14 @@ export const GenAI = {
       },
     ],
     [
+      "https://portai.multiportllc.com/",
+      {
+        id: "portai",
+        maxLength: 14000,
+        name: "PortAI",
+      },
+    ],
+    [
       "http://localhost:8080",
       {
         id: "localhost",

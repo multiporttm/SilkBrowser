@@ -3,6 +3,16 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 const { topChromeWindow } = window.browsingContext;
+const { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
+
+if (AppConstants.MOZ_APP_NAME == "landmark-surf") {
+  const brandStyle = document.createElement("link");
+  brandStyle.rel = "stylesheet";
+  brandStyle.href = "chrome://branding/content/landmark.css";
+  document.head.appendChild(brandStyle);
+}
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {

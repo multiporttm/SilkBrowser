@@ -55,3 +55,20 @@ pref("extensions.getAddons.showPane", false);
 pref("browser.discovery.enabled", false);
 pref("browser.preferences.moreFromMozilla", false);
 pref("browser.aboutwelcome.enabled", false);
+
+// Layout that sets Landmark Surf apart: tabs down the side, no bookmarks bar,
+// account button.
+pref("sidebar.verticalTabs", true);
+pref("sidebar.verticalTabs.dragToPinPromo.dismissed", true);
+pref("browser.toolbars.bookmarks.visibility", "never");
+pref("identity.fxaccounts.toolbar.defaultVisible", false);
+
+// PortAI is the only sidebar chat. It takes no prompt from the address, so the
+// selection and page prompt menus stay off.
+pref("browser.ml.chat.enabled", true);
+pref("browser.ml.chat.provider", "https://portai.multiportllc.com/");
+pref("browser.ml.chat.providers", "portai");
+pref("browser.ml.chat.menu", false);
+pref("browser.ml.chat.page", false);
+pref("browser.ml.chat.shortcuts", false);
+pref("browser.newtabpage.activity-stream.default.sites", "https://duckduckgo.com/,https://www.wikipedia.org/,https://www.openstreetmap.org/");

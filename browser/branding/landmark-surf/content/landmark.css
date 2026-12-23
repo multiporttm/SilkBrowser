@@ -1,0 +1,21 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Landmark Surf window colors. User themes, private windows and high contrast
+ * keep their own. */
+@media not ((forced-colors) or (prefers-contrast)) {
+  :root:not([lwtheme], [privatebrowsingmode="temporary"]) {
+    --toolbox-background-color: light-dark(#e7e0ff, #171033);
+    --toolbox-background-color-inactive: light-dark(#eeebf7, #1e1a2e);
+    --toolbox-text-color: light-dark(#1b0f42, #f3f0ff);
+    --toolbar-background-color: light-dark(#f7f5ff, #241a4a);
+    --sidebar-background-color: light-dark(#f7f5ff, #241a4a);
+    --sidebar-text-color: light-dark(#1b0f42, #f3f0ff);
+
+    #nav-bar {
+      border-bottom: 2px solid;
+      border-image: linear-gradient(90deg, #5b2be0, #d6338a, #ff7a45) 1;
+    }
+  }
+}
