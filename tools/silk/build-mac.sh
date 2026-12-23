@@ -51,7 +51,15 @@ trap 'hdiutil detach -quiet "$mount"' EXIT
 app=$(basename "$mount"/*.app)
 rm -rf "/Applications/$app"
 ditto "$mount/$app" "/Applications/$app"
+# The downloaded program would otherwise share Firefox's profile folder.
+profile="$HOME/Library/Application Support/OnePrivada Silk/Profile"
+mkdir -p "$profile"
+/usr/libexec/PlistBuddy -c "Add :LSEnvironment:XRE_PROFILE_PATH string $profile" \
+  "/Applications/$app/Contents/Info.plist"
 # Apple Silicon reports an app bundle with no signature at all as damaged.
 codesign --force --deep --sign - "/Applications/$app"
+# Make macOS read the changed Info.plist rather than a cached copy.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+  -f "/Applications/$app"
 open "/Applications/$app"
 echo "Installed /Applications/$app"
