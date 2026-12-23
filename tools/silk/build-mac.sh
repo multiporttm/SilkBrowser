@@ -1,0 +1,41 @@
+#!/bin/bash
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+# Quick OnePrivada Silk build for this Mac: downloads Mozilla's prebuilt engine,
+# adds the Silk changes, and installs the app. Nothing is compiled.
+set -euo pipefail
+
+if ! xcode-select -p >/dev/null 2>&1; then
+  echo "Install Apple's command line tools first: xcode-select --install"
+  exit 1
+fi
+
+cd "$(dirname "$0")/../.."
+
+cat > mozconfig.silk <<'CONFIG'
+ac_add_options --enable-application=browser
+ac_add_options --with-branding=browser/branding/oneprivada-silk
+ac_add_options --with-app-name=oneprivada-silk
+ac_add_options --with-app-basename=OnePrivadaSilk
+ac_add_options --enable-artifact-builds
+export MOZ_APP_REMOTINGNAME=oneprivada-silk
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-silk
+CONFIG
+export MOZCONFIG="$PWD/mozconfig.silk"
+
+rm -f obj-silk/dist/*.dmg
+./mach --no-interactive build
+./mach --no-interactive package
+
+mount=$(mktemp -d)
+hdiutil attach -quiet -nobrowse -mountpoint "$mount" obj-silk/dist/*.dmg
+trap 'hdiutil detach -quiet "$mount"' EXIT
+app=$(basename "$mount"/*.app)
+rm -rf "/Applications/$app"
+ditto "$mount/$app" "/Applications/$app"
+# Apple Silicon reports an app bundle with no signature at all as damaged.
+codesign --force --deep --sign - "/Applications/$app"
+open "/Applications/$app"
+echo "Installed /Applications/$app"
