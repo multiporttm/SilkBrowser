@@ -2,6 +2,7 @@
   "policies": {
     "DisableFirefoxStudies": true,
     "DisableTelemetry": true,
+    "AppUpdateURL": "https://github.com/multiporttm/firefox/releases/latest/download/update-%BUILD_TARGET%.xml",
     "EnableTrackingProtection": {
       "Category": "strict"
     },

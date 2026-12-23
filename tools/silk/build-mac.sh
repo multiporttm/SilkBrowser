@@ -56,6 +56,22 @@ profile="$HOME/Library/Application Support/OnePrivada Silk/Profile"
 mkdir -p "$profile"
 /usr/libexec/PlistBuddy -c "Add :LSEnvironment:XRE_PROFILE_PATH string $profile" \
   "/Applications/$app/Contents/Info.plist"
+# This quick build cannot verify Silk updates, so it must not try to.
+"$python" - "/Applications/$app/Contents/Resources/distribution/policies.json" <<'PYTHON'
+import json
+import os
+import sys
+
+path = sys.argv[1]
+with open(path) as f:
+    data = json.load(f)
+data["policies"].pop("AppUpdateURL", None)
+data["policies"]["DisableAppUpdate"] = True
+# Replace the file rather than write through a link into the source tree.
+os.remove(path)
+with open(path, "w") as f:
+    json.dump(data, f, indent=2)
+PYTHON
 # Apple Silicon reports an app bundle with no signature at all as damaged.
 codesign --force --deep --sign - "/Applications/$app"
 # Make macOS read the changed Info.plist rather than a cached copy.
