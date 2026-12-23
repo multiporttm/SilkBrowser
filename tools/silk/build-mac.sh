@@ -76,6 +76,9 @@ os.remove(path)
 with open(path, "w") as f:
     json.dump(data, f, indent=2)
 PYTHON
+# A rebuild can keep the same build ID, so Silk would go on running cached copies
+# of the previous build's scripts.
+rm -rf "$profile/startupCache" "$profile/compatibility.ini"
 # Apple Silicon reports an app bundle with no signature at all as damaged.
 codesign --force --deep --sign - "/Applications/$app"
 # Make macOS read the changed Info.plist rather than a cached copy.
