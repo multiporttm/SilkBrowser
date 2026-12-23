@@ -81,6 +81,9 @@ pref("browser.aboutPageAlias", "com.surf/");
 pref("browser.policies.bundled", "DisableFirefoxStudies,DisableTelemetry,AppUpdateURL,DisableAppUpdate,EnableTrackingProtection,SearchEngines,ExtensionSettings");
 pref("silk.lookPicker", true);
 
+// The Silk website answers to this address inside Silk.
+pref("browser.siteAlias", "silk.oneprivada.me=silk-browser.pages.dev");
+
 // Use less memory, for machines with 8 GB of RAM.
 pref("dom.ipc.processPrelaunch.fission.number", 1);
 pref("dom.ipc.processCount", 4);

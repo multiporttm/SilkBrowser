@@ -1285,6 +1285,12 @@ ${
         if (alias && uri.schemeIs("about")) {
           value = alias + value.slice("about:".length);
         }
+        let [shown, real] = Services.prefs
+          .getStringPref("browser.siteAlias", "")
+          .split("=");
+        if (real && uri.schemeIs("https") && uri.asciiHost == real) {
+          value = value.replace(real, shown);
+        }
       }
       valid =
         // If we update the URI while restoring a session, set the proxyState to
