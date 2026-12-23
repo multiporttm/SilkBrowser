@@ -61,7 +61,6 @@
 }
 
 :root[silk-look="chrome"] {
-  --tab-margin-block: 4px 0;
   --tab-border-radius: 10px 10px 0 0;
 }
 
@@ -82,12 +81,54 @@
     display: none;
   }
 
-  #PanelUI-menu-button {
-    list-style-image: url("chrome://global/skin/icons/more.svg");
+  #back-button {
+    list-style-image: url("chrome://branding/content/chrome-back.svg");
+  }
 
-    .toolbarbutton-icon {
-      rotate: 90deg;
-    }
+  #forward-button {
+    list-style-image: url("chrome://branding/content/chrome-forward.svg");
+  }
+
+  #reload-button {
+    list-style-image: url("chrome://branding/content/chrome-reload.svg");
+  }
+
+  #unified-extensions-button {
+    list-style-image: url("chrome://branding/content/chrome-extensions.svg");
+  }
+
+  #sidebar-button {
+    list-style-image: url("chrome://branding/content/chrome-panel.svg");
+  }
+
+  :is(#tabs-newtab-button, #new-tab-button) {
+    list-style-image: url("chrome://branding/content/chrome-plus.svg");
+  }
+
+  #alltabs-button {
+    list-style-image: url("chrome://branding/content/chrome-tabsearch.svg");
+  }
+
+  #PanelUI-menu-button {
+    list-style-image: url("chrome://branding/content/chrome-menu.svg");
+  }
+
+  /* Chrome's proportions: taller tabs and toolbar, smaller text. */
+  --tab-min-height: 34px;
+  --tab-margin-block: 6px 0;
+  --urlbar-height: 34px;
+  --urlbar-padding-block: 6px;
+
+  .tabbrowser-tab {
+    font-size: 12px;
+  }
+
+  #urlbar {
+    font-size: 14px;
+  }
+
+  #urlbar-searchmode-switcher {
+    background-color: transparent;
   }
 }
 
