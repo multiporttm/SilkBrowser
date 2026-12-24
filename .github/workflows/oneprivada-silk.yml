@@ -80,14 +80,16 @@ jobs:
         run: |
           rustup update stable && rustup default stable
           rustup target add aarch64-apple-darwin
-      # The image does not ship the SDK the tree needs, so take it from Apple as
-      # Mozilla's own macos-sdk toolchain does.
+      # The image does not ship the SDK the tree needs, so take it from Apple.
+      # Apple removes old releases: the 27.2 one in
+      # taskcluster/kinds/toolchain/macos-sdk.yml now answers 403.
       - name: Download the macOS SDK
+        env:
+          SDK_URL: https://swcdn.apple.com/content/downloads/08/36/142-28105-A_F0FG4R1Z8A/izhlhjech0hbdntjjczgxtbxekul3hbw4l/CLTools_macOSNMOS_SDK.pkg
+          SDK_SHA512: 7f35eb3f73b74a8ec729568a4df39e68d7d917da2be21c96c518308c7da9cf3cc10dc20160b00558462423a5040fcac66988b0457c05aaa101df700d45390998
         run: |
-          task=macosx64-sdk-27.2
-          args=$(sed -n "/^$task:/,/toolchain-artifact:/p" taskcluster/kinds/toolchain/macos-sdk.yml |
-            sed -n '/arguments:/,$p' | sed -n 's/^ *- //p')
-          ./mach python taskcluster/scripts/misc/unpack-sdk.py $args "$PWD/MacOSX.sdk"
+          ./mach python taskcluster/scripts/misc/unpack-sdk.py "$SDK_URL" "$SDK_SHA512" \
+            Library/Developer/CommandLineTools/SDKs/MacOSX27.3.sdk "$PWD/MacOSX.sdk"
           test -f MacOSX.sdk/SDKSettings.plist
       - name: Build and package
         run: |
