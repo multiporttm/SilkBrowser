@@ -281,6 +281,8 @@ URIFixup.prototype = {
 
     let info = new URIFixupInfo(uriString);
 
+    uriString = resolveAliases(uriString);
+
     const { scheme, fixedSchemeUriString, fixupChangedProtocol } =
       extractScheme(uriString, fixupFlags);
     uriString = fixedSchemeUriString;
@@ -746,6 +748,38 @@ URIFixupInfo.prototype = {
 };
 
 // Helpers
+
+/**
+ * Maps the addresses a build shows in place of its real ones back to them.
+ *
+ * @param {string} uriString What was typed or passed in.
+ * @returns {string}
+ */
+function resolveAliases(uriString) {
+  // One built-in page under its own address, as "shown=real".
+  let [page, target] = Services.prefs
+    .getStringPref("browser.pageAlias", "")
+    .split("=");
+  if (target && uriString.toLowerCase() == page) {
+    return target;
+  }
+  // about: pages under another prefix, such as "com.surf/".
+  let alias = Services.prefs.getStringPref("browser.aboutPageAlias", "");
+  if (alias && uriString.toLowerCase().startsWith(alias)) {
+    return "about:" + uriString.slice(alias.length);
+  }
+  // One site's second address, as "shown=real" host names.
+  let [shown, real] = Services.prefs
+    .getStringPref("browser.siteAlias", "")
+    .split("=");
+  if (real) {
+    let match = uriString.match(/^(?:https?:\/\/)?([^\/?#]*)(.*)$/i);
+    if (match?.[1].toLowerCase() == shown) {
+      return "https://" + real + match[2];
+    }
+  }
+  return uriString;
+}
 
 /**
  * Implementation of isDomainKnown, so we don't have to go through the

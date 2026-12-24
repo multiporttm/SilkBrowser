@@ -1121,6 +1121,22 @@ ${
         } catch (ex) {
           value = "about:blank";
         }
+        let alias = Services.prefs.getStringPref("browser.aboutPageAlias", "");
+        if (alias && uri.schemeIs("about")) {
+          value = alias + value.slice("about:".length);
+        }
+        let [shown, real] = Services.prefs
+          .getStringPref("browser.siteAlias", "")
+          .split("=");
+        if (real && uri.schemeIs("https") && uri.asciiHost == real) {
+          value = value.replace(real, shown);
+        }
+        let [page, target] = Services.prefs
+          .getStringPref("browser.pageAlias", "")
+          .split("=");
+        if (uri.spec == target) {
+          value = page;
+        }
       }
       valid =
         // If we update the URI while restoring a session, set the proxyState to
@@ -1130,6 +1146,8 @@ ${
         // If we are showing the URI of a pending load, set proxystate to
         // invalid because the site identity refers to the currently loaded site.
         !showingPendingLoad &&
+        // An add-on's new tab page shows no "Extension (name)" label.
+        !(!value && uri.spec == this.browserWindow.BROWSER_NEW_TAB_URL) &&
         (!this.#canHandleAsBlankPage(uri.spec) ||
           lazy.ExtensionUtils.isExtensionUrl(uri) ||
           isInitialPageControlledByWebContent);

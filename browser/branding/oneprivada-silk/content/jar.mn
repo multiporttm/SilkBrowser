@@ -1,0 +1,49 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+browser.jar:
+% content branding %content/branding/ contentaccessible=yes
+% resource silk-game %content/branding/game/
+  content/branding/about.png
+  content/branding/about-logo.png
+  content/branding/about-logo.svg
+  content/branding/about-logo@2x.png
+  content/branding/about-wordmark.svg
+  content/branding/about-logo-private.png
+  content/branding/about-logo-private@2x.png
+  content/branding/document.ico                  (../document.ico)
+  content/branding/document_pdf.svg
+  content/branding/firefox-wordmark.svg
+  content/branding/icon16.png                    (../default16.png)
+  content/branding/icon32.png                    (../default32.png)
+  content/branding/icon48.png                    (../default48.png)
+  content/branding/icon64.png                    (../default64.png)
+  content/branding/icon128.png                   (../default128.png)
+  content/branding/aboutDialog.css
+  content/branding/chrome-back.svg
+  content/branding/chrome-extensions.svg
+  content/branding/chrome-forward.svg
+  content/branding/chrome-menu.svg
+  content/branding/chrome-panel.svg
+  content/branding/chrome-plus.svg
+  content/branding/chrome-reload.svg
+  content/branding/chrome-tabsearch.svg
+  content/branding/fonts.css
+  content/branding/silk-mark.svg
+  content/branding/chrome-home.svg
+  content/branding/chrome-pages.css
+  content/branding/Inter-Regular.otf
+  content/branding/Inter-Medium.otf
+  content/branding/Inter-SemiBold.otf
+  content/branding/Inter-Bold.otf
+  content/branding/Inter-LICENSE.txt
+  content/branding/silk.css
+  content/branding/silk.js
+  content/branding/welcome.css
+  content/branding/welcome.js
+  content/branding/welcome.xhtml
+  content/branding/game/index.html          (../game/index.html)
+  content/branding/game/game.css            (../game/game.css)
+  content/branding/game/game.js             (../game/game.js)
+  content/branding/game/sound.js            (../game/sound.js)

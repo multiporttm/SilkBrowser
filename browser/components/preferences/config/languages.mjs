@@ -867,7 +867,7 @@ SettingGroupManager.registerGroups({
     inProgress: true,
     l10nId: "browser-language-heading",
     headingLevel: 2,
-    iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
+    iconSrc: "chrome://global/skin/icons/info.svg",
     items: [
       {
         id: "browserLanguagePreferred",

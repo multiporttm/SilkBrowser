@@ -250,7 +250,7 @@ var gCurrentHistoryEntryId = null;
 const CONFIG_PANES = Object.freeze({
   about: {
     l10nId: "about-firefox-header",
-    iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
+    iconSrc: "chrome://global/skin/icons/info.svg",
     groupIds: ["updates", "support", "newsletter"],
     module: "chrome://browser/content/preferences/config/about-firefox.mjs",
     visible: () => srdSectionPrefs.all,
@@ -623,7 +623,7 @@ function init_all() {
     ) {
       SettingPaneManager.registerPane("browserIcon", {
         parent: "appearance",
-        iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
+        iconSrc: "chrome://global/skin/icons/info.svg",
         l10nId: "appearance-browser-icon-subpage-title",
         groupIds: ["browserIconBasic", "browserIconBonus"],
         module: "chrome://browser/content/preferences/config/browser-icon.mjs",
@@ -1174,7 +1174,17 @@ function appendSearchKeywords(aId, keywords) {
 }
 
 function maybeDisplayPoliciesNotice() {
-  if (Services.policies.status == Services.policies.ACTIVE) {
+  // Policies that ship with the browser as its own defaults don't make it
+  // managed by anyone.
+  let bundled = Services.prefs
+    .getStringPref("browser.policies.bundled", "")
+    .split(",");
+  if (
+    Services.policies.status == Services.policies.ACTIVE &&
+    Object.keys(Services.policies.getActivePolicies()).some(
+      name => !bundled.includes(name)
+    )
+  ) {
     document
       .getElementById("policies-container-content")
       .removeAttribute("hidden");

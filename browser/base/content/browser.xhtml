@@ -59,6 +59,13 @@
     href="chrome://global/content/resistfingerprinting/letterboxing.css"
   />
 
+#ifdef SILK
+  <link rel="stylesheet" href="chrome://branding/content/silk.css" />
+  <link rel="stylesheet" href="chrome://branding/content/fonts.css" />
+  <link rel="localization" href="branding/silk.ftl"/>
+  <script src="chrome://branding/content/silk.js"></script>
+#endif
+
   <link rel="localization" href="branding/brand.ftl"/>
   <link rel="localization" href="browser/allTabsMenu.ftl"/>
   <link rel="localization" href="browser/appmenu.ftl"/>

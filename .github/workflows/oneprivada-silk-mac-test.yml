@@ -1,0 +1,25 @@
+# Shows which of GitHub's Mac machines are picking up jobs right now.
+name: OnePrivada Silk Mac machine test
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - multiport/hopeful-heisenberg-yulvgx
+    paths:
+      - .github/workflows/oneprivada-silk-mac-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    name: ${{ matrix.machine }}
+    if: github.repository == 'multiporttm/SilkBrowser'
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-26, macos-26-intel, macos-15, macos-15-intel, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 5
+    steps:
+      - run: sw_vers && uname -m && sysctl -n hw.ncpu hw.memsize && df -h .

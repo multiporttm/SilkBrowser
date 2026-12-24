@@ -1,0 +1,18 @@
+{
+  "policies": {
+    "DisableFirefoxStudies": true,
+    "DisableTelemetry": true,
+    "AppUpdateURL": "https://github.com/multiporttm/SilkBrowser/releases/latest/download/update-%BUILD_TARGET%.xml",
+    "EnableTrackingProtection": {
+      "Category": "strict"
+    },
+    "SearchEngines": {
+      "Default": "DuckDuckGo"
+    },
+    "ExtensionSettings": {
+      "uBlock0@raymondhill.net": {
+        "private_browsing": true
+      }
+    }
+  }
+}

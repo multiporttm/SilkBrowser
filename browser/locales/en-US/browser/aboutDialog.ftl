@@ -36,9 +36,9 @@ update-failed = Update failed. <label data-l10n-name="failed-link">Download the 
 update-failed-main =
     Update failed. <a data-l10n-name="failed-link-main">Download the latest version</a>
 
-update-policy-disabled = Updates disabled by your organization
+update-policy-disabled = Updates are turned off in this build
 settings-update-policy-disabled =
-    .label = Updates disabled by your organization
+    .label = Updates are turned off in this build
 update-noUpdatesFound = { -brand-short-name } is up to date
 settings-update-no-updates-found =
     .label = { -brand-short-name } is up to date

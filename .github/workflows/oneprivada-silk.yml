@@ -1,0 +1,234 @@
+name: OnePrivada Silk installers
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - multiport/hopeful-heisenberg-yulvgx
+    paths:
+      - .github/workflows/oneprivada-silk.yml
+      - browser/branding/oneprivada-silk/**
+      - browser/config/mozconfigs/oneprivada-silk*
+      - browser/base/content/browser.xhtml
+      - browser/components/genai/**
+      - browser/installer/**
+      - tools/silk/release.txt
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oneprivada-silk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MOZCONFIG: browser/config/mozconfigs/oneprivada-silk-ci
+
+jobs:
+  windows:
+    name: Windows .exe
+    if: >-
+      github.repository == 'multiporttm/SilkBrowser' &&
+      !contains(github.event.head_commit.message, '[mac only]')
+    runs-on: windows-latest
+    timeout-minutes: 355
+    env:
+      MOZBUILD_STATE_PATH: C:\mb
+      MOZ_OBJDIR: D:/obj
+      MOZILLABUILD: C:\mozilla-build\
+      MSYSTEM: MSYS
+      MSYS2_PATH_TYPE: inherit
+      CHERE_INVOKING: "1"
+    steps:
+      - name: Keep Unix line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+      - name: Update Rust
+        run: rustup update stable && rustup default stable
+      - name: Install MozillaBuild
+        run: |
+          curl.exe -fsSLo MozillaBuildSetup.exe https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-Latest.exe
+          Start-Process -Wait .\MozillaBuildSetup.exe -ArgumentList '/S'
+          Remove-Item MozillaBuildSetup.exe
+      - name: Build and package
+        run: |
+          $env:PATH = "C:\mozilla-build\python3;C:\mozilla-build\python3\Scripts;C:\mozilla-build\bin;$env:PATH"
+          C:\mozilla-build\msys2\usr\bin\bash.exe -lc 'echo "mk_add_options MOZ_OBJDIR=$MOZ_OBJDIR" > mozconfig.ci && echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci && echo "ac_add_options --disable-maintenance-service" >> mozconfig.ci && export MOZCONFIG=mozconfig.ci && ./mach --no-interactive build && ./mach --no-interactive package'
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-windows
+          path: D:/obj/dist/**/*.installer.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-windows-update
+          path: D:/obj/dist/*.win64.zip
+          if-no-files-found: error
+
+  macos:
+    name: macOS .dmg (Apple Silicon)
+    if: github.repository == 'multiporttm/SilkBrowser'
+    # GitHub's Intel Mac, building for Apple Silicon: its Apple Silicon machines
+    # have not been picking up jobs.
+    runs-on: macos-26-intel
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update Rust
+        run: |
+          rustup update stable && rustup default stable
+          rustup target add aarch64-apple-darwin
+      # The image does not ship the SDK the tree needs, so take it from Apple.
+      # Apple removes old releases: the 27.2 one in
+      # taskcluster/kinds/toolchain/macos-sdk.yml now answers 403.
+      - name: Download the macOS SDK
+        env:
+          SDK_URL: https://swcdn.apple.com/content/downloads/08/36/142-28105-A_F0FG4R1Z8A/izhlhjech0hbdntjjczgxtbxekul3hbw4l/CLTools_macOSNMOS_SDK.pkg
+          SDK_SHA512: 7f35eb3f73b74a8ec729568a4df39e68d7d917da2be21c96c518308c7da9cf3cc10dc20160b00558462423a5040fcac66988b0457c05aaa101df700d45390998
+        run: |
+          ./mach python taskcluster/scripts/misc/unpack-sdk.py "$SDK_URL" "$SDK_SHA512" \
+            Library/Developer/CommandLineTools/SDKs/MacOSX27.3.sdk "$PWD/MacOSX.sdk"
+          test -f MacOSX.sdk/SDKSettings.plist
+      - name: Build and package
+        run: |
+          echo "mk_add_options MOZ_OBJDIR=$PWD/obj-ls" > mozconfig.ci
+          echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci
+          echo "ac_add_options --with-macos-sdk=$PWD/MacOSX.sdk" >> mozconfig.ci
+          echo "ac_add_options --target=aarch64-apple-darwin" >> mozconfig.ci
+          export MOZCONFIG=$PWD/mozconfig.ci
+          ./mach --no-interactive build
+          ./mach --no-interactive package
+      - name: Keep the unsigned package in case a later step fails
+        uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-macos-unsigned-tar
+          path: obj-ls/dist/*.mac.tar
+          if-no-files-found: error
+      # With a Developer ID in the secrets (tools/silk/mac-signing.md) the app is
+      # signed and notarized. Without one it gets a free ad-hoc signature, since
+      # Apple Silicon reports an unsigned app as damaged.
+      - name: Sign and make the dmg
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -eo pipefail
+          mkdir unpacked stage
+          tar -xf obj-ls/dist/*.mac.tar -C unpacked
+          app=$(find unpacked -maxdepth 3 -type d -name '*.app' | head -1)
+          test -n "$app"
+          cp -R "$app" stage/
+          app=$(echo stage/*.app)
+
+          notarize() {
+            xcrun notarytool submit "$1" --key "$RUNNER_TEMP/api.p8" \
+              --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" \
+              --wait --timeout 1h | tee "$RUNNER_TEMP/notary.log"
+            grep -q "status: Accepted" "$RUNNER_TEMP/notary.log"
+          }
+
+          if [ -n "$MAC_CERT_P12" ]; then
+            keychain=$RUNNER_TEMP/signing.keychain-db
+            password=$(openssl rand -hex 24)
+            trap 'security delete-keychain "$keychain"; rm -f "$RUNNER_TEMP"/{cert.p12,api.p8}' EXIT
+            (umask 077
+              printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+              printf '%s\n' "$APPLE_API_KEY" > "$RUNNER_TEMP/api.p8")
+            security create-keychain -p "$password" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            security import "$RUNNER_TEMP/cert.p12" -k "$keychain" \
+              -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: \
+              -s -k "$password" "$keychain" > /dev/null
+            security list-keychains -d user -s "$keychain" login.keychain-db
+            identity=$(security find-identity -v -p codesigning "$keychain" |
+              sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)
+            test -n "$identity"
+            MOZCONFIG=$PWD/mozconfig.ci ./mach macos-sign -v -a "$app" -s "$identity" \
+              -c release -e production-without-restricted
+            ditto -c -k --keepParent "$app" "$RUNNER_TEMP/app.zip"
+            notarize "$RUNNER_TEMP/app.zip"
+            xcrun stapler staple "$app"
+          else
+            codesign --force --deep --sign - "$app"
+          fi
+          codesign --verify --deep --strict "$app"
+
+          tar -C stage -cf silk-mac-app.tar .
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "OnePrivada Silk" -srcfolder stage -format UDZO OnePrivadaSilk-arm64.dmg
+          if [ -n "$MAC_CERT_P12" ]; then
+            codesign --sign "$identity" --timestamp OnePrivadaSilk-arm64.dmg
+            notarize OnePrivadaSilk-arm64.dmg
+            xcrun stapler staple OnePrivadaSilk-arm64.dmg
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-macos
+          path: OnePrivadaSilk-arm64.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-macos-update
+          path: silk-mac-app.tar
+          if-no-files-found: error
+
+  # Publishes a release, and with it the update, whenever the number in
+  # tools/silk/release.txt has no release yet.
+  release:
+    name: Publish release and update
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            browser/branding/oneprivada-silk
+            modules/libmar
+            other-licenses/nsis/Contrib/CityHash
+            tools/silk
+            tools/update-packaging
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Sign and publish
+        env:
+          SILK_UPDATE_KEY: ${{ secrets.SILK_UPDATE_KEY }}
+        run: |
+          release=$(cat tools/silk/release.txt)
+          tag=silk-$release
+          if [ -z "$SILK_UPDATE_KEY" ]; then
+            echo "::warning::Not published: the SILK_UPDATE_KEY secret is not set."
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Raise tools/silk/release.txt to publish."
+            exit 0
+          fi
+          (umask 077 && printf '%s\n' "$SILK_UPDATE_KEY" > "$RUNNER_TEMP/key.pem")
+          url=https://github.com/$GITHUB_REPOSITORY/releases/download/$tag
+          python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
+            --release "$release" --url-base "$url" --out out \
+            --target Darwin_aarch64-gcc3 \
+            --package artifacts/oneprivada-silk-macos-update/silk-mac-app.tar
+          python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
+            --release "$release" --url-base "$url" --out out \
+            --target WINNT_x86_64-msvc-x64 \
+            --package artifacts/oneprivada-silk-windows-update/*.zip
+          rm "$RUNNER_TEMP/key.pem"
+          cp artifacts/oneprivada-silk-macos/*.dmg out/
+          find artifacts/oneprivada-silk-windows -name '*.installer.exe' \
+            -exec cp {} out/OnePrivadaSilk-win64-setup.exe \;
+          gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "OnePrivada Silk $release" \
+            --notes "OnePrivada Silk $release"

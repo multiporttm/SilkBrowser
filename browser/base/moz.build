@@ -5,6 +5,9 @@
 with Files("**"):
     BUG_COMPONENT = ("Firefox", "General")
 
+if CONFIG["MOZ_BRANDING_DIRECTORY"] == "browser/branding/oneprivada-silk":
+    DEFINES["SILK"] = True
+
 SPHINX_TREES["sslerrorreport"] = "content/docs/sslerrorreport"
 
 with Files("content/docs/sslerrorreport/**"):

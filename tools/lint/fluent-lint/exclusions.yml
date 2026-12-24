@@ -135,6 +135,11 @@ ID02:
 # Check with the localization team for advice.
 CO01:
     messages:
+        # The browser look that copies Firefox is named after it.
+        - browser-look-firefox
+        # browser/branding/oneprivada-silk/locales/en-US/silk.ftl
+        - silk-look-heading
+        - silk-look-firefox
         # browser/branding/official/locales/en-US/brand.ftl
         - trademarkInfo
         # browser/addonNotifications.ftl
