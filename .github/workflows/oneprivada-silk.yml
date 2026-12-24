@@ -22,6 +22,8 @@ concurrency:
 
 env:
   MOZCONFIG: browser/config/mozconfigs/oneprivada-silk-ci
+  # mach's "Build complete" desktop notification hangs on GitHub's Macs.
+  MOZ_NOSPAM: 1
 
 jobs:
   windows:
