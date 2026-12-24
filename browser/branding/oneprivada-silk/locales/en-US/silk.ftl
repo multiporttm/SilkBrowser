@@ -15,12 +15,18 @@ silk-look-menu =
 
 silk-welcome-title = Welcome
 silk-welcome-heading = Welcome to { -brand-full-name }
-silk-welcome-blocking = uBlock Origin and strict tracking protection block ads, trackers and known scam sites.
+silk-welcome-blocking = Strict tracking protection blocks trackers and known scam sites. Add uBlock Origin to block ads.
 silk-welcome-search = Searches go to DuckDuckGo, and { -brand-short-name } sends no usage data about you.
 silk-welcome-ai = PortAI, a private AI chat, is in the sidebar.
 silk-welcome-start = Get started
 
 silk-addons-heading = Do you want these add-ons?
+silk-addon-ublock = uBlock Origin
+silk-addon-ublock-details = Blocks ads, trackers and scam pages. Recommended.
+silk-addon-proton-vpn = Proton VPN
+silk-addon-proton-vpn-details = Hides your IP address while you browse. Needs a Proton account.
+silk-addon-nordpass = NordPass
+silk-addon-nordpass-details = Saves and fills your passwords. Needs a Nord account.
 silk-addon-hello-new-tab = Hello New Tab
 silk-addon-hello-new-tab-details = A clean new tab page you can customize.
 silk-addon-textbit = TextBit for browsers

@@ -8,8 +8,9 @@ Mozilla.
 
 ## Features
 
-- **Blocking:** [uBlock Origin](https://github.com/gorhill/uBlock) is installed
-  on first run, and Firefox's tracking protection is set to Strict.
+- **Blocking:** Firefox's tracking protection is set to Strict, and the
+  first-run screen offers [uBlock Origin](https://github.com/gorhill/uBlock),
+  already ticked.
 - **Private defaults:** DuckDuckGo search without search suggestions, HTTPS-Only
   Mode, Global Privacy Control, DNS over HTTPS with a system fallback, telemetry
   and studies off, and no sponsored content.
@@ -17,7 +18,8 @@ Mozilla.
   under Settings → Appearance → Browser look.
 - **PortAI in the sidebar:** AI chat from
   [portai.multiportllc.com](https://portai.multiportllc.com/).
-- **Optional add-ons:** the first-run screen offers TextBit and Hello New Tab.
+- **Optional add-ons:** the first-run screen also offers Proton VPN, NordPass,
+  TextBit and Hello New Tab.
 - **Forget and Screenshot buttons:** clear your last five minutes, two hours or
   day, or capture a page, from the toolbar.
 - **Floating video:** a playing video follows you when you switch tabs.
