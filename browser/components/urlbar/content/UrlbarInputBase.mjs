@@ -1306,6 +1306,8 @@ ${
         // If we are showing the URI of a pending load, set proxystate to
         // invalid because the site identity refers to the currently loaded site.
         !showingPendingLoad &&
+        // An add-on's new tab page shows no "Extension (name)" label.
+        !(!value && uri.spec == this.browserWindow.BROWSER_NEW_TAB_URL) &&
         (!this.#canHandleAsBlankPage(uri.spec) ||
           lazy.ExtensionUtils.isExtensionUrl(uri) ||
           isInitialPageControlledByWebContent);
