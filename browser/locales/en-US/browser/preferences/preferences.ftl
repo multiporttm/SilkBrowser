@@ -2145,7 +2145,7 @@ browser-look-edge =
 browser-look-safari =
     .label = Safari look
 browser-look-firefox =
-    .label = { -brand-short-name } look
+    .label = Firefox look
 
 browser-theme-manage-link =
     .label = Manage { -brand-short-name } themes
