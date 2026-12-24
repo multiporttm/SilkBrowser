@@ -10,7 +10,7 @@ Mozilla.
 
 - **Blocking:** Firefox's tracking protection is set to Strict, and the
   first-run screen offers [uBlock Origin](https://github.com/gorhill/uBlock),
-  already ticked.
+  already ticked. NordPass is ticked too.
 - **Private defaults:** DuckDuckGo search without search suggestions, HTTPS-Only
   Mode, Global Privacy Control, DNS over HTTPS with a system fallback, telemetry
   and studies off, and no sponsored content.
