@@ -87,6 +87,9 @@ pref("browser.pageAlias", "com.surf/8bitgame=resource://silk-game/index.html");
 // The Silk website answers to this address inside Silk.
 pref("browser.siteAlias", "silk.oneprivada.me=silk-browser.pages.dev");
 
+// A playing video moves into a floating window when you switch tabs.
+pref("media.videocontrols.picture-in-picture.enable-when-switching-tabs.enabled", true);
+
 // Use less memory, for machines with 8 GB of RAM.
 pref("dom.ipc.processPrelaunch.fission.number", 1);
 pref("dom.ipc.processCount", 4);

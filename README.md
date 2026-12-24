@@ -18,6 +18,10 @@ Mozilla.
 - **PortAI in the sidebar:** AI chat from
   [portai.multiportllc.com](https://portai.multiportllc.com/).
 - **Optional add-ons:** the first-run screen offers TextBit and Hello New Tab.
+- **Forget and Screenshot buttons:** clear your last five minutes, two hours or
+  day, or capture a page, from the toolbar.
+- **Floating video:** a playing video follows you when you switch tabs.
+- **8-Bit Challenge:** built in at `com.surf/8bitgame`.
 - **Lighter on memory:** fewer processes and a smaller cache, for 8 GB machines.
 - **`com.surf/` addresses:** internal pages such as `com.surf/preferences` are
   shown in place of `about:` pages.

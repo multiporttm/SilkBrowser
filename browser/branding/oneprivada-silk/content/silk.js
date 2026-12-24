@@ -46,6 +46,19 @@
       reload ? reload.position + 1 : 0
     );
   };
+
+  // Added once, so a button the user removes stays removed.
+  const addExtraButtons = () => {
+    if (Services.prefs.getBoolPref("silk.buttons.added", false)) {
+      return;
+    }
+    for (const id of ["screenshot-button", "panic-button"]) {
+      if (!CustomizableUI.getPlacementOfWidget(id)) {
+        CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR);
+      }
+    }
+    Services.prefs.setBoolPref("silk.buttons.added", true);
+  };
   const open = (query = "") => window.gDialogBox.open(DIALOG + query);
 
   const onStartup = subject => {
@@ -61,6 +74,7 @@
     document.getElementById("menu_ToolsPopup").append(item);
 
     addHomeButton();
+    addExtraButtons();
     Services.prefs.addObserver(PREF, addHomeButton);
 
     if (
