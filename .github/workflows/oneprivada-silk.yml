@@ -103,11 +103,11 @@ jobs:
           export MOZCONFIG=$PWD/mozconfig.ci
           ./mach --no-interactive build
           ./mach --no-interactive package
-      - name: Keep the unsigned package in case a later step fails
+      - name: Keep the unsigned disk image in case a later step fails
         uses: actions/upload-artifact@v4
         with:
-          name: oneprivada-silk-macos-unsigned-tar
-          path: obj-ls/dist/*.mac.tar
+          name: oneprivada-silk-macos-unsigned
+          path: obj-ls/dist/*.mac.dmg
           if-no-files-found: error
       # With a Developer ID in the secrets (tools/silk/mac-signing.md) the app is
       # signed and notarized. Without one it gets a free ad-hoc signature, since
@@ -121,11 +121,12 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -eo pipefail
-          mkdir unpacked stage
-          tar -xf obj-ls/dist/*.mac.tar -C unpacked
-          app=$(find unpacked -maxdepth 3 -type d -name '*.app' | head -1)
+          mkdir mounted stage
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mounted" obj-ls/dist/*.mac.dmg
+          app=$(find mounted -maxdepth 1 -type d -name '*.app' | head -1)
           test -n "$app"
-          cp -R "$app" stage/
+          ditto "$app" "stage/$(basename "$app")"
+          hdiutil detach "$PWD/mounted"
           app=$(echo stage/*.app)
 
           notarize() {
