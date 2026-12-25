@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The Silk account on this computer. While signed in, text sent from the
-// account's phone is copied to the clipboard here. It arrives encrypted with a
+// The Silk account on this computer. While signed in, text or a picture sent
+// from the account's phone is copied to the clipboard here. It arrives encrypted with a
 // key derived from the password, which the server never receives.
 
 import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
@@ -50,19 +50,19 @@ async function derive(username, password) {
   };
 }
 
+const serverUrl = path =>
+  Services.prefs.getStringPref(SERVER_PREF) + "/api/" + path;
+
 async function request(path, { token, body } = {}) {
-  const response = await fetch(
-    Services.prefs.getStringPref(SERVER_PREF) + "/api/" + path,
-    {
-      method: body ? "POST" : "GET",
-      credentials: "omit",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token && { Authorization: "Bearer " + token }),
-      },
-      body: body && JSON.stringify(body),
-    }
-  );
+  const response = await fetch(serverUrl(path), {
+    method: body ? "POST" : "GET",
+    credentials: "omit",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token && { Authorization: "Bearer " + token }),
+    },
+    body: body && JSON.stringify(body),
+  });
   const result = await response.json();
   if (!response.ok) {
     throw new Error(result.error);
@@ -142,22 +142,31 @@ export const SilkAccount = {
     }
     try {
       const seen = Services.prefs.getStringPref(SEEN_PREF, "0");
-      const { clip } = await request("clip?after=" + seen, account);
-      if (clip) {
-        await this._copy(clip, account.key);
-        Services.prefs.setStringPref(SEEN_PREF, String(clip.seq));
-      }
-    } catch (error) {
-      if (error.message == "signed-out") {
+      const response = await fetch(serverUrl("clip?after=" + seen), {
+        credentials: "omit",
+        headers: { Authorization: "Bearer " + account.token },
+      });
+      if (response.status == 401) {
         await this._forget();
         return;
       }
+      if (response.status == 200) {
+        const data = await response.text();
+        // Recorded first, so one that can't be read isn't fetched every time.
+        Services.prefs.setStringPref(
+          SEEN_PREF,
+          response.headers.get("X-Clip-Seq")
+        );
+        await this._copy(data, account.key);
+      }
+    } catch (error) {
       console.error(error);
     }
     this._schedule(POLL_MS);
   },
 
-  async _copy({ iv, data }, key) {
+  async _copy(data, key) {
+    const bytes = unbase64(data);
     const cryptoKey = await crypto.subtle.importKey(
       "raw",
       unbase64(key),
@@ -165,17 +174,42 @@ export const SilkAccount = {
       false,
       ["decrypt"]
     );
-    const text = new TextDecoder().decode(
+    const plain = new Uint8Array(
       await crypto.subtle.decrypt(
-        { name: "AES-GCM", iv: unbase64(iv) },
+        { name: "AES-GCM", iv: bytes.subarray(0, 12) },
         cryptoKey,
-        unbase64(data)
+        bytes.subarray(12)
       )
     );
-    Cc["@mozilla.org/widget/clipboardhelper;1"]
-      .getService(Ci.nsIClipboardHelper)
-      .copyString(text);
+    // The type, a newline, then the content.
+    const split = plain.indexOf(10);
+    const type = new TextDecoder().decode(plain.subarray(0, split));
+    const content = plain.slice(split + 1);
+    if (type.startsWith("image/")) {
+      this._copyImage(content, type);
+    } else {
+      Cc["@mozilla.org/widget/clipboardhelper;1"]
+        .getService(Ci.nsIClipboardHelper)
+        .copyString(new TextDecoder().decode(content));
+    }
     this._announce();
+  },
+
+  _copyImage(content, type) {
+    const image = Cc["@mozilla.org/image/tools;1"]
+      .getService(Ci.imgITools)
+      .decodeImageFromArrayBuffer(content.buffer, type);
+    const transferable = Cc[
+      "@mozilla.org/widget/transferable;1"
+    ].createInstance(Ci.nsITransferable);
+    transferable.init(null);
+    transferable.addDataFlavor("application/x-moz-nativeimage");
+    transferable.setTransferData("application/x-moz-nativeimage", image);
+    Services.clipboard.setData(
+      transferable,
+      null,
+      Services.clipboard.kGlobalClipboard
+    );
   },
 
   async _announce() {

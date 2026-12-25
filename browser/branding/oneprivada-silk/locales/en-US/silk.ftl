@@ -38,7 +38,7 @@ silk-addons-failed = Some add-ons couldn’t be downloaded. Try again, or choose
 
 silk-account-title = Silk account
 silk-account-heading = Silk account
-silk-account-intro = Sign in to copy text from your phone to this computer. Make an account here or on the Silk website. No email is needed, and a forgotten password can’t be reset.
+silk-account-intro = Sign in to copy text and pictures from your phone to this computer. Make an account here or on the Silk website. No email is needed, and a forgotten password can’t be reset.
 silk-account-username =
     .placeholder = Username
     .aria-label = Username
@@ -49,7 +49,7 @@ silk-account-sign-in = Sign in
 silk-account-create = Create account
 silk-account-sign-out = Sign out
 silk-account-signed-in = Signed in as { $username }
-silk-account-how = On your phone, open silk.oneprivada.me/iOS/, paste some text and send it. While Silk is open here, the text is copied to this computer’s clipboard.
+silk-account-how = On your phone, open silk.oneprivada.me/iOS/, and send some text or a picture. While Silk is open here, it’s copied to this computer’s clipboard.
 silk-account-working = Working…
 silk-account-name-taken = That username is taken.
 silk-account-wrong-login = Wrong username or password.
