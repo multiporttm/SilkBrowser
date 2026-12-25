@@ -1,0 +1,20 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* Inter on Silk's own pages. Websites keep their fonts. */
+@import url("chrome://branding/content/inter.css");
+
+@media (-moz-platform: windows) {
+  @-moz-document regexp("about:(?!blank|srcdoc).*"), url-prefix("resource://silk-game/")
+  {
+    :root,
+    body,
+    button,
+    input,
+    select,
+    textarea {
+      font-family: "Silk Inter", "Segoe UI", sans-serif !important;
+    }
+  }
+}
