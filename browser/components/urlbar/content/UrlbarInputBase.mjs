@@ -164,6 +164,18 @@ function parseMarkupToFragment(markup) {
 }
 
 /**
+ * The address a built-in page is shown under, from "browser.pageAlias".
+ *
+ * @param {string} spec
+ */
+const shownAddress = spec =>
+  Services.prefs
+    .getStringPref("browser.pageAlias", "")
+    .split(",")
+    .map(entry => entry.split("="))
+    .find(([, target]) => spec == target)?.[0];
+
+/**
  * Implements the text input part of search access points. Each access point
  * extends this class (e.g. `UrlbarInput`, `SearchbarInput`).
  */
@@ -1131,12 +1143,7 @@ ${
         if (real && uri.schemeIs("https") && uri.asciiHost == real) {
           value = value.replace(real, shown);
         }
-        let [page, target] = Services.prefs
-          .getStringPref("browser.pageAlias", "")
-          .split("=");
-        if (uri.spec == target) {
-          value = page;
-        }
+        value = shownAddress(uri.spec) ?? value;
       }
       valid =
         // If we update the URI while restoring a session, set the proxyState to

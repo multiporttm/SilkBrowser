@@ -82,7 +82,10 @@ pref("browser.policies.bundled", "DisableFirefoxStudies,DisableTelemetry,AppUpda
 pref("silk.lookPicker", true);
 
 // The built-in game.
-pref("browser.pageAlias", "com.surf/8bitgame=resource://silk-game/index.html");
+pref("browser.pageAlias", "com.surf/8bitgame=resource://silk-game/index.html,com.silk/login=chrome://branding/content/account.xhtml,com.surf/login=chrome://branding/content/account.xhtml");
+
+// Where the Silk account lives.
+pref("silk.account.server", "https://silk-browser.pages.dev");
 
 // The Silk website answers to this address inside Silk.
 pref("browser.siteAlias", "silk.oneprivada.me=silk-browser.pages.dev");

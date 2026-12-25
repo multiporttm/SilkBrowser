@@ -62,6 +62,20 @@
     }
     Services.prefs.setBoolPref("silk.buttons.added", true);
   };
+  const addAccountMenu = () => {
+    const item = document.createXULElement("toolbarbutton");
+    item.id = "appMenu-silk-account-button";
+    item.className = "subviewbutton";
+    document.l10n.setAttributes(item, "silk-account-menu");
+    item.addEventListener("command", () =>
+      window.openTrustedLinkIn("chrome://branding/content/account.xhtml", "tab")
+    );
+    window.PanelMultiView.getViewNode(
+      document,
+      "appMenu-settings-button"
+    )?.before(item);
+  };
+
   const open = (query = "") => window.gDialogBox.open(DIALOG + query);
 
   const onStartup = subject => {
@@ -78,6 +92,10 @@
 
     addHomeButton();
     addExtraButtons();
+    addAccountMenu();
+    ChromeUtils.importESModule(
+      "chrome://branding/content/SilkAccount.sys.mjs"
+    ).SilkAccount.start();
     Services.prefs.addObserver(PREF, addHomeButton);
 
     if (
