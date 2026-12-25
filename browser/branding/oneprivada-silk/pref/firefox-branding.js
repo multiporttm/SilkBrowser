@@ -36,7 +36,7 @@ pref("privacy.globalprivacycontrol.enabled", true);
 pref("dom.security.https_only_mode", true);
 // DNS over HTTPS, falling back to the system resolver.
 pref("network.trr.mode", 2);
-pref("browser.search.suggest.enabled", false);
+pref("browser.search.suggest.enabled", true);
 pref("browser.urlbar.speculativeConnect.enabled", false);
 pref("network.prefetch-next", false);
 pref("network.dns.disablePrefetch", true);

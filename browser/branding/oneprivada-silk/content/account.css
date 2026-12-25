@@ -20,7 +20,7 @@ main {
     width: 96px;
   }
 
-  input {
+  input:not([type="checkbox"]) {
     box-sizing: border-box;
     width: 100%;
     margin-block: var(--space-xsmall);
@@ -30,6 +30,11 @@ main {
   [hidden] {
     display: none;
   }
+}
+
+label {
+  display: block;
+  margin-block-end: var(--space-large);
 }
 
 .actions {
