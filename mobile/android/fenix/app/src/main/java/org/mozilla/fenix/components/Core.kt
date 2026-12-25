@@ -131,6 +131,7 @@ import org.mozilla.fenix.historymetadata.DefaultHistoryMetadataService
 import org.mozilla.fenix.historymetadata.HistoryMetadataMiddleware
 import org.mozilla.fenix.historymetadata.HistoryMetadataService
 import org.mozilla.fenix.home.topsites.FenixDefaultTopSitesProvider
+import org.mozilla.fenix.longfox.LongFoxFeature
 import org.mozilla.fenix.media.MediaSessionService
 import org.mozilla.fenix.nimbus.BaselineFpp
 import org.mozilla.fenix.nimbus.FingerprintingProtection
@@ -141,7 +142,7 @@ import org.mozilla.fenix.settings.advanced.getSelectedLocale
 import org.mozilla.fenix.settings.downloads.DownloadLocationManager
 import org.mozilla.fenix.share.DefaultSentFromFirefoxManager
 import org.mozilla.fenix.share.DefaultSentFromStorage
-import org.mozilla.fenix.share.SaveToPdfMiddleware
+import org.mozilla.fenix.share.SaveToPDFMiddleware
 import org.mozilla.fenix.summarization.FenixSummarizationSettingsBinding
 import org.mozilla.fenix.summarization.eligibility.DefaultSummarizationEligibilityChecker
 import org.mozilla.fenix.summarization.eligibility.SummarizationEligibilityChecker
@@ -180,9 +181,8 @@ class Core(
                 automaticFontSizeAdjustment = context.components.settings.shouldUseAutoSize,
                 fontInflationEnabled = context.components.settings.shouldUseAutoSize,
                 suspendMediaWhenInactive = false,
-                pictureInPictureWindowAvailable = context.components.settings.isPictureInPictureWindowAvailable,
                 forceUserScalableContent = context.components.settings.forceEnableZoom,
-                loginAutofillEnabled = context.components.settings.shouldAutofillLoginsWithoutPrompt,
+                loginAutofillEnabled = context.components.settings.shouldAutofillLogins,
                 creditCardSecurityCodeEnabled = context.components.settings.isCreditCardSecurityCodeEnabled,
                 enterpriseRootsEnabled = context.components.settings.allowThirdPartyRootCerts,
                 clearColor =
@@ -397,7 +397,7 @@ class Core(
                 HistoryMetadataMiddleware(historyMetadataService),
                 ProtectionsDashboardMiddleware(protectionsStorage),
                 SessionPrioritizationMiddleware(),
-                SaveToPdfMiddleware(context),
+                SaveToPDFMiddleware(context),
                 FxSuggestFactsMiddleware(),
                 FileUploadsDirCleanerMiddleware(fileUploadsDirCleaner),
                 DesktopModeMiddleware(repository = DefaultDesktopModeRepository(context = context)),
@@ -458,9 +458,7 @@ class Core(
                 )
 
                 MediaSessionFeature(context, MediaSessionService::class.java, this).start()
-                if (context.components.settings.isPictureInPictureWindowAvailable) {
-                    PictureInPictureWindowFeature(context, this, PictureInPictureActivity::class.java).start()
-                }
+                PictureInPictureWindowFeature(context, this, PictureInPictureActivity::class.java).start()
                 CarUxRestrictionsFeature(
                         applicationContext = context,
                         store = this,
@@ -726,6 +724,8 @@ class Core(
     val summarizationEligibilityChecker: SummarizationEligibilityChecker by lazy {
         DefaultSummarizationEligibilityChecker()
     }
+
+    val longFoxFeature by lazy { LongFoxFeature() }
 
     /**
      * Regular Shared Preferences. Any values previously encrypted by [SecureAbove22Preferences] are migrated on first

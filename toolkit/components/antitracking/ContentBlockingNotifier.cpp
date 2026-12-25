@@ -74,6 +74,8 @@ void ReportUnblockingToConsole(
             break;
 
           case ContentBlockingNotifier::eOpenerAfterUserInteraction:
+            [[fallthrough]];
+          case ContentBlockingNotifier::eOpener:
             messageWithSameOrigin = "CookieAllowedForOriginByHeuristic";
             break;
         }

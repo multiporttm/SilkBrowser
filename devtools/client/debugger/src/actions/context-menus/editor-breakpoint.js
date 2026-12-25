@@ -78,7 +78,7 @@ export function showEditorEditBreakpointContextMenu(event, breakpoint) {
     );
     items.push(logPointItem(breakpoint, selectedLocation, dispatch));
 
-    showMenu(event, items);
+    showMenu(event, items, { accesskeyConflictsBug: 2073896 });
   };
 }
 
@@ -90,7 +90,7 @@ export function showEditorCreateBreakpointContextMenu(
   return async ({ dispatch }) => {
     const items = createBreakpointItems(location, lineText, dispatch);
 
-    showMenu(event, items);
+    showMenu(event, items, { accesskeyConflictsBug: 2073896 });
   };
 }
 
@@ -112,7 +112,8 @@ export function createBreakpointItems(location, lineText, dispatch) {
 
 const addBreakpointItem = (location, dispatch) => ({
   id: "node-menu-add-breakpoint",
-  l10nID: "debugger-editor-add-breakpoint",
+  label: L10N.getStr("editor.addBreakpoint"),
+  accesskey: L10N.getStr("shortcuts.toggleBreakpoint.accesskey"),
   disabled: false,
   click: () => dispatch(addBreakpoint(location)),
   accelerator: stringifyFromElectronKey(L10N.getStr("toggleBreakpoint.key")),
@@ -120,7 +121,8 @@ const addBreakpointItem = (location, dispatch) => ({
 
 const removeBreakpointItem = (breakpoint, dispatch) => ({
   id: "node-menu-remove-breakpoint",
-  l10nID: "debugger-editor-remove-breakpoint",
+  label: L10N.getStr("editor.removeBreakpoint"),
+  accesskey: L10N.getStr("shortcuts.toggleBreakpoint.accesskey"),
   disabled: false,
   click: () => dispatch(removeBreakpoint(breakpoint)),
   accelerator: stringifyFromElectronKey(L10N.getStr("toggleBreakpoint.key")),
@@ -128,20 +130,22 @@ const removeBreakpointItem = (breakpoint, dispatch) => ({
 
 const addConditionalBreakpointItem = (location, dispatch) => ({
   id: "node-menu-add-conditional-breakpoint",
-  l10nID: "debugger-editor-add-condition",
+  label: L10N.getStr("editor.addConditionBreakpoint"),
   accelerator: stringifyFromElectronKey(
     L10N.getStr("toggleCondPanel.breakpoint.key")
   ),
+  accesskey: L10N.getStr("editor.addConditionBreakpoint.accesskey"),
   disabled: false,
   click: () => dispatch(openConditionalPanel(location)),
 });
 
 const editConditionalBreakpointItem = (location, dispatch) => ({
   id: "node-menu-edit-conditional-breakpoint",
-  l10nID: "debugger-editor-edit-condition",
+  label: L10N.getStr("editor.editConditionBreakpoint"),
   accelerator: stringifyFromElectronKey(
     L10N.getStr("toggleCondPanel.breakpoint.key")
   ),
+  accesskey: L10N.getStr("editor.addConditionBreakpoint.accesskey"),
   disabled: false,
   click: () => dispatch(openConditionalPanel(location)),
 });
@@ -157,7 +161,8 @@ const conditionalBreakpointItem = (breakpoint, location, dispatch) => {
 
 const addLogPointItem = (location, dispatch) => ({
   id: "node-menu-add-log-point",
-  l10nID: "debugger-add-log-point",
+  label: L10N.getStr("editor.addLogPoint"),
+  accesskey: L10N.getStr("editor.addLogPoint.accesskey"),
   disabled: false,
   click: () => dispatch(openConditionalPanel(location, true)),
   accelerator: stringifyFromElectronKey(
@@ -167,7 +172,8 @@ const addLogPointItem = (location, dispatch) => ({
 
 const editLogPointItem = (location, dispatch) => ({
   id: "node-menu-edit-log-point",
-  l10nID: "debugger-edit-log-point",
+  label: L10N.getStr("editor.editLogPoint"),
+  accesskey: L10N.getStr("editor.editLogPoint.accesskey"),
   disabled: false,
   click: () => dispatch(openConditionalPanel(location, true)),
   accelerator: stringifyFromElectronKey(
@@ -191,6 +197,7 @@ const toggleDisabledBreakpointItem = (
   dispatch
 ) => {
   return {
+    accesskey: L10N.getStr("editor.disableBreakpoint.accesskey"),
     disabled: isLineBlackboxed(
       blackboxedRangesForSelectedSource,
       breakpoint.location.line,
@@ -200,11 +207,11 @@ const toggleDisabledBreakpointItem = (
     ...(breakpoint.disabled
       ? {
           id: "node-menu-enable-breakpoint",
-          l10nID: "debugger-editor-enable-breakpoint",
+          label: L10N.getStr("editor.enableBreakpoint"),
         }
       : {
           id: "node-menu-disable-breakpoint",
-          l10nID: "debugger-editor-disable-breakpoint",
+          label: L10N.getStr("editor.disableBreakpoint"),
         }),
   };
 };
@@ -214,7 +221,7 @@ const toggleDbgStatementItem = (location, breakpoint, dispatch) => {
     return {
       disabled: false,
       id: "node-menu-enable-dbgStatement",
-      l10nID: "debugger-pause-here",
+      label: L10N.getStr("breakpointMenuItem.enabledbg.label"),
       click: () =>
         dispatch(
           setBreakpointOptions(location, {
@@ -228,7 +235,7 @@ const toggleDbgStatementItem = (location, breakpoint, dispatch) => {
   return {
     disabled: false,
     id: "node-menu-disable-dbgStatement",
-    l10nID: "debugger-never-pause-here",
+    label: L10N.getStr("breakpointMenuItem.disabledbg.label"),
     click: () =>
       dispatch(
         setBreakpointOptions(location, {
@@ -241,7 +248,8 @@ const toggleDbgStatementItem = (location, breakpoint, dispatch) => {
 // ToDo: Only enable if there are more than one breakpoints on a line?
 const removeBreakpointsOnLineItem = (location, dispatch) => ({
   id: "node-menu-remove-breakpoints-on-line",
-  l10nID: "debugger-editor-remove-breakpoints-on-line",
+  label: L10N.getStr("breakpointMenuItem.removeAllAtLine.label"),
+  accesskey: L10N.getStr("breakpointMenuItem.removeAllAtLine.accesskey"),
   disabled: false,
   click: () =>
     dispatch(removeBreakpointsAtLine(location.source, location.line)),
@@ -254,7 +262,8 @@ const enableBreakpointsOnLineItem = (
   dispatch
 ) => ({
   id: "node-menu-remove-breakpoints-on-line",
-  l10nID: "debugger-editor-enable-breakpoints-on-line",
+  label: L10N.getStr("breakpointMenuItem.enableAllAtLine.label"),
+  accesskey: L10N.getStr("breakpointMenuItem.enableAllAtLine.accesskey"),
   disabled: isLineBlackboxed(
     blackboxedRangesForSelectedSource,
     location.line,
@@ -266,7 +275,8 @@ const enableBreakpointsOnLineItem = (
 
 const disableBreakpointsOnLineItem = (location, dispatch) => ({
   id: "node-menu-remove-breakpoints-on-line",
-  l10nID: "debugger-editor-disable-breakpoints-on-line",
+  label: L10N.getStr("breakpointMenuItem.disableAllAtLine.label"),
+  accesskey: L10N.getStr("breakpointMenuItem.disableAllAtLine.accesskey"),
   disabled: false,
   click: () =>
     dispatch(disableBreakpointsAtLine(location.source, location.line)),

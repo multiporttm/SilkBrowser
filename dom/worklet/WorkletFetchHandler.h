@@ -6,13 +6,11 @@
 #define mozilla_dom_WorkletFetchHandler_h
 
 #include "js/Modules.h"  // JS::ModuleType
-#include "mozilla/dom/Promise.h"
+#include "mozilla/dom/PromiseNativeHandler.h"
 #include "mozilla/dom/RequestBinding.h"  // RequestCredentials
-#include "mozilla/dom/SafeRefPtr.h"
 #include "nsIStreamLoader.h"
 
 namespace mozilla::dom {
-class InternalResponse;
 class Worklet;
 struct WorkletOptions;
 class WorkletScriptHandler;
@@ -90,19 +88,24 @@ class StartFetchRunnable final : public Runnable {
 
 // WorkletScriptHandler is used to handle the result of fetching the module
 // script.
-class WorkletScriptHandler final : public nsIStreamLoaderObserver {
+class WorkletScriptHandler final : public PromiseNativeHandler,
+                                   public nsIStreamLoaderObserver {
  public:
   NS_DECL_THREADSAFE_ISUPPORTS
 
   WorkletScriptHandler(Worklet* aWorklet, nsIURI* aURI,
                        JS::ModuleType aModuleType);
 
-  void OnResponseAvailable(SafeRefPtr<InternalResponse> aResponse);
+  void ResolvedCallback(JSContext* aCx, JS::Handle<JS::Value> aValue,
+                        ErrorResult& aRv) override;
 
   NS_IMETHOD
   OnStreamComplete(nsIStreamLoader* aLoader, nsISupports* aContext,
                    nsresult aStatus, uint32_t aStringLen,
                    const uint8_t* aString) override;
+
+  void RejectedCallback(JSContext* aCx, JS::Handle<JS::Value> aValue,
+                        ErrorResult& aRv) override;
 
   void HandleFailure(nsresult aResult);
 

@@ -6,23 +6,16 @@ package org.mozilla.fenix.browser
 
 import android.content.Context
 import android.util.AttributeSet
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.doOnNextLayout
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import kotlin.math.min
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -31,6 +24,7 @@ import mozilla.components.browser.state.selector.getNormalOrPrivateTabs
 import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.browser.state.state.selectedOrDefaultSearchEngine
+import mozilla.components.browser.thumbnails.loader.ThumbnailLoader
 import mozilla.components.browser.toolbar.R as toolbarR
 import mozilla.components.compose.browser.toolbar.BrowserToolbar
 import mozilla.components.compose.browser.toolbar.NavigationBar
@@ -48,21 +42,17 @@ import mozilla.components.compose.browser.toolbar.store.ToolbarGravity
 import mozilla.components.concept.base.images.ImageLoadRequest
 import mozilla.components.concept.engine.utils.ABOUT_HOME_URL
 import mozilla.components.feature.summarize.R as summariesR
-import mozilla.components.lib.state.ext.observeAsComposableState
 import mozilla.components.support.ktx.android.view.toScope
 import mozilla.components.support.ktx.kotlin.applyRegistrableDomainSpan
 import mozilla.components.support.ktx.kotlin.isContentUrl
-import mozilla.components.support.ktx.util.UrlStringUtils
+import mozilla.components.support.ktx.util.URLStringUtils
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode.Normal
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode.Private
 import org.mozilla.fenix.components.menu.configuration.BrowserMenuConfiguration
-import org.mozilla.fenix.components.menu.customizedSectionsInfoIfEnabled
-import org.mozilla.fenix.components.menu.isMenuHighlightCustomizationRead
 import org.mozilla.fenix.components.toolbar.ToolbarPosition
-import org.mozilla.fenix.components.toolbar.gestures.ToolbarHorizontalGesturesHandler
-import org.mozilla.fenix.compose.ThumbnailImage
+import org.mozilla.fenix.databinding.TabPreviewBinding
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.isTallWindow
 import org.mozilla.fenix.ext.isWideWindow
@@ -74,8 +64,7 @@ import org.mozilla.fenix.theme.FirefoxTheme
 import org.mozilla.fenix.translations.TranslationsEnabledSettings
 
 /**
- * A 'dummy' view of a tab used by [ToolbarHorizontalGesturesHandler] to support switching tabs by swiping the address
- * bar.
+ * A 'dummy' view of a tab used by [ToolbarGestureHandler] to support switching tabs by swiping the address bar.
  *
  * The view is responsible for showing the preview and a dummy toolbar of the inactive tab during swiping.
  */
@@ -85,12 +74,15 @@ constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyle: Int = 0,
-) : AbstractComposeView(context, attrs, defStyle) {
+) : CoordinatorLayout(context, attrs, defStyle) {
+    private val binding = TabPreviewBinding.inflate(LayoutInflater.from(context), this)
+    private val thumbnailLoader = ThumbnailLoader(context.components.core.thumbnailStorage)
     private val appStore = context.components.appStore
     private val browserStore = context.components.core.store
     private val summarizationFeatureSettings = context.components.core.summarizeFeatureSettings
     private val translationsFeatureSettings = TranslationsEnabledSettings.dataStore(context)
 
+    private lateinit var mockToolbarView: View
     private val browserToolbarStore: BrowserToolbarStore by
         lazy(LazyThreadSafetyMode.NONE) {
             BrowserToolbarStore()
@@ -111,19 +103,6 @@ constructor(
         Homepage,
         Summarize,
     }
-
-    /**
-     * The tab and toolbar settings captured for a single preview. Identity equality makes a repeated preview of the
-     * same tab reload its thumbnail.
-     */
-    private class PreviewState(
-        val tab: TabSessionState,
-        val toolbarPosition: ToolbarPosition,
-        val isHomepageSearchBarEnabled: Boolean,
-        val shouldUseBottomToolbar: Boolean,
-    )
-
-    private var state by mutableStateOf<PreviewState?>(null)
 
     private data class ToolbarActionConfig(
         val action: ToolbarAction,
@@ -189,16 +168,10 @@ constructor(
                     drawableResId = iconsR.drawable.mozac_ic_more_vertical_round_24,
                     contentDescription = R.string.content_description_menu,
                     highlighted =
-                        context.components.menuCustomizationRepository.isMenuHighlightCustomizationRead(
-                            context.components.settings.isMenuCustomizationScreenEnabled
-                        ) &&
-                            BrowserMenuConfiguration.hasNotificationToShow(
-                                context.components.appStore.state.supportedMenuNotifications,
-                                context.components.menuCustomizationRepository.customizedMenuInfo.value,
-                                context.components.menuCustomizationRepository.customizedSectionsInfoIfEnabled(
-                                    context.components.settings.isMenuCustomizationScreenEnabled
-                                ),
-                            ),
+                        BrowserMenuConfiguration.hasNotificationToShow(
+                            context.components.appStore.state.supportedMenuNotifications,
+                            context.components.menuCustomizationRepository.customizedMenuInfo.value,
+                        ),
                     onClick = object : BrowserToolbarEvent {},
                 )
 
@@ -316,86 +289,30 @@ constructor(
     }
 
     init {
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        initializeView()
     }
 
-    @Composable
-    override fun Content() {
-        val state = state ?: return
+    @Suppress("LongMethod")
+    private fun initializeView() {
+        bindToolbar()
 
-        FirefoxTheme {
-            TabPreviewContent(state = state)
-        }
-    }
-
-    @Composable
-    private fun TabPreviewContent(state: PreviewState) {
-        val isToolbarAtTop = state.toolbarPosition == ToolbarPosition.TOP
-
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val thumbnailSize = min(constraints.maxWidth, constraints.maxHeight)
-
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (isToolbarAtTop) {
-                    TopToolbar(isHomepageSearchBarEnabled = state.isHomepageSearchBarEnabled)
-                }
-
-                Box(
-                    modifier =
-                        Modifier.fillMaxWidth().weight(1f).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                ) {
-                    key(state) {
-                        ThumbnailImage(
-                            request = ImageLoadRequest(state.tab.id, thumbnailSize, state.tab.content.private),
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.FillWidth,
-                            alignment = Alignment.TopCenter,
-                            fallbackContent = {},
-                        )
-                    }
-                }
-            }
-
-            BottomToolbar(
-                showBrowserToolbar = !isToolbarAtTop,
-                shouldUseBottomToolbar = state.shouldUseBottomToolbar,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-    }
-
-    @Composable
-    private fun TopToolbar(isHomepageSearchBarEnabled: Boolean) {
-        if (isHomepageSearchBarEnabled) {
-            BrowserSimpleToolbar(store = browserToolbarStore, appStore = appStore)
-        } else {
-            BrowserToolbar(store = browserToolbarStore)
-        }
-    }
-
-    @Composable
-    private fun BottomToolbar(
-        showBrowserToolbar: Boolean,
-        shouldUseBottomToolbar: Boolean,
-        modifier: Modifier = Modifier,
-    ) {
-        val navigationActions by browserToolbarStore.observeAsComposableState { it.displayState.navigationActions }
-
-        Column(modifier = modifier) {
-            if (showBrowserToolbar) {
-                BrowserToolbar(store = browserToolbarStore)
-            }
-
-            if (navigationActions.isNotEmpty()) {
-                val toolbarGravity = if (shouldUseBottomToolbar) ToolbarGravity.Bottom else ToolbarGravity.Top
-                NavigationBar(
-                    actions = navigationActions,
-                    toolbarGravity = toolbarGravity,
-                    showDivider = toolbarGravity == ToolbarGravity.Top,
-                    onInteraction = {},
-                )
+        val isToolbarAtTop = context.components.settings.toolbarPosition == ToolbarPosition.TOP
+        if (isToolbarAtTop) {
+            mockToolbarView.updateLayoutParams<LayoutParams> {
+                gravity = Gravity.TOP
             }
         }
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+
+        binding.previewThumbnail.translationY =
+            if (context.components.settings.toolbarPosition == ToolbarPosition.TOP) {
+                mockToolbarView.height.toFloat()
+            } else {
+                0f
+            }
     }
 
     private fun ToolbarPosition.toGravity(): ToolbarGravity =
@@ -410,26 +327,33 @@ constructor(
 
     /** Load a preview for a thumbnail. */
     fun loadDestinationPreview(destination: TabSessionState) {
-        val prefs = context.components.settings
-        val isHome = destination.content.url == ABOUT_HOME_URL
-        val topToolbar = prefs.toolbarPosition == ToolbarPosition.TOP
-        val homeSearchEnabled = prefs.enableHomepageSearchBar
+        doOnNextLayout {
+            val thumbnail = binding.previewThumbnail
+            val size = min(thumbnail.height, thumbnail.width)
 
-        state =
-            PreviewState(
-                tab = destination,
-                toolbarPosition = prefs.toolbarPosition,
-                isHomepageSearchBarEnabled = homeSearchEnabled,
-                shouldUseBottomToolbar = prefs.shouldUseBottomToolbar,
+            thumbnailLoader.loadIntoView(
+                thumbnail,
+                ImageLoadRequest(destination.id, size, destination.content.private),
             )
 
-        toScope().launch {
-            browserToolbarStore.dispatch(BrowserToolbarAction.ToolbarGravityUpdated(prefs.toolbarPosition.toGravity()))
+            toScope().launch {
+                val prefs = context.components.settings
+                val url = destination.content.url
+                val isHome = url == ABOUT_HOME_URL
+                val topToolbar = prefs.toolbarPosition == ToolbarPosition.TOP
+                val homeSearchEnabled = prefs.enableHomepageSearchBar
 
-            when {
-                isHome && topToolbar && homeSearchEnabled -> dispatchHomeSearchBarActions(destination)
-                isHome -> dispatchHomeActions(destination)
-                else -> dispatchWebPageActions(destination)
+                browserToolbarStore.dispatch(
+                    BrowserToolbarAction.ToolbarGravityUpdated(prefs.toolbarPosition.toGravity())
+                )
+
+                when {
+                    isHome && topToolbar && homeSearchEnabled -> dispatchHomeSearchBarActions(destination)
+                    isHome -> dispatchHomeActions(destination)
+                    else -> dispatchWebPageActions(destination)
+                }
+
+                bindToolbar()
             }
         }
     }
@@ -471,6 +395,72 @@ constructor(
                 store.state.getNormalOrPrivateTabs(it.content.private).size
             } ?: store.state.tabs.size
         }
+
+    private fun bindToolbar() {
+        buildBottomComposableToolbar()
+        mockToolbarView = buildTopComposableToolbar()
+    }
+
+    private fun buildTopComposableToolbar(): ComposeView {
+        return binding.composableTopToolbar.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+
+            setContent {
+                FirefoxTheme {
+                    Column {
+                        if (
+                            context.components.settings.enableHomepageSearchBar &&
+                                context.components.settings.toolbarPosition == ToolbarPosition.TOP
+                        ) {
+                            BrowserSimpleToolbar(
+                                store = browserToolbarStore,
+                                appStore = context.components.appStore,
+                            )
+                        } else if (context.components.settings.toolbarPosition == ToolbarPosition.TOP) {
+                            BrowserToolbar(store = browserToolbarStore)
+                        }
+                    }
+                }
+            }
+                .apply {
+                    isVisible = true
+                }
+        }
+    }
+
+    @Suppress("CognitiveComplexMethod")
+    private fun buildBottomComposableToolbar(): ComposeView {
+        return binding.composableBottomToolbar.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+
+            setContent {
+                FirefoxTheme {
+                    Column {
+                        if (context.components.settings.toolbarPosition == ToolbarPosition.BOTTOM) {
+                            BrowserToolbar(store = browserToolbarStore)
+                        }
+
+                        if (browserToolbarStore.state.displayState.navigationActions.isNotEmpty()) {
+                            val toolbarGravity =
+                                when (context.components.settings.shouldUseBottomToolbar) {
+                                    true -> ToolbarGravity.Bottom
+                                    false -> ToolbarGravity.Top
+                                }
+                            NavigationBar(
+                                actions = browserToolbarStore.state.displayState.navigationActions,
+                                toolbarGravity = toolbarGravity,
+                                showDivider = toolbarGravity == ToolbarGravity.Top,
+                                onInteraction = {},
+                            )
+                        }
+                    }
+                }
+            }
+                .apply {
+                    isVisible = true
+                }
+        }
+    }
 
     private fun buildComposableToolbarPageStartActions(tab: TabSessionState?): List<Action> {
         return listOf(ToolbarActionConfig(ToolbarAction.SiteInfo))
@@ -581,7 +571,7 @@ constructor(
                 ""
             } else {
                 val spannedUrl = url.applyRegistrableDomainSpan(context.components.publicSuffixList)
-                UrlStringUtils.toDisplayUrl(spannedUrl)
+                URLStringUtils.toDisplayUrl(spannedUrl)
             }
 
         return PageOrigin(
@@ -615,7 +605,7 @@ constructor(
             ShortcutType.BACK -> ToolbarAction.Back
             ShortcutType.SUMMARIZE ->
                 when {
-                    summarizationFeatureSettings.shouldShowFeature -> ToolbarAction.Summarize
+                    summarizationFeatureSettings.canShowFeature -> ToolbarAction.Summarize
                     // The tab strip already provides a new tab button, so fall back to the default tab strip shortcut.
                     context.components.settings.isTabStripEnabled -> ToolbarAction.Share
                     else -> ToolbarAction.NewTab

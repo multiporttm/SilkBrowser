@@ -144,7 +144,6 @@
 #include "mozilla/extensions/StreamFilterParent.h"
 #include "mozilla/gfx/GPUProcessManager.h"
 #include "mozilla/gfx/gfxVars.h"
-#include "mozilla/glean/bindings/jog/JOG.h"
 #ifdef MOZ_WMF
 #  include "mozilla/glean/DomMediaPlatformsWmfMetrics.h"
 #endif
@@ -367,7 +366,7 @@ class OriginsListLoadCallback final : public nsIOriginsListLoadCallback {
   NS_DECL_ISUPPORTS
 
   // nsIOriginsListLoadCallback
-  NS_IMETHODIMP OnOriginsListLoaded(nsIArray* aEntries) override {
+  NS_IMETHODIMP OnOriginsListLoaded(nsIArray* aEntries) {
     if (NS_WARN_IF(!mContentParent)) {
       return NS_ERROR_FAILURE;
     }
@@ -1468,7 +1467,8 @@ void ContentParent::BroadcastShmBlockAdded(uint32_t aGeneration,
                                            uint32_t aIndex) {
   auto* pfl = gfxPlatformFontList::PlatformFontList();
   for (auto* cp : AllProcesses(eLive)) {
-    ReadOnlySharedMemoryHandle handle = pfl->ShareShmBlockToProcess(aIndex);
+    ReadOnlySharedMemoryHandle handle =
+        pfl->ShareShmBlockToProcess(aIndex, cp->Pid());
     if (!handle.IsValid()) {
       // If something went wrong here, we just skip it; the child will need to
       // request the block as needed, at some performance cost.
@@ -1870,23 +1870,6 @@ void ContentParent::ProcessingError(Result aCode, const char* aReason) {
 #ifndef FUZZING
   KillHard(aReason);
 #endif
-  if (CanSend()) {
-    GetIPCChannel()->InduceConnectionError();
-  }
-}
-
-void ContentParent::HandleFatalError(const char* aErrorMsg) {
-#ifndef FUZZING
-  mozilla::ipc::ProtocolErrorBreakpoint(aErrorMsg);
-
-#  ifdef DEBUG
-  MOZ_CRASH_UNSAFE_PRINTF("IPC FatalError in PContent: %s", aErrorMsg);
-#  endif
-
-  // Kill the content process instead of crashing.
-  KillHard(aErrorMsg);
-#endif
-
   if (CanSend()) {
     GetIPCChannel()->InduceConnectionError();
   }
@@ -2758,7 +2741,7 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
 
   OSPreferences::GetInstance()->GetSystemLocales(xpcomInit.sysLocales());
 
-  LocaleService::GetInstance()->GetAppLocales(xpcomInit.appLocales());
+  LocaleService::GetInstance()->GetAppLocalesAsBCP47(xpcomInit.appLocales());
   LocaleService::GetInstance()->GetRequestedLocales(
       xpcomInit.requestedLocales());
 
@@ -2821,7 +2804,7 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
   // to the child.
   nsTArray<ReadOnlySharedMemoryHandle> sharedFontListBlocks;
   gfxPlatformFontList::PlatformFontList()->ShareFontListToProcess(
-      &sharedFontListBlocks);
+      &sharedFontListBlocks, OtherPid());
 
   // Content processes have no permission to access profile directory, so we
   // send the file URL instead.
@@ -2925,11 +2908,6 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
       ("FOG transport enabled: %s",
        StaticPrefs::telemetry_fog_enable_fog_transport() ? "true" : "false"));
   if (StaticPrefs::telemetry_fog_enable_fog_transport()) {
-    // `EnsureRuntimeMetricsRegistered` is called here to ensure it has been run
-    // at least once before child processes call `FOGData`, which subsequently
-    // call `EnsureRuntimeMetricsRegistered` off the main thread.
-    glean::JOG::EnsureRuntimeMetricsRegistered();
-
     // Set up FOGTransport
     Endpoint<PFOGTransportParent> parentEndpoint;
     Endpoint<PFOGTransportChild> childEndpoint;
@@ -2960,20 +2938,6 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
   }
 
   ScriptPreloader::InitContentChild(*this);
-
-  // Send down { Parent, Window }ActorOptions at startup to content process.
-  // This needs to happen before loading the delayed process scripts, so that
-  // these scripts can use the actors.
-  RefPtr<JSActorService> actorSvc = JSActorService::GetSingleton();
-  if (actorSvc) {
-    nsTArray<JSProcessActorInfo> contentInfos;
-    actorSvc->GetJSProcessActorInfos(contentInfos);
-
-    nsTArray<JSWindowActorInfo> windowInfos;
-    actorSvc->GetJSWindowActorInfos(windowInfos);
-
-    (void)SendInitJSActorInfos(contentInfos, windowInfos);
-  }
 
   // Initialize the message manager (and load delayed scripts) now that we
   // have established communications with the child.
@@ -3023,8 +2987,7 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
 
   gpm->AddListener(this);
 
-  if (StaticPrefs::media_rdd_process_enabled() &&
-      StaticPrefs::media_rdd_process_eager_launch()) {
+  if (StaticPrefs::media_rdd_process_enabled()) {
     // Ensure the RDD process has been started.
     RDDProcessManager* rdd = RDDProcessManager::Get();
     rdd->LaunchRDDProcess();
@@ -3113,8 +3076,8 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
                                                bool aRevoked) {
       // We send all moz-extension Blob URL's to all content processes
       // because content scripts mean that a moz-extension can live in any
-      // process. Blob URL's of other principals, including the system
-      // principal, are sent on-demand by AboutToLoadOrigin.
+      // process. Same thing for system principal Blob URLs. Content Blob
+      // URL's are sent for content principals on-demand by AboutToLoadOrigin.
       if (!BlobURLProtocolHandler::IsBlobURLBroadcastPrincipal(aPrincipal)) {
         return true;
       }
@@ -3128,6 +3091,18 @@ bool ContentParent::InitInternal(ProcessPriority aInitialPriority) {
     if (!registrations.IsEmpty()) {
       (void)SendInitBlobURLs(registrations);
     }
+  }
+
+  // Send down { Parent, Window }ActorOptions at startup to content process.
+  RefPtr<JSActorService> actorSvc = JSActorService::GetSingleton();
+  if (actorSvc) {
+    nsTArray<JSProcessActorInfo> contentInfos;
+    actorSvc->GetJSProcessActorInfos(contentInfos);
+
+    nsTArray<JSWindowActorInfo> windowInfos;
+    actorSvc->GetJSWindowActorInfos(windowInfos);
+
+    (void)SendInitJSActorInfos(contentInfos, windowInfos);
   }
 
   // Begin subscribing to any BrowsingContextGroups which were hosted by this
@@ -3995,7 +3970,7 @@ ContentParent::Observe(nsISupports* aSubject, const char* aTopic,
     (void)SendNotifyEmptyHTTPCache();
   } else if (!strcmp(aTopic, "intl:app-locales-changed")) {
     nsTArray<nsCString> appLocales;
-    LocaleService::GetInstance()->GetAppLocales(appLocales);
+    LocaleService::GetInstance()->GetAppLocalesAsBCP47(appLocales);
     (void)SendUpdateAppLocales(appLocales);
   } else if (!strcmp(aTopic, "intl:requested-locales-changed")) {
     nsTArray<nsCString> requestedLocales;
@@ -4453,9 +4428,9 @@ void ContentParent::HandleOrphanedMinidump(nsString* aDumpId) {
     CrashReporterHost::RecordCrash(GeckoProcessType_Content,
                                    nsICrashService::CRASH_TYPE_CRASH, *aDumpId);
   } else {
-    NS_WARNING(nsPrintfCString("content process childID = %d crashed without "
-                               "leaving a minidump behind",
-                               OtherChildID())
+    NS_WARNING(nsPrintfCString("content process childID = %d pid = %" PRIPID
+                               " crashed without leaving a minidump behind",
+                               OtherChildID(), OtherPid())
                    .get());
   }
 }
@@ -5742,7 +5717,7 @@ mozilla::ipc::IPCResult ContentParent::RecvGetFontListShmBlock(
     ReadOnlySharedMemoryHandle* aOut) {
   auto* fontList = gfxPlatformFontList::PlatformFontList();
   MOZ_RELEASE_ASSERT(fontList, "gfxPlatformFontList not initialized?");
-  fontList->ShareFontListShmBlockToProcess(aGeneration, aIndex, aOut);
+  fontList->ShareFontListShmBlockToProcess(aGeneration, aIndex, Pid(), aOut);
   return IPC_OK();
 }
 
@@ -5940,13 +5915,8 @@ ContentParent::RecvUnstoreAndBroadcastBlobURLUnregistration(
 
   for (const BroadcastBlobURLUnregistrationRequest& request : aRequests) {
     if (!ValidatePrincipal(request.principal(),
-                           {ValidatePrincipalOptions::AllowSystemIfLoaded})) {
+                           {ValidatePrincipalOptions::AlwaysAllowSystem})) {
       return PrincipalValidationIpcFail(request.principal(), this, __func__);
-    }
-
-    if (!BlobURLProtocolHandler::IsBlobURLValid(request.principal(),
-                                                request.url())) {
-      return IPC_FAIL(this, "Blob URL format is invalid.");
     }
 
     uris.AppendElement(request.url());
@@ -7547,14 +7517,6 @@ mozilla::ipc::IPCResult ContentParent::RecvBlobURLDataRequest(
     nsIPrincipal* aLoadingPrincipal, const OriginAttributes& aOriginAttributes,
     uint64_t aInnerWindowId, const nsCString& aPartitionKey,
     BlobURLDataRequestResolver&& aResolver) {
-  nsIPrincipal* systemPrincipal = nsContentUtils::GetSystemPrincipal();
-  if (BlobURLProtocolHandler::IsBlobURLValid(systemPrincipal, aBlobURL) &&
-      !ValidatePrincipal(systemPrincipal,
-                         {ValidatePrincipalOptions::AllowSystemIfLoaded})) {
-    aResolver(NS_ERROR_DOM_BAD_URI);
-    return IPC_OK();
-  }
-
   RefPtr<BlobImpl> blobImpl;
 
   // Since revoked blobs are also retrieved, it is possible that the blob no

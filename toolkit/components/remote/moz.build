@@ -27,24 +27,39 @@ XPIDL_SOURCES += [
 
 XPIDL_MODULE = "toolkitremote"
 
-if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk" and CONFIG["MOZ_ENABLE_DBUS"]:
+if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
     SOURCES += [
-        "nsDBusRemoteClient.cpp",
-        "nsDBusRemoteServer.cpp",
         "nsUnixRemoteServer.cpp",
         "RemoteUtils.cpp",
     ]
+    if CONFIG["MOZ_ENABLE_DBUS"]:
+        SOURCES += [
+            "nsDBusRemoteClient.cpp",
+            "nsDBusRemoteServer.cpp",
+        ]
 
-    SOURCE_HEADERS += [
-        "nsDBusRemoteClient.h",
-        "nsDBusRemoteServer.h",
-    ]
+        SOURCE_HEADERS += [
+            "nsDBusRemoteClient.h",
+            "nsDBusRemoteServer.h",
+        ]
 
-    EXPORTS += [
-        "nsUnixRemoteServer.h",
-        "RemoteUtils.h",
-    ]
-    CXXFLAGS += CONFIG["MOZ_DBUS_CFLAGS"]
+        EXPORTS += [
+            "nsUnixRemoteServer.h",
+            "RemoteUtils.h",
+        ]
+        CXXFLAGS += CONFIG["MOZ_DBUS_CFLAGS"]
+    else:
+        SOURCES += [
+            "nsGTKRemoteServer.cpp",
+            "nsXRemoteClient.cpp",
+            "nsXRemoteServer.cpp",
+        ]
+
+        SOURCE_HEADERS += [
+            "nsGTKRemoteServer.h",
+            "nsXRemoteClient.h",
+            "nsXRemoteServer.h",
+        ]
     CXXFLAGS += CONFIG["MOZ_GTK3_CFLAGS"]
 
 if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":

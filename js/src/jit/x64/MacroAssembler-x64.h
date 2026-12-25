@@ -17,18 +17,8 @@ struct ImmShiftedTag : public ImmWord {
       : ImmWord(uintptr_t(JSVAL_TYPE_TO_SHIFTED_TAG(type))) {}
 };
 
-// Sign-extends the low |bits| bits of |value|.
-constexpr int32_t SignExtendTagBits(uint32_t value, unsigned bits) {
-  return int32_t(value << (32 - bits)) >> (32 - bits);
-}
-
-// A tag as splitTag leaves it. splitTag shifts arithmetically, so a non-double
-// tag is a small negative number and comparing with it takes an 8-bit
-// immediate. Sign extension keeps the unsigned order of the tags, so the range
-// tests use the same conditions as they would on zero-extended tags.
 struct ImmTag : public Imm32 {
-  explicit ImmTag(JSValueTag tag)
-      : Imm32(SignExtendTagBits(tag, 64 - JSVAL_TAG_SHIFT)) {}
+  explicit ImmTag(JSValueTag tag) : Imm32(tag) {}
 };
 
 // ScratchTagScope and ScratchTagScopeRelease are used to manage the tag
@@ -73,15 +63,6 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
 
   void bindOffsets(const MacroAssemblerX86Shared::UsesVector&);
 
-  // The constant pool entry holding the shifted tag for |type|.
-  Double* getShiftedTag(JSValueType type);
-
-  // Whether tags may be loaded from the constant pool. Ion code and Ion IC
-  // stubs opt in with allowTagPool(). Other code, such as Baseline code and
-  // Baseline IC stubs, is spread over many small blobs that each carry their
-  // own pool, so loads from it often miss the data TLB and L1d.
-  bool tagPoolAllowed_ = false;
-
   void vpRiprOpSimd128(const SimdConstant& v, FloatRegister reg,
                        JmpSrc (X86Encoding::BaseAssemblerX64::*op)(
                            X86Encoding::XMMRegisterID id));
@@ -102,9 +83,6 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
   using MacroAssemblerX86Shared::store32;
 
   MacroAssemblerX64() = default;
-
-  void allowTagPool() { tagPoolAllowed_ = true; }
-  bool tagPoolAllowed() const { return tagPoolAllowed_; }
 
   // The buffer is about to be linked, make sure any constant pools or excess
   // bookkeeping has been flushed to the instruction stream.
@@ -129,10 +107,6 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
   // Pop entries off the current shadow stack until the shadow stack pointer
   // is the provided value in newShstkPtr.
   void unwindToShadowStackPtr(Register newShstkPtr, Register scratch);
-
-  // Switch to the shadow stack that newShstkPtr points to, leaving a restore
-  // token on the current shadow stack so that it can be switched back to later.
-  void switchToShadowStackPtr(Register newShstkPtr);
 
   void writeDataRelocation(const Value& val) {
     MOZ_ASSERT(val.isGCThing(), "only called for gc-things");
@@ -171,14 +145,6 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
   }
 
   uint32_t Upper32Of(JSValueShiftedTag tag) { return uint32_t(tag >> 32); }
-
-  // A boxed Value is a double, or a number, exactly when the upper half of
-  // its bits is below these.
-  static constexpr uint32_t UpperExclDoubleUpper32 =
-      uint32_t(JSVAL_TAG_MAX_DOUBLE + 1) << (JSVAL_TAG_SHIFT - 32);
-  static constexpr uint32_t UpperExclNumberUpper32 =
-      uint32_t(JS::detail::ValueUpperInclNumberTag + 1)
-      << (JSVAL_TAG_SHIFT - 32);
 
   JSValueShiftedTag GetShiftedTag(JSValueType type) {
     return (JSValueShiftedTag)JSVAL_TYPE_TO_SHIFTED_TAG(type);
@@ -261,12 +227,6 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
   void boxValue(JSValueType type, Register src, Register dest);
   void boxValue(Register type, Register src, Register dest);
 
-  // Load the shifted tag for |type| into |dest|, or combine |dest| with it,
-  // reading it from the constant pool with a rip-relative operand.
-  void movShiftedTag(JSValueType type, Register dest);
-  void xorShiftedTag(JSValueType type, Register dest);
-  void orShiftedTag(JSValueType type, Register dest);
-
   Condition testUndefined(Condition cond, Register tag) {
     MOZ_ASSERT(cond == Equal || cond == NotEqual);
     cmp32(tag, ImmTag(JSVAL_TAG_UNDEFINED));
@@ -309,17 +269,17 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
   }
   Condition testDouble(Condition cond, Register tag) {
     MOZ_ASSERT(cond == Equal || cond == NotEqual);
-    cmp32(tag, ImmTag(JSVAL_TAG_MAX_DOUBLE));
+    cmp32(tag, Imm32(JSVAL_TAG_MAX_DOUBLE));
     return cond == Equal ? BelowOrEqual : Above;
   }
   Condition testNumber(Condition cond, Register tag) {
     MOZ_ASSERT(cond == Equal || cond == NotEqual);
-    cmp32(tag, ImmTag(JS::detail::ValueUpperInclNumberTag));
+    cmp32(tag, Imm32(JS::detail::ValueUpperInclNumberTag));
     return cond == Equal ? BelowOrEqual : Above;
   }
   Condition testGCThing(Condition cond, Register tag) {
     MOZ_ASSERT(cond == Equal || cond == NotEqual);
-    cmp32(tag, ImmTag(JS::detail::ValueLowerInclGCThingTag));
+    cmp32(tag, Imm32(JS::detail::ValueLowerInclGCThingTag));
     return cond == Equal ? AboveOrEqual : Below;
   }
 
@@ -412,14 +372,14 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
     return cond;
   }
   Condition testDouble(Condition cond, const Address& src) {
-    MOZ_ASSERT(cond == Equal || cond == NotEqual);
-    cmp32(ToUpper32(src), Imm32(UpperExclDoubleUpper32));
-    return cond == Equal ? Below : AboveOrEqual;
+    ScratchRegisterScope scratch(asMasm());
+    splitTag(src, scratch);
+    return testDouble(cond, scratch);
   }
   Condition testNumber(Condition cond, const Address& src) {
-    MOZ_ASSERT(cond == Equal || cond == NotEqual);
-    cmp32(ToUpper32(src), Imm32(UpperExclNumberUpper32));
-    return cond == Equal ? Below : AboveOrEqual;
+    ScratchRegisterScope scratch(asMasm());
+    splitTag(src, scratch);
+    return testNumber(cond, scratch);
   }
   Condition testNull(Condition cond, const Address& src) {
     cmp32(ToUpper32(src), Imm32(Upper32Of(GetShiftedTag(JSVAL_TYPE_NULL))));
@@ -472,8 +432,9 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
     return testNull(cond, scratch);
   }
   Condition testBoolean(Condition cond, const BaseIndex& src) {
-    cmp32(ToUpper32(src), Imm32(Upper32Of(GetShiftedTag(JSVAL_TYPE_BOOLEAN))));
-    return cond;
+    ScratchRegisterScope scratch(asMasm());
+    splitTag(src, scratch);
+    return testBoolean(cond, scratch);
   }
   Condition testString(Condition cond, const BaseIndex& src) {
     ScratchRegisterScope scratch(asMasm());
@@ -491,8 +452,9 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
     return testBigInt(cond, scratch);
   }
   Condition testInt32(Condition cond, const BaseIndex& src) {
-    cmp32(ToUpper32(src), Imm32(Upper32Of(GetShiftedTag(JSVAL_TYPE_INT32))));
-    return cond;
+    ScratchRegisterScope scratch(asMasm());
+    splitTag(src, scratch);
+    return testInt32(cond, scratch);
   }
   Condition testObject(Condition cond, const BaseIndex& src) {
     ScratchRegisterScope scratch(asMasm());
@@ -500,9 +462,9 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
     return testObject(cond, scratch);
   }
   Condition testDouble(Condition cond, const BaseIndex& src) {
-    MOZ_ASSERT(cond == Equal || cond == NotEqual);
-    cmp32(ToUpper32(src), Imm32(UpperExclDoubleUpper32));
-    return cond == Equal ? Below : AboveOrEqual;
+    ScratchRegisterScope scratch(asMasm());
+    splitTag(src, scratch);
+    return testDouble(cond, scratch);
   }
   Condition testMagic(Condition cond, const BaseIndex& src) {
     ScratchRegisterScope scratch(asMasm());
@@ -765,14 +727,14 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
     if (src != dest) {
       movq(src, dest);
     }
-    sarq(Imm32(JSVAL_TAG_SHIFT), dest);
+    shrq(Imm32(JSVAL_TAG_SHIFT), dest);
   }
   void splitTag(const ValueOperand& operand, Register dest) {
     splitTag(operand.valueReg(), dest);
   }
   void splitTag(const Operand& operand, Register dest) {
     movq(operand, dest);
-    sarq(Imm32(JSVAL_TAG_SHIFT), dest);
+    shrq(Imm32(JSVAL_TAG_SHIFT), dest);
   }
   void splitTag(const Address& operand, Register dest) {
     splitTag(Operand(operand), dest);
@@ -875,9 +837,11 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
       return;
     }
     if (src.valueReg() == dest) {
-      xorShiftedTag(type, dest);
+      ScratchRegisterScope scratch(asMasm());
+      mov(ImmShiftedTag(type), scratch);
+      xorq(scratch, dest);
     } else {
-      movShiftedTag(type, dest);
+      mov(ImmShiftedTag(type), dest);
       xorq(src.valueReg(), dest);
     }
   }
@@ -888,15 +852,20 @@ class MacroAssemblerX64 : public MacroAssemblerX86Shared {
       return;
     }
     // Explicitly permits |dest| to be used in |src|.
-    if (!src.containsReg(dest)) {
-      movShiftedTag(type, dest);
+    ScratchRegisterScope scratch(asMasm());
+    MOZ_ASSERT(dest != scratch);
+    if (src.containsReg(dest)) {
+      mov(ImmShiftedTag(type), scratch);
+      // If src is already a register, then src and dest are the same
+      // thing and we don't need to move anything into dest.
+      if (src.kind() != Operand::REG) {
+        movq(src, dest);
+      }
+      xorq(scratch, dest);
+    } else {
+      mov(ImmShiftedTag(type), dest);
       xorq(src, dest);
-      return;
     }
-    if (src.kind() != Operand::REG) {
-      movq(src, dest);
-    }
-    xorShiftedTag(type, dest);
   }
   void unboxNonDouble(const Address& src, Register dest, JSValueType type) {
     unboxNonDouble(Operand(src), dest, type);

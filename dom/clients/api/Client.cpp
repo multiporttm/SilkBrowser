@@ -172,19 +172,13 @@ already_AddRefed<Promise> Client::Navigate(const nsAString& aURL,
   MOZ_DIAGNOSTIC_ASSERT(workerPrivate->IsServiceWorker());
   workerPrivate->AssertIsOnWorkerThread();
 
-  nsCOMPtr<nsIURI> uri = ParseAndValidateClientURL(aURL, workerPrivate, aRv);
-  if (!uri) {
-    return nullptr;
-  }
-
   RefPtr<Promise> outerPromise = Promise::Create(mGlobal, aRv);
   if (aRv.Failed()) {
     return outerPromise.forget();
   }
 
-  nsIURI* baseURI = workerPrivate->GetBaseURI();
-  ClientNavigateArgs args(mData->info(), WrapNotNull(uri.get()),
-                          WrapNotNull(baseURI),
+  ClientNavigateArgs args(mData->info(), NS_ConvertUTF16toUTF8(aURL),
+                          workerPrivate->GetLocationInfo().mHref,
                           workerPrivate->GetServiceWorkerDescriptor().ToIPC());
   RefPtr<Client> self = this;
 

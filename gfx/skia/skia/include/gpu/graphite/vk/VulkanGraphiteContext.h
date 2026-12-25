@@ -10,10 +10,7 @@
 
 #include <memory>
 
-#include "include/private/SkAPI.h"
-
-class SkContext;
-struct SkContextOptions;
+#include "include/private/base/SkAPI.h"
 
 // NOTE: Because there is already a VulkanBackendContext header shared between Ganesh and Graphite,
 // this is named VulkanGraphiteContext.h to supply just the factory function (differing from the
@@ -30,14 +27,5 @@ SK_API std::unique_ptr<Context> MakeVulkan(const VulkanBackendContext&, const Co
 } // namespace ContextFactory
 
 } // namespace skgpu::graphite
-
-namespace SkContexts {
-
-// Creates a context wrapping a Graphite GPU backend with Vulkan
-std::unique_ptr<SkContext> MakeGraphite(const skgpu::VulkanBackendContext& vkContext,
-                                        const SkContextOptions& contextOptions,
-                                        const skgpu::graphite::ContextOptions& graphiteOptions);
-
-}  // namespace SkContexts
 
 #endif // skgpu_graphite_VulkanGraphiteUtils_DEFINED

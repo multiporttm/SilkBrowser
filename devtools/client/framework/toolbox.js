@@ -3638,7 +3638,7 @@ class Toolbox extends EventEmitter {
   }
 
   /**
-   * See: https://source.firefox.dev/docs/l10n/fluent/tutorial.html#manually-testing-ui-with-pseudolocalization
+   * See: https://firefox-source-docs.mozilla.org/l10n/fluent/tutorial.html#manually-testing-ui-with-pseudolocalization
    *
    * @param {"bidi" | "accented" | "none"} pseudoLocale
    */
@@ -4902,13 +4902,10 @@ class Toolbox extends EventEmitter {
 
   /**
    * Returns data (HAR) collected by the Network panel.
-   *
-   * @param {WebExtensionPolicy} [extensionPolicy]
-   *        If set, only requests that the extension may access are included.
    */
-  async getHARFromNetMonitor(extensionPolicy) {
+  async getHARFromNetMonitor() {
     const netMonitor = await this.getNetMonitorAPI();
-    let har = await netMonitor.getHar(extensionPolicy);
+    let har = await netMonitor.getHar();
 
     // Return default empty HAR file if needed.
     har = har || buildHarLog(Services.appinfo);
@@ -4925,12 +4922,10 @@ class Toolbox extends EventEmitter {
    *        The listener to be called it's expected to be
    *        a function that takes ({harEntry, requestId})
    *        as first argument.
-   * @param {WebExtensionPolicy} extensionPolicy
-   *        Extension listening for events, used for access checks.
    */
-  async addRequestFinishedListener(listener, extensionPolicy) {
+  async addRequestFinishedListener(listener) {
     const netMonitor = await this.getNetMonitorAPI();
-    netMonitor.addRequestFinishedListener(listener, extensionPolicy);
+    netMonitor.addRequestFinishedListener(listener);
   }
 
   async removeRequestFinishedListener(listener) {
@@ -4957,14 +4952,10 @@ class Toolbox extends EventEmitter {
    * @param {string} requestId
    *        Id of the request for which the response content
    *        should be fetched.
-   * @param {WebExtensionPolicy} extensionPolicy
-   *        Extension requesting the content, used for access checks.
-   * @returns {Promise<object|null>}
-   *        null if the request is unknown or inaccessible.
    */
-  async fetchResponseContent(requestId, extensionPolicy) {
+  async fetchResponseContent(requestId) {
     const netMonitor = await this.getNetMonitorAPI();
-    return netMonitor.fetchResponseContent(requestId, extensionPolicy);
+    return netMonitor.fetchResponseContent(requestId);
   }
 
   // Support management of installed WebExtensions that provide a devtools_page.

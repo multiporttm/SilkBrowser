@@ -72,7 +72,6 @@ class TestLint(unittest.TestCase):
             @depends('--help', foo)
             @imports('os')
             def bar(help, foo):
-                os.getcwd()
                 return foo
         """
         ):
@@ -102,13 +101,11 @@ class TestLint(unittest.TestCase):
                 @depends('--foo')
                 @imports('os')
                 def foo(value):
-                    os.getcwd()
                     return value
 
                 @depends('--help', foo)
                 @imports('os')
                 def bar(help, foo):
-                    os.getcwd()
                     return foo
             """
             ):
@@ -135,7 +132,6 @@ class TestLint(unittest.TestCase):
                     @depends('--help', foo)
                     @imports('os')
                     def bar(help, foo):
-                        os.getcwd()
                         return foo
                 tmpl()
             """
@@ -166,7 +162,6 @@ class TestLint(unittest.TestCase):
                 @depends('--foo')
                 @imports('os')
                 def foo(value):
-                    os.getcwd()
                     return value
 
                 include(foo)
@@ -183,7 +178,6 @@ class TestLint(unittest.TestCase):
                 @depends('--foo')
                 @imports('os')
                 def foo(value):
-                    os.getcwd()
                     return value
 
                 @depends(foo)
@@ -204,7 +198,6 @@ class TestLint(unittest.TestCase):
                 @depends('--foo')
                 @imports('os')
                 def foo(value):
-                    os.getcwd()
                     return value
 
                 option('--bar', help='Bar', when=foo)
@@ -788,243 +781,6 @@ class TestLint(unittest.TestCase):
                 ),
                 ["IN_COMMENT", "IN_CONFIGURE", "IN_CPP", "IN_DEFINE", "IN_PYTHON"],
             )
-
-    def test_nested_undefined_global(self):
-        with self.assertRaisesFromLine(NameError, 6) as e:
-            with self.moz_configure(
-                """
-                option(env='FOO', help='Foo')
-                @depends('FOO')
-                def foo(value):
-                    def inner(value):
-                        return unknown
-                    return inner(value)
-            """
-            ):
-                self.lint_test()
-
-        self.assertEqual(str(e.exception), "global name 'unknown' is not defined")
-
-    def test_unused_imports(self):
-        with self.assertRaisesFromLine(NameError, 3) as e:
-            with self.moz_configure(
-                """
-                    option(env='FOO', help='Foo')
-                    @depends('FOO')
-                    @imports("os")
-                    def foo(value):
-                        return value
-                    """
-            ):
-                self.lint_test()
-
-        self.assertEqual(str(e.exception), "imported name 'os' is not used")
-
-        try:
-            with self.moz_configure(
-                """
-                    option(env='FOO', help='Foo')
-                    @depends('FOO')
-                    @imports("os")
-                    def foo(value):
-                        return os.path.join(value, "bar")
-                    """
-            ):
-                self.lint_test()
-        except NameError as e:
-            self.fail(f"Unexpected NameError: {e}")
-
-        with self.assertRaisesFromLine(NameError, 3) as e:
-            with self.moz_configure(
-                """
-                    option(env='FOO', help='Foo')
-                    @depends('FOO')
-                    @imports("os.path")
-                    def foo(value):
-                        return value
-                    """
-            ):
-                self.lint_test()
-
-        self.assertEqual(str(e.exception), "imported name 'os.path' is not used")
-
-        try:
-            with self.moz_configure(
-                """
-                    option(env='FOO', help='Foo')
-                    @depends('FOO')
-                    @imports("os.path")
-                    def foo(value):
-                        return os.path.join(value, "bar")
-                    """
-            ):
-                self.lint_test()
-        except NameError as e:
-            self.fail(f"Unexpected NameError: {e}")
-
-        with self.assertRaisesFromLine(NameError, 3) as e:
-            with self.moz_configure(
-                """
-                    option(env='FOO', help='Foo')
-                    @depends('FOO')
-                    @imports(_from="os.path", _import="isdir")
-                    def foo(value):
-                        return value
-                    """
-            ):
-                self.lint_test()
-
-        self.assertEqual(str(e.exception), "imported name 'isdir' is not used")
-
-        try:
-            with self.moz_configure(
-                """
-                    option(env='FOO', help='Foo')
-                    @depends('FOO')
-                    @imports(_from="os.path", _import="isdir")
-                    def foo(value):
-                        return isdir(value)
-                    """
-            ):
-                self.lint_test()
-        except NameError as e:
-            self.fail(f"Unexpected NameError: {e}")
-
-        with self.assertRaisesFromLine(NameError, 3) as e:
-            with self.moz_configure(
-                """
-                    option(env='FOO', help='Foo')
-                    @depends('FOO')
-                    @imports(_from="os.path", _import="join", _as="join_path")
-                    def foo(value):
-                        return value
-                    """
-            ):
-                self.lint_test()
-
-        self.assertEqual(str(e.exception), "imported name 'join_path' is not used")
-
-        try:
-            with self.moz_configure(
-                """
-                    option(env='FOO', help='Foo')
-                    @depends('FOO')
-                    @imports(_from="os.path", _import="join", _as="join_path")
-                    def foo(value):
-                        return join_path(value)
-                    """
-            ):
-                self.lint_test()
-        except NameError as e:
-            self.fail(f"Unexpected NameError: {e}")
-
-        try:
-            with self.moz_configure(
-                """
-                option(env='FOO', help='Foo')
-                @depends('FOO')
-                @imports("os")
-                def foo(value):
-                    def inner(path):
-                        return os.path.join(path, "bar")
-                    return inner(value)
-                """
-            ):
-                self.lint_test()
-        except NameError as e:
-            self.fail(f"Unexpected NameError: {e}")
-
-        try:
-            with self.moz_configure(
-                """
-                option(env='FOO', help='Foo')
-                @depends('FOO')
-                @imports(_from="os.path", _import="join")
-                @imports(_from="os.path", _import="isdir")
-                def foo(value):
-                    if isdir(value):
-                        return join(value, "bar")
-                """
-            ):
-                self.lint_test()
-        except NameError as e:
-            self.fail(f"Unexpected NameError: {e}")
-
-        with self.assertRaisesFromLine(NameError, 3) as e:
-            with self.moz_configure(
-                """
-                option(env='FOO', help='FOO')
-                @depends('FOO')
-                @imports(_from="os.path", _import="join")
-                @imports(_from="os.path", _import="isdir")
-                def foo(value):
-                    return join(value, "bar")
-
-                """
-            ):
-                self.lint_test()
-        self.assertEqual(str(e.exception), "imported name 'isdir' is not used")
-
-        with self.assertRaisesFromLine(NameError, 3) as e:
-            with self.moz_configure(
-                """
-                option(env='FOO', help='FOO')
-                @depends('FOO')
-                @imports(_from="os.path", _import="join")
-                @imports(_from="os.path", _import="isdir")
-                def foo(value):
-                    return isdir(value)
-
-                """
-            ):
-                self.lint_test()
-        self.assertEqual(str(e.exception), "imported name 'join' is not used")
-
-        with self.assertRaisesFromLine(NameError, 3) as e:
-            with self.moz_configure(
-                """
-                option(env='FOO', help='FOO')
-                @depends('FOO')
-                @imports(_from="os.path", _import="join")
-                @imports(_from="os.path", _import="isdir")
-                def foo(value):
-                    return None
-
-                """
-            ):
-                self.lint_test()
-        self.assertEqual(str(e.exception), "imported name 'join' is not used")
-
-        with self.assertRaisesFromLine(NameError, 3) as e:
-            with self.moz_configure(
-                """
-                option(env='FOO', help='Foo')
-                @depends('FOO')
-                @imports("os.path")
-                def foo(value):
-                    if value:
-                        return os.getcwd()
-
-                """
-            ):
-                self.lint_test()
-        self.assertEqual(str(e.exception), "imported name 'os.path' is not used")
-
-        with self.assertRaisesFromLine(NameError, 3) as e:
-            with self.moz_configure(
-                """
-                option(env='FOO', help='Foo')
-                @depends('FOO')
-                @imports(_from="os.path", _import="join")
-                @imports(_from="os.path", _import="isdir")
-                @imports("sys")
-                @imports(_from="os.path", _import="exists")
-                def foo(value):
-                    return None
-                """
-            ):
-                self.lint_test()
-        self.assertEqual(str(e.exception), "imported name 'join' is not used")
 
 
 if __name__ == "__main__":

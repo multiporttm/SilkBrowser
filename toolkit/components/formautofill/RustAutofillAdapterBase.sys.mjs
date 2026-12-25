@@ -41,10 +41,8 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  AutofillDataTypes:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs",
-  AutofillTelemetry:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillTelemetry.sys.mjs",
+  AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
+  AutofillTelemetry: "resource://gre/modules/shared/AutofillTelemetry.sys.mjs",
   NoSuchRecord:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAutofill.sys.mjs",
   RustAutofillStore: "resource://autofill/RustAutofillStore.sys.mjs",

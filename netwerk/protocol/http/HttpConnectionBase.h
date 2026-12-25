@@ -9,7 +9,6 @@
 #include "HttpTrafficAnalyzer.h"
 #include "TimingStruct.h"
 #include "mozilla/Mutex.h"
-#include "mozilla/TimeStamp.h"
 #include "mozilla/WeakPtr.h"
 #include "mozilla/net/DNS.h"
 #include "nsAHttpTransaction.h"
@@ -32,7 +31,6 @@ namespace net {
 class ConnectionEntry;
 class nsHttpHandler;
 class ASpdySession;
-class TunnelSetupTransaction;
 class WebTransportSessionBase;
 
 enum class ConnectionState : uint32_t {
@@ -139,8 +137,6 @@ class HttpConnectionBase : public nsSupportsWeakReference {
     *ci = do_AddRef(mConnInfo).take();
   }
   virtual void GetTLSSocketControl(nsITLSSocketControl** result) = 0;
-  // Tells the TLS socket control, if any, that its handshake timed out.
-  void NoteHandshakeTimeout();
 
   [[nodiscard]] virtual nsresult ResumeSend() = 0;
   [[nodiscard]] virtual nsresult ResumeRecv() = 0;
@@ -189,7 +185,7 @@ class HttpConnectionBase : public nsSupportsWeakReference {
   virtual nsIRequest::TRRMode EffectiveTRRMode() = 0;
   virtual TRRSkippedReason TRRSkipReason() = 0;
   virtual bool GetEchConfigUsed() = 0;
-  virtual TimeStamp LastWriteTime() = 0;
+  virtual PRIntervalTime LastWriteTime() = 0;
 
   void ChangeConnectionState(ConnectionState aState);
   ConnectionCloseReason CloseReason() const { return mCloseReason; }
@@ -203,15 +199,6 @@ class HttpConnectionBase : public nsSupportsWeakReference {
   void RecordConnectionAddressType();
 
   bool IsProxyConnectInProgress() { return mState == SETTING_UP_TUNNEL; }
-
-  // Creates an inner connection tunnelled through this one, driven by aDriver
-  // itself rather than by a wrapper transaction created here. aDriver owns the
-  // CONNECT exchange; the real transaction is dispatched on the result only
-  // once that has succeeded.
-  virtual nsresult CreateInnerConnection(
-      TunnelSetupTransaction* aDriver, HttpConnectionBase** aInnerConnection) {
-    return NS_ERROR_NOT_IMPLEMENTED;
-  }
 
   virtual nsresult CreateTunnelStream(nsAHttpTransaction* httpTransaction,
                                       HttpConnectionBase** aHttpConnection,
@@ -321,7 +308,7 @@ class HttpConnectionBase : public nsSupportsWeakReference {
   [[nodiscard]] nsresult PushBack(const char* data, uint32_t length) override; \
   void SetEvent(nsresult aStatus) override;                                    \
   virtual nsAHttpTransaction* Transaction() override;                          \
-  TimeStamp LastWriteTime() override;
+  PRIntervalTime LastWriteTime() override;
 
 }  // namespace net
 }  // namespace mozilla

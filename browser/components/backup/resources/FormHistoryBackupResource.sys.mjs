@@ -9,7 +9,6 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  Sanitizer: "resource:///modules/Sanitizer.sys.mjs",
 });
 
 XPCOMUtils.defineLazyPreferenceGetter(
@@ -17,6 +16,20 @@ XPCOMUtils.defineLazyPreferenceGetter(
   "isBrowsingHistoryEnabled",
   "places.history.enabled",
   true
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "isSanitizeOnShutdownEnabled",
+  "privacy.sanitize.sanitizeOnShutdown",
+  false
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "isFormDataClearedOnShutdown",
+  "privacy.clearOnShutdown_v2.formdata",
+  false
 );
 
 /**
@@ -39,7 +52,11 @@ export class FormHistoryBackupResource extends BackupResource {
       return false;
     }
 
-    return !lazy.Sanitizer.willClearOnShutdown("formdata");
+    if (!lazy.isSanitizeOnShutdownEnabled) {
+      return true;
+    }
+
+    return !lazy.isFormDataClearedOnShutdown;
   }
 
   async backup(

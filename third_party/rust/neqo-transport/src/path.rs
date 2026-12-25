@@ -19,7 +19,7 @@ use nss::random;
 use tracing::{debug, info, trace, warn};
 
 use crate::{
-    ConnectionParameters, Error, Res, Stats,
+    ConnectionParameters, Stats,
     ackrate::{AckRate, PeerAckDelay},
     cid::{ConnectionId, ConnectionIdRef, ConnectionIdStore, RemoteConnectionIdEntry},
     ecn,
@@ -35,7 +35,7 @@ use crate::{
 };
 
 /// The maximum number of paths that `Paths` will track.
-pub const MAX_PATHS: usize = 15;
+const MAX_PATHS: usize = 15;
 
 pub type PathRef = Rc<RefCell<Path>>;
 
@@ -129,11 +129,6 @@ impl Paths {
     pub fn is_temporary(&self, path: &PathRef) -> bool {
         // Ask the path first, which is simpler.
         path.borrow().is_temporary() || !self.paths.iter().any(|p| Rc::ptr_eq(p, path))
-    }
-
-    /// Returns true if a permanent path uses the given remote address.
-    pub fn is_known_remote(&self, remote: SocketAddr) -> bool {
-        self.paths.iter().any(|p| p.borrow().remote == remote)
     }
 
     fn retire(to_retire: &mut Vec<u64>, retired: &PathRef) {
@@ -258,15 +253,11 @@ impl Paths {
     }
 
     /// Process elapsed time for active paths.
-    /// Returns whether it failed over to another path.
+    /// Returns an true if there are viable paths remaining after tidying up.
     ///
     /// TODO(mt) - the paths should own the RTT estimator, so they can find the PTO
     /// for themselves.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::NoAvailablePath`] if no valid path is left to fail over to.
-    pub fn process_timeout(&mut self, now: Instant, pto: Duration, stats: &mut Stats) -> Res<bool> {
+    pub fn process_timeout(&mut self, now: Instant, pto: Duration, stats: &mut Stats) -> bool {
         let mut primary_failed = false;
         for p in self
             .paths
@@ -282,19 +273,24 @@ impl Paths {
         if primary_failed {
             self.primary = None;
             // Find a valid path to fall back to.
-            let Some(path) = self
+            #[expect(
+                clippy::option_if_let_else,
+                reason = "The alternative is less readable."
+            )]
+            if let Some(fallback) = self
                 .paths
                 .iter()
                 .rev() // More recent paths are toward the end.
                 .find(|p| p.borrow().is_valid())
-                .map(Rc::clone)
-            else {
-                info!("Last available path failed");
-                return Err(Error::NoAvailablePath);
-            };
-            info!("[{}] Failing over after primary path failed", path.borrow());
-            drop(self.select_primary(&path, now));
-            Ok(true)
+            {
+                // Need a clone as `fallback` is borrowed from `self`.
+                let path = Rc::clone(fallback);
+                info!("[{}] Failing over after primary path failed", path.borrow());
+                drop(self.select_primary(&path, now));
+                true
+            } else {
+                false
+            }
         } else {
             // See if the PMTUD raise timer wants to fire.
             if let Some(path) = self.primary() {
@@ -302,7 +298,7 @@ impl Paths {
                     .pmtud_mut()
                     .maybe_fire_raise_timer(now, stats);
             }
-            Ok(false)
+            true
         }
     }
 

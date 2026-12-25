@@ -38,6 +38,7 @@ class AccountDevicesShareAdapter(private val interactor: ShareToAccountDevicesIn
                 else -> oldItem === newItem
             }
 
+        @Suppress("DiffUtilEquals")
         override fun areContentsTheSame(oldItem: SyncShareOption, newItem: SyncShareOption) = oldItem == newItem
     }
 }

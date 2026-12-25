@@ -26,143 +26,143 @@ class ia2AccessibleTable : public IAccessibleTable,
   IMPL_IUNKNOWN_REFCOUNTING_INHERITED(ia2AccessibleHypertext)
 
   // IAccessibleTable
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_accessibleAt(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_accessibleAt(
       /* [in] */ long row,
       /* [in] */ long column,
-      /* [retval][out] */ IUnknown** accessible) override;
+      /* [retval][out] */ IUnknown** accessible);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_caption(
-      /* [retval][out] */ IUnknown** accessible) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_caption(
+      /* [retval][out] */ IUnknown** accessible);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_childIndex(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_childIndex(
       /* [in] */ long rowIndex,
       /* [in] */ long columnIndex,
-      /* [retval][out] */ long* childIndex) override;
+      /* [retval][out] */ long* childIndex);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_columnDescription(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_columnDescription(
       /* [in] */ long column,
-      /* [retval][out] */ BSTR* description) override;
+      /* [retval][out] */ BSTR* description);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_columnExtentAt(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_columnExtentAt(
       /* [in] */ long row,
       /* [in] */ long column,
-      /* [retval][out] */ long* nColumnsSpanned) override;
+      /* [retval][out] */ long* nColumnsSpanned);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_columnHeader(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_columnHeader(
       /* [out] */ IAccessibleTable** accessibleTable,
-      /* [retval][out] */ long* startingRowIndex) override;
+      /* [retval][out] */ long* startingRowIndex);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_columnIndex(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_columnIndex(
       /* [in] */ long childIndex,
-      /* [retval][out] */ long* columnIndex) override;
+      /* [retval][out] */ long* columnIndex);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_nColumns(
-      /* [retval][out] */ long* columnCount) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_nColumns(
+      /* [retval][out] */ long* columnCount);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_nRows(
-      /* [retval][out] */ long* rowCount) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_nRows(
+      /* [retval][out] */ long* rowCount);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_nSelectedChildren(
-      /* [retval][out] */ long* childCount) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_nSelectedChildren(
+      /* [retval][out] */ long* childCount);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_nSelectedColumns(
-      /* [retval][out] */ long* columnCount) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_nSelectedColumns(
+      /* [retval][out] */ long* columnCount);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_nSelectedRows(
-      /* [retval][out] */ long* rowCount) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_nSelectedRows(
+      /* [retval][out] */ long* rowCount);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowDescription(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowDescription(
       /* [in] */ long row,
-      /* [retval][out] */ BSTR* description) override;
+      /* [retval][out] */ BSTR* description);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowExtentAt(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowExtentAt(
       /* [in] */ long row,
       /* [in] */ long column,
-      /* [retval][out] */ long* nRowsSpanned) override;
+      /* [retval][out] */ long* nRowsSpanned);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowHeader(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowHeader(
       /* [out] */ IAccessibleTable** accessibleTable,
-      /* [retval][out] */ long* startingColumnIndex) override;
+      /* [retval][out] */ long* startingColumnIndex);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowIndex(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowIndex(
       /* [in] */ long childIndex,
-      /* [retval][out] */ long* rowIndex) override;
+      /* [retval][out] */ long* rowIndex);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedChildren(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedChildren(
       /* [in] */ long maxChildren,
       /* [length_is][length_is][size_is][size_is][out] */ long** children,
-      /* [retval][out] */ long* nChildren) override;
+      /* [retval][out] */ long* nChildren);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedColumns(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedColumns(
       /* [in] */ long maxColumns,
       /* [length_is][length_is][size_is][size_is][out] */ long** columns,
-      /* [retval][out] */ long* nColumns) override;
+      /* [retval][out] */ long* nColumns);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedRows(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedRows(
       /* [in] */ long maxRows,
       /* [length_is][length_is][size_is][size_is][out] */ long** rows,
-      /* [retval][out] */ long* nRows) override;
+      /* [retval][out] */ long* nRows);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_summary(
-      /* [retval][out] */ IUnknown** accessible) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_summary(
+      /* [retval][out] */ IUnknown** accessible);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_isColumnSelected(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_isColumnSelected(
       /* [in] */ long column,
-      /* [retval][out] */ boolean* isSelected) override;
+      /* [retval][out] */ boolean* isSelected);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_isRowSelected(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_isRowSelected(
       /* [in] */ long row,
-      /* [retval][out] */ boolean* isSelected) override;
+      /* [retval][out] */ boolean* isSelected);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_isSelected(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_isSelected(
       /* [in] */ long row,
       /* [in] */ long column,
-      /* [retval][out] */ boolean* isSelected) override;
+      /* [retval][out] */ boolean* isSelected);
 
-  HRESULT STDMETHODCALLTYPE selectRow(
-      /* [in] */ long row) override;
+  virtual HRESULT STDMETHODCALLTYPE selectRow(
+      /* [in] */ long row);
 
-  HRESULT STDMETHODCALLTYPE selectColumn(
-      /* [in] */ long column) override;
+  virtual HRESULT STDMETHODCALLTYPE selectColumn(
+      /* [in] */ long column);
 
-  HRESULT STDMETHODCALLTYPE unselectRow(
-      /* [in] */ long row) override;
+  virtual HRESULT STDMETHODCALLTYPE unselectRow(
+      /* [in] */ long row);
 
-  HRESULT STDMETHODCALLTYPE unselectColumn(
-      /* [in] */ long column) override;
+  virtual HRESULT STDMETHODCALLTYPE unselectColumn(
+      /* [in] */ long column);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowColumnExtentsAtIndex(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_rowColumnExtentsAtIndex(
       /* [in] */ long index,
       /* [out] */ long* row,
       /* [out] */ long* column,
       /* [out] */ long* rowExtents,
       /* [out] */ long* columnExtents,
-      /* [retval][out] */ boolean* isSelected) override;
+      /* [retval][out] */ boolean* isSelected);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_modelChange(
-      /* [retval][out] */ IA2TableModelChange* modelChange) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_modelChange(
+      /* [retval][out] */ IA2TableModelChange* modelChange);
 
   // IAccessibleTable2
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_cellAt(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_cellAt(
       /* [in] */ long row,
       /* [in] */ long column,
-      /* [out, retval] */ IUnknown** cell) override;
+      /* [out, retval] */ IUnknown** cell);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_nSelectedCells(
-      /* [out, retval] */ long* cellCount) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_nSelectedCells(
+      /* [out, retval] */ long* cellCount);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedCells(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedCells(
       /* [out, size_is(,*nSelectedCells,)] */ IUnknown*** cells,
-      /* [out, retval] */ long* nSelectedCells) override;
+      /* [out, retval] */ long* nSelectedCells);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedColumns(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedColumns(
       /* [out, size_is(,*nColumns)] */ long** selectedColumns,
-      /* [out, retval] */ long* nColumns) override;
+      /* [out, retval] */ long* nColumns);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedRows(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_selectedRows(
       /* [out, size_is(,*nRows)] */ long** selectedRows,
-      /* [out, retval] */ long* nRows) override;
+      /* [out, retval] */ long* nRows);
 
  protected:
   using ia2AccessibleHypertext::ia2AccessibleHypertext;

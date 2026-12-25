@@ -41,6 +41,7 @@ export class UrlbarParentControllerProxy {
     this.#port.sendAsyncMessage("Init", {
       instanceId: this.#instanceId,
       sapName: input.sapName,
+      isPrivate: input.isPrivate,
     });
   }
 
@@ -377,9 +378,9 @@ export class UrlbarParentControllerProxy {
    * @param {UrlbarResult} result The result to remove.
    * @param {object} [options] Options forwarded to the parent controller's
    *   removeResult.
-   * @param {boolean} [options.acknowledgeDismissal]
-   *   Whether the result should be replaced with a dismissal-acknowledgment
-   *   tip.
+   * @param {object} [options.acknowledgeDismissalL10n]
+   *   When the result is being dismissed, the l10n for the acknowledgment tip
+   *   that replaces its row.
    */
   removeResult(result, options) {
     this.#port.sendAsyncMessage("RemoveResult", {

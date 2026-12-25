@@ -11,7 +11,7 @@
 
 void LoadLibraryUsageChecker::registerMatchers(MatchFinder *AstMatcher) {
   AstMatcher->addMatcher(
-      callExpr(isTargetingWindows(), isFirstParty(),
+      callExpr(isFirstParty(),
                callee(functionDecl(anyOf(
                    allOf(isInSystemHeader(), anyOf(hasName("LoadLibraryA"),
                                                    hasName("LoadLibraryExA"))),

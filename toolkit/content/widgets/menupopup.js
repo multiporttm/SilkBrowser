@@ -32,30 +32,11 @@
 
   const GUTTER_SELECTOR = `:scope > menuitem:not([hidden]):is(${ITEM_NEEDS_GUTTER_SELECTOR})`;
 
-  // On macOS, the first menubar of a window, unless it's nonnative, is shown
-  // as the native menubar outside of headless mode. Its menus use neither the
-  // gutter nor accesskeys.
-  function isInNativeMenubar(menupopup) {
-    if (AppConstants.platform != "macosx") {
-      return false;
-    }
-    let menubar = menupopup.closest("menubar");
-    if (!menubar) {
-      return false;
-    }
-    let doc = menupopup.ownerDocument;
-    return (
-      !doc.defaultView.browsingContext.parent &&
-      menubar == doc.querySelector("menubar:not([nonnative])") &&
-      !Cc["@mozilla.org/gfx/info;1"].getService(Ci.nsIGfxInfo).isHeadless
-    );
-  }
-
   document.addEventListener(
     "popupshowing",
     function (e) {
       let menupopup = e.target;
-      if (menupopup.nodeName != "menupopup" || isInNativeMenubar(menupopup)) {
+      if (menupopup.nodeName != "menupopup") {
         return;
       }
       if (menupopup.getAttribute("needsgutter") != "always") {
@@ -78,8 +59,7 @@
     function (e) {
       if (
         e.target.nodeName == "menupopup" &&
-        e.target.ownerDocument == document &&
-        !isInNativeMenubar(e.target)
+        e.target.ownerDocument == document
       ) {
         lazy.checkAccessKeys(e.target);
       }

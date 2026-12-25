@@ -1,4 +1,6 @@
-// |jit-test| allow-oom
+// |jit-test| error:InternalError; skip-if: !getJitCompilerOptions()['baseline.enable'] || (getBuildConfiguration("asan") && getBuildConfiguration("pointer-byte-size") === 4)
+
+// This test is skipped on 32-bit ASan builds because it frequently OOMs.
 
 // Attempt to create a string longer than max string length of ~1 billion
 // characters.
@@ -13,15 +15,4 @@ for (let i = 0; i < count; i++) {
   a.push(o);
 }
 
-var didThrow = false;
-try {
-  JSON.stringify(a);
-} catch (e) {
-  // We're really going for InternalError, but on 32-bit systems we
-  // may run out of memory before reaching the limit.
-  if (!(e instanceof InternalError)) {
-    throw e;
-  }
-  didThrow = true;
-}
-assertEq(didThrow, true);
+JSON.stringify(a);

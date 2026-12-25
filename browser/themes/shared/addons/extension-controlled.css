@@ -18,8 +18,12 @@
   height: var(--icon-size);
   width: var(--icon-size);
   vertical-align: bottom;
-  -moz-context-properties: fill;
-  fill: currentColor;
+
+  &.alltabs-icon {
+    background: url("chrome://browser/skin/search-tabs.svg");
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
 }
 
 /* prettier-ignore */

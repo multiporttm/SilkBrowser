@@ -25,9 +25,9 @@ import mozilla.components.browser.domains.autocomplete.ShippedDomainsProvider
 import mozilla.components.browser.toolbar.BrowserToolbar
 import mozilla.components.browser.toolbar.R as toolbarR
 import mozilla.components.browser.toolbar.display.DisplayToolbar.DisplayMargins
-import mozilla.components.compose.cfr.CfrPopup
-import mozilla.components.compose.cfr.CfrPopupBackground
-import mozilla.components.compose.cfr.CfrPopupProperties
+import mozilla.components.compose.cfr.CFRPopup
+import mozilla.components.compose.cfr.CFRPopupBackground
+import mozilla.components.compose.cfr.CFRPopupProperties
 import mozilla.components.concept.toolbar.AutocompleteResult
 import mozilla.components.concept.toolbar.Toolbar
 import mozilla.components.lib.state.ext.flowScoped
@@ -156,17 +156,17 @@ class InputToolbarIntegration(
                     .distinctUntilChanged()
                     .collect { showStartBrowsingCfr ->
                         if (showStartBrowsingCfr) {
-                            CfrPopup(
+                            CFRPopup(
                                     anchor =
                                         toolbar.findViewById<AppCompatEditText>(
                                             toolbarR.id.mozac_browser_toolbar_background
                                         ),
                                     properties =
-                                        CfrPopupProperties(
+                                        CFRPopupProperties(
                                             popupWidth = 256.dp,
-                                            popupAlignment = CfrPopup.PopupAlignment.BODY_TO_ANCHOR_START,
+                                            popupAlignment = CFRPopup.PopupAlignment.BODY_TO_ANCHOR_START,
                                             popupBodyColors =
-                                                CfrPopupBackground.Colors(
+                                                CFRPopupBackground.Colors(
                                                     listOf(
                                                         ContextCompat.getColor(
                                                             fragment.requireContext(),

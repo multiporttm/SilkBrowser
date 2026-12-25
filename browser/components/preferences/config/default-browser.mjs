@@ -4,7 +4,6 @@
 
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { DefaultBrowserHelper } from "chrome://browser/content/preferences/DefaultBrowserHelper.mjs";
-import { DEFAULT_BROWSER_SETTING_ID } from "chrome://browser/content/preferences/settings/default-browser-state.mjs";
 
 const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
@@ -19,30 +18,35 @@ if (AppConstants.HAVE_SHELL_SERVICE) {
 Preferences.addSetting({
   id: "alwaysCheckDefault",
   pref: "browser.shell.checkDefaultBrowser",
-  deps: [DEFAULT_BROWSER_SETTING_ID],
+  setup: emitChange => {
+    if (!DefaultBrowserHelper.canCheck) {
+      return undefined;
+    }
+    return DefaultBrowserHelper.pollForDefaultChanges(emitChange);
+  },
   visible: () => DefaultBrowserHelper.canCheck,
-  disabled: ({ isDefaultBrowser }, setting) =>
+  disabled: (_, setting) =>
     !DefaultBrowserHelper.canCheck ||
     setting.locked ||
-    isDefaultBrowser.value !== false,
+    DefaultBrowserHelper.isBrowserDefault,
 });
 
 Preferences.addSetting({
   id: "isDefaultPane",
-  deps: [DEFAULT_BROWSER_SETTING_ID],
-  visible: ({ isDefaultBrowser }) =>
+  deps: ["alwaysCheckDefault"],
+  visible: () =>
     DefaultBrowserHelper.canCheck &&
-    isDefaultBrowser.value === true &&
+    DefaultBrowserHelper.isBrowserDefault &&
     Services.policies.isAllowed("setDefaultBrowser") &&
     !Services.prefs.prefIsLocked("pref.general.disable_button.default_browser"),
 });
 
 Preferences.addSetting({
   id: "isNotDefaultPane",
-  deps: [DEFAULT_BROWSER_SETTING_ID, "alwaysCheckDefault"],
-  visible: ({ isDefaultBrowser }) =>
+  deps: ["alwaysCheckDefault"],
+  visible: () =>
     DefaultBrowserHelper.canCheck &&
-    isDefaultBrowser.value === false &&
+    !DefaultBrowserHelper.isBrowserDefault &&
     Services.policies.isAllowed("setDefaultBrowser") &&
     !Services.prefs.prefIsLocked("pref.general.disable_button.default_browser"),
   onUserClick: (e, { alwaysCheckDefault }) => {

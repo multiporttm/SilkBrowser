@@ -12,8 +12,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkM44.h"
 #include "include/core/SkPicture.h"
-#include "include/private/SkNoncopyable.h"
-#include "include/private/SkOnlyStackAllocatable.h"
+#include "include/private/base/SkNoncopyable.h"
 
 class SkDrawable;
 class SkRecord;
@@ -33,8 +32,6 @@ namespace SkRecords {
 // This is an SkRecord visitor that will draw that SkRecord to an SkCanvas.
 class Draw : SkNoncopyable {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     explicit Draw(SkCanvas* canvas, SkPicture const* const drawablePicts[],
                   SkDrawable* const drawables[], int drawableCount,
                   const SkM44* initialCTM = nullptr)

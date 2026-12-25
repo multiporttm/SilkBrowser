@@ -7,7 +7,6 @@ package org.mozilla.fenix.onboarding
 import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.SharedPreferences
-import androidx.core.content.edit
 import io.mockk.every
 import io.mockk.mockk
 import mozilla.components.support.test.robolectric.testContext
@@ -43,10 +42,10 @@ class FenixOnboardingTest {
 
     @Test
     fun testUserHasBeenOnboarded() {
-        preferences.edit { putInt(LAST_VERSION_ONBOARDING_KEY, 0) }
+        preferences.edit().putInt(LAST_VERSION_ONBOARDING_KEY, 0).apply()
         assertFalse(onboarding.userHasBeenOnboarded())
 
-        preferences.edit { putInt(LAST_VERSION_ONBOARDING_KEY, CURRENT_ONBOARDING_VERSION) }
+        preferences.edit().putInt(LAST_VERSION_ONBOARDING_KEY, CURRENT_ONBOARDING_VERSION).apply()
         assertTrue(onboarding.userHasBeenOnboarded())
     }
 
@@ -78,7 +77,7 @@ class FenixOnboardingTest {
         var onCompletedCallCount = 0
 
         onboarding.registerOnboardingCompletedListener(lifecycleOwner) { onCompletedCallCount++ }
-        preferences.edit { putBoolean("fenix.onboarding.unrelated", true) }
+        preferences.edit().putBoolean("fenix.onboarding.unrelated", true).apply()
 
         assertEquals(0, onCompletedCallCount)
     }
@@ -89,7 +88,7 @@ class FenixOnboardingTest {
         var onCompletedCallCount = 0
 
         onboarding.registerOnboardingCompletedListener(lifecycleOwner) { onCompletedCallCount++ }
-        preferences.edit { putInt(LAST_VERSION_ONBOARDING_KEY, CURRENT_ONBOARDING_VERSION + 1) }
+        preferences.edit().putInt(LAST_VERSION_ONBOARDING_KEY, CURRENT_ONBOARDING_VERSION + 1).apply()
 
         assertEquals(0, onCompletedCallCount)
     }

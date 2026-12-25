@@ -15,8 +15,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.utils.ColorStop
 import mozilla.components.compose.base.utils.LinearGradientBrush
@@ -203,42 +202,42 @@ private fun GradientSwatch(gradient: AcornGradient) {
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun CfrGradientPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun CfrGradientPreview() {
+    AcornTheme {
         GradientSwatch(gradient = AcornTheme.gradients.cfr)
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun AccentGradientPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun AccentGradientPreview() {
+    AcornTheme {
         GradientSwatch(gradient = AcornTheme.gradients.accent)
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun AccentSubtleGradientPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun AccentSubtleGradientPreview() {
+    AcornTheme {
         GradientSwatch(gradient = AcornTheme.gradients.accentSubtle)
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun TabOutlineGradientPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun TabOutlineGradientPreview() {
+    AcornTheme {
         GradientSwatch(gradient = AcornTheme.gradients.tabOutline)
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun PrivacyMaskGradientPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun PrivacyMaskGradientPreview() {
+    AcornTheme {
         GradientSwatch(gradient = AcornTheme.gradients.privacyMask)
     }
 }

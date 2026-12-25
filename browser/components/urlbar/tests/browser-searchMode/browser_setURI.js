@@ -62,23 +62,11 @@ add_task(async function setURI() {
     ["http://www.example.com/", "not a URL", "about:blank", true],
     ["http://www.example.com/", "not a URL", "http://www.example.com/", true],
   ]) {
-    for (let stickyEdit of [false, true]) {
-      await SpecialPowers.pushPrefEnv({
-        set: [["browser.urlbar.stickyEdit.featureGate", stickyEdit]],
-      });
-      await doSetURITest(...test, stickyEdit);
-      await SpecialPowers.popPrefEnv();
-    }
+    await doSetURITest(...test);
   }
 });
 
-async function doSetURITest(
-  initialURL,
-  searchString,
-  url,
-  expectSearchMode,
-  stickyEdit
-) {
+async function doSetURITest(initialURL, searchString, url, expectSearchMode) {
   info(
     "doSetURITest with args: " +
       JSON.stringify({
@@ -86,7 +74,6 @@ async function doSetURITest(
         searchString,
         url,
         expectSearchMode,
-        stickyEdit,
       })
   );
 
@@ -111,16 +98,12 @@ async function doSetURITest(
     });
     await UrlbarTestUtils.promisePopupClose(window);
     Assert.strictEqual(
-      gBrowser.selectedBrowser.urlbarOverrideValue,
+      gBrowser.selectedBrowser.userTypedValue,
       searchString,
-      `urlbarOverrideValue should be ${searchString}`
+      `userTypedValue should be ${searchString}`
     );
 
-    // Call setURI. With stickyEdit, blur first, since a location change doesn't
-    // apply while the user is editing.
-    if (stickyEdit) {
-      gURLBar.blur();
-    }
+    // Call setURI.
     let uri = url ? Services.io.newURI(url) : null;
     gURLBar.setURI({ uri });
 

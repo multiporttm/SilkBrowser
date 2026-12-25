@@ -77,7 +77,7 @@ internal fun StockSuggestion(
 
             Column(
                 modifier =
-                    Modifier.padding(start = AcornTheme.layout.space.static100).clearAndSetSemantics {
+                    Modifier.padding(start = 8.dp).clearAndSetSemantics {
                         this.contentDescription = "$ticker. $changeDescription. $name. $index. $lastPrice"
                     }
             ) {
@@ -96,7 +96,7 @@ internal fun StockSuggestion(
                             },
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 1,
-                        modifier = Modifier.weight(1f).padding(end = AcornTheme.layout.space.static200),
+                        modifier = Modifier.weight(1f).padding(end = 16.dp),
                     )
 
                     Text(
@@ -114,7 +114,7 @@ internal fun StockSuggestion(
                         overflow = TextOverflow.Ellipsis,
                         maxLines = 1,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f).padding(end = AcornTheme.layout.space.static200),
+                        modifier = Modifier.weight(1f).padding(end = 16.dp),
                     )
 
                     Text(

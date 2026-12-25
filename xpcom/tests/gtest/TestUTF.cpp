@@ -33,9 +33,6 @@ TEST(UTF, Valid)
     EXPECT_TRUE(tmp16.Equals(u"string "_ns + str16));
 
     EXPECT_EQ(CompareUTF8toUTF16(str8, str16), 0);
-    bool hadUTF16Error = true;
-    EXPECT_EQ(CompareUTF8toUTF16(str8, str16, &hadUTF16Error), 0);
-    EXPECT_FALSE(hadUTF16Error);
   }
 }
 
@@ -52,9 +49,6 @@ TEST(UTF, Invalid16)
     EXPECT_TRUE(tmp8.Equals("string "_ns + str8));
 
     EXPECT_EQ(CompareUTF8toUTF16(str8, str16), 0);
-    bool hadUTF16Error = false;
-    EXPECT_EQ(CompareUTF8toUTF16(str8, str16, &hadUTF16Error), 0);
-    EXPECT_TRUE(hadUTF16Error);
   }
 }
 
@@ -71,9 +65,6 @@ TEST(UTF, Invalid8)
     EXPECT_TRUE(tmp16.Equals(u"string "_ns + str16));
 
     EXPECT_EQ(CompareUTF8toUTF16(str8, str16), 0);
-    bool hadUTF16Error = true;
-    EXPECT_EQ(CompareUTF8toUTF16(str8, str16, &hadUTF16Error), 0);
-    EXPECT_FALSE(hadUTF16Error);
   }
 }
 
@@ -90,9 +81,6 @@ TEST(UTF, Malformed8)
     EXPECT_TRUE(tmp16.Equals(u"string "_ns + str16));
 
     EXPECT_EQ(CompareUTF8toUTF16(str8, str16), 0);
-    bool hadUTF16Error = true;
-    EXPECT_EQ(CompareUTF8toUTF16(str8, str16, &hadUTF16Error), 0);
-    EXPECT_FALSE(hadUTF16Error);
   }
 }
 

@@ -44,7 +44,7 @@ fun SearchEngine.isKnownSearchDomain(): Boolean = this.resultUrls[0].findAnyOf(w
 fun SearchEngine.telemetryName(): String =
     when (type) {
         SearchEngine.Type.CUSTOM -> "custom"
-        APPLICATION ->
+        SearchEngine.Type.APPLICATION ->
             when (id) {
                 HISTORY_SEARCH_ENGINE_ID -> "history"
                 BOOKMARKS_SEARCH_ENGINE_ID -> "bookmarks"

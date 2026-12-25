@@ -230,10 +230,6 @@ struct DocShellLoadStateInit
 
   bool IsMetaRefresh;
 
-  // Empty if this is not an encoding switch reload.
-  nsCString ReloadEncoding;
-  int32_t ReloadEncodingSource;
-
   bool IsCaptivePortalTab;
 
   bool IsInitialAboutBlankHandlingProhibited;

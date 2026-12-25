@@ -4,10 +4,9 @@
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  AddressMetaData:
-    "moz-src:///toolkit/components/formautofill/shared/AddressMetaData.sys.mjs",
+  AddressMetaData: "resource://gre/modules/shared/AddressMetaData.sys.mjs",
   AddressMetaDataExtension:
-    "moz-src:///toolkit/components/formautofill/shared/AddressMetaDataExtension.sys.mjs",
+    "resource://gre/modules/shared/AddressMetaDataExtension.sys.mjs",
 });
 
 export class AddressMetaDataLoader {

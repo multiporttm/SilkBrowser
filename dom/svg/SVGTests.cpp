@@ -65,7 +65,12 @@ static int32_t FindBestLanguage(const nsTArray<nsCString>& aAvailLangs,
   if (aDoc->ShouldResistFingerprinting(RFPTarget::JSLocale)) {
     reqLangs.AppendElements(Span(std::array{"en-US", "en"}));
   } else {
-    intl::LocaleService::GetInstance()->GetAcceptLanguages(reqLangs);
+    nsCString acceptLangs;
+    intl::LocaleService::GetInstance()->GetAcceptLanguages(acceptLangs);
+    nsCCharSeparatedTokenizer languageTokenizer(acceptLangs, ',');
+    while (languageTokenizer.hasMoreTokens()) {
+      reqLangs.AppendElement(languageTokenizer.nextToken());
+    }
   }
   for (const auto& req : reqLangs) {
     for (const auto& avail : aAvailLangs) {

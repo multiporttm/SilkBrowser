@@ -3,9 +3,6 @@
 
 "use strict";
 
-const { PingServer, decodeRequestPayload } = ChromeUtils.importESModule(
-  "resource://testing-common/GleanTestUtils.sys.mjs"
-);
 const { TestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/TestUtils.sys.mjs"
 );

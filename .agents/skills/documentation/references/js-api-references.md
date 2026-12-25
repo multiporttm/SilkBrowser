@@ -11,9 +11,7 @@ and they do not agree:
 
     A Markdown code span such as `` `forceForeground` `` renders as code,
     because `docs/jsdoc-plugins/convert-descriptions-to-rst.mjs` doubles its
-    backticks. The same plugin turns a code fence into a `code-block` and
-    indents the continuation lines of a list item, so both can be written as
-    Markdown. `|name|` is a
+    backticks. `|name|` is a
     substitution reference, and an undefined one fails the build rather than
     warning.
 -   **A `@param` description renders as one paragraph.** sphinx-js replaces every
@@ -102,17 +100,12 @@ is parsed, and can come out differently from what TypeScript reads:
         expression, so `/** @type {X} */ (aTab.documentGlobal)` written twice
         in one file collides at `aTab.documentGlobal`.
         `docs/jsdoc-plugins/skip-type-casts.mjs` covers it.
-    -   A doc comment on a local variable, constant or function of a class
-        method or callback, even a lone `@type`, yields an `<anonymous>~name`
-        doclet, and one on a local nested in such a function an
-        `<anonymous>~name~inner` doclet, so same-named locals in two such
-        functions of one file collide. `docs/jsdoc-plugins/skip-anonymous-locals.mjs` covers it.
--   **A static method and an instance method with the same name fail the
-    build once both have JSDoc**, with `WARNING: duplicate function
-    description of <Class>.<name>`. Listing the name in `:exclude-members:`
-    hides both methods, so rename one of them instead, e.g. make the instance
-    method `#`-private, which `docs/jsdoc-plugins/skip-private-members.mjs`
-    keeps off the page.
+    -   A doc comment on a function-local variable or constant, even a lone
+        `@type`, yields an `<anonymous>~name` doclet, so same-named locals in
+        different functions of one file collide.
+        `docs/jsdoc-plugins/skip-anonymous-locals.mjs` covers it, but not a
+        documented local function, an arrow function assigned to a `const`
+        included, which still collides with a same-named one in the file.
 -   **A `@typedef` gets no entry of its own, and a record type renders as
     `Object`.** `js:autoclass` renders members only, so a typedef's name shows
     as plain text and its `@property` rows appear nowhere. Name the keys in the

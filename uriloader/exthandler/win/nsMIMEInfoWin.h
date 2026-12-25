@@ -42,8 +42,8 @@ class nsMIMEInfoWin : public nsMIMEInfoBase, public nsIPropertyBag {
     return mDefaultApplication;
   }
 
-  nsresult LoadUriInternal(nsIURI* aURI) override;
-  nsresult LaunchDefaultWithFile(nsIFile* aFile) override;
+  virtual nsresult LoadUriInternal(nsIURI* aURI);
+  virtual nsresult LaunchDefaultWithFile(nsIFile* aFile);
 
  private:
   nsCOMPtr<nsIFile> mDefaultApplication;

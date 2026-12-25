@@ -421,8 +421,6 @@ tls13_ClientHandleKeyShareXtnHrr(const sslSocket *ss, TLSExtensionData *xtnData,
         return SECFailure;
     }
 
-    CONST_CAST(sslSocket, ss)->ssl3.hs.helloRetryGroup = group;
-
     /* Now delete all the key shares per [draft-ietf-tls-tls13 S 4.1.2] */
     ssl_FreeEphemeralKeyPairs(CONST_CAST(sslSocket, ss));
 
@@ -768,9 +766,7 @@ tls13_ServerHandlePreSharedKeyXtn(const sslSocket *ss, TLSExtensionData *xtnData
         }
 
         if (!numBinders) {
-            xtnData->msg.pskBinder.type = binder.type;
-            xtnData->msg.pskBinder.data = binder.data;
-            xtnData->msg.pskBinder.len = binder.len;
+            xtnData->pskBinder = binder;
         }
         ++numBinders;
     }
@@ -1135,13 +1131,13 @@ tls13_ServerHandleCookieXtn(const sslSocket *ss, TLSExtensionData *xtnData,
     SSL_TRC(3, ("%d: TLS13[%d]: handle cookie extension",
                 SSL_GETPID(), ss->fd));
 
-    rv = ssl3_ExtConsumeHandshakeVariable(ss, &xtnData->msg.cookie, 2,
+    rv = ssl3_ExtConsumeHandshakeVariable(ss, &xtnData->cookie, 2,
                                           &data->data, &data->len);
     if (rv != SECSuccess) {
         return SECFailure;
     }
 
-    if (xtnData->msg.cookie.len == 0) {
+    if (xtnData->cookie.len == 0) {
         PORT_SetError(SSL_ERROR_RX_MALFORMED_CLIENT_HELLO);
         return SECFailure;
     }
@@ -1250,11 +1246,11 @@ tls13_ServerHandlePskModesXtn(const sslSocket *ss, TLSExtensionData *xtnData,
     /* IMPORTANT: We aren't copying these values, just setting pointers.
      * They will only be valid as long as the ClientHello is in memory. */
     rv = ssl3_ExtConsumeHandshakeVariable(ss,
-                                          &xtnData->msg.psk_ke_modes, 1,
+                                          &xtnData->psk_ke_modes, 1,
                                           &data->data, &data->len);
     if (rv != SECSuccess)
         return rv;
-    if (!xtnData->msg.psk_ke_modes.len || data->len) {
+    if (!xtnData->psk_ke_modes.len || data->len) {
         PORT_SetError(SSL_ERROR_MALFORMED_PSK_KEY_EXCHANGE_MODES);
         return SECFailure;
     }
@@ -1380,10 +1376,10 @@ tls13_ServerSendHrrCookieXtn(const sslSocket *ss, TLSExtensionData *xtnData,
     SECStatus rv;
 
     PORT_Assert(ss->version >= SSL_LIBRARY_VERSION_TLS_1_3);
-    PORT_Assert(xtnData->msg.cookie.len > 0);
+    PORT_Assert(xtnData->cookie.len > 0);
 
     rv = sslBuffer_AppendVariable(buf,
-                                  xtnData->msg.cookie.data, xtnData->msg.cookie.len, 2);
+                                  xtnData->cookie.data, xtnData->cookie.len, 2);
     if (rv != SECSuccess) {
         return SECFailure;
     }
@@ -1418,7 +1414,7 @@ tls13_ClientHandleHrrEchXtn(const sslSocket *ss, TLSExtensionData *xtnData,
     if (!xtnData->ech) {
         return SECFailure;
     }
-    xtnData->msg.echHrrConfirmation = data->data;
+    xtnData->ech->hrrConfirmation = data->data;
     return SECSuccess;
 }
 
@@ -1850,7 +1846,7 @@ tls13_ServerHandleOuterEchXtn(const sslSocket *ss, TLSExtensionData *xtnData,
     }
 
     /* payload, which must be final and non-empty. */
-    xtnData->msg.echPayloadStart = data->data + 2; /* Move past length */
+    xtnData->ech->payloadStart = data->data + 2; /* Move past length */
     rv = ssl3_ExtConsumeHandshakeVariable(ss, &encryptedCh, 2,
                                           &data->data, &data->len);
     if (rv != SECSuccess) {

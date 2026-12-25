@@ -93,7 +93,7 @@ private fun SelectAppIcon(
                 iconSize = IconSize,
             )
 
-            Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.width(16.dp))
 
             Column {
                 Text(

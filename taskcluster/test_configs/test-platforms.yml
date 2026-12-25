@@ -58,11 +58,6 @@ linux2404-64-shippable/opt:
         - web-platform-tests-backlog
         - webgpu
 
-linux2404-64-enterprise/opt:
-    build-platform: linux64-enterprise/opt
-    test-sets:
-        - linux-enterprise-tests
-
 linux2404-64/debug:
     build-platform: linux64/debug
     test-sets:
@@ -175,7 +170,7 @@ windows11-32-25h2/debug:
 windows11-32-25h2-mingwclang/debug:
     build-platform: win32-mingwclang/debug
     test-sets:
-        - mingwclang-tests-debug
+        - mingwclang-win32-tests-debug
 
 windows11-32-25h2-mingwclang/opt:
     build-platform: win32-mingwclang/opt
@@ -492,7 +487,7 @@ android-em-14-x86_64-appservices/opt:
 android-em-14-x86_64-lite/opt:
     build-platform: android-x86_64-lite/opt
     test-sets:
-        - android14-x86_64-lite-tests
+        - android14-x86_64-tests
 
 android-em-14-x86_64-shippable/opt:
     build-platform: android-x86_64-shippable/opt
@@ -503,7 +498,7 @@ android-em-14-x86_64-shippable/opt:
 android-em-14-x86_64-shippable-lite/opt:
     build-platform: android-x86_64-shippable-lite/opt
     test-sets:
-        - android14-x86_64-lite-tests
+        - android14-x86_64-tests
 
 android-em-14-x86_64/debug:
     build-platform: android-x86_64/debug
@@ -548,7 +543,6 @@ android-hw-a55-14-0-aarch64-shippable/opt:
     build-platform: android-aarch64-shippable/opt
     test-sets:
         - android-hw-speedometer-tests
-        - android-hw-speedometer3-a11y
         - android-hw-browsertime
         - android-hw-aarch64
         - android-hw-aarch64-pgo-unittests
@@ -557,7 +551,6 @@ android-hw-a55-14-0-aarch64-nightlyasrelease/opt:
     build-platform: android-aarch64-nightlyasrelease/opt
     test-sets:
         - android-hw-speedometer3-nightlyasrelease
-        - android-hw-speedometer3-a11y
         - android-hw-nav-bench-nightlyasrelease
 
 android-hw-a55-14-0-aarch64/opt:

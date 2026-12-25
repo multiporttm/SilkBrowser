@@ -5,7 +5,6 @@
 package mozilla.components.browser.domains
 
 import android.content.Context
-import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
@@ -18,7 +17,7 @@ class CustomDomainsTest {
 
     @Before
     fun setUp() {
-        testContext.getSharedPreferences("custom_autocomplete", Context.MODE_PRIVATE).edit { clear() }
+        testContext.getSharedPreferences("custom_autocomplete", Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     @Test

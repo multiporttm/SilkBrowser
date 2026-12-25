@@ -274,16 +274,12 @@ bool FrameParser::Parse(uint64_t aOffset, const uint8_t* aStart,
 // Only handles two-byte version for AAC-LC.
 void InitAudioSpecificConfig(const ADTS::Frame& frame,
                              MediaByteBuffer* aBuffer) {
-  InitAudioSpecificConfig(frame.Header(), aBuffer);
-}
+  const ADTS::FrameHeader& header = frame.Header();
+  MOZ_ASSERT(header.IsValid());
 
-void InitAudioSpecificConfig(const ADTS::FrameHeader& aHeader,
-                             MediaByteBuffer* aBuffer) {
-  MOZ_ASSERT(aHeader.IsValid());
-
-  int audioObjectType = aHeader.mObjectType;
-  int samplingFrequencyIndex = aHeader.mSamplingIndex;
-  int channelConfig = aHeader.mChannelConfig;
+  int audioObjectType = header.mObjectType;
+  int samplingFrequencyIndex = header.mSamplingIndex;
+  int channelConfig = header.mChannelConfig;
 
   uint8_t asc[2];
   asc[0] = (audioObjectType & 0x1F) << 3 | (samplingFrequencyIndex & 0x0E) >> 1;

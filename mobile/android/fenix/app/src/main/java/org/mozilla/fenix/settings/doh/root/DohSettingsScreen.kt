@@ -44,7 +44,6 @@ import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.button.RadioButton
 import mozilla.components.compose.base.button.TextButton
-import mozilla.components.compose.base.list.IconListItem
 import mozilla.components.compose.base.menu.MenuItem
 import mozilla.components.compose.base.text.Text
 import mozilla.components.compose.base.textfield.TextField
@@ -52,6 +51,7 @@ import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.IconListItem
 import org.mozilla.fenix.settings.SupportUtils
 import org.mozilla.fenix.settings.doh.CustomProviderErrorState
 import org.mozilla.fenix.settings.doh.DohSettingsState
@@ -101,7 +101,7 @@ internal fun DohSettingsScreen(
                 onMaxInfoClicked = onMaxInfoClicked,
             )
 
-            HorizontalDivider(modifier = Modifier.padding(FirefoxTheme.layout.space.static100))
+            HorizontalDivider(modifier = Modifier.padding(8.dp))
 
             ExceptionsRow(onExceptionsClicked = onExceptionsClicked)
         }
@@ -117,9 +117,9 @@ private fun DohSummary(onLearnMoreClicked: (String) -> Unit) {
         )
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = FirefoxTheme.layout.space.static200),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static200),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -164,7 +164,7 @@ private fun DohProtectionLevel(
             modifier.padding(
                 start = 72.dp,
                 top = 6.dp,
-                end = FirefoxTheme.layout.space.static200,
+                end = 16.dp,
                 bottom = 6.dp,
             ),
     ) {
@@ -173,7 +173,7 @@ private fun DohProtectionLevel(
             onClick = onClick,
         )
 
-        Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static100))
+        Spacer(modifier = Modifier.width(8.dp))
 
         Column(
             modifier = Modifier.weight(1f).align(Alignment.Top),
@@ -377,7 +377,7 @@ private fun ProviderDropdown(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(vertical = FirefoxTheme.layout.space.static200),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
     ) {
         Dropdown(
             label = stringResource(R.string.preference_doh_choose_provider),
@@ -498,7 +498,7 @@ private fun TextWithUnderline(
             text = text,
         )
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static50))
+        Spacer(modifier = Modifier.height(4.dp))
 
         HorizontalDivider(
             modifier = Modifier.fillMaxWidth().height(1.dp),

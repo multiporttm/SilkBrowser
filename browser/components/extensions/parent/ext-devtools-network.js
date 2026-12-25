@@ -31,9 +31,7 @@ this.devtools_network = class extends ExtensionAPI {
           }).api(),
 
           getHAR: function () {
-            return context.devToolsToolbox.getHARFromNetMonitor(
-              context.extension.policy
-            );
+            return context.devToolsToolbox.getHARFromNetMonitor();
           },
 
           onRequestFinished: new EventManager({
@@ -45,10 +43,7 @@ this.devtools_network = class extends ExtensionAPI {
               };
 
               const toolbox = context.devToolsToolbox;
-              toolbox.addRequestFinishedListener(
-                listener,
-                context.extension.policy
-              );
+              toolbox.addRequestFinishedListener(listener);
 
               return () => {
                 toolbox.removeRequestFinishedListener(listener);
@@ -61,16 +56,21 @@ this.devtools_network = class extends ExtensionAPI {
           // to fetch response content from the back-end.
           Request: {
             async getContent(requestId) {
-              const response =
-                await context.devToolsToolbox.fetchResponseContent(
-                  requestId,
-                  context.extension.policy
-                );
-              if (!response) {
-                throw new ExtensionError("Response no longer available");
-              }
-              const { content } = response;
-              return new SpreadArgs([content.text, content.mimeType]);
+              return context.devToolsToolbox
+                .fetchResponseContent(requestId)
+                .then(
+                  ({ content }) =>
+                    new SpreadArgs([content.text, content.mimeType])
+                )
+                .catch(err => {
+                  const debugName = context.extension.policy.debugName;
+                  const errorMsg =
+                    "Unexpected error while fetching response content";
+                  Cu.reportError(
+                    `${debugName}: ${errorMsg} for ${requestId}: ${err}`
+                  );
+                  throw new ExtensionError(errorMsg);
+                });
             },
           },
         },

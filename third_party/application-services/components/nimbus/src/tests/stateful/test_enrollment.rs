@@ -8,14 +8,12 @@
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
-use serde_json::json;
 use uuid::Uuid;
 
 use crate::enrollment::{
     DisqualifiedReason, EnrolledReason, EnrollmentChangeEvent, EnrollmentChangeEventType,
     EnrollmentStatus, EnrollmentsEvolver, ExperimentEnrollment, NotEnrolledReason,
 };
-use crate::error::NimbusLocalizationError;
 use crate::stateful::behavior::EventStore;
 use crate::stateful::enrollment::{
     get_enrolled_experiments, get_experiment_participation, get_rollout_participation,
@@ -23,9 +21,7 @@ use crate::stateful::enrollment::{
     set_rollout_participation,
 };
 use crate::stateful::persistence::{Database, Readable, StoreId};
-use crate::tests::helpers::{
-    TestMetrics, get_single_feature_experiment, get_test_experiments, no_coenrolling_features,
-};
+use crate::tests::helpers::{TestMetrics, get_test_experiments, no_coenrolling_features};
 use crate::{
     AppContext, AvailableRandomizationUnits, EnrolledExperiment, Experiment, NimbusTargetingHelper,
     Result,
@@ -97,7 +93,6 @@ fn test_enrollments() -> Result<()> {
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
             feature_ids: vec!["some_control".into()],
-            language: None,
         }]
     );
     // Get the ExperimentEnrollment from the DB.
@@ -137,12 +132,11 @@ fn test_enrollments() -> Result<()> {
             reason: Some("optout".into()),
             change: EnrollmentChangeEventType::Disqualification,
             feature_ids: vec!["some_control".into()],
-            language: None,
         },]
     );
 
     // Opt in to a specific branch.
-    let events = opt_in_with_branch(&db, &mut writer, "secure-gold", "treatment", None)?;
+    let events = opt_in_with_branch(&db, &mut writer, "secure-gold", "treatment")?;
     let enrollments = get_experiments(&db, &writer)?;
     assert_eq!(enrollments.len(), 1);
     let enrollment = &enrollments[0];
@@ -157,7 +151,6 @@ fn test_enrollments() -> Result<()> {
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
             feature_ids: vec!["some_control".into()],
-            language: None,
         },]
     );
 
@@ -198,16 +191,14 @@ fn test_updates() -> Result<()> {
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["some_control".into()],
-                language: None,
+                feature_ids: vec!["some_control".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["about_welcome".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into()]
             }
         ]
     );
@@ -229,8 +220,7 @@ fn test_updates() -> Result<()> {
             branch_slug: "treatment".into(),
             reason: None,
             change: EnrollmentChangeEventType::Unenrollment,
-            feature_ids: vec!["some_control".into()],
-            language: None,
+            feature_ids: vec!["some_control".into()]
         }]
     );
 
@@ -298,16 +288,14 @@ fn test_experiments_opt_out() -> Result<()> {
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["some_control".into()],
-                language: None,
+                feature_ids: vec!["some_control".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["about_welcome".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into()]
             }
         ]
     );
@@ -336,16 +324,14 @@ fn test_experiments_opt_out() -> Result<()> {
                 branch_slug: "treatment".into(),
                 reason: Some("experiments-opt-out".into()),
                 change: EnrollmentChangeEventType::Disqualification,
-                feature_ids: vec!["some_control".into()],
-                language: None,
+                feature_ids: vec!["some_control".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
                 branch_slug: "treatment".into(),
                 reason: Some("experiments-opt-out".into()),
                 change: EnrollmentChangeEventType::Disqualification,
-                feature_ids: vec!["about_welcome".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into()]
             }
         ]
     );
@@ -468,16 +454,14 @@ fn test_rollouts_opt_out() -> Result<()> {
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["some_control".into()],
-                language: None,
+                feature_ids: vec!["some_control".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["about_welcome".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into()]
             }
         ]
     );
@@ -506,16 +490,14 @@ fn test_rollouts_opt_out() -> Result<()> {
                 branch_slug: "control".into(),
                 reason: Some("rollouts-opt-out".into()),
                 change: EnrollmentChangeEventType::Disqualification,
-                feature_ids: vec!["some_control".into()],
-                language: None,
+                feature_ids: vec!["some_control".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
                 branch_slug: "control".into(),
                 reason: Some("rollouts-opt-out".into()),
                 change: EnrollmentChangeEventType::Disqualification,
-                feature_ids: vec!["about_welcome".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into()]
             }
         ]
     );
@@ -557,16 +539,14 @@ fn test_rollouts_opt_out() -> Result<()> {
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["some_control".into()],
-                language: None,
+                feature_ids: vec!["some_control".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["about_welcome".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into()]
             }
         ]
     );
@@ -674,7 +654,6 @@ fn test_telemetry_reset() -> Result<()> {
         experiment_slug,
         branch_slug,
         feature_ids,
-        language: None,
     } if reason == "optout"
         && *experiment_slug == mock_exp1_slug
         && *branch_slug == mock_exp1_branch
@@ -740,8 +719,7 @@ fn test_experiments_opt_out_with_rollouts_opt_in() -> Result<()> {
             branch_slug: "control".into(),
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["some_control".into()],
-            language: None,
+            feature_ids: vec!["some_control".into()]
         }]
     );
 
@@ -830,8 +808,7 @@ fn test_rollouts_opt_out_with_experiments_opt_in() -> Result<()> {
             branch_slug: "control".into(),
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["some_control".into()],
-            language: None,
+            feature_ids: vec!["some_control".into()]
         }]
     );
 
@@ -860,142 +837,5 @@ fn test_rollouts_opt_out_with_experiments_opt_in() -> Result<()> {
     ));
 
     writer.commit()?;
-    Ok(())
-}
-
-#[test]
-fn test_opt_in_with_language() -> Result<()> {
-    error_support::init_for_tests();
-    let tmp_dir = tempfile::tempdir()?;
-    let db = Database::new(&tmp_dir, TestMetrics::new())?;
-    let mut writer = db.write()?;
-
-    let exp = get_single_feature_experiment(
-        "localized-experiment",
-        "feature-id",
-        json!({"text": {"$l10n": {"id": "welcome", "text": "Welcome", "comment": "c"}}}),
-    )
-    .patch(json!({"localizations": {
-        "fr": {"welcome": "Bienvenue"},
-    }}));
-
-    db.get_store(StoreId::Experiments)
-        .put(&mut writer, &exp.slug, &exp)?;
-
-    let events = opt_in_with_branch(&db, &mut writer, &exp.slug, "control", Some("fr"))?;
-    assert_eq!(
-        &events,
-        &[EnrollmentChangeEvent {
-            experiment_slug: "localized-experiment".into(),
-            branch_slug: "control".into(),
-            reason: None,
-            change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["feature-id".into()],
-            language: None,
-        }]
-    );
-    let enrollments = get_experiment_enrollments(&db, &writer)?;
-    assert!(matches!(
-        enrollments[0].status,
-        EnrollmentStatus::Enrolled { .. }
-    ));
-
-    let events = opt_in_with_branch(&db, &mut writer, &exp.slug, "control", Some("de"))?;
-    assert_eq!(
-        &events,
-        &[EnrollmentChangeEvent {
-            experiment_slug: "localized-experiment".into(),
-            branch_slug: "control".into(),
-            reason: Some("l10n-missing-language".into()),
-            change: EnrollmentChangeEventType::EnrollFailed,
-            feature_ids: vec!["feature-id".into()],
-            language: Some("de".into()),
-        }]
-    );
-    let enrollments = get_experiment_enrollments(&db, &writer)?;
-    assert!(matches!(
-        enrollments[0].status,
-        EnrollmentStatus::Error { .. }
-    ));
-    Ok(())
-}
-
-#[test]
-fn test_enrollment_with_language() -> Result<()> {
-    error_support::init_for_tests();
-    let tmp_dir = tempfile::tempdir()?;
-    let db = Database::new(&tmp_dir, TestMetrics::new())?;
-    let mut writer = db.write()?;
-
-    let exp = get_single_feature_experiment(
-        "localized-experiment",
-        "feature-id",
-        json!({"text": {"$l10n": {"id": "welcome", "text": "Welcome", "comment": "c"}}}),
-    )
-    .patch(json!({"localizations": {
-        "fr": {"welcome": "Bienvenue"},
-    }}));
-
-    let aru = AvailableRandomizationUnits::with_nimbus_id(&Uuid::new_v4());
-    let ids = no_coenrolling_features();
-
-    let mut th: NimbusTargetingHelper = AppContext {
-        app_name: "fenix".to_string(),
-        app_id: "org.mozilla.fenix".to_string(),
-        channel: "nightly".to_string(),
-        locale: Some("fr-CA".to_string()),
-        ..Default::default()
-    }
-    .into();
-    let mut evolver = EnrollmentsEvolver::new(&aru, &mut th, &ids);
-    let events =
-        evolver.evolve_enrollments_in_db(&db, &mut writer, std::slice::from_ref(&exp), None)?;
-    assert_eq!(
-        &events,
-        &[EnrollmentChangeEvent {
-            experiment_slug: "localized-experiment".into(),
-            branch_slug: "control".into(),
-            reason: None,
-            change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["feature-id".into()],
-            language: None,
-        }]
-    );
-    let enrollments = get_experiment_enrollments(&db, &writer)?;
-    assert!(matches!(
-        enrollments[0].status,
-        EnrollmentStatus::Enrolled { .. }
-    ));
-
-    let mut th: NimbusTargetingHelper = AppContext {
-        app_name: "fenix".to_string(),
-        app_id: "org.mozilla.fenix".to_string(),
-        channel: "nightly".to_string(),
-        locale: Some("de-DE".to_string()),
-        ..Default::default()
-    }
-    .into();
-    let mut evolver = EnrollmentsEvolver::new(&aru, &mut th, &ids);
-    let events =
-        evolver.evolve_enrollments_in_db(&db, &mut writer, std::slice::from_ref(&exp), None)?;
-    assert_eq!(
-        &events,
-        &[EnrollmentChangeEvent {
-            experiment_slug: "localized-experiment".into(),
-            branch_slug: "control".into(),
-            reason: Some("l10n-missing-language".into()),
-            change: EnrollmentChangeEventType::Disqualification,
-            feature_ids: vec!["feature-id".into()],
-            language: Some("de".into()),
-        }]
-    );
-    let enrollments = get_experiment_enrollments(&db, &writer)?;
-    assert!(matches!(
-        enrollments[0].status,
-        EnrollmentStatus::Disqualified {
-            reason: DisqualifiedReason::L10n(NimbusLocalizationError::MissingLanguage { .. }),
-            ..
-        }
-    ));
     Ok(())
 }

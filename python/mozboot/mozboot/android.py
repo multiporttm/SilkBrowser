@@ -28,8 +28,8 @@ from mozboot.bootstrap import MOZCONFIG_SUGGESTION_TEMPLATE
 # to pass down the NDK version to all relevant places, so we have this global
 # variable.
 NDK_VERSION = "r30"
-CMDLINE_TOOLS_VERSION_STRING = "24.0"
-CMDLINE_TOOLS_VERSION = "17093898"
+CMDLINE_TOOLS_VERSION_STRING = "23.0"
+CMDLINE_TOOLS_VERSION = "16111833"
 
 BUNDLETOOL_VERSION = "1.18.3"
 BUNDLETOOL_URL = f"https://github.com/google/bundletool/releases/download/{BUNDLETOOL_VERSION}/bundletool-all-{BUNDLETOOL_VERSION}.jar"
@@ -52,8 +52,8 @@ AVD_HOME_PATH = Path(
 )
 
 JAVA_VERSION_MAJOR = "25"
-JAVA_VERSION_MINOR = "0.5.1"
-JAVA_VERSION_PATCH = "2"
+JAVA_VERSION_MINOR = "0.5"
+JAVA_VERSION_PATCH = "8"
 
 ANDROID_NDK_EXISTS = """
 Looks like you have the correct version of the Android NDK installed at:
@@ -295,9 +295,9 @@ def get_android_cli_path(sdk_path: Path) -> Path:
 
 def get_avdmanager_tool_path(sdk_path: Path) -> Path:
     # sys.platform is win32 even if Python/Win64.
-    avdmanager = "avdmanager.bat" if sys.platform.startswith("win") else "avdmanager"
+    sdkmanager = "avdmanager.bat" if sys.platform.startswith("win") else "avdmanager"
     return (
-        sdk_path / "cmdline-tools" / CMDLINE_TOOLS_VERSION_STRING / "bin" / avdmanager
+        sdk_path / "cmdline-tools" / CMDLINE_TOOLS_VERSION_STRING / "bin" / sdkmanager
     )
 
 
@@ -468,8 +468,8 @@ def ensure_android_avd(
     sdk_path: Optional[Path] = None,
 ):
     """
-    Create the AVD described by |avd_manifest| with avdmanager, apply its extra
-    config and optionally prewarm it.
+    Use the given sdkmanager tool (like 'sdkmanager') to install required
+    Android packages.
     """
     avd_path = os.environ.get("ANDROID_AVD_PATH")
     if avd_path:
@@ -512,9 +512,20 @@ def ensure_android_avd(
         avd_manifest["emulator_package"],
     ]
 
+    if not no_interactive:
+        subprocess.check_call(args, env=env)
+        return
+
+    # Flush outputs before running sdkmanager.
     sys.stdout.flush()
-    # When non-interactive, decline avdmanager's "custom hardware profile" prompt.
-    subprocess.run(args, input=b"no\n" if no_interactive else None, env=env, check=True)
+    proc = subprocess.Popen(args, stdin=subprocess.PIPE, env=env)
+    proc.communicate(b"no\n")
+
+    retcode = proc.poll()
+    if retcode:
+        cmd = args[0]
+        e = subprocess.CalledProcessError(retcode, cmd)
+        raise e
 
     avd_path = AVD_HOME_PATH / (str(avd_name) + ".avd")
     config_file_name = avd_path / "config.ini"
@@ -532,7 +543,7 @@ def ensure_android_avd(
 
     # Some AVDs cannot be prewarmed in CI because they cannot run on linux64
     # (like the arm64 AVD).
-    if "emulator_prewarm" in avd_manifest:
+    if avd_manifest and "emulator_prewarm" in avd_manifest:
         prewarm_avd = prewarm_avd and avd_manifest["emulator_prewarm"]
 
     if prewarm_avd:
@@ -626,8 +637,12 @@ def ensure_android_packages(
         packages = get_android_packages(AndroidPackageList.ALL)
 
     sdk_path = get_sdk_path(os_name)
-    android = [str(get_android_cli_path(sdk_path)), "--no-metrics"]
-    android_cli = [*android, f"--sdk={sdk_path}", "sdk"]
+    android_cli = [
+        str(get_android_cli_path(sdk_path)),
+        "--no-metrics",
+        f"--sdk={sdk_path}",
+        "sdk",
+    ]
 
     if avd_manifest is not None:
         packages.add(avd_manifest["emulator_package"])
@@ -637,8 +652,6 @@ def ensure_android_packages(
     sys.stderr.flush()
     repo_os = os.environ.get("REPO_OS_OVERRIDE")
     platform = [f"--platform={repo_os}"] if repo_os else []
-    # Android CLI 1.0.16406183 exits 0xC0000409 on Windows after a successful update.
-    subprocess.call([*android, "update"])
     subprocess.check_call(
         android_cli + ["install", "--force"] + platform + list(packages)
     )
@@ -875,7 +888,7 @@ def ensure_java(os_name: str, os_arch: str):
         ext = "zip" if os_name == "windows" else "tar.gz"
 
         # e.g. https://github.com/adoptium/temurin25-binaries/releases/
-        #      download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz
+        #      download/jdk-25.0.5%2B8/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5_8.tar.gz
         java_url = (
             f"https://github.com/adoptium/temurin{JAVA_VERSION_MAJOR}-binaries/releases/"
             f"download/jdk-{JAVA_VERSION_MAJOR}.{JAVA_VERSION_MINOR}%2B{JAVA_VERSION_PATCH}/"
@@ -951,7 +964,7 @@ def ensure_gradle_jdk_installations(
 
 
 def get_java_bin_path(os_name: str, toolchain_path: Path):
-    # Like jdk-25.0.5.1+2
+    # Like jdk-25.0.5+8
     jdk_folder = f"jdk-{JAVA_VERSION_MAJOR}.{JAVA_VERSION_MINOR}+{JAVA_VERSION_PATCH}"
 
     java_path = toolchain_path / "jdk" / jdk_folder

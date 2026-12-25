@@ -676,6 +676,7 @@ nsresult mozJSModuleLoader::LoadSingleModuleOnWorker(
       //       Accessing the source requires the synchronous communication with
       //       the main thread, and supporting it requires too much complexity
       //       compared to the benefit.
+      options.setNoScriptRval(true);
       options.setFileAndLine(location.get(), 1);
       SetModuleOptions(options);
 
@@ -1068,7 +1069,7 @@ nsresult mozJSModuleLoader::IsESModuleLoaded(const nsACString& aLocation,
   NS_ENSURE_SUCCESS(rv, rv);
 
   if (mModuleLoader->IsModuleFetched(
-          JS::loader::ModuleMapKey(info.URI(), ModuleType::JavaScriptOrWasm))) {
+          JS::loader::ModuleMapKey(info.URI(), ModuleType::JavaScript))) {
     *retval = true;
     return NS_OK;
   }
@@ -1204,7 +1205,7 @@ nsresult mozJSModuleLoader::ImportESModule(
   RefPtr<SyncLoadContext> context = new SyncLoadContext();
 
   RefPtr<ModuleLoadRequest> request = new ModuleLoadRequest(
-      JS::ModuleType::JavaScriptOrWasm, dom::SRIMetadata(),
+      JS::ModuleType::JavaScript, dom::SRIMetadata(),
       /* aReferrer = */ nullptr, context, ModuleLoadRequest::Kind::TopLevel,
       mModuleLoader, nullptr);
 

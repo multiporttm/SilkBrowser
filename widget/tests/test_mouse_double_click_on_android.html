@@ -52,7 +52,6 @@ add_task(async function test_fire_dblclick() {
   });
 
   await SimpleTest.promiseFocus();
-  await SpecialPowers.contentTransformsReceived(window);
   await resetMouseState();
 
   const target = document.getElementById("target");
@@ -103,7 +102,6 @@ add_task(async function test_fire_no_dblclick() {
   });
 
   await SimpleTest.promiseFocus();
-  await SpecialPowers.contentTransformsReceived(window);
   await resetMouseState();
 
   let click = 0;

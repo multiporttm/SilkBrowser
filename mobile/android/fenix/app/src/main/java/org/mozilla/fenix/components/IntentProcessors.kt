@@ -2,6 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+// We need to do full suppressing as we have a import, that is deprecated.
+// Follow-up https://github.com/mozilla-mobile/fenix/issues/25091
+
+@file:Suppress("DEPRECATION")
+
 package org.mozilla.fenix.components
 
 import android.content.Context
@@ -18,13 +23,10 @@ import mozilla.components.feature.session.SessionUseCases
 import mozilla.components.feature.tabs.CustomTabsUseCases
 import mozilla.components.feature.tabs.TabsUseCases
 import mozilla.components.feature.webnotifications.WebNotificationIntentProcessor
-import mozilla.telemetry.glean.private.NoExtras
-import org.mozilla.fenix.GleanMetrics.ShortcutsMenu
-import org.mozilla.fenix.HomeActivity
 import org.mozilla.fenix.customtabs.FennecWebAppIntentProcessor
 import org.mozilla.fenix.home.intent.FennecBookmarkShortcutsIntentProcessor
 import org.mozilla.fenix.intent.ExternalDeepLinkIntentProcessor
-import org.mozilla.fenix.shortcut.StaticShortcutIntentProcessor
+import org.mozilla.fenix.shortcut.PasswordManagerIntentProcessor
 
 /** Component group for miscellaneous components. */
 class IntentProcessors(
@@ -99,21 +101,7 @@ class IntentProcessors(
         WebNotificationIntentProcessor(engine)
     }
 
-    /** Intent processors for the static launcher shortcuts declared in shortcuts.xml. */
-    val staticShortcutIntentProcessors by lazy {
-        listOf(
-            StaticShortcutIntentProcessor(
-                StaticShortcutIntentProcessor.ACTION_OPEN_PASSWORD_MANAGER,
-                HomeActivity.OPEN_PASSWORD_MANAGER,
-            ) {
-                ShortcutsMenu.passwordsTapped.record(NoExtras())
-            },
-            StaticShortcutIntentProcessor(
-                StaticShortcutIntentProcessor.ACTION_OPEN_APP_ICON_SETTINGS,
-                HomeActivity.OPEN_APP_ICON_SETTINGS,
-            ) {
-                ShortcutsMenu.appIconTapped.record(NoExtras())
-            },
-        )
+    val passwordManagerIntentProcessor by lazy {
+        PasswordManagerIntentProcessor()
     }
 }

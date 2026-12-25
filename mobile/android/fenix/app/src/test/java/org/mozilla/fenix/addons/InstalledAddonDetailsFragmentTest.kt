@@ -20,9 +20,6 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.verify
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.fail
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mozilla.components.browser.state.action.WebExtensionAction
@@ -84,9 +81,10 @@ class InstalledAddonDetailsFragmentTest {
     }
 
     @Test
-    fun `GIVEN add-on is not disabled as unsupported WHEN enabling it THEN the add-on is requested by the user`() {
+    fun `GIVEN add-on is supported and not disabled WHEN enabling it THEN the add-on is requested by the user`() {
         val addon = mockk<Addon>()
         every { addon.isDisabledAsUnsupported() } returns false
+        every { addon.isSupported() } returns true
         every { fragment.addon } returns addon
         every { addonManager.enableAddon(any(), any(), any(), any()) } just Runs
 
@@ -96,9 +94,10 @@ class InstalledAddonDetailsFragmentTest {
     }
 
     @Test
-    fun `GIVEN add-on is disabled as unsupported WHEN enabling it THEN the add-on is requested by both the app and the user`() {
+    fun `GIVEN add-on is supported and disabled as previously unsupported WHEN enabling it THEN the add-on is requested by both the app and the user`() {
         val addon = mockk<Addon>()
         every { addon.isDisabledAsUnsupported() } returns true
+        every { addon.isSupported() } returns true
         every { fragment.addon } returns addon
         val capturedAddon = slot<Addon>()
         val capturedOnSuccess = slot<(Addon) -> Unit>()
@@ -194,6 +193,7 @@ class InstalledAddonDetailsFragmentTest {
     fun `GIVEN enabling fails WHEN tapping retry on the snackbar THEN the enable is attempted again`() {
         val addon = mockAddon()
         every { addon.isEnabled() } returns false
+        every { addon.isSupported() } returns true
         every { addon.isDisabledAsUnsupported() } returns false
         setUpFragmentForAddon(addon)
         every {
@@ -201,7 +201,11 @@ class InstalledAddonDetailsFragmentTest {
         } answers { lastArg<(Throwable) -> Unit>().invoke(RuntimeException("boom")) }
         val onRetry = captureSnackbarRetry()
 
-        fragment.toggleAddon(isChecked = true)
+        fragment.toggleAddon(
+            switch = mockk(relaxed = true),
+            privateBrowsingSwitch = mockk(relaxed = true),
+            isChecked = true,
+        )
 
         verify(exactly = 1) { addonManager.enableAddon(addon, EnableSource.USER, any(), any()) }
         verify { fragment.showAddonFailureSnackbar(any(), any()) }
@@ -215,6 +219,7 @@ class InstalledAddonDetailsFragmentTest {
     fun `GIVEN enabling fails WHEN the addon is enabled again before tapping retry THEN the enable is not attempted again`() {
         val addon = mockAddon()
         every { addon.isEnabled() } returns false
+        every { addon.isSupported() } returns true
         every { addon.isDisabledAsUnsupported() } returns false
         setUpFragmentForAddon(addon)
         every {
@@ -222,7 +227,11 @@ class InstalledAddonDetailsFragmentTest {
         } answers { lastArg<(Throwable) -> Unit>().invoke(RuntimeException("boom")) }
         val onRetry = captureSnackbarRetry()
 
-        fragment.toggleAddon(isChecked = true)
+        fragment.toggleAddon(
+            switch = mockk(relaxed = true),
+            privateBrowsingSwitch = mockk(relaxed = true),
+            isChecked = true,
+        )
 
         verify(exactly = 1) { addonManager.enableAddon(addon, EnableSource.USER, any(), any()) }
 
@@ -243,7 +252,11 @@ class InstalledAddonDetailsFragmentTest {
         } answers { lastArg<(Throwable) -> Unit>().invoke(RuntimeException("boom")) }
         val onRetry = captureSnackbarRetry()
 
-        fragment.toggleAddon(isChecked = false)
+        fragment.toggleAddon(
+            switch = mockk(relaxed = true),
+            privateBrowsingSwitch = mockk(relaxed = true),
+            isChecked = false,
+        )
 
         verify(exactly = 1) { addonManager.disableAddon(addon, any(), any(), any()) }
         verify { fragment.showAddonFailureSnackbar(any(), any()) }
@@ -251,40 +264,6 @@ class InstalledAddonDetailsFragmentTest {
         onRetry.captured.invoke()
 
         verify(exactly = 2) { addonManager.disableAddon(addon, any(), any(), any()) }
-    }
-
-    @Test
-    fun `GIVEN an add-on is being disabled WHEN the view is destroyed THEN the disable can finish without crashing`() {
-        val installedState =
-            Addon.InstalledState(
-                id = "some-addon-id",
-                version = "1.0",
-                optionsPageUrl = null,
-                enabled = true,
-            )
-        val addon =
-            Addon(
-                id = installedState.id,
-                translatableName = mapOf(Addon.DEFAULT_LOCALE to "Some add-on"),
-                installedState = installedState,
-            )
-        setUpFragmentForAddon(addon)
-        val onSuccess = slot<(Addon) -> Unit>()
-        every { addonManager.disableAddon(addon, EnableSource.USER, capture(onSuccess), any()) } just Runs
-
-        fragment.toggleAddon(isChecked = false)
-        fragment.onDestroyView()
-        assertNull(fragment._binding)
-        assertNotNull(fragment.context)
-
-        try {
-            onSuccess.captured.invoke(addon.copy(installedState = installedState.copy(enabled = false)))
-        } catch (t: Throwable) {
-            fail(
-                "Expected that onSuccess callback passed to addonManager.disableAddon doesn't crash if it runs after fragment view was destroyed, but it threw an exception",
-                t,
-            )
-        }
     }
 
     @Test
@@ -297,7 +276,11 @@ class InstalledAddonDetailsFragmentTest {
         } answers { lastArg<(Throwable) -> Unit>().invoke(RuntimeException("boom")) }
         captureSnackbarRetry()
 
-        fragment.toggleAddon(isChecked = false)
+        fragment.toggleAddon(
+            switch = mockk(relaxed = true),
+            privateBrowsingSwitch = mockk(relaxed = true),
+            isChecked = false,
+        )
 
         assertTrue(fragment.binding.settings.isVisible)
     }
@@ -321,15 +304,15 @@ class InstalledAddonDetailsFragmentTest {
     }
 
     @Test
-    fun `GIVEN the fragment view is destroyed WHEN tapping retry on the snackbar THEN the retry action is not run`() {
+    fun `GIVEN the fragment is detached WHEN tapping retry on the snackbar THEN the retry action is not run`() {
         var retried = false
-        val guardedRetry = fragment.retryIfFragmentViewIsNotDestroyed { retried = true }
+        val guardedRetry = fragment.retryIfFragmentIsAttached { retried = true }
 
-        every { fragment.view } returns null
+        every { fragment.context } returns null
         guardedRetry.invoke()
         assertFalse(retried)
 
-        every { fragment.view } returns View(testContext)
+        every { fragment.context } returns testContext
         guardedRetry.invoke()
         assertTrue(retried)
     }
@@ -489,7 +472,6 @@ class InstalledAddonDetailsFragmentTest {
                     mockk(relaxed = true),
                     false,
                 )
-            every { fragment.view } answers { fragment._binding?.root }
 
             fragment.bindAddon(testDispatcher, testDispatcher)
             testDispatcher.scheduler.advanceUntilIdle()
@@ -508,6 +490,7 @@ class InstalledAddonDetailsFragmentTest {
             every { addon.isInstalled() } returns true
             every { fragment.provideAddonManager() } returns addonManager
             every { fragment.addon } returns addon
+            every { fragment.context } returns testContext
             every { fragment.bindUI() } just Runs
             every { fragment.showUnableToQueryAddonsMessage() } just Runs
 
@@ -517,7 +500,6 @@ class InstalledAddonDetailsFragmentTest {
                     mockk(relaxed = true),
                     false,
                 )
-            every { fragment.view } answers { fragment._binding?.root }
 
             fragment.bindAddon(testDispatcher, testDispatcher)
             testDispatcher.scheduler.advanceUntilIdle()
@@ -549,7 +531,6 @@ class InstalledAddonDetailsFragmentTest {
         val useCases =
             FenixBrowserUseCases(
                 appStore = appStore,
-                browserStore = BrowserStore(),
                 tabsUseCases = tabsUseCases,
                 loadUrlUseCase = loadUrlUseCase,
                 searchUseCases = searchUseCases,
@@ -602,7 +583,6 @@ class InstalledAddonDetailsFragmentTest {
         val useCases =
             FenixBrowserUseCases(
                 appStore = appStore,
-                browserStore = BrowserStore(),
                 tabsUseCases = tabsUseCases,
                 loadUrlUseCase = loadUrlUseCase,
                 searchUseCases = searchUseCases,
@@ -656,7 +636,6 @@ class InstalledAddonDetailsFragmentTest {
         val useCases =
             FenixBrowserUseCases(
                 appStore = appStore,
-                browserStore = BrowserStore(),
                 tabsUseCases = tabsUseCases,
                 loadUrlUseCase = loadUrlUseCase,
                 searchUseCases = searchUseCases,
@@ -806,7 +785,6 @@ class InstalledAddonDetailsFragmentTest {
                 mockk(relaxed = true),
                 false,
             )
-        every { fragment.view } answers { fragment._binding?.root }
     }
 
     private fun captureSnackbarRetry(): CapturingSlot<() -> Unit> {

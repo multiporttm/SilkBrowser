@@ -719,24 +719,11 @@ void WebGLContext::DrawArraysInstanced(const GLenum mode, const GLint first,
     return;
   }
 
-  const auto totalWork = CheckedInt<uint64_t>(vertCount) * instanceCount;
-
-  if (!totalWork.isValid()) {
-    ErrorInvalidOperation(
-        "When calculating number of vertices to draw, the value ended up being"
-        "too large to fit in an u64. This is: %u * %d",
-        mMaxVertIdsPerDraw, vertCount, instanceCount);
-    return;
-  }
-
-  if (totalWork.value() > mMaxVertIdsPerDraw) {
+  if (vertCount > mMaxVertIdsPerDraw) {
     ErrorOutOfMemory(
-        "Context's max vertex IDs per draw is set to %u. "
-        "Drawing %u vertices %d times (instanced) would exceed this value. "
-        "Total would be %" PRIu64
-        " vertices which is too many. "
+        "Context's max vertCount is %u, but %u requested. "
         "[webgl.max-vert-ids-per-draw]",
-        mMaxVertIdsPerDraw, vertCount, instanceCount, totalWork.value());
+        mMaxVertIdsPerDraw, vertCount);
     return;
   }
 
@@ -1035,24 +1022,11 @@ void WebGLContext::DrawElementsInstanced(const GLenum mode,
     }
   }
 
-  const auto totalWork = CheckedInt<uint64_t>(indexCount) * instanceCount;
-
-  if (!totalWork.isValid()) {
-    ErrorInvalidOperation(
-        "When calculating number of vertices to draw, the value ended up being"
-        "too large to fit in an u64. This is: %u * %d",
-        mMaxVertIdsPerDraw, indexCount, instanceCount);
-    return;
-  }
-
-  if (totalWork.value() > mMaxVertIdsPerDraw) {
+  if (indexCount > mMaxVertIdsPerDraw) {
     ErrorOutOfMemory(
-        "Context's max vertex IDs per draw is set to %u. "
-        "Drawing %u indices %d times (instanced) would exceed this value. "
-        "Total would be %" PRIu64
-        " indices which is too many. "
+        "Context's max indexCount is %u, but %u requested. "
         "[webgl.max-vert-ids-per-draw]",
-        mMaxVertIdsPerDraw, indexCount, instanceCount, totalWork.value());
+        mMaxVertIdsPerDraw, indexCount);
     return;
   }
 

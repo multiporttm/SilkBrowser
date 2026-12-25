@@ -198,9 +198,8 @@ async function doTest(testFn) {
   await PlacesTestUtils.clearInputHistory();
   await UrlbarTestUtils.formHistory.clear(window);
   await QuickSuggest.clearDismissedSuggestions();
-  let cleanupTopSites = await updateTopSites(() => true);
+  await updateTopSites(() => true);
   await BrowserTestUtils.withNewTab(gBrowser, testFn);
-  await cleanupTopSites();
 }
 
 async function initGroupTest() {

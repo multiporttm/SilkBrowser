@@ -129,7 +129,6 @@ class DownloadMiddleware(
             downloadFileUtils.fileExists(
                 directoryPath = download.directoryPath,
                 fileName = download.fileName,
-                includePending = true,
             )
         if (!fileExists) {
             logger.warn("File to delete not found: ${download.filePath}")
@@ -189,7 +188,6 @@ class DownloadMiddleware(
                 !downloadFileUtils.fileExists(
                     directoryPath = download.directoryPath,
                     fileName = download.fileName,
-                    includePending = true,
                 ) && download.status != DownloadState.Status.DOWNLOADING
             ) {
                 downloadStorage.remove(download)

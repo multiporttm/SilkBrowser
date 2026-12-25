@@ -50,7 +50,6 @@ class TabGroupsStripMiddleware(
                     scope.launch { tabDataCoordinator.addNewTabToTabGroup(visibleState.groupId) }
                 }
             is TabGroupsStripAction.ExpandGroupClicked -> visibleState?.let { expandGroup(it.groupId) }
-            is TabGroupsStripAction.StripScrolled,
             is TabGroupsStripAction.TabGroupChanged,
             is TabGroupsStripAction.TabGroupCleared -> Unit
         }

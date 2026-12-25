@@ -110,8 +110,8 @@ export class AITasksGroup extends MozLitElement {
       type="button"
       aria-expanded=${this.expanded}
       data-l10n-id=${this.expanded
-        ? "smartwindow-tasks-page-group-show-less"
-        : "smartwindow-tasks-page-group-show-more"}
+        ? "ai-tasks-group-show-less"
+        : "ai-tasks-group-show-more"}
       data-l10n-args=${JSON.stringify({ count: this.hiddenCount })}
       @click=${this.toggleExpanded}
     ></button>`;

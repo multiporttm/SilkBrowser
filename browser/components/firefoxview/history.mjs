@@ -94,14 +94,8 @@ class HistoryInView extends ViewPage {
     await Promise.all(Array.from(this.cards).map(card => card.updateComplete));
   }
 
-  getUserContextIdToOpen(row) {
-    return this.controller.getUserContextIdToOpen(row, this.getWindow());
-  }
-
   onPrimaryAction(e) {
-    navigateToLink(e, e.originalTarget.url, {
-      userContextId: this.getUserContextIdToOpen(e.originalTarget),
-    });
+    navigateToLink(e);
     // Record telemetry
     Glean.firefoxviewNext.historyVisits.record();
 
@@ -301,28 +295,42 @@ class HistoryInView extends ViewPage {
   }
 
   #emptyMessageTemplate() {
+    const nova = Services.prefs.getBoolPref("browser.nova.enabled", false);
     let descriptionHeader;
     let descriptionLabels;
     let descriptionLink;
     if (Services.prefs.getBoolPref(NEVER_REMEMBER_HISTORY_PREF, false)) {
       // History pref set to never remember history
-      descriptionHeader = "firefoxview-dont-remember-history-empty-header-3";
+      descriptionHeader = nova
+        ? "firefoxview-dont-remember-history-empty-header-3"
+        : "firefoxview-dont-remember-history-empty-header-2";
       descriptionLabels = [
-        "firefoxview-dont-remember-history-empty-description-2",
+        nova
+          ? "firefoxview-dont-remember-history-empty-description-2"
+          : "firefoxview-dont-remember-history-empty-description-one",
       ];
       descriptionLink = {
         url: "about:preferences#privacy",
         name: "history-settings-url-two",
       };
     } else {
-      descriptionHeader = "firefoxview-history-empty-header-2";
-      descriptionLabels = ["firefoxview-history-empty-description-2"];
+      descriptionHeader = nova
+        ? "firefoxview-history-empty-header-2"
+        : "firefoxview-history-empty-header";
+      descriptionLabels = nova
+        ? ["firefoxview-history-empty-description-2"]
+        : [
+            "firefoxview-history-empty-description",
+            "firefoxview-history-empty-description-two",
+          ];
       descriptionLink = {
         url: "about:preferences#privacy",
         name: "history-settings-url",
       };
     }
-    let asset = "chrome://browser/skin/sidebar/kit-page-history.svg";
+    let asset = nova
+      ? "chrome://browser/skin/sidebar/kit-page-history.svg"
+      : "chrome://browser/content/firefoxview/history-empty.svg";
     return html`
       <fxview-empty-state
         headerLabel=${descriptionHeader}

@@ -20,7 +20,6 @@ const { IPPChannelFilter } = ChromeUtils.importESModule(
 const TIMEOUT_PREF = "browser.ipProtection.guardian.timeout";
 const RETRY_AFTER_PREF = "browser.ipProtection.guardian.retryAfter";
 const ATTEMPT_TIMEOUT_PREF = "browser.ipProtection.guardian.attemptTimeout";
-const WAKE_TIMEOUT_PREF = "browser.ipProtection.guardian.wakeTimeout";
 const MODE_PREF = "browser.ipProtection.mode";
 
 /**
@@ -650,35 +649,6 @@ add_task(async function test_IPPProxyManager_system_start_keeps_error() {
   Assert.ok(!started, "The system start should be refused");
   Assert.ok(error, "The refusal should carry the error");
   Assert.equal(IPPProxyManager.state, IPPProxyStates.ERROR);
-
-  await IPPProxyManager.stop(false);
-  IPProtectionService.uninit();
-});
-
-/**
- * Tests that a user retry out of ERROR that fails stays in ERROR, holding
- * traffic, rather than releasing it.
- */
-add_task(async function test_IPPProxyManager_failed_retry_keeps_error() {
-  await initServiceWithFailingPass();
-  await IPPProxyManager.start(false);
-  Assert.equal(IPPProxyManager.state, IPPProxyStates.ERROR);
-
-  const { started } = await IPPProxyManager.start(true);
-
-  Assert.ok(!started, "The retry should fail");
-  Assert.equal(
-    IPPProxyManager.state,
-    IPPProxyStates.ERROR,
-    "A failed retry should stay in ERROR"
-  );
-  const later = makeDocumentChannel("https://example.com/");
-  applyFilter(IPPProxyManager.channelFilter(), later);
-  Assert.equal(
-    later.cancelStatus,
-    Cr.NS_ERROR_PROXY_CONNECTION_REFUSED,
-    "A new load should still be cancelled with a proxy error"
-  );
 
   await IPPProxyManager.stop(false);
   IPProtectionService.uninit();
@@ -1457,41 +1427,6 @@ add_task(async function test_wake_rotation_retries_network_errors() {
     await IPPProxyManager.stop(false).catch(() => {});
     IPProtectionService.uninit();
     Services.prefs.clearUserPref(RETRY_AFTER_PREF);
-  }
-});
-
-/**
- * Wake recovery that runs out of time while Guardian keeps failing reports
- * that failure rather than a network error.
- */
-add_task(async function test_wake_rotation_timeout_reports_last_error() {
-  let sandbox = sinon.createSandbox();
-  setupStubs({ validProxyPass: true });
-  try {
-    await initServiceToReady();
-    await IPPProxyManager.start();
-
-    Services.prefs.setIntPref(RETRY_AFTER_PREF, 10);
-    Services.prefs.setIntPref(WAKE_TIMEOUT_PREF, 100);
-    sandbox
-      .stub(IPPDummyAuthProvider, "fetchProxyPass")
-      .resolves({ status: 503, error: AUTH_ERRORS.SERVER_ERROR, usage: null });
-
-    const errorEvent = waitForProxyState(IPPProxyStates.ERROR);
-    await IPPProxyManager.rotateProxyPass({ abortOnNetworkError: false });
-    await errorEvent;
-
-    Assert.equal(
-      IPPProxyManager.errorType,
-      ERRORS.CATASTROPHIC,
-      "Reports the server error it kept retrying"
-    );
-  } finally {
-    sandbox.restore();
-    await IPPProxyManager.stop(false).catch(() => {});
-    IPProtectionService.uninit();
-    Services.prefs.clearUserPref(RETRY_AFTER_PREF);
-    Services.prefs.clearUserPref(WAKE_TIMEOUT_PREF);
   }
 });
 

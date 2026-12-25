@@ -7,12 +7,10 @@
 #include "mozilla/dom/cache/ActorUtils.h"
 #include "mozilla/dom/cache/PCacheStorageParent.h"
 #include "mozilla/dom/quota/PrincipalUtils.h"
-#include "mozilla/ipc/BackgroundParent.h"
 #include "mozilla/ipc/PBackgroundParent.h"
 
 namespace mozilla::dom::cache {
 
-using mozilla::ipc::BackgroundParent;
 using mozilla::ipc::PBackgroundParent;
 using mozilla::ipc::PrincipalInfo;
 
@@ -29,17 +27,12 @@ BoundStorageKeyParent::~BoundStorageKeyParent() {
 // declared in ActorUtils.h
 already_AddRefed<dom::cache::PCacheStorageParent>
 BoundStorageKeyParent::AllocPCacheStorageParent(
-    const Namespace& aNamespace, Tainted<PrincipalInfo>& aPrincipalInfo) {
+    const Namespace& aNamespace, const PrincipalInfo& aPrincipalInfo) {
   if (!mBackgroundParent || !mBackgroundParent->CanSend()) {
     return nullptr;
   }
-  Maybe<PrincipalInfo&> principalInfo = BackgroundParent::ValidatePrincipalInfo(
-      mBackgroundParent, aPrincipalInfo);
-  if (!principalInfo) {
-    return nullptr;
-  }
   return dom::cache::AllocPCacheStorageParent(mBackgroundParent, this,
-                                              aNamespace, *principalInfo);
+                                              aNamespace, aPrincipalInfo);
 }
 
 }  // namespace mozilla::dom::cache

@@ -4,6 +4,8 @@
 
 #include "Response.h"
 
+#include <memory>
+
 #include "BodyExtractor.h"
 #include "FetchStreamReader.h"
 #include "InternalResponse.h"
@@ -109,8 +111,9 @@ already_AddRefed<Response> Response::Redirect(const GlobalObject& aGlobal,
     MOZ_ASSERT(worker);
     worker->AssertIsOnWorkerThread();
 
-    RefPtr<URL> url = URL::Constructor(aGlobal.GetAsSupports(), aUrl,
-                                       worker->GetBaseURI(), aRv);
+    const auto& baseURL = worker->GetLocationInfo().mHref;
+    RefPtr<URL> url =
+        URL::Constructor(aGlobal.GetAsSupports(), aUrl, baseURL, aRv);
     if (aRv.Failed()) {
       return nullptr;
     }
@@ -182,7 +185,7 @@ already_AddRefed<Response> Response::Redirect(const GlobalObject& aGlobal,
   SafeRefPtr<InternalResponse> internalResponse =
       MakeSafeRefPtr<InternalResponse>(aInit.mStatus, aInit.mStatusText);
 
-  nsCOMPtr<nsIPrincipal> principal;
+  UniquePtr<mozilla::ipc::PrincipalInfo> principalInfo;
 
   // Grab a valid channel info from the global so this response is 'valid' for
   // interception.
@@ -194,7 +197,13 @@ already_AddRefed<Response> Response::Redirect(const GlobalObject& aGlobal,
       MOZ_ASSERT(doc);
       info.InitFromDocument(doc);
 
-      principal = doc->NodePrincipal();
+      principalInfo = std::make_unique<mozilla::ipc::PrincipalInfo>();
+      nsresult rv =
+          PrincipalToPrincipalInfo(doc->NodePrincipal(), principalInfo.get());
+      if (NS_WARN_IF(NS_FAILED(rv))) {
+        aRv.ThrowTypeError<MSG_FETCH_BODY_CONSUMED_ERROR>();
+        return nullptr;
+      }
 
       internalResponse->InitChannelInfo(info);
     } else if (global->PrincipalOrNull()->IsSystemPrincipal()) {
@@ -215,10 +224,11 @@ already_AddRefed<Response> Response::Redirect(const GlobalObject& aGlobal,
     WorkerPrivate* worker = GetCurrentThreadWorkerPrivate();
     MOZ_ASSERT(worker);
     internalResponse->InitChannelInfo(worker->GetChannelInfo());
-    principal = worker->GetPrincipal();
+    principalInfo = std::make_unique<mozilla::ipc::PrincipalInfo>(
+        worker->GetPrincipalInfo());
   }
 
-  internalResponse->SetPrincipal(principal);
+  internalResponse->SetPrincipalInfo(std::move(principalInfo));
 
   RefPtr<Response> r =
       new Response(global, internalResponse.clonePtr(), nullptr);

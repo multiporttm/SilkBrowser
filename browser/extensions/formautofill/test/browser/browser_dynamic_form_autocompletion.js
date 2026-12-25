@@ -8,7 +8,7 @@ const { FormAutofill } = ChromeUtils.importESModule(
 );
 
 const FormAutofillSharedUtils = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs"
+  "resource://gre/modules/shared/FormAutofillUtils.sys.mjs"
 );
 const getFullSubregionName = (abbreviated, country) => {
   return FormAutofillSharedUtils.FormAutofillUtils.getFullSubregionName(
@@ -18,7 +18,7 @@ const getFullSubregionName = (abbreviated, country) => {
 };
 
 const { FormAutofillML } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/FormAutofillML.sys.mjs"
+  "resource://gre/modules/shared/FormAutofillML.sys.mjs"
 );
 
 function detectFields() {

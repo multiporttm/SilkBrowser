@@ -60,7 +60,6 @@ class ExtensionSidebar extends PureComponent {
     const {
       iframeURL,
       object,
-      targetFront,
       expressionResult,
       rootTitle,
       viewMode = "empty-sidebar",
@@ -74,7 +73,6 @@ class ExtensionSidebar extends PureComponent {
         break;
       case "object-value-grip-view":
         sidebarContentEl = ExpressionResultView({
-          targetFront,
           expressionResult,
           rootTitle,
           serviceContainer,

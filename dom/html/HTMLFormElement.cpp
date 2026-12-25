@@ -551,11 +551,7 @@ static bool CanSubmit(WidgetEvent& aEvent) {
 }
 
 void HTMLFormElement::GetEventTargetParent(EventChainPreVisitor& aVisitor) {
-  if (aVisitor.mEvent->mMessage == eFormSubmit ||
-      aVisitor.mEvent->mMessage == eFormReset) {
-    aVisitor.mWantsWillHandleEvent = true;
-    aVisitor.mWantsPostHandleEvent = true;
-  }
+  aVisitor.mWantsWillHandleEvent = true;
   if (aVisitor.mEvent->mOriginalTarget == static_cast<nsIContent*>(this) &&
       CanSubmit(*aVisitor.mEvent)) {
     uint32_t msg = aVisitor.mEvent->mMessage;
@@ -1006,13 +1002,13 @@ nsresult HTMLFormElement::DoSecureToInsecureSubmitCheck(nsIURI* aActionURL,
   nsAutoCString message;
   nsAutoCString cont;
   ErrorResult error;
-  l10n->FormatValueSync("form-post-secure-to-insecure-warning-title"_ns, title,
-                        error);
+  l10n->FormatValueSync("form-post-secure-to-insecure-warning-title"_ns, {},
+                        title, error);
   NS_ENSURE_TRUE(!error.Failed(), error.StealNSResult());
-  l10n->FormatValueSync("form-post-secure-to-insecure-warning-message"_ns,
+  l10n->FormatValueSync("form-post-secure-to-insecure-warning-message"_ns, {},
                         message, error);
   NS_ENSURE_TRUE(!error.Failed(), error.StealNSResult());
-  l10n->FormatValueSync("form-post-secure-to-insecure-warning-continue"_ns,
+  l10n->FormatValueSync("form-post-secure-to-insecure-warning-continue"_ns, {},
                         cont, error);
   NS_ENSURE_TRUE(!error.Failed(), error.StealNSResult());
   int32_t buttonPressed;
@@ -1553,9 +1549,11 @@ nsresult HTMLFormElement::GetActionURL(nsIURI** aActionURL,
       document->GetUpgradeInsecureRequests(false);
   if (needsUpgrade) {
     // let's use the old specification before the upgrade for logging
+    AutoTArray<nsString, 2> params;
     nsAutoCString spec;
     rv = actionURL->GetSpec(spec);
     NS_ENSURE_SUCCESS(rv, rv);
+    CopyUTF8toUTF16(spec, *params.AppendElement());
 
     // upgrade the actionURL from http:// to use https://
     nsCOMPtr<nsIURI> upgradedActionURL;
@@ -1567,10 +1565,10 @@ nsresult HTMLFormElement::GetActionURL(nsIURI** aActionURL,
     nsAutoCString scheme;
     rv = actionURL->GetScheme(scheme);
     NS_ENSURE_SUCCESS(rv, rv);
+    CopyUTF8toUTF16(scheme, *params.AppendElement());
 
     CSP_LogLocalizedStr(
-        "csp-upgrade-insecure-request"_ns,
-        {{"url"_ns, spec}, {"scheme"_ns, scheme}},
+        "upgradeInsecureRequest", params,
         ""_ns,   // aSourceFile
         u""_ns,  // aScriptSample
         0,       // aLineNumber

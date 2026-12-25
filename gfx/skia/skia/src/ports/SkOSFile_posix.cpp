@@ -7,18 +7,18 @@
 
 #include "include/core/SkString.h"
 #include "include/core/SkTypes.h"
-#include "include/private/SkTFitsIn.h"
-#include "include/private/SkTemplates.h"
+#include "include/private/base/SkTFitsIn.h"
+#include "include/private/base/SkTemplates.h"
 #include "src/core/SkOSFile.h"
 
 #include <dirent.h>
+#include <new>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <new>
 
 #ifdef SK_BUILD_FOR_IOS
 #include "src/ports/SkOSFile_ios.h"
@@ -130,10 +130,9 @@ size_t sk_qread(FILE* file, void* buffer, size_t count, size_t offset) {
 
 ////////////////////////////////////////////////////////////////////////////
 
-static void close_dir(DIR* dir) { ::closedir(dir); }
-
 struct SkOSFileIterData {
-    SkAutoTCallVProc<DIR, close_dir> fDIR;
+    SkOSFileIterData() : fDIR(nullptr) { }
+    DIR* fDIR;
     SkString fPath, fSuffix;
 };
 static_assert(sizeof(SkOSFileIterData) <= SkOSFile::Iter::kStorageSize, "not_enough_space");
@@ -147,20 +146,26 @@ SkOSFile::Iter::Iter(const char path[], const char suffix[]) {
 
 SkOSFile::Iter::~Iter() {
     SkOSFileIterData& self = *reinterpret_cast<SkOSFileIterData*>(fSelf);
+    if (self.fDIR) {
+        ::closedir(self.fDIR);
+    }
     self.~SkOSFileIterData();
 }
 
 void SkOSFile::Iter::reset(const char path[], const char suffix[]) {
     SkOSFileIterData& self = *reinterpret_cast<SkOSFileIterData*>(fSelf);
-    self.fDIR.reset();
+    if (self.fDIR) {
+        ::closedir(self.fDIR);
+        self.fDIR = nullptr;
+    }
     self.fPath.set(path);
 
     if (path) {
-        self.fDIR.reset(::opendir(path));
+        self.fDIR = ::opendir(path);
 #ifdef SK_BUILD_FOR_IOS
         // check bundle for directory
         if (!self.fDIR && ios_get_path_in_bundle(path, &self.fPath)) {
-            self.fDIR.reset(::opendir(self.fPath.c_str()));
+            self.fDIR = ::opendir(self.fPath.c_str());
         }
 #endif
         self.fSuffix.set(suffix);

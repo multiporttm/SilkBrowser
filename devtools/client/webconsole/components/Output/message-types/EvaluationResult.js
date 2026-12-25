@@ -41,7 +41,6 @@ function EvaluationResult(props) {
   } = props;
 
   const {
-    targetFront,
     source,
     type,
     helperType,
@@ -82,7 +81,6 @@ function EvaluationResult(props) {
       GripMessageBody({
         dispatch,
         messageId,
-        targetFront,
         grip: parameters[0],
         key: "grip",
         serviceContainer,

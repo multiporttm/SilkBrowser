@@ -35,26 +35,26 @@ namespace mozilla::hwinference {
 #define LOGD(fmt, ...) \
   MOZ_LOG_FMT(gHWInferenceLog, LogLevel::Debug, fmt, ##__VA_ARGS__)
 
+using dom::LlamaChatMessage;
+using dom::LlamaChatOptions;
+using dom::LlamaChatPhase;
+using dom::LlamaChatResponse;
+using dom::LlamaFormatChatOptions;
+using dom::LlamaKVCacheDtype;
+using dom::LlamaModelOptions;
+using dom::LlamaSamplerConfig;
+using dom::LlamaSamplerType;
 using dom::TextGenerationFinishReason;
-using llama::LlamaChatMessage;
-using llama::LlamaChatOptions;
-using llama::LlamaChatPhase;
-using llama::LlamaChatResponse;
-using llama::LlamaFormatChatOptions;
-using llama::LlamaKVCacheDtype;
-using llama::LlamaModelOptions;
-using llama::LlamaSamplerConfig;
-using llama::LlamaSamplerType;
 
 static LlamaSamplerType ToLlamaSamplerType(
     dom::TextGenerationSamplerType aType) {
   switch (aType) {
     case dom::TextGenerationSamplerType::Logit_bias:
-      return LlamaSamplerType::LogitBias;
+      return LlamaSamplerType::Logit_bias;
     case dom::TextGenerationSamplerType::Top_k:
-      return LlamaSamplerType::TopK;
+      return LlamaSamplerType::Top_k;
     case dom::TextGenerationSamplerType::Top_p:
-      return LlamaSamplerType::TopP;
+      return LlamaSamplerType::Top_p;
     case dom::TextGenerationSamplerType::Temperature:
       return LlamaSamplerType::Temperature;
     case dom::TextGenerationSamplerType::Dist:
@@ -106,10 +106,11 @@ static uint32_t CountCodePoints(const nsACString& aUtf8) {
   const char* cursor = aUtf8.BeginReading();
   const char* end = aUtf8.EndReading();
   while (cursor != end) {
-    const Utf8Unit codeUnit(*cursor++);
-    if (!IsTrailingUnit(codeUnit)) {
-      ++count;
+    const Utf8Unit lead(*cursor++);
+    if (!IsAscii(lead)) {
+      (void)LossyDecodeOneUtf8CodePoint(lead, &cursor, end);
     }
+    ++count;
   }
   return count;
 }
@@ -120,7 +121,9 @@ static LlamaModelOptions ToLlamaModelOptions(
   // mmap of a descriptor needs syscalls the utility sandbox denies.
   modelOptions.mUseMmap = false;
   modelOptions.mUseMlock = false;
+  modelOptions.mContext.mNCtx = aOptions.contextSize();
   modelOptions.mContext.mNBatch = aOptions.batchSize();
+  modelOptions.mContext.mNUbatch = aOptions.ubatchSize();
   modelOptions.mContext.mNThreads =
       static_cast<int32_t>(aOptions.numThreadsDecoding());
   modelOptions.mContext.mNThreadsBatch =
@@ -137,10 +140,17 @@ static LlamaModelOptions ToLlamaModelOptions(
   return modelOptions;
 }
 
-// The budget is an unsigned long on the surface, but an int32_t in llama.cpp.
-static uint32_t EffectiveMaxTokens(const GenerateRequest& aRequest) {
-  return std::min(aRequest.maxTokens(),
-                  static_cast<uint32_t>(std::numeric_limits<int32_t>::max()));
+// The budget is an unsigned long on the surface, but an int32_t in llama.cpp,
+// which sizes the context to hold the prompt plus the whole budget. Left
+// unbounded it wraps negative -- ending the run after one token -- and asks
+// for a context no allocation can serve. A generation cannot outrun its own
+// context, so that is the bound; contextSize 0 means the model's default.
+static uint32_t EffectiveMaxTokens(const GenerateRequest& aRequest,
+                                   uint32_t aContextSize) {
+  static constexpr uint32_t kMax =
+      static_cast<uint32_t>(std::numeric_limits<int32_t>::max());
+  const uint32_t budget = std::min(aRequest.maxTokens(), kMax);
+  return aContextSize ? std::min(budget, aContextSize) : budget;
 }
 
 static LlamaChatOptions ToLlamaChatOptions(const GenerateRequest& aRequest,
@@ -150,6 +160,7 @@ static LlamaChatOptions ToLlamaChatOptions(const GenerateRequest& aRequest,
   options.mPrompt = std::move(aFormattedPrompt);
   options.mMaxGeneratedTokens = static_cast<int32_t>(aMaxTokens);
   options.mStopOnEndOfGenerationTokens = aRequest.stopOnEndOfGenerationTokens();
+  options.mMinOutputBufferSize = 1;
   for (int32_t stopToken : aRequest.stopTokens()) {
     MOZ_RELEASE_ASSERT(options.mStopTokens.AppendElement(stopToken, fallible));
   }
@@ -160,10 +171,12 @@ static LlamaChatOptions ToLlamaChatOptions(const GenerateRequest& aRequest,
     config->mTopK = sampler.topK();
     config->mTopP = sampler.topP();
     config->mTemp = sampler.temp();
-    config->mSeed = sampler.seed();
+    config->mSeed.Construct(sampler.seed());
     for (const LogitBias& bias : sampler.logitBias()) {
-      MOZ_RELEASE_ASSERT(config->mLogitBias.AppendElement(
-          llama_logit_bias{bias.token(), bias.bias()}, fallible));
+      dom::LlamaLogitBias* entry = config->mLogitBias.AppendElement(fallible);
+      MOZ_RELEASE_ASSERT(entry);
+      entry->mToken = bias.token();
+      entry->mBias = bias.bias();
     }
   }
   return options;
@@ -210,7 +223,8 @@ class TextGenerationChild::Generation {
         mRequest(std::move(aRequest)),
         mResolver(std::make_shared<GenerateResolver>(std::move(aResolve))),
         mBufferLength(std::max(1u, mRequest.bufferLength())),
-        mMaxTokens(EffectiveMaxTokens(mRequest)),
+        mMaxTokens(
+            EffectiveMaxTokens(mRequest, aChild->mOptions.contextSize())),
         mDecoder(UTF_8_ENCODING->NewDecoderWithoutBOMHandling()) {}
 
   void Run() {
@@ -332,9 +346,7 @@ class TextGenerationChild::Generation {
     if (mCancelled || mChild->mShutdown) {
       return TextGenerationFinishReason::Cancelled;
     }
-    if (mGeneratedTokens >= mMaxTokens ||
-        mGeneratedTokens >=
-            static_cast<uint32_t>(mChild->mBackend->MaxGeneratedTokens())) {
+    if (mGeneratedTokens >= mMaxTokens) {
       return TextGenerationFinishReason::Length;
     }
     if (mLastToken >= 0 && mRequest.stopTokens().Contains(mLastToken)) {
@@ -403,7 +415,8 @@ void TextGenerationChild::Initialize() {
         if (result.type() == LoadResult::TLoadSuccess) {
           PROFILER_MARKER(ML_TEXT_GENERATION_TRACK, ML_SETUP,
                           MarkerTiming::IntervalUntilNowFrom(loadStart),
-                          MLBackendInitMarker, self->mOptions.numThreads(),
+                          MLBackendInitMarker, self->mOptions.contextSize(),
+                          self->mOptions.numThreads(),
                           self->mOptions.numThreadsDecoding(),
                           dom::GetEnumString(self->mOptions.kvCacheDtype()),
                           self->mOptions.flashAttn());

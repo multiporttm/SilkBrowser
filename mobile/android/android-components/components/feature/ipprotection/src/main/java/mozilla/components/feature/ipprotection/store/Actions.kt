@@ -7,11 +7,9 @@
 package mozilla.components.feature.ipprotection.store
 
 import mozilla.components.ExperimentalAndroidComponentsApi
-import mozilla.components.concept.engine.ipprotection.CurrentAuthProvider
 import mozilla.components.concept.engine.ipprotection.IPProtectionHandler
 import mozilla.components.concept.engine.ipprotection.ProxyState
 import mozilla.components.concept.engine.ipprotection.ServiceState
-import mozilla.components.concept.sync.FxAEntryPoint
 import mozilla.components.feature.ipprotection.store.state.AccountStatus
 import mozilla.components.feature.ipprotection.store.state.EligibilityStatus
 import mozilla.components.feature.ipprotection.store.state.IPProtectionState
@@ -36,13 +34,6 @@ sealed class IPProtectionAction : Action {
          * @property serviceState The current [ServiceState].
          */
         data class ServiceStateChanged(val serviceState: ServiceState) : ServiceAction()
-
-        /**
-         * Reports a new auth provider from the GeckoView IP protection toolkit.
-         *
-         * @property authProvider The current [CurrentAuthProvider].
-         */
-        data class CurrentAuthProviderChanged(val authProvider: CurrentAuthProvider) : ServiceAction()
     }
 
     /** [IPProtectionAction]s related to the proxy state. */
@@ -73,13 +64,6 @@ sealed class IPProtectionAction : Action {
             val max: Long,
             val resetTime: String?,
         ) : UsageAction()
-
-        /**
-         * Action that reports whether a usage quota reset prompt is pending.
-         *
-         * @property pending `true` if a usage quota reset prompt is pending.
-         */
-        data class UsageResetPromptPending(val pending: Boolean) : UsageAction()
     }
 
     /** [IPProtectionAction]s related to the account status. */
@@ -90,9 +74,6 @@ sealed class IPProtectionAction : Action {
          * @property state The new [AccountStatus].
          */
         data class AccountStateChanged(val state: AccountStatus) : AccountAction()
-
-        /** Requests the authentication flow for IP Protection. */
-        data class RequestAuthentication(val entrypoint: FxAEntryPoint) : AccountAction()
 
         /**
          * Checks if an account has already been entitled. If so, this will lead to a token exchange that gives us a new
@@ -147,12 +128,11 @@ sealed class IPProtectionAction : Action {
          * Reports that the most recent activate or deactivate request failed.
          *
          * @property operation Which of the two engine requests failed.
-         * @property error The [IPProtectionHandler.RequestError] the request failed with, or null when the engine gave
-         *   no reason.
+         * @property error The [Throwable] the engine rejected the request with, or null when the engine gave no reason.
          */
         data class ToggleFailed(
             val operation: ActivationOperation,
-            val error: IPProtectionHandler.RequestError? = null,
+            val error: Throwable? = null,
         ) : ActivationAction()
 
         /**
@@ -212,17 +192,16 @@ sealed class IPProtectionAction : Action {
         /**
          * Reports that switching to a new location failed.
          *
-         * @property error The [IPProtectionHandler.RequestError] the request failed with, or null when the engine gave
-         *   no reason.
+         * @property error The [Throwable] the engine rejected the request with, or null when the engine gave no reason.
          */
-        data class LocationSwitchFailed(val error: IPProtectionHandler.RequestError? = null) : LocationAction()
+        data class LocationSwitchFailed(val error: Throwable? = null) : LocationAction()
 
         /**
          * Reports that a location list update has failed.
          *
-         * @property error The [IPProtectionHandler.RequestError] the request failed with.
+         * @property error The [Throwable] the engine rejected the request with.
          */
-        data class LocationUpdateFailed(val error: IPProtectionHandler.RequestError) : LocationAction()
+        data class LocationUpdateFailed(val error: Throwable) : LocationAction()
 
         /** Checks if the list of available locations needs to be updated due to a previously failed attempt. */
         object CheckLocations : LocationAction()

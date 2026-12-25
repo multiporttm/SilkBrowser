@@ -15,7 +15,6 @@
 #include <stdint.h>  // uint32_t
 #include <utility>   // std::move
 
-#include "builtin/JSON.h"               // js::JSONParseOptions
 #include "builtin/ParseRecordObject.h"  // js::ParseRecordObject
 #include "ds/IdValuePair.h"             // IdValuePair
 #include "gc/GC.h"                      // AutoSelectGCHeap
@@ -214,8 +213,6 @@ class MOZ_STACK_CLASS JSONFullParseHandlerAnyChar {
   JS::Value v;
 
   ParseType parseType = ParseType::JSONParse;
-
-  JSONParseOptions options;
 
   AutoSelectGCHeap gcHeap;
 
@@ -580,10 +577,9 @@ class MOZ_STACK_CLASS JSONParser
 
   /* Create a parser for the provided JSON data. */
   JSONParser(JSContext* cx, mozilla::Range<const CharT> data,
-             ParseType parseType, const JSONParseOptions& options = {})
+             ParseType parseType)
       : Base(cx, data) {
     this->handler.parseType = parseType;
-    this->handler.options = options;
   }
 
   /* Allow move construction for use with Rooted. */

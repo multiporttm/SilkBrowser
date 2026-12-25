@@ -99,12 +99,11 @@ static void StreamTables(UniqueStacks&& aUniqueStacks, JSContext* /*aCx*/,
 }
 
 mozilla::NotNull<mozilla::UniquePtr<UniqueStacks>>
-ProfiledThreadData::PrepareUniqueStacks(const ProfileBuffer& aBuffer,
-                                        JSContext* aCx,
-                                        mozilla::FailureLatch& aFailureLatch,
-                                        ProfilerCodeAddressService* aService,
-                                        mozilla::ProgressLogger aProgressLogger,
-                                        JSSourceInterner* aJSSourceInterner) {
+ProfiledThreadData::PrepareUniqueStacks(
+    const ProfileBuffer& aBuffer, JSContext* aCx,
+    mozilla::FailureLatch& aFailureLatch, ProfilerCodeAddressService* aService,
+    mozilla::ProgressLogger aProgressLogger,
+    const nsTHashMap<SourceId, IndexIntoSourceTable>* aSourceIdToIndexMap) {
   if (mJITFrameInfoForPreviousJSContexts &&
       mJITFrameInfoForPreviousJSContexts->HasExpired(
           aBuffer.BufferRangeStart())) {
@@ -128,13 +127,13 @@ ProfiledThreadData::PrepareUniqueStacks(const ProfileBuffer& aBuffer,
         jitFrameInfo,
         aProgressLogger.CreateSubLoggerTo("Adding JIT info...", 90_pc,
                                           "Added JIT info"),
-        aJSSourceInterner);
+        aSourceIdToIndexMap);
   } else {
     aProgressLogger.SetLocalProgress(90_pc, "No JIT info");
   }
 
   return mozilla::MakeNotNull<mozilla::UniquePtr<UniqueStacks>>(
-      aFailureLatch, std::move(jitFrameInfo), aService, aJSSourceInterner);
+      aFailureLatch, std::move(jitFrameInfo), aService, aSourceIdToIndexMap);
 }
 
 void ProfiledThreadData::StreamJSON(
@@ -395,7 +394,7 @@ ThreadStreamingContext::ThreadStreamingContext(
     JSContext* aCx, mozilla::FailureLatch& aFailureLatch,
     ProfilerCodeAddressService* aService,
     mozilla::ProgressLogger aProgressLogger,
-    JSSourceInterner* aJSSourceInterner)
+    const nsTHashMap<SourceId, IndexIntoSourceTable>* aSourceIdToIndexMap)
     : mProfiledThreadData(aProfiledThreadData),
       mJSContext(aCx),
       mSamplesDataWriter(aFailureLatch),
@@ -406,7 +405,7 @@ ThreadStreamingContext::ThreadStreamingContext(
           aProgressLogger.CreateSubLoggerFromTo(
               0_pc, "Preparing thread streaming context unique stacks...",
               99_pc, "Prepared thread streaming context Unique stacks"),
-          aJSSourceInterner)) {
+          aSourceIdToIndexMap)) {
   if (aFailureLatch.Failed()) {
     return;
   }
@@ -458,7 +457,7 @@ void ProcessStreamingContext::AddThreadStreamingContext(
     ProfiledThreadData& aProfiledThreadData, const ProfileBuffer& aBuffer,
     JSContext* aCx, ProfilerCodeAddressService* aService,
     mozilla::ProgressLogger aProgressLogger,
-    JSSourceInterner* aJSSourceInterner) {
+    const nsTHashMap<SourceId, IndexIntoSourceTable>* aSourceIdToIndexMap) {
   if (mFailureLatch.Failed()) {
     return;
   }
@@ -473,5 +472,5 @@ void ProcessStreamingContext::AddThreadStreamingContext(
       aProgressLogger.CreateSubLoggerFromTo(
           1_pc, "Prepared streaming thread id", 100_pc,
           "Added thread streaming context"),
-      aJSSourceInterner);
+      aSourceIdToIndexMap);
 }

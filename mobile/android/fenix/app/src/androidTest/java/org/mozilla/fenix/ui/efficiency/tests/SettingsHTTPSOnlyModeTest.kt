@@ -58,11 +58,7 @@ class SettingsHTTPSOnlyModeTest : BaseTest() {
             .verifyPageContentWithReload("http://permission.site/", "permission.site")
 
         on.searchBar.navigateToPage()
-        on.browserPage
-            .navigateToPage("http.badssl.com")
-            .verifyPageContent("Secure site not available")
-            .continueToHttpSite()
-            .verifyWebContent("http.badssl.com")
+        on.browserPage.navigateToPage("http.badssl.com").continueToHttpSite().verifyPageContent("http.badssl.com")
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2091057
@@ -78,13 +74,10 @@ class SettingsHTTPSOnlyModeTest : BaseTest() {
         on.browserPage
             .navigateToPage("http.badssl.com")
             .verifyPageContent("Secure site not available")
-            .continueToHttpSite()
-            .verifyWebContent("http.badssl.com")
+            .clickPageContent("Continue to HTTP Site")
+            .verifyPageContent("http.badssl.com")
         on.tabDrawer.navigateToPage().closeAllTabs()
         on.home.navigateToPage()
-        on.browserPage
-            .navigateToPage("http.badssl.com")
-            .verifyHttpsOnlyInterstitialAbsent()
-            .verifyWebContent("http.badssl.com")
+        on.browserPage.navigateToPage("http.badssl.com").verifyPageContent("http.badssl.com")
     }
 }

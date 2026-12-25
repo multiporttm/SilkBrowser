@@ -4,7 +4,7 @@
 "use strict";
 
 add_task(async function test_valid_hostname() {
-  await openPreferencesViaOpenPreferencesAPI("sync", { leaveOpen: true });
+  await openPreferencesViaOpenPreferencesAPI("general", { leaveOpen: true });
   const connectionURL =
     "chrome://browser/content/preferences/dialogs/connection.xhtml";
   let dialog = await openAndLoadSubDialog(connectionURL);

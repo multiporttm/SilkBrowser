@@ -41,10 +41,11 @@ import org.mozilla.fenix.theme.FirefoxTheme
  *
  * @param teamName Display name of the followed team.
  * @param drawableResId Drawable of the followed team's badge.
- * @param onMatchesAndResults Invoked when "Matches and Results" is selected from the menu.
+ * @param onResults Invoked when "Results" is selected from the menu.
+ * @param onStandings Invoked when "Standings" is selected from the menu.
  * @param onWallpapers Invoked when "Wallpapers" is selected from the menu.
  * @param onShare Invoked when "Share" is selected from the menu.
- * @param onRemove Invoked when "Remove widget" is selected from the menu.
+ * @param onRemove Invoked when "Remove Widget" is selected from the menu.
  * @param modifier [Modifier] to be applied to the header.
  */
 @Suppress("LongParameterList")
@@ -52,7 +53,8 @@ import org.mozilla.fenix.theme.FirefoxTheme
 internal fun SportsWidgetHeader(
     teamName: String,
     @DrawableRes drawableResId: Int,
-    onMatchesAndResults: () -> Unit,
+    onResults: () -> Unit,
+    onStandings: () -> Unit,
     onWallpapers: () -> Unit,
     onShare: () -> Unit,
     onRemove: () -> Unit,
@@ -60,7 +62,7 @@ internal fun SportsWidgetHeader(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = FirefoxTheme.layout.space.static200),
+            modifier = Modifier.fillMaxWidth().padding(start = FirefoxTheme.layout.space.static150),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
@@ -82,7 +84,8 @@ internal fun SportsWidgetHeader(
             }
 
             SportsWidgetMenuButton(
-                onMatchesAndResults = onMatchesAndResults,
+                onResults = onResults,
+                onStandings = onStandings,
                 onWallpapers = onWallpapers,
                 onShare = onShare,
                 onRemove = onRemove,
@@ -95,7 +98,8 @@ internal fun SportsWidgetHeader(
 
 @Composable
 private fun SportsWidgetMenuButton(
-    onMatchesAndResults: () -> Unit,
+    onResults: () -> Unit,
+    onStandings: () -> Unit,
     onWallpapers: () -> Unit,
     onShare: () -> Unit,
     onRemove: () -> Unit,
@@ -116,7 +120,8 @@ private fun SportsWidgetMenuButton(
         SportsWidgetMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
-            onMatchesAndResults = onMatchesAndResults,
+            onResults = onResults,
+            onStandings = onStandings,
             onWallpapers = onWallpapers,
             onShare = onShare,
             onRemove = onRemove,
@@ -132,7 +137,8 @@ private fun SportsWidgetHeaderPreview() {
             SportsWidgetHeader(
                 teamName = "Mozilla ABC",
                 drawableResId = iconsR.drawable.mozac_ic_soccer_ball_24,
-                onMatchesAndResults = {},
+                onResults = {},
+                onStandings = {},
                 onWallpapers = {},
                 onShare = {},
                 onRemove = {},

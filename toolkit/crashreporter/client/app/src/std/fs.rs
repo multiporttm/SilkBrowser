@@ -435,10 +435,6 @@ impl File {
         self.content.0.lock().unwrap().resize(new_len, 0);
         Ok(())
     }
-
-    pub fn sync_all(&self) -> Result<()> {
-        Ok(())
-    }
 }
 
 impl Read for File {

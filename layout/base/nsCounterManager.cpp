@@ -56,9 +56,7 @@ void nsCounterUseNode::Calc(nsCounterList* aList, bool aNotify) {
   if (mText) {
     nsAutoString contentString;
     GetText(contentString);
-    if (!mText->DataBuffer().Equals(contentString)) {
-      mText->SetText(contentString, aNotify);
-    }
+    mText->SetText(contentString, aNotify);
   }
 }
 

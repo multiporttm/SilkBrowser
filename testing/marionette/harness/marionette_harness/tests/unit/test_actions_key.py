@@ -15,7 +15,7 @@ def inline(doc):
 
 class TestKeyActions(WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestKeyActions, self).setUp()
         self.key_chain = self.marionette.actions.sequence("key", "keyboard_id")
 
         if self.marionette.session_capabilities["platformName"] == "mac":
@@ -31,7 +31,7 @@ class TestKeyActions(WindowManagerMixin, MarionetteTestCase):
     def tearDown(self):
         self.marionette.actions.release()
 
-        super().tearDown()
+        super(TestKeyActions, self).tearDown()
 
     @property
     def key_reporter_value(self):

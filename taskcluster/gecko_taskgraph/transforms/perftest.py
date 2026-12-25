@@ -53,9 +53,7 @@ class PerftestDescriptionSchema(Schema, forbid_unknown_fields=False, kw_only=Tru
     #    [variant-suffix, options-to-use]
     # If variant-suffix is `null` then the options will be added
     # to the existing task. Otherwise, a new variant is created
-    # with the given suffix and with its options replaced. With a
-    # non-empty list, the existing task is kept only if an entry has a
-    # `null` variant-suffix. An empty list keeps the existing task.
+    # with the given suffix and with its options replaced.
     perftest_btime_variants: Optional[
         optionally_keyed_by("perftest", list[list[Optional[str]]], use_msgspec=True)
     ] = None
@@ -115,7 +113,7 @@ def parse_perftest_metrics(config, jobs):
             continue
         perftest_metrics = job.pop("perftest-metrics")
 
-        # A list of metric names becomes a list of {"name": ...} dicts
+        # If perftest metrics is a string, split it up first
         if isinstance(perftest_metrics, list):
             new_metrics_info = [{"name": metric} for metric in perftest_metrics]
         else:

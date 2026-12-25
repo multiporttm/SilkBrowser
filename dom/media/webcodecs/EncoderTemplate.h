@@ -185,8 +185,7 @@ class EncoderTemplate : public DOMEventTargetHelper {
   void StopBlockingMessageQueue();
 
   MOZ_CAN_RUN_SCRIPT
-  void OutputEncodedData(const nsTArray<RefPtr<MediaRawData>>&& aData,
-                         uint64_t aResetGeneration);
+  void OutputEncodedData(const nsTArray<RefPtr<MediaRawData>>&& aData);
 
   CodecState State() const { return mState; };
 
@@ -236,9 +235,9 @@ class EncoderTemplate : public DOMEventTargetHelper {
   MOZ_CAN_RUN_SCRIPT void ReportError(const nsresult& aResult);
 
   MOZ_CAN_RUN_SCRIPT void OutputEncodedVideoData(
-      const nsTArray<RefPtr<MediaRawData>>&& aData, uint64_t aResetGeneration);
+      const nsTArray<RefPtr<MediaRawData>>&& aData);
   MOZ_CAN_RUN_SCRIPT void OutputEncodedAudioData(
-      const nsTArray<RefPtr<MediaRawData>>&& aData, uint64_t aResetGeneration);
+      const nsTArray<RefPtr<MediaRawData>>&& aData);
 
   void ScheduleDequeueEvent();
   nsresult FireEvent(nsAtom* aTypeWithOn, const nsAString& aEventType);
@@ -307,9 +306,6 @@ class EncoderTemplate : public DOMEventTargetHelper {
   // Tracking how many flush request has been enqueued and this number will be
   // used as the FlushMessage's Id.
   size_t mFlushCounter;
-  // Incremented by every reset. Outputs scheduled before a reset must not be
-  // delivered after it, even if the page configured the encoder again.
-  uint64_t mResetGeneration = 0;
 
   // EncoderAgent will be created the first time "configure" is being
   // processed, and will be destroyed when "reset" is called. If another

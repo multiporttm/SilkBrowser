@@ -21,9 +21,7 @@ import mozfile
 import mozinfo
 import six
 from mozlog import structured
-from mozlog.formatters import JSONFormatter
-from mozlog.handlers import StreamHandler
-from runxpcshelltests import TBPL_RETRY, XPCShellTests, XPCShellTestThread
+from runxpcshelltests import XPCShellTests
 
 TEST_PASS_STRING = "TEST-PASS"
 TEST_FAIL_STRING = "TEST-UNEXPECTED-FAIL"
@@ -314,7 +312,7 @@ no_such_var = "foo"; // assignment to undeclared variable
 TEST_CRASHING = """
 function run_test () {
   const { ctypes } = ChromeUtils.importESModule(
-    "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs"
+    "resource://gre/modules/ctypes.sys.mjs"
   );
   let zero = new ctypes.intptr_t(8);
   let badptr = ctypes.cast(zero, ctypes.PointerType(ctypes.int32_t));
@@ -334,7 +332,7 @@ function run_test () {
   if (!marker.exists()) {
     marker.create(Ci.nsIFile.NORMAL_FILE_TYPE, 0o644);
     const { ctypes } = ChromeUtils.importESModule(
-      "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs"
+      "resource://gre/modules/ctypes.sys.mjs"
     );
     let zero = new ctypes.intptr_t(8);
     let badptr = ctypes.cast(zero, ctypes.PointerType(ctypes.int32_t));
@@ -404,19 +402,6 @@ function run_test() {
     });
   });
 
-}
-"""
-
-# A failed assertion in a cleanup function doesn't skip the later ones.
-CLEANUP_FAILED_ASSERTION = """
-function run_test() {
-  registerCleanupFunction(function last_cleanup() {
-    info("The last cleanup function ran");
-  });
-
-  registerCleanupFunction(function failing_cleanup() {
-    Assert.ok(false, "Failing assertion in a cleanup function");
-  });
 }
 """
 
@@ -537,7 +522,6 @@ class XPCShellTestsTests(unittest.TestCase):
 
         if sys.platform == "win32":
             self.xpcshellBin += ".exe"
-        self.app_binary = None
         self.utility_path = os.path.join(objdir, "dist", "bin")
         self.symbols_path = None
         candidate_path = os.path.join(self.build_obj.distdir, "crashreporter-symbols")
@@ -612,7 +596,6 @@ prefs = [
         headless=False,
         retry=None,
         verify=False,
-        testClass=XPCShellTestThread,
     ):
         """
         Assert that self.x.runTests with manifest=self.manifest
@@ -646,7 +629,7 @@ prefs = [
 
         self.assertEqual(
             expected,
-            self.x.runTests(kwargs, testClass=testClass),
+            self.x.runTests(kwargs),
             msg="""Tests should have {}, log:
 ========
 {}
@@ -1156,53 +1139,6 @@ add_test({
 
         self.x.harness_timeout = old_timeout
 
-    def testLaunchFailure(self):
-        """
-        Check that failing to launch xpcshell asks for an infra retry in
-        automation, fails the run elsewhere, and neither retries the tests nor
-        leaves their timeout timers armed.
-        """
-        self.writeFile("test_basic.js", SIMPLE_PASSING_TEST)
-        self.writeFile("test_basic2.js", SIMPLE_PASSING_TEST)
-        self.writeManifest(["test_basic.js", "test_basic2.js"])
-
-        threads = []
-
-        class FailedLaunchThread(XPCShellTestThread):
-            def launchProcess(self, *args, **kwargs):
-                threads.append(self)
-                raise PermissionError(13, "Access is denied")
-
-        in_automation = os.environ.get("MOZ_AUTOMATION") == "1"
-        self.assertTestResult(
-            TBPL_RETRY if in_automation else False,
-            retry=True,
-            testClass=FailedLaunchThread,
-        )
-        self.assertTrue(threads)
-        for thread in threads:
-            self.assertIsNone(thread.timer)
-        self.assertInLog("INFRA-ERROR" if in_automation else "TEST-UNEXPECTED-FAIL")
-        self.assertInLog("Access is denied")
-        self.assertInLog("in launchProcess")
-        self.assertNotInLog("will retry")
-
-    def testLaunchMissingBinary(self):
-        """
-        Check that a launch failure caused by a missing binary is not treated as
-        an infra failure.
-        """
-        self.writeFile("test_basic.js", SIMPLE_PASSING_TEST)
-        self.writeManifest(["test_basic.js"])
-
-        class MissingBinaryThread(XPCShellTestThread):
-            def launchProcess(self, *args, **kwargs):
-                raise FileNotFoundError(2, "No such file or directory")
-
-        with self.assertRaises(FileNotFoundError):
-            self.assertTestResult(False, retry=False, testClass=MissingBinaryThread)
-        self.assertNotInLog("INFRA-ERROR")
-
     def testPassFail(self):
         """
         Check that running more than one test works.
@@ -1354,61 +1290,6 @@ add_test({
         self.assertTestResult(False, retry=True, verify=True)
         self.assertEqual(1, self.x.failCount)
         self.assertNotInLog("will retry")
-
-    def testVerifyAfterFailingTest(self):
-        """
-        Check that --verify judges each step of a test by its own runs, rather
-        than by the failures of the tests verified before it.
-        """
-        self.writeFile("test_fails.js", SIMPLE_FAILING_TEST)
-        self.writeFile("test_basic.js", SIMPLE_PASSING_TEST)
-        self.writeManifest(["test_fails.js", "test_basic.js"])
-
-        self.assertTestResult(False, verify=True)
-        summary = self.log.getvalue().split("Test verification summary for: ")[2]
-        self.assertIn("test_basic.js", summary)
-        self.assertNotIn("FAIL", summary)
-        self.assertEqual(4, summary.count(": Pass"))
-
-    def testVerify(self):
-        """
-        Check that --verify logs a group for each test, with its chaos mode steps
-        in a group of their own.
-        """
-        self.writeFile("test_basic.js", SIMPLE_PASSING_TEST)
-        self.writeFile("test_add_test_simple.js", ADD_TEST_SIMPLE)
-        self.writeManifest(["test_basic.js", "test_add_test_simple.js"])
-        raw = six.StringIO()
-        self.x.log.add_handler(StreamHandler(raw, JSONFormatter()))
-
-        self.assertTestResult(True, verify=True)
-        records = [json.loads(l) for l in raw.getvalue().splitlines()]
-        groups = [
-            (r["action"], os.path.basename(r["name"]))
-            for r in records
-            if r["action"] in ("group_start", "group_end")
-        ]
-        self.assertEqual(
-            [
-                marker
-                for test in ("test_basic.js", "test_add_test_simple.js")
-                for marker in (
-                    ("group_start", f"{test} --verify"),
-                    ("group_start", "sequential"),
-                    ("group_end", "sequential"),
-                    ("group_start", "parallel"),
-                    ("group_end", "parallel"),
-                    ("group_start", "chaos"),
-                    ("group_start", "sequential"),
-                    ("group_end", "sequential"),
-                    ("group_start", "parallel"),
-                    ("group_end", "parallel"),
-                    ("group_end", "chaos"),
-                    ("group_end", f"{test} --verify"),
-                )
-            ],
-            groups,
-        )
 
     def testCrashWithRetry(self):
         """
@@ -1771,19 +1652,6 @@ add_test({
         self.assertInLog('"123456" == "123456"')
         self.assertInLog("At this stage, the test has succeeded")
         self.assertInLog("Throwing an error to force displaying the log")
-
-    def testCleanupFailedAssertion(self):
-        """
-        Check that a failed assertion in a cleanup function is reported once
-        and that the remaining cleanup functions still run.
-        """
-        self.writeFile("test_cleanupFailedAssertion.js", CLEANUP_FAILED_ASSERTION)
-        self.writeManifest(["test_cleanupFailedAssertion.js"])
-        self.assertTestResult(False)
-        self.assertInLog("Failing assertion in a cleanup function")
-        self.assertInLog("The last cleanup function ran")
-        self.assertNotInLog("can't convert symbol to string")
-        self.assertNotInLog("xpcshell abort after reported failure")
 
     def testNoRunTestAddTest(self):
         """

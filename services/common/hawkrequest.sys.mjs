@@ -208,7 +208,7 @@ class HawkIntl {
   readPref() {
     this.#everRead = true;
     try {
-      this.#accepted = Services.locale.acceptLanguages.join(",");
+      this.#accepted = Services.locale.acceptLanguages;
     } catch (err) {
       let log = Log.repository.getLogger("Services.Common.RESTRequest");
       log.error("Error reading Services.locale.acceptLanguages", err);

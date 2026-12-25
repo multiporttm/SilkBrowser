@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -46,7 +47,6 @@ import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
-import org.mozilla.fenix.compose.rememberModalSheetState
 import org.mozilla.fenix.tabstray.TabsTrayTestTag
 import org.mozilla.fenix.tabstray.data.TabGroupTheme
 import org.mozilla.fenix.tabstray.data.TabsTrayItem
@@ -62,6 +62,7 @@ private val NEW_TAB_GROUP_COMPONENT_WIDTH = 78.dp
  * @param onAddToNewTabGroup Invoked when user clicks to add to a new tab group.
  * @param onAddToExistingTabGroup Invoked when user clicks to add to an existing tab group.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddToTabGroup(
     tabGroups: List<TabsTrayItem.TabGroup>,
@@ -95,7 +96,7 @@ private fun AddToTabGroupContent(
 
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = FirefoxTheme.layout.space.static150),
+            contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static200),
         ) {
             item {
@@ -151,7 +152,7 @@ private fun NewTabGroupContent(
             Icon(
                 painter = painterResource(iconsR.drawable.mozac_ic_plus_24),
                 contentDescription = null,
-                modifier = Modifier.padding(vertical = FirefoxTheme.layout.space.static100, horizontal = 27.dp),
+                modifier = Modifier.padding(vertical = 8.dp, horizontal = 27.dp),
                 tint = MaterialTheme.colorScheme.secondary,
             )
         }
@@ -231,7 +232,7 @@ private fun AddToTabGroupContentPreview(
 @FlexibleWindowPreview
 @Composable
 private fun AddToTabGroupBottomSheetPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    val sheetState = rememberModalSheetState()
+    val sheetState = rememberModalBottomSheetState()
     LaunchedEffect(Unit) {
         if (!sheetState.isVisible) {
             sheetState.show()

@@ -52,8 +52,6 @@ const lazy = XPCOMUtils.declareLazy({
   SessionFile: "moz-src:///browser/components/sessionstore/SessionFile.sys.mjs",
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
-  TabSplitViewState:
-    "moz-src:///browser/components/sessionstore/TabSplitViewState.sys.mjs",
   sessionStoreLogger:
     "moz-src:///browser/components/sessionstore/SessionLogger.sys.mjs",
   // Minimal interval between two save operations (in ms), while the user is
@@ -294,23 +292,19 @@ class _SessionSaver {
         }
       }
 
-      // Closed windows are ordered most recent first, so the windows marked
-      // _shouldRestore are at the start of the list. The window objects are
-      // shared with SessionStore, so copy them rather than deleting the flag.
-      let restoringCount = 0;
-      while (
-        restoringCount < state._closedWindows.length &&
-        state._closedWindows[restoringCount]._shouldRestore
-      ) {
-        restoringCount++;
-      }
-      let restoringWindows = state._closedWindows
-        .splice(0, restoringCount)
-        .map(({ _shouldRestore, ...winData }) => winData);
-      state.windows.unshift(...restoringWindows);
-    }
+      while (state._closedWindows.length) {
+        let i = state._closedWindows.length - 1;
 
-    lazy.TabSplitViewState.normalizeSession(state);
+        if (!state._closedWindows[i]._shouldRestore) {
+          // We only need to go until _shouldRestore
+          // is falsy since we're going in reverse.
+          break;
+        }
+
+        delete state._closedWindows[i]._shouldRestore;
+        state.windows.unshift(state._closedWindows.pop());
+      }
+    }
 
     // Clear cookies and storage on clean shutdown.
     this.#maybeClearCookiesAndStorage(state);

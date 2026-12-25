@@ -147,10 +147,7 @@ private fun CardContent(
         }
 
         Column(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .padding(FirefoxTheme.layout.space.static200)
-                    .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Content()

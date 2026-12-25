@@ -17,14 +17,13 @@ import mozilla.components.service.fxa.manager.FxaAccountManager
 import mozilla.components.service.sync.autofill.AutofillCreditCardsAddressesStorage
 import org.mozilla.fenix.settings.autofill.AutofillScreenDestination
 import org.mozilla.fenix.settings.logins.ui.LoginsAction
-import org.mozilla.fenix.utils.Settings
 
 /**
  * A middleware for handling side-effects in response to [LoginsAction]s.
  *
  * @param autofillSettingsStorage Storage layer for reading and writing addresses/cards.
  * @param accountManager The account manager that offers information on account auth state.
- * @param settings [Settings] used to read and write the application shared preferences.
+ * @param updateSaveFillStatus Invoked when changing the save fill status option for addresses or cards.
  * @param updateSyncStatusAcrossDevices Invoked when changing the sync status option for addresses or cards.
  * @param goToScreen Invoked when navigating to another screen.
  * @param exitAutofillSettings Invoked when back is clicked while the navController's backstack is empty.
@@ -33,7 +32,7 @@ import org.mozilla.fenix.utils.Settings
 internal class AutofillSettingsMiddleware(
     private val autofillSettingsStorage: AutofillCreditCardsAddressesStorage,
     private val accountManager: FxaAccountManager,
-    private val settings: Settings,
+    private val updateSaveFillStatus: (String, Boolean) -> Unit,
     private val updateSyncStatusAcrossDevices: (String, Boolean) -> Unit,
     private val goToScreen: (String) -> Unit,
     private val exitAutofillSettings: () -> Unit,
@@ -65,13 +64,10 @@ internal class AutofillSettingsMiddleware(
                 exitAutofillSettings()
             }
             is ChangeAddressSaveFillPreference -> {
-                settings.shouldAutofillAddressDetails = action.isChecked
+                updateSaveFillStatus(AutofillScreenDestination.ADDRESS, action.isChecked)
             }
             is ChangeCardSaveFillPreference -> {
-                settings.shouldAutofillCreditCardDetails = action.isChecked
-            }
-            is ChangeSaveSecurityCodesPreference -> {
-                settings.shouldSaveCreditCardSecurityCode = action.isChecked
+                updateSaveFillStatus(AutofillScreenDestination.CREDIT_CARD, action.isChecked)
             }
             is SyncAddressesAcrossDevicesClicked -> {
                 goToScreen(AutofillScreenDestination.SYNC_SIGN_IN)

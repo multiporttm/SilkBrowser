@@ -9,6 +9,14 @@ const {
   webExtensionInspectedWindowSpec,
 } = require("resource://devtools/shared/specs/addon/webextension-inspected-window.js");
 
+ChromeUtils.defineESModuleGetters(
+  this,
+  {
+    ExtensionUtils: "resource://gre/modules/ExtensionUtils.sys.mjs",
+  },
+  { global: "contextual" }
+);
+
 const {
   DevToolsServer,
 } = require("resource://devtools/server/devtools-server.js");
@@ -105,27 +113,67 @@ function logAccessDeniedWarning(window, callerInfo, extensionPolicy) {
 
 /**
  * @param {WebExtensionPolicy} extensionPolicy
- * @param {Window} window
+ * @param {nsIPrincipal} principal
+ * @param {Location} location
  * @returns {boolean} Whether the extension is allowed to run code in execution
- *   contexts with the given document's principal.
+ *   contexts with the given principal.
  */
-function extensionAllowedToInspectDocument(extensionPolicy, window) {
+function extensionAllowedToInspectPrincipal(
+  extensionPolicy,
+  principal,
+  location
+) {
   // Access to devtools.inspectedWindow.eval is gated on the "devtools" permission,
   // having the "Extend developer tools to access your data in open tabs" warning.
-  // This supersedes the need for host permissions, hence
-  // ACCESS_WITHOUT_HOST_PERMISSIONS below.
-  //
-  // Ordinarily, we don't allow extensions to execute arbitrary code in their
-  // own context. The devtools.inspectedWindow.eval API is a special case -
-  // this can only be used through the devtools_page feature, which requires
-  // the user to open the developer tools first. If an extension really wants
-  // to debug itself, we let it do so, with the ACCESS_OWN_EXTENSION flag.
-  return extensionPolicy.canAccessDocument(
-    window.windowGlobalChild,
-    WebExtensionPolicy.ACCESS_WITHOUT_HOST_PERMISSIONS |
-      WebExtensionPolicy.ACCESS_FILE_WITH_OPT_IN |
-      WebExtensionPolicy.ACCESS_OWN_EXTENSION
-  );
+  // This supersedes the need for host permissions, so `extensionPolicy.canAccessURI`
+  // cannot be used here. Instead, we perform checks to verify what an extension with
+  // maximal permissions is allowed to access.
+  if (principal.isNullPrincipal) {
+    if (location.protocol === "view-source:") {
+      // Don't fall back to the precursor, we never want extensions to be able
+      // to run code in view-source:-documents.
+      return false;
+    }
+    // data: and sandboxed documents.
+    //
+    // Rather than returning true unconditionally, we go through additional
+    // checks to prevent execution in sandboxed documents created by principals
+    // that extensions cannot access otherwise.
+    principal = principal.precursorPrincipal;
+    if (!principal) {
+      // Top-level about:blank, etc.
+      return true;
+    }
+  }
+  if (!principal.isContentPrincipal) {
+    return false;
+  }
+  const principalURI = principal.URI;
+  if (principalURI.schemeIs("https") || principalURI.schemeIs("http")) {
+    if (WebExtensionPolicy.isRestrictedURI(principalURI)) {
+      return false;
+    }
+    if (extensionPolicy.quarantinedFromURI(principalURI)) {
+      return false;
+    }
+    // Common case: http(s) allowed.
+    return true;
+  }
+
+  if (ExtensionUtils.isExtensionUrl(principalURI)) {
+    // Ordinarily, we don't allow extensions to execute arbitrary code in
+    // their own context. The devtools.inspectedWindow.eval API is a special
+    // case - this can only be used through the devtools_page feature, which
+    // requires the user to open the developer tools first. If an extension
+    // really wants to debug itself, we let it do so.
+    return extensionPolicy.id === principal.addonId;
+  }
+
+  if (principalURI.schemeIs("file")) {
+    return extensionPolicy.fileSchemeAllowed;
+  }
+
+  return false;
 }
 
 class CustomizedReload {
@@ -533,7 +581,13 @@ class WebExtensionInspectedWindowActor extends Actor {
       });
     }
 
-    if (!extensionAllowedToInspectDocument(extensionPolicy, window)) {
+    if (
+      !extensionAllowedToInspectPrincipal(
+        extensionPolicy,
+        window.document.nodePrincipal,
+        window.location
+      )
+    ) {
       // Log the error for the user to know that the extension request has been
       // denied (the extension may not warn the user at all).
       logAccessDeniedWarning(window, callerInfo, extensionPolicy);

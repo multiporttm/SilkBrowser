@@ -130,8 +130,8 @@ namespace SharedSubResourceCacheUtils {
 
 void AddPerformanceEntryForCache(
     const nsString& aEntryName, const nsString& aInitiatorType,
-    const dom::CacheablePerformanceTimingData& aPerfData, TimeStamp aStartTime,
-    TimeStamp aEndTime, dom::Document* aDocument);
+    const SubResourceNetworkMetadataHolder* aNetworkMetadata,
+    TimeStamp aStartTime, TimeStamp aEndTime, dom::Document* aDocument);
 
 bool ShouldClearEntry(nsIURI* aEntryURI, nsIPrincipal* aEntryPartitionPrincipal,
                       const Maybe<bool>& aChrome,
@@ -463,7 +463,8 @@ void SharedSubResourceCache<Traits, Derived>::CancelPendingLoadsForLoader(
         current = current->mNext;
         continue;
       }
-      // Detach the load from the list, and then below mark it as cancelled.
+      // Detach the load from the list, mark it as cancelled, and then below
+      // call SheetComplete on it.
       RefPtr<LoadingValue> strong =
           prev ? std::move(prev->mNext) : std::move(first);
       MOZ_ASSERT(strong == current);
@@ -483,7 +484,7 @@ void SharedSubResourceCache<Traits, Derived>::CancelPendingLoadsForLoader(
   }
 
   for (auto& loading : arr) {
-    loading->Cancel();
+    loading->DidCancelLoad();
   }
 }
 
@@ -670,10 +671,10 @@ void SharedSubResourceCache<Traits, Derived>::LoadStarted(
     const Key& aKey, LoadingValue& aValue) {
   MOZ_DIAGNOSTIC_ASSERT(!aValue.IsLoading(), "Already loading? How?");
   MOZ_DIAGNOSTIC_ASSERT(KeyFromLoadingValue(aValue).KeyEquals(aKey));
+  MOZ_DIAGNOSTIC_ASSERT(!mLoading.Contains(aKey), "Load not coalesced?");
   aValue.StartLoading();
   MOZ_ASSERT(aValue.IsLoading(), "Check that StartLoading is effectful.");
-  auto& value = mLoading.LookupOrInsert(aKey, &aValue);
-  MOZ_RELEASE_ASSERT(value == &aValue, "Should've been coalesced");
+  mLoading.InsertOrUpdate(aKey, &aValue);
 }
 
 template <typename Traits, typename Derived>

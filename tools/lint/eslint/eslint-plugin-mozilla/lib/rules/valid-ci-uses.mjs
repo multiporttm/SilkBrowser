@@ -71,8 +71,6 @@ const platformSpecificInterfaces = new Map([
   // Sandbox test is only enabled for certain configurations (MOZ_SANDBOX,
   // MOZ_DEBUG, ENABLE_TESTS).
   ["mozISandboxTest", "any"],
-  // These are for MOZ_ENTERPRISE
-  ["nsIImeiProvider", "any"],
 ]);
 
 function interfaceHasProperty(interfaceName, propertyName) {
@@ -91,7 +89,7 @@ function interfaceHasProperty(interfaceName, propertyName) {
   // any parents as well.
   if (!interfaceInfo.consts.find(e => e.name === propertyName)) {
     if (interfaceInfo.parent && interfaceInfo.parent != "nsISupports") {
-      return interfaceHasProperty(interfaceInfo.parent, propertyName);
+      return interfaceHasProperty(interfaceName.parent, propertyName);
     }
     return false;
   }
@@ -101,7 +99,7 @@ function interfaceHasProperty(interfaceName, propertyName) {
 export default {
   meta: {
     docs: {
-      url: "https://source.firefox.dev/docs/code-quality/lint/linters/eslint-plugin-mozilla/rules/valid-ci-uses.html",
+      url: "https://firefox-source-docs.mozilla.org/code-quality/lint/linters/eslint-plugin-mozilla/rules/valid-ci-uses.html",
     },
     messages: {
       missingInterface:

@@ -5,7 +5,6 @@
 #ifndef nsHttpChunkedDecoder_h_
 #define nsHttpChunkedDecoder_h_
 
-#include "mozilla/Maybe.h"
 #include "nsError.h"
 #include "nsHttpHeaderArray.h"
 #include "nsString.h"
@@ -15,17 +14,7 @@ namespace net {
 
 class nsHttpChunkedDecoder {
  public:
-  // Longest accepted chunk-size or trailer line, counting every byte before
-  // the LF.
-  static constexpr uint32_t kMaxLineLength = 16 * 1024;
-
-  // Whether the response came through an HTTP or HTTPS proxy without CONNECT.
-  // Only used for telemetry.
-  enum class Connection { Direct, Proxied };
-
-  // aRequireCRLF: reject chunked lines that are not terminated by CRLF.
-  nsHttpChunkedDecoder(Connection aConnection, bool aRequireCRLF)
-      : mConnection(aConnection), mRequireCRLF(aRequireCRLF) {}
+  nsHttpChunkedDecoder() = default;
   ~nsHttpChunkedDecoder() = default;
 
   bool ReachedEOF() { return mReachedEOF; }
@@ -46,24 +35,12 @@ class nsHttpChunkedDecoder {
   [[nodiscard]] nsresult ParseChunkRemaining(char* buf, uint32_t count,
                                              uint32_t* bytesConsumed);
 
-  // Parses a chunk-size line, without its line terminator. Returns Nothing()
-  // if it is malformed or the size doesn't fit in 32 bits. aStrict also
-  // rejects control characters in chunk extensions.
-  static Maybe<uint32_t> ParseChunkSize(const nsACString& aLine, bool aStrict);
-
-  void RecordLineEndings();
-
  private:
   UniquePtr<nsHttpHeaderArray> mTrailers;
   uint32_t mChunkRemaining{0};
   nsCString mLineBuf;  // may hold a partial line
   bool mReachedEOF{false};
   bool mWaitEOF{false};
-  // The current chunk-data has been read and its CRLF is expected next.
-  bool mWaitChunkDataEnd{false};
-  bool mSawBareLF{false};
-  const Connection mConnection;
-  const bool mRequireCRLF;
 };
 
 }  // namespace net

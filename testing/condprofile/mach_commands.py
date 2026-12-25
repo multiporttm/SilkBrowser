@@ -5,12 +5,11 @@ import logging
 import os
 import sys
 import tempfile
-from pathlib import Path
 
 from mach.decorators import Command, CommandArgument
 from mozbuild.base import BinaryNotFoundException
 
-requirements = str(Path(__file__).parent / "requirements" / "base.txt")
+requirements = os.path.join(os.path.dirname(__file__), "requirements", "base.txt")
 
 
 def _init(command_context):
@@ -65,7 +64,7 @@ def fetch(
         repo,
         version,
     )
-    print(f"Downloaded conditioned profile can be found at: {target_dir}")
+    print("Downloaded conditioned profile can be found at: %s" % target_dir)
 
 
 @Command("run-condprofile", category="testing")
@@ -87,7 +86,7 @@ def fetch(
 )
 @CommandArgument(
     "--strict",
-    help="Currently has no effect; scenario failures are reported at the end",
+    help="Errors out immediatly on a scenario failure",
     action="store_true",
     default=True,
 )
@@ -118,7 +117,5 @@ def run(command_context, **kw):
             return 1
 
     from condprof.runner import run
-    from mozrunner.devices.android_device import prepend_adb_dir_to_path
 
-    prepend_adb_dir_to_path(command_context)
     run(**kw)

@@ -615,24 +615,16 @@ class MacroAssemblerLOONG64Compat : public MacroAssemblerLOONG64 {
   }
   inline void retn(Imm32 n);
   void push(Imm32 imm) {
-    if (imm.value == 0) {
-      ma_push(zero);
-    } else {
-      UseScratchRegisterScope temps(*this);
-      Register scratch = temps.Acquire();
-      ma_li(scratch, imm);
-      ma_push(scratch);
-    }
+    UseScratchRegisterScope temps(*this);
+    Register scratch = temps.Acquire();
+    ma_li(scratch, imm);
+    ma_push(scratch);
   }
   void push(ImmWord imm) {
-    if (imm.value == 0) {
-      ma_push(zero);
-    } else {
-      UseScratchRegisterScope temps(*this);
-      Register scratch = temps.Acquire();
-      ma_li(scratch, imm);
-      ma_push(scratch);
-    }
+    UseScratchRegisterScope temps(*this);
+    Register scratch = temps.Acquire();
+    ma_li(scratch, imm);
+    ma_push(scratch);
   }
   void push(ImmGCPtr imm) {
     UseScratchRegisterScope temps(*this);
@@ -797,22 +789,33 @@ class MacroAssemblerLOONG64Compat : public MacroAssemblerLOONG64 {
   }
 
   void unboxWasmAnyRefGCThingForGCBarrier(const Address& src, Register dest) {
+    UseScratchRegisterScope temps(*this);
+    Register scratch = temps.Acquire();
+    MOZ_ASSERT(scratch != dest);
+    movePtr(ImmWord(wasm::AnyRef::GCThingMask), scratch);
     loadPtr(src, dest);
-    ma_and(dest, dest, ImmWord(wasm::AnyRef::GCThingMask));
+    as_and(dest, dest, scratch);
   }
 
   // Like unboxGCThingForGCBarrier, but loads the GC thing's chunk base.
   void getGCThingValueChunk(const Address& src, Register dest) {
+    UseScratchRegisterScope temps(*this);
+    Register scratch = temps.Acquire();
+    MOZ_ASSERT(scratch != dest);
     loadPtr(src, dest);
-    ma_and(dest, dest, ImmWord(JS::detail::ValueGCThingPayloadChunkMask));
+    movePtr(ImmWord(JS::detail::ValueGCThingPayloadChunkMask), scratch);
+    as_and(dest, dest, scratch);
   }
   void getGCThingValueChunk(const ValueOperand& src, Register dest) {
-    ma_and(dest, src.valueReg(),
-           ImmWord(JS::detail::ValueGCThingPayloadChunkMask));
+    MOZ_ASSERT(src.valueReg() != dest);
+    movePtr(ImmWord(JS::detail::ValueGCThingPayloadChunkMask), dest);
+    as_and(dest, dest, src.valueReg());
   }
 
   void getWasmAnyRefGCThingChunk(Register src, Register dest) {
-    ma_and(dest, src, ImmWord(wasm::AnyRef::GCThingChunkMask));
+    MOZ_ASSERT(src != dest);
+    movePtr(ImmWord(wasm::AnyRef::GCThingChunkMask), dest);
+    as_and(dest, dest, src);
   }
 
   void unboxInt32(const ValueOperand& operand, Register dest);
@@ -1120,7 +1123,7 @@ class MacroAssemblerLOONG64Compat : public MacroAssemblerLOONG64 {
 
   void convertUInt64ToDouble(Register src, FloatRegister dest);
 
-  void resumableBreakpoint(uint32_t value = 0);
+  void breakpoint(uint32_t value = 0);
   void crash();
 
   void checkStackAlignment() {
@@ -1130,7 +1133,7 @@ class MacroAssemblerLOONG64Compat : public MacroAssemblerLOONG64 {
     Register scratch = temps.Acquire();
     as_andi(scratch, sp, ABIStackAlignment - 1);
     ma_b(scratch, scratch, &aligned, Zero, ShortJump);
-    crash();
+    breakpoint();
     bind(&aligned);
 #endif
   };

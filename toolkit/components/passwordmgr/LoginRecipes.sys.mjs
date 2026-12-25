@@ -24,10 +24,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 ChromeUtils.defineLazyGetter(lazy, "log", () =>
-  console.createInstance({
-    logModule: "LoginRecipes",
-    maxLogLevelPref: "signon.loglevel",
-  })
+  lazy.LoginHelper.createLogger("LoginRecipes")
 );
 
 /**

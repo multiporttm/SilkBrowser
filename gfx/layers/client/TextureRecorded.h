@@ -15,13 +15,15 @@ namespace layers {
 class RecordedTextureData final : public TextureData {
  public:
   RecordedTextureData(already_AddRefed<CanvasChild> aCanvasChild,
-                      gfx::IntSize aSize, gfx::SurfaceFormat aFormat);
+                      gfx::IntSize aSize, gfx::SurfaceFormat aFormat,
+                      TextureType aTextureType,
+                      TextureType aWebglTextureType = TextureType::Unknown);
 
   void FillInfo(TextureData::Info& aInfo) const final;
 
   // Must be called before the first Lock, which creates the remote DrawTarget.
   void SetPreferAcceleration(bool aPreferAcceleration) {
-    MOZ_ASSERT(!mDrawTargetCreationAttempted);
+    MOZ_ASSERT(!mInited);
     mPreferAcceleration = aPreferAcceleration;
   }
 
@@ -68,22 +70,20 @@ class RecordedTextureData final : public TextureData {
 
   ~RecordedTextureData() override;
 
-  void DetachAndReleaseSnapshotWrapper(bool aInvalidate = false);
+  void DetachSnapshotWrapper(bool aInvalidate = false, bool aRelease = true);
 
   RefPtr<CanvasChild> mCanvasChild;
   gfx::IntSize mSize;
   gfx::SurfaceFormat mFormat;
   RefPtr<gfx::DrawTargetRecording> mDT;
-  // Snapshot recorded ahead of time when caching CPU readback data.
   RefPtr<gfx::SourceSurface> mSnapshot;
-  // Reusable wrapper for the recorded snapshot returned by BorrowSnapshot.
   RefPtr<gfx::SourceSurface> mSnapshotWrapper;
   OpenMode mLockedMode = OpenMode::OPEN_NONE;
   RemoteTextureId mLastRemoteTextureId;
   RefPtr<layers::FwdTransactionTracker> mFwdTransactionTracker;
   bool mUsedRemoteTexture = false;
   bool mInvalidContents = true;
-  bool mDrawTargetCreationAttempted = false;
+  bool mInited = false;
   bool mPreferAcceleration = false;
 };
 

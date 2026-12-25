@@ -21,7 +21,6 @@
 #include "mozilla/AbstractThread.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/Attributes.h"
-#include "mozilla/CheckedInt.h"
 #include "mozilla/CycleCollectedJSContext.h"
 #include "mozilla/CycleCollectedJSRuntime.h"
 #include "mozilla/FlowMarkers.h"
@@ -40,6 +39,7 @@
 #include "mozilla/dom/MessageChannel.h"
 #include "mozilla/dom/MessageEventBinding.h"
 #include "mozilla/dom/Navigator.h"
+#include "mozilla/dom/PerformanceService.h"
 #include "mozilla/dom/RemoteWorkerChild.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/TimeoutHandler.h"
@@ -408,8 +408,6 @@ void LoadJSGCMemoryOptions(const char* aPrefName, void* /* aClosure */) {
       PREF("gc_experimental_semispace_nursery", JSGC_SEMISPACE_NURSERY_ENABLED),
 #endif
       PREF("nursery_max_time_goal_ms", JSGC_NURSERY_MAX_TIME_GOAL_MS),
-      PREF("worker.nursery.min_kb", JSGC_MIN_NURSERY_BYTES),
-      PREF("worker.nursery.max_kb", JSGC_MAX_NURSERY_BYTES),
       // Note: Workers do not currently trigger eager minor GC, but if that is
       // desired the following parameters should be added:
       // javascript.options.mem.nursery_eager_collection_threshold_kb
@@ -459,16 +457,6 @@ void LoadJSGCMemoryOptions(const char* aPrefName, void* /* aClosure */) {
         Maybe<uint32_t> value = (prefValue <= 0 || prefValue >= 100000)
                                     ? Nothing()
                                     : Some(uint32_t(prefValue));
-        UpdateOtherJSGCMemoryOption(rts, pref->key, value);
-        break;
-      }
-      case JSGC_MIN_NURSERY_BYTES:
-      case JSGC_MAX_NURSERY_BYTES: {
-        int32_t prefValue = GetPref(pref->fullName, -1);
-        CheckedInt<uint32_t> bytes = CheckedInt<uint32_t>(prefValue) * 1024;
-        Maybe<uint32_t> value = (prefValue < 0 || !bytes.isValid())
-                                    ? Nothing()
-                                    : Some(bytes.value());
         UpdateOtherJSGCMemoryOption(rts, pref->key, value);
         break;
       }
@@ -855,7 +843,7 @@ bool InitJSContextForWorker(WorkerPrivate* aWorkerPrivate,
   return true;
 }
 
-static void PreserveWrapper(JSContext* cx, JSObject* obj) {
+static void PreserveWrapper(JSContext* cx, JS::Handle<JSObject*> obj) {
   MOZ_ASSERT(cx);
   MOZ_ASSERT(obj);
   MOZ_ASSERT(mozilla::dom::IsDOMObject(obj));
@@ -1637,6 +1625,9 @@ nsresult RuntimeService::Init() {
     return rv;
   }
 
+  // PerformanceService must be initialized on the main-thread.
+  PerformanceService::GetOrCreate();
+
   return NS_OK;
 }
 
@@ -2154,7 +2145,7 @@ uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,
     return 4;
   }
 
-  return std::min(unclampedHardwareConcurrency.load(),
+  return std::min(uint32_t(unclampedHardwareConcurrency),
                   StaticPrefs::dom_maxHardwareConcurrency());
 }
 

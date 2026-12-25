@@ -5,8 +5,9 @@
 package mozilla.components.tooling.detekt
 
 import io.gitlab.arturbosch.detekt.test.lint
+import junit.framework.TestCase.assertEquals
 import mozilla.components.tooling.detekt.acorn.AcornPaddingRule
-import org.junit.Assert.assertEquals
+import org.junit.Assert
 import org.junit.Test
 
 class AcornPaddingRuleTest {
@@ -29,7 +30,7 @@ class AcornPaddingRuleTest {
         val findings = AcornPaddingRule().lint(code)
 
         assertEquals(1, findings.size)
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '32.dp' detected",
             findings.first().message,
         )
@@ -43,11 +44,11 @@ class AcornPaddingRuleTest {
         val findings = AcornPaddingRule().lint(code)
 
         assertEquals(2, findings.size)
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '32.dp' detected",
             findings.first().message,
         )
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '12.dp' detected",
             findings[1].message,
         )
@@ -61,7 +62,7 @@ class AcornPaddingRuleTest {
         val findings = AcornPaddingRule().lint(code)
 
         assertEquals(1, findings.size)
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '32.dp' detected",
             findings.first().message,
         )
@@ -75,19 +76,19 @@ class AcornPaddingRuleTest {
         val findings = AcornPaddingRule().lint(code)
 
         assertEquals(4, findings.size)
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '5.dp' detected",
             findings.first().message,
         )
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '10.dp' detected",
             findings[1].message,
         )
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '20.dp' detected",
             findings[2].message,
         )
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '25.dp' detected",
             findings[3].message,
         )
@@ -101,7 +102,7 @@ class AcornPaddingRuleTest {
         val findings = AcornPaddingRule().lint(code)
 
         assertEquals(1, findings.size)
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '4.dp' detected",
             findings.first().message,
         )
@@ -115,7 +116,7 @@ class AcornPaddingRuleTest {
         val findings = AcornPaddingRule().lint(code)
 
         assertEquals(1, findings.size)
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '4.dp' detected",
             findings.first().message,
         )
@@ -129,11 +130,11 @@ class AcornPaddingRuleTest {
         val findings = AcornPaddingRule().lint(code)
 
         assertEquals(2, findings.size)
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '4.dp' detected",
             findings.first().message,
         )
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '10.dp' detected",
             findings[1].message,
         )
@@ -148,19 +149,19 @@ class AcornPaddingRuleTest {
         val findings = AcornPaddingRule().lint(code)
 
         assertEquals(4, findings.size)
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '5.dp' detected",
             findings.first().message,
         )
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '10.dp' detected",
             findings[1].message,
         )
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '15.dp' detected",
             findings[2].message,
         )
-        assertEquals(
+        Assert.assertEquals(
             "Hardcoded padding '20.dp' detected",
             findings[3].message,
         )
@@ -224,20 +225,6 @@ class AcornPaddingRuleTest {
         val findings = AcornPaddingRule().lint(code)
 
         assertEquals(0, findings.size)
-    }
-
-    @Test
-    fun `WHEN a Spacer has raw Dp padding and size THEN only the padding is flagged`() {
-        val spacer = "Spacer(Modifier.padding(8.dp).height(16.dp))"
-        val code = fileContent(spacer)
-
-        val findings = AcornPaddingRule().lint(code)
-
-        assertEquals(1, findings.size)
-        assertEquals(
-            "Hardcoded padding '8.dp' detected",
-            findings.first().message,
-        )
     }
 }
 

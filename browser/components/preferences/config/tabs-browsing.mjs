@@ -4,14 +4,6 @@
 
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
-import {
-  AI_CONTROL_DEFAULT,
-  AI_CONTROL_LINK_PREVIEWS,
-  AI_CONTROL_SIDEBAR_CHATBOT,
-  AI_CONTROL_SMART_TAB_GROUPS,
-  CHATBOT_PROVIDER,
-  canShowAiFeature,
-} from "chrome://browser/content/preferences/settings/aiFeatures.mjs";
 
 const XPCOMUtils = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
@@ -23,7 +15,6 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
   GenAI: "moz-src:///browser/components/genai/GenAI.sys.mjs",
   LinkPreview: "moz-src:///browser/components/genai/LinkPreview.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
   TransientPrefs: "resource:///modules/TransientPrefs.sys.mjs",
 });
@@ -59,7 +50,6 @@ Preferences.addAll([
   { id: "browser.link.open_newwindow.override.external", type: "int" },
   { id: "browser.tabs.loadInBackground", type: "bool", inverted: true },
   { id: "browser.tabs.warnOnClose", type: "bool" },
-  { id: "browser.tabs.warnOnClose.pbmode", type: "bool" },
   { id: "browser.warnOnQuitShortcut", type: "bool" },
   { id: "browser.tabs.warnOnOpen", type: "bool" },
   { id: "browser.ctrlTab.sortByRecentlyUsed", type: "bool" },
@@ -274,8 +264,8 @@ Preferences.addSetting({
   deps: [
     "tabGroups",
     "smartTabGroups",
-    AI_CONTROL_DEFAULT,
-    AI_CONTROL_SMART_TAB_GROUPS,
+    "aiControlDefault",
+    "aiControlSmartTabGroups",
   ],
   visible: ({
     smartTabGroups,
@@ -284,10 +274,10 @@ Preferences.addSetting({
     aiControlSmartTabGroups,
   }) => {
     return (
-      canShowAiFeature(aiControlSmartTabGroups, aiControlDefault) &&
+      window.canShowAiFeature(aiControlSmartTabGroups, aiControlDefault) &&
       !!tabGroups.value &&
       !!smartTabGroups.value &&
-      Services.locale.appLocale.startsWith("en")
+      Services.locale.appLocaleAsBCP47.startsWith("en")
     );
   },
 });
@@ -336,7 +326,7 @@ Preferences.addSetting({
   pref: "privacy.userContext.enabled",
   controllingExtensionInfo: {
     storeId: "privacy.containers",
-    l10nId: "extension-controlling-privacy-containers-noicon",
+    l10nId: "extension-controlling-privacy-containers",
   },
   async promptToCloseTabsAndDisable(count, setting) {
     let [title, message, okButton, cancelButton] =
@@ -416,15 +406,6 @@ Preferences.addSetting({
   pref: "browser.tabs.warnOnClose",
 });
 /**
- * browser.tabs.warnOnClose.pbmode - bool
- *   True - Warn when closing a private window with multiple tabs.
- */
-Preferences.addSetting({
-  id: "warnCloseMultiplePBMode",
-  pref: "browser.tabs.warnOnClose.pbmode",
-  visible: () => !lazy.PrivateBrowsingUtils.permanentPrivateBrowsing,
-});
-/**
  * browser.warnOnQuitShortcut - bool
  *   True - If the keyboard shortcut (Ctrl/Cmd+Q) is pressed, the user should
  *          be warned, false to just quit without prompting.
@@ -470,10 +451,10 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "linkPreviewKeyPoints",
   pref: "browser.ml.linkPreview.optin",
-  deps: [AI_CONTROL_DEFAULT, AI_CONTROL_LINK_PREVIEWS],
+  deps: ["aiControlDefault", "aiControlLinkPreviews"],
   visible: ({ aiControlDefault, aiControlLinkPreviews }) => {
     return (
-      canShowAiFeature(aiControlLinkPreviews, aiControlDefault) &&
+      window.canShowAiFeature(aiControlLinkPreviews, aiControlDefault) &&
       // LinkPreview.canShowKeyPoints depends on the global genai pref.
       // @ts-ignore bug 1996860
       lazy.LinkPreview.canShowKeyPoints
@@ -544,9 +525,9 @@ Preferences.addSetting({
 Preferences.addSetting({
   id: "highlightToSearchAskChatbot",
   pref: "browser.ml.chat.shortcuts",
-  deps: [AI_CONTROL_DEFAULT, AI_CONTROL_SIDEBAR_CHATBOT, CHATBOT_PROVIDER],
+  deps: ["aiControlDefault", "aiControlSidebarChatbot", "chatbotProvider"],
   visible: ({ aiControlDefault, aiControlSidebarChatbot }) =>
-    canShowAiFeature(aiControlSidebarChatbot, aiControlDefault) &&
+    window.canShowAiFeature(aiControlSidebarChatbot, aiControlDefault) &&
     lazy.GenAI.canOfferChatbot,
   onUserChange(checked) {
     recordHighlightToSearchToggle("ai", checked);
@@ -802,10 +783,6 @@ SettingGroupManager.registerGroups({
             l10nId: "ask-on-close-multiple-tabs",
           },
           {
-            id: "warnCloseMultiplePBMode",
-            l10nId: "ask-on-close-multiple-tabs-pbmode",
-          },
-          {
             id: "warnOnQuitKey",
             l10nId: "ask-on-quit-with-key",
           },
@@ -924,6 +901,82 @@ SettingGroupManager.registerGroups({
         l10nId: "browsing-cfr-features",
         supportPage: "extensionrecommendations",
         subcategory: "cfrfeatures",
+      },
+    ],
+  },
+  // Bug 2028609: the following sections are needed to ensure settings keep
+  // working in legacy views, and can be removed when the pref is flipped
+  drm: {
+    l10nId: "drm-group",
+    headingLevel: 2,
+    subcategory: "drm",
+    hidden: srdEnabled,
+    items: [
+      {
+        id: "playDRMContent",
+        l10nId: "play-drm-content",
+        supportPage: "drm-content",
+      },
+    ],
+  },
+  browsing: {
+    l10nId: "browsing-group",
+    headingLevel: 1,
+    hidden: srdEnabled,
+    items: [
+      {
+        id: "pictureInPictureToggleEnabled",
+        l10nId: "browsing-picture-in-picture-toggle-enabled-2",
+        supportPage: "picture-in-picture",
+        items: [
+          {
+            id: "pictureInPictureEnableWhenSwitchingTabs",
+            l10nId: "browsing-picture-in-picture-enable-when-switching-tabs",
+          },
+        ],
+      },
+      {
+        id: "cfrRecommendations",
+        l10nId: "browsing-cfr-recommendations",
+        supportPage: "extensionrecommendations",
+        subcategory: "cfraddons",
+      },
+      {
+        id: "cfrRecommendations-features",
+        l10nId: "browsing-cfr-features",
+        supportPage: "extensionrecommendations",
+        subcategory: "cfrfeatures",
+      },
+      {
+        id: "linkPreviewEnabled",
+        l10nId: "link-preview-settings-enable",
+        subcategory: "link-preview",
+        items: [
+          {
+            id: "linkPreviewKeyPoints",
+            l10nId: "link-preview-settings-key-points",
+          },
+          {
+            id: "linkPreviewLongPress",
+            l10nId: "link-preview-settings-long-press",
+          },
+        ],
+      },
+      {
+        id: "highlightToSearchEnabled",
+        l10nId: "highlight-to-search-settings-enable",
+        subcategory: "highlight-to-search",
+        items: [
+          { id: "highlightToSearchAskChatbot" },
+          {
+            id: "highlightToSearchSearch",
+            l10nId: "highlight-to-search-settings-search",
+          },
+          {
+            id: "highlightToSearchCopy",
+            l10nId: "highlight-to-search-settings-copy",
+          },
+        ],
       },
     ],
   },

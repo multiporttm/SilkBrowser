@@ -65,14 +65,10 @@ inline void EmitBaselineLeaveStubFrame(MacroAssembler& masm) {
 template <typename AddrType>
 inline void EmitPreBarrier(MacroAssembler& masm, const AddrType& addr,
                            MIRType type) {
-  // On MIPS, $ra is clobbered by the call to the pre-barrier. Save it, but only
-  // on the path that makes the call.
-  Label done;
-  masm.branchTestNeedsMarkingBarrier(Assembler::Zero, &done);
+  // On MIPS, $ra is clobbered by guardedCallPreBarrier. Save it first.
   masm.push(ra);
-  masm.unguardedCallPreBarrier(addr, type);
+  masm.guardedCallPreBarrier(addr, type);
   masm.pop(ra);
-  masm.bind(&done);
 }
 
 inline void EmitStubGuardFailure(MacroAssembler& masm) {

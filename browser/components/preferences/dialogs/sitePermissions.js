@@ -2,8 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* import-globals-from /toolkit/content/preferencesBindings.js */
-/* import-globals-from permissionContainers.js */
+/* import-globals-from ../extensionControlled.js */
 
 var { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
@@ -134,14 +133,6 @@ class PermissionGroup {
   revert() {
     this.#changedCapability = null;
   }
-  // The origin to show in the website column, which leaves out the container
-  // it is isolated in.
-  get displayOrigin() {
-    return gPermissionContainers.displayOriginFor(this.principal);
-  }
-  get containerLabel() {
-    return gPermissionContainers.labelFor(this.principal);
-  }
   get savedCapability() {
     // This logic to present a single capability for permissions of different
     // keys and capabilities caters for speaker-selection, where a block
@@ -169,8 +160,6 @@ const PERMISSION_STATES = [
 ];
 
 const NOTIFICATIONS_PERMISSION_OVERRIDE_KEY = "webNotificationsDisabled";
-const NOTIFICATIONS_PERMISSION_SETTING =
-  "notificationsPermissionExtensionControl";
 const NOTIFICATIONS_PERMISSION_PREF =
   "permissions.default.desktop-notification";
 
@@ -194,7 +183,6 @@ var gSitePermissionsManager = {
   _checkbox: null,
   _currentDefaultPermissionsState: null,
   _defaultPermissionStatePrefName: null,
-  _showContainerColumn: false,
 
   onLoad() {
     let params = window.arguments[0];
@@ -221,11 +209,6 @@ var gSitePermissionsManager = {
       .addEventListener("click", event =>
         this.buildPermissionsList(event.target)
       );
-    document
-      .getElementById("containerCol")
-      .addEventListener("click", event =>
-        this.buildPermissionsList(event.target)
-      );
 
     this._type = params.permissionType;
     this._list = document.getElementById("permissionsBox");
@@ -236,6 +219,9 @@ var gSitePermissionsManager = {
       this.buildPermissionsList()
     );
     this._checkbox = document.getElementById("permissionsDisableCheckbox");
+    this._disableExtensionButton = document.getElementById(
+      "disableNotificationsPermissionExtension"
+    );
     this._permissionsDisableDescription = document.getElementById(
       "permissionsDisableDescription"
     );
@@ -281,10 +267,8 @@ var gSitePermissionsManager = {
     // when it is disabled by an extension.
     this._defaultPermissionStatePrefName = "permissions.default." + this._type;
     this._watchPermissionPrefChange();
-    let extensionControlReady;
     if (this._type == "desktop-notification") {
       this._watchClosedDeliveryPrefs();
-      extensionControlReady = this._initNotificationsExtensionControl();
     }
 
     this._loadPermissions();
@@ -294,7 +278,6 @@ var gSitePermissionsManager = {
       await this.buildAutoplayMenulist();
       this._setAutoplayPref.hidden = false;
     }
-    await extensionControlReady;
 
     this._searchBox.focus();
   },
@@ -410,7 +393,24 @@ var gSitePermissionsManager = {
   _watchPermissionPrefChange() {
     this._handleCheckboxUIUpdates();
 
-    let observer = () => this._handleCheckboxUIUpdates();
+    if (this._type == "desktop-notification") {
+      this._handleWebNotificationsDisable();
+
+      this._disableExtensionButton.addEventListener(
+        "command",
+        makeDisableControllingExtension(
+          PREF_SETTING_TYPE,
+          NOTIFICATIONS_PERMISSION_OVERRIDE_KEY
+        )
+      );
+    }
+
+    let observer = () => {
+      this._handleCheckboxUIUpdates();
+      if (this._type == "desktop-notification") {
+        this._handleWebNotificationsDisable();
+      }
+    };
     Services.prefs.addObserver(this._defaultPermissionStatePrefName, observer);
     window.addEventListener("unload", () => {
       Services.prefs.removeObserver(
@@ -462,41 +462,21 @@ var gSitePermissionsManager = {
     });
   },
 
-  async _initNotificationsExtensionControl() {
-    await import("chrome://browser/content/preferences/widgets/extension-message.mjs");
-    Preferences.addSetting({
-      id: NOTIFICATIONS_PERMISSION_SETTING,
-      controllingExtensionInfo: {
-        storeId: NOTIFICATIONS_PERMISSION_OVERRIDE_KEY,
-      },
-    });
-    let setting = Preferences.getSetting(NOTIFICATIONS_PERMISSION_SETTING);
-    let message = document.getElementById("notificationsExtensionMessage");
-    message.disableControllingExtension = setting.disableControllingExtension;
-    setting.on("change", async () => {
-      await this._handleWebNotificationsDisable();
-      // Resizing the dialog moves focus, so put it back where it was.
-      let focused = document.activeElement;
-      window.resizeDialog();
-      focused?.focus();
-    });
-    await this._handleWebNotificationsDisable();
-  },
-
   /**
    * Handles the UI update for web notifications disable by extensions.
    */
   async _handleWebNotificationsDisable() {
-    let setting = Preferences.getSetting(NOTIFICATIONS_PERMISSION_SETTING);
-    let message = document.getElementById("notificationsExtensionMessage");
-    message.extensionInfo = { ...setting.controllingExtensionInfo };
-
-    // An extension can't control these settings if they're locked.
-    if (!Services.prefs.prefIsLocked(NOTIFICATIONS_PERMISSION_PREF)) {
-      this._checkbox.disabled = !!setting.controllingExtensionInfo.id;
+    let prefLocked = Services.prefs.prefIsLocked(NOTIFICATIONS_PERMISSION_PREF);
+    if (prefLocked) {
+      // An extension can't control these settings if they're locked.
+      hideControllingExtension(NOTIFICATIONS_PERMISSION_OVERRIDE_KEY);
+    } else {
+      let isControlled = await handleControllingExtension(
+        PREF_SETTING_TYPE,
+        NOTIFICATIONS_PERMISSION_OVERRIDE_KEY
+      );
+      this._checkbox.disabled = isControlled;
     }
-
-    await message.updateComplete;
   },
 
   _getCapabilityL10nId(element, type, capability) {
@@ -579,18 +559,10 @@ var gSitePermissionsManager = {
   _createPermissionListItem(permissionGroup) {
     let richlistitem = document.createXULElement("richlistitem");
     richlistitem.setAttribute("origin", permissionGroup.origin);
-    richlistitem.setAttribute("displayorigin", permissionGroup.displayOrigin);
-    richlistitem.setAttribute("containerlabel", permissionGroup.containerLabel);
     let row = document.createXULElement("hbox");
 
-    if (this._showContainerColumn) {
-      row.appendChild(
-        gPermissionContainers.createCell(document, permissionGroup.principal)
-      );
-    }
-
     let website = document.createXULElement("label");
-    website.textContent = permissionGroup.displayOrigin;
+    website.textContent = permissionGroup.origin;
     website.className = "website-name";
 
     let states = SitePermissions.getAvailableStates(this._type).filter(
@@ -772,17 +744,9 @@ var gSitePermissionsManager = {
 
     let permissionGroups = Array.from(this._permissionGroups.values());
 
-    this._showContainerColumn =
-      gPermissionContainers.anyInContainer(permissionGroups);
-    document.getElementById("containerCol").hidden = !this._showContainerColumn;
-
     let keyword = this._searchBox.value.toLowerCase().trim();
     for (let permissionGroup of permissionGroups) {
-      if (
-        keyword &&
-        !permissionGroup.displayOrigin.includes(keyword) &&
-        !permissionGroup.containerLabel.toLowerCase().includes(keyword)
-      ) {
+      if (keyword && !permissionGroup.origin.includes(keyword)) {
         continue;
       }
 
@@ -841,8 +805,12 @@ var gSitePermissionsManager = {
     let sortFunc = null;
     switch (column.id) {
       case "siteCol":
-      case "containerCol":
-        sortFunc = gPermissionContainers.sortFunctionFor(column.id);
+        sortFunc = (a, b) => {
+          return comp.compare(
+            a.getAttribute("origin"),
+            b.getAttribute("origin")
+          );
+        };
         break;
 
       case "statusCol":
@@ -854,6 +822,10 @@ var gSitePermissionsManager = {
         };
         break;
     }
+
+    let comp = new Services.intl.Collator(undefined, {
+      usage: "sort",
+    });
 
     let items = Array.from(frag.querySelectorAll("richlistitem"));
 

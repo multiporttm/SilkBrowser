@@ -26,7 +26,8 @@ import mozilla.components.feature.contextmenu.facts.emitDisplayFact
 import mozilla.components.lib.state.ext.flowScoped
 import mozilla.components.support.base.feature.LifecycleAwareFeature
 
-@VisibleForTesting(otherwise = PRIVATE) internal const val FRAGMENT_TAG = "mozac_feature_contextmenu_dialog"
+@VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+internal const val FRAGMENT_TAG = "mozac_feature_contextmenu_dialog"
 
 /**
  * Feature for displaying a context menu after long-pressing web content.

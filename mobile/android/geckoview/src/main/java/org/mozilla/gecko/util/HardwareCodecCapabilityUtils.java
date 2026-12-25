@@ -7,13 +7,11 @@ package org.mozilla.gecko.util;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecInfo.CodecCapabilities;
-import android.media.MediaCodecInfo.VideoCapabilities;
 import android.media.MediaCodecList;
-import android.media.MediaFormat;
 import android.os.Build;
 import android.util.Log;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -21,14 +19,7 @@ import org.mozilla.gecko.annotation.WrapForJNI;
 
 public final class HardwareCodecCapabilityUtils {
   private static final String LOGTAG = "HardwareCodecCapability";
-  private static final boolean DEBUG = false;
 
-  @WrapForJNI public static final int DECODER_HARDWARE = 1;
-  @WrapForJNI public static final int DECODER_SUPPORTS_FORMAT = 2;
-
-  // Name prefix of the software codecs shipped with Android's OMX framework.
-  // Codec2 (Android 10 and later) is covered by MediaCodecInfo.
-  private static final String SW_CODEC_PREFIX = "OMX.google.";
   // List of supported HW VP8 encoders.
   private static final String[] supportedVp8HwEncCodecPrefixes = {"OMX.qcom.", "OMX.Intel."};
   // List of supported HW VP8 decoders.
@@ -71,16 +62,13 @@ public final class HardwareCodecCapabilityUtils {
   // NV12 color format supported by QCOM codec, but not declared in MediaCodec -
   // see /hardware/qcom/media/mm-core/inc/OMX_QCOMExtns.h
   private static final int COLOR_QCOM_FORMATYUV420PackedSemiPlanar32m = 0x7FA30C04;
-
   // Allowable color formats supported by codec - in order of preference.
-  @SuppressWarnings("deprecation")
   private static final int[] supportedColorList = {
     CodecCapabilities.COLOR_FormatYUV420Planar,
     CodecCapabilities.COLOR_FormatYUV420SemiPlanar,
     CodecCapabilities.COLOR_QCOM_FormatYUV420SemiPlanar,
     COLOR_QCOM_FORMATYUV420PackedSemiPlanar32m
   };
-
   private static final int COLOR_FORMAT_NOT_SUPPORTED = -1;
   private static final String[] adaptivePlaybackBlocklist = {
     "GT-I9300", // S3 (I9300 / I9300I)
@@ -99,8 +87,27 @@ public final class HardwareCodecCapabilityUtils {
     "LG-D605" // LG Optimus L9 II
   };
 
+  private static MediaCodecInfo[] getCodecListWithOldAPI() {
+    int numCodecs = 0;
+    try {
+      numCodecs = MediaCodecList.getCodecCount();
+    } catch (final RuntimeException e) {
+      Log.e(LOGTAG, "Failed to retrieve media codec count", e);
+      return new MediaCodecInfo[numCodecs];
+    }
+
+    final MediaCodecInfo[] codecList = new MediaCodecInfo[numCodecs];
+
+    for (int i = 0; i < numCodecs; ++i) {
+      final MediaCodecInfo info = MediaCodecList.getCodecInfoAt(i);
+      codecList[i] = info;
+    }
+
+    return codecList;
+  }
+
   // Return list of all codecs (decode + encode).
-  public static MediaCodecInfo[] getCodecList() {
+  private static MediaCodecInfo[] getCodecList() {
     final MediaCodecInfo[] codecList;
     try {
       final MediaCodecList list = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
@@ -134,23 +141,30 @@ public final class HardwareCodecCapabilityUtils {
     return encoderList.toArray(new MediaCodecInfo[0]);
   }
 
+  // Return list of all decoder-supported MIME types without distinguishing
+  // between SW/HW support.
+  @WrapForJNI
+  public static String[] getDecoderSupportedMimeTypes() {
+    final Set<String> mimeTypes = new HashSet<>();
+    for (final MediaCodecInfo info : getDecoderInfos()) {
+      mimeTypes.addAll(Arrays.asList(info.getSupportedTypes()));
+    }
+    return mimeTypes.toArray(new String[0]);
+  }
+
   // Return list of all decoder-supported and encoder-supported MIME types,
   // each prefixed with SW or HW indicating software or hardware support for
   // decoders, and SWE or HWE for encoders.
   // Decoders which support a 10-bit profile are additionally listed with
   // SW10B or HW10B. Hardware video decoders additionally report their largest
-  // supported width and height with HWMAX<width>,<height>, and are listed with
-  // HWADAPT if they are the default decoder for the MIME type and support
-  // adaptive playback.
+  // supported width and height with HWMAX<width>,<height>.
   @WrapForJNI
   public static String[] getSupportedMimeTypesWithAccelInfo() {
     final Set<String> mimeTypes = new HashSet<>();
     addSupportedMimeTypesWithAccelInfo(mimeTypes, getDecoderInfos(), false);
     addSupportedMimeTypesWithAccelInfo(mimeTypes, getEncoderInfos(), true);
-    if (DEBUG) {
-      for (final String typeit : mimeTypes) {
-        Log.d(LOGTAG, "MIME support: " + typeit);
-      }
+    for (final String typeit : mimeTypes) {
+      Log.d(LOGTAG, "MIME support: " + typeit);
     }
     return mimeTypes.toArray(new String[0]);
   }
@@ -159,12 +173,9 @@ public final class HardwareCodecCapabilityUtils {
       final Set<String> aMimeTypes, final MediaCodecInfo[] aInfos, final boolean aIsEncoder) {
     final String swTag = aIsEncoder ? "SWE " : "SW ";
     final String hwTag = aIsEncoder ? "HWE " : "HW ";
-    // MediaCodec.createDecoderByType picks the first decoder in list order.
-    final Set<String> defaultDecoderMimeTypes = new HashSet<>();
 
     for (final MediaCodecInfo info : aInfos) {
       for (final String mimeType : info.getSupportedTypes()) {
-        final boolean isDefaultDecoder = !aIsEncoder && defaultDecoderMimeTypes.add(mimeType);
         final CodecCapabilities caps = info.getCapabilitiesForType(mimeType);
         final boolean supports10Bit = !aIsEncoder && supports10BitProfile(mimeType, caps);
         if (!isHardwareAccelerated(info, getSupportedHWCodecPrefixes(mimeType, aIsEncoder))) {
@@ -190,9 +201,6 @@ public final class HardwareCodecCapabilityUtils {
                       + " "
                       + mimeType);
             }
-            if (isDefaultDecoder && supportsAdaptivePlayback(mimeType, caps)) {
-              aMimeTypes.add("HWADAPT " + mimeType);
-            }
           }
         }
       }
@@ -217,85 +225,28 @@ public final class HardwareCodecCapabilityUtils {
     return false;
   }
 
-  // Return the decoders for the MIME type in the order MediaCodec prefers them,
-  // each as "<flags> <name>" where flags combines DECODER_HARDWARE and
-  // DECODER_SUPPORTS_FORMAT, or null if they cannot be determined. aProfile is
-  // a MediaCodecInfo.CodecProfileLevel profile, or 0 if unknown.
-  @WrapForJNI
-  public static String[] getDecodersForFormat(
-      final String aMimeType,
-      final int aWidth,
-      final int aHeight,
-      final int aFrameRate,
-      final int aProfile) {
-    try {
-      final MediaFormat format = MediaFormat.createVideoFormat(aMimeType, aWidth, aHeight);
-      if (aFrameRate > 0) {
-        format.setInteger(MediaFormat.KEY_FRAME_RATE, aFrameRate);
-      }
-      if (aProfile > 0) {
-        format.setInteger(MediaFormat.KEY_PROFILE, aProfile);
-      }
-      final ArrayList<String> decoders = new ArrayList<String>();
-      for (final MediaCodecInfo info : getDecoderInfos()) {
-        for (final String mimeType : info.getSupportedTypes()) {
-          if (!mimeType.equalsIgnoreCase(aMimeType)) {
-            continue;
-          }
-          int flags = 0;
-          if (isHardwareAccelerated(info, getSupportedHWCodecPrefixes(mimeType, false))) {
-            flags |= DECODER_HARDWARE;
-          }
-          final CodecCapabilities caps = info.getCapabilitiesForType(mimeType);
-          if (caps != null && caps.isFormatSupported(format)) {
-            flags |= DECODER_SUPPORTS_FORMAT;
-          }
-          decoders.add(flags + " " + info.getName());
-          break;
-        }
-      }
-      return decoders.toArray(new String[0]);
-    } catch (final RuntimeException e) {
-      Log.e(LOGTAG, "Failed to query decoders for " + aMimeType, e);
-      return null;
-    }
-  }
-
-  // Whether the given codec runs on dedicated hardware. Unlike the capability
-  // checks above, this is for a codec that was actually instantiated, so it
-  // doesn't depend on a per-MIME-type list of known hardware codec names. Before
-  // Android 10 it can only go by name, and assumes hardware for names that are
-  // not known to be software, whereas the capability checks assume software for
-  // names that are not known to be hardware.
-  public static boolean isInstantiatedCodecHardwareAccelerated(final MediaCodecInfo aCodecInfo) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      return aCodecInfo.isHardwareAccelerated();
-    }
-    return !aCodecInfo.getName().startsWith(SW_CODEC_PREFIX);
-  }
-
   public static boolean checkSupportsAdaptivePlayback(
       final MediaCodec aCodec, final String aMimeType) {
+    if (isAdaptivePlaybackBlocklisted(aMimeType)) {
+      return false;
+    }
+
     try {
       final MediaCodecInfo info = aCodec.getCodecInfo();
-      return supportsAdaptivePlayback(aMimeType, info.getCapabilitiesForType(aMimeType));
+      final MediaCodecInfo.CodecCapabilities capabilities = info.getCapabilitiesForType(aMimeType);
+      return capabilities != null
+          && capabilities.isFeatureSupported(
+              MediaCodecInfo.CodecCapabilities.FEATURE_AdaptivePlayback);
     } catch (final IllegalArgumentException e) {
       Log.e(LOGTAG, "Retrieve codec information failed", e);
     }
     return false;
   }
 
-  private static boolean supportsAdaptivePlayback(
-      final String aMimeType, final CodecCapabilities aCapabilities) {
-    return !isAdaptivePlaybackBlocklisted(aMimeType)
-        && aCapabilities != null
-        && aCapabilities.isFeatureSupported(CodecCapabilities.FEATURE_AdaptivePlayback);
-  }
-
   // See Bug1360626 and
   // https://codereview.chromium.org/1869103002 for details.
   private static boolean isAdaptivePlaybackBlocklisted(final String aMimeType) {
-    if (DEBUG) Log.d(LOGTAG, "The device ModelID is " + Build.MODEL);
+    Log.d(LOGTAG, "The device ModelID is " + Build.MODEL);
     if (!aMimeType.equals("video/avc") && !aMimeType.equals("video/avc1")) {
       return false;
     }
@@ -328,7 +279,7 @@ public final class HardwareCodecCapabilityUtils {
       if (name == null) {
         continue; // No HW support in this codec; try the next one.
       }
-      if (DEBUG) Log.d(LOGTAG, "Found candidate" + (aIsEncoder ? " encoder " : " decoder ") + name);
+      Log.d(LOGTAG, "Found candidate" + (aIsEncoder ? " encoder " : " decoder ") + name);
 
       if (!isHardwareAccelerated(info, getSupportedHWCodecPrefixes(aMimeType, aIsEncoder))) {
         continue;
@@ -336,18 +287,16 @@ public final class HardwareCodecCapabilityUtils {
 
       // Check if codec supports either yuv420 or nv12.
       final CodecCapabilities capabilities = info.getCapabilitiesForType(aMimeType);
-      if (DEBUG) {
-        for (final int colorFormat : capabilities.colorFormats) {
-          Log.v(LOGTAG, "   Color: 0x" + Integer.toHexString(colorFormat));
-        }
-        for (final MediaCodecInfo.CodecProfileLevel pl : capabilities.profileLevels) {
-          Log.v(
-              LOGTAG,
-              "   Profile: 0x"
-                  + Integer.toHexString(pl.profile)
-                  + "/Level=0x"
-                  + Integer.toHexString(pl.level));
-        }
+      for (final int colorFormat : capabilities.colorFormats) {
+        Log.v(LOGTAG, "   Color: 0x" + Integer.toHexString(colorFormat));
+      }
+      for (final MediaCodecInfo.CodecProfileLevel pl : capabilities.profileLevels) {
+        Log.v(
+            LOGTAG,
+            "   Profile: 0x"
+                + Integer.toHexString(pl.profile)
+                + "/Level=0x"
+                + Integer.toHexString(pl.level));
       }
       final int codecColorFormat = getSupportsYUV420orNV12(capabilities);
       if (codecColorFormat != COLOR_FORMAT_NOT_SUPPORTED) {
@@ -399,71 +348,24 @@ public final class HardwareCodecCapabilityUtils {
     return getHWCodecCapability(VP8_MIME_TYPE, aIsEncoder);
   }
 
-  private static final HashMap<String, Integer> sMaxEncoderPixels = new HashMap<>();
-
-  // The largest frame size, in pixels, any encoder for aMimeType accepts, or 0
-  // when unknown.
   @WrapForJNI
-  public static synchronized int getMaxEncoderPixels(final String aMimeType) {
-    final Integer cached = sMaxEncoderPixels.get(aMimeType);
-    if (cached != null) {
-      return cached;
-    }
-    int max = 0;
-    for (final MediaCodecInfo info : getCodecList()) {
-      if (!info.isEncoder()) {
-        continue;
-      }
-      final CodecCapabilities capabilities;
-      try {
-        capabilities = info.getCapabilitiesForType(aMimeType);
-      } catch (final IllegalArgumentException e) {
-        continue;
-      }
-      final VideoCapabilities video = capabilities.getVideoCapabilities();
-      if (video == null) {
-        continue;
-      }
-      max = Math.max(max, widestFramePixels(video));
-      max = Math.max(max, tallestFramePixels(video));
-      if (DEBUG) Log.d(LOGTAG, "Encoder " + info.getName() + " max pixels " + max);
-    }
-    sMaxEncoderPixels.put(aMimeType, max);
-    return max;
+  public static boolean hasHWVP9(final boolean aIsEncoder) {
+    return getHWCodecCapability(VP9_MIME_TYPE, aIsEncoder);
   }
 
-  // The widest frame aVideo accepts, in pixels, or 0 if unknown.
-  private static int widestFramePixels(final VideoCapabilities aVideo) {
-    try {
-      final int width = aVideo.getSupportedWidths().getUpper();
-      return supportedAlignedPixels(aVideo, width, aVideo.getSupportedHeightsFor(width).getUpper());
-    } catch (final IllegalArgumentException e) {
-      return 0;
-    }
+  @WrapForJNI
+  public static boolean hasHWAV1(final boolean aIsEncoder) {
+    return getHWCodecCapability(AV1_MIME_TYPE, aIsEncoder);
   }
 
-  // The tallest frame aVideo accepts, in pixels, or 0 if unknown.
-  private static int tallestFramePixels(final VideoCapabilities aVideo) {
-    try {
-      final int height = aVideo.getSupportedHeights().getUpper();
-      return supportedAlignedPixels(
-          aVideo, aVideo.getSupportedWidthsFor(height).getUpper(), height);
-    } catch (final IllegalArgumentException e) {
-      return 0;
-    }
+  @WrapForJNI
+  public static boolean hasHWHEVC(final boolean aIsEncoder) {
+    return getHWCodecCapability(HEVC_MIME_TYPE, aIsEncoder);
   }
 
-  // aWidth x aHeight rounded down to aVideo's alignment, in pixels, or 0 if
-  // aVideo doesn't accept that size. The width and height ranges alone are only
-  // a bounding box, so the pair is verified with isSizeSupported.
-  private static int supportedAlignedPixels(
-      final VideoCapabilities aVideo, final int aWidth, final int aHeight) {
-    final int width = aWidth - aWidth % aVideo.getWidthAlignment();
-    final int height = aHeight - aHeight % aVideo.getHeightAlignment();
-    if (!aVideo.isSizeSupported(width, height)) {
-      return 0;
-    }
-    return width * height;
+  @WrapForJNI
+  public static boolean hasHWH264(final boolean aIsEncoder) {
+    return getHWCodecCapability(H264_MIME_TYPE, aIsEncoder);
   }
 
   @WrapForJNI(calledFrom = "gecko")
@@ -494,20 +396,26 @@ public final class HardwareCodecCapabilityUtils {
       return true;
     }
 
-    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    return Build.VERSION.SDK_INT >= 29
         && ((profile == MediaCodecInfo.CodecProfileLevel.VP9Profile2HDR10Plus)
             || (profile == MediaCodecInfo.CodecProfileLevel.VP9Profile3HDR10Plus));
   }
 
   private static boolean is10BitHEVCProfile(final int profile) {
-    return profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
-        || profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
-        || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-            && profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus);
+    if (profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) {
+      return true;
+    }
+    // API 24+
+    if (Build.VERSION.SDK_INT < 29) {
+      return profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10;
+    }
+    // API 29+
+    return (profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10)
+        || (profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus);
   }
 
   private static boolean is10BitAV1Profile(final int profile) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+    if (Build.VERSION.SDK_INT < 29) {
       // Be conservative when we cannot get supported profile.
       return false;
     }

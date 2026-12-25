@@ -27,6 +27,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,7 +50,6 @@ import mozilla.components.compose.base.button.TextButton
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import org.mozilla.fenix.R
-import org.mozilla.fenix.compose.rememberModalSheetState
 import org.mozilla.fenix.ipprotection.helpers.formatPromoDate
 import org.mozilla.fenix.ipprotection.store.IPProtectionPromptState
 import org.mozilla.fenix.ipprotection.store.IPProtectionPromptState.PromptDetails
@@ -82,7 +82,7 @@ fun IPProtectionBottomSheet(
     onGetStartedClicked: () -> Unit,
     onNotNowClicked: () -> Unit,
 ) {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
         sheetState.show()
@@ -140,19 +140,12 @@ private fun BottomSheetContent(
     val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
 
-    Column(
-        modifier =
-            Modifier.padding(
-                bottom = FirefoxTheme.layout.space.static200,
-                start = FirefoxTheme.layout.space.static200,
-                end = FirefoxTheme.layout.space.static200,
-            )
-    ) {
+    Column(modifier = Modifier.padding(bottom = 16.dp, start = 16.dp, end = 16.dp)) {
         Box(modifier = Modifier.weight(1f, fill = false)) {
             Column(modifier = Modifier.verticalScroll(state = scrollState, reverseScrolling = true)) {
                 PromoBannerCard()
 
-                Spacer(Modifier.height(FirefoxTheme.layout.space.static400))
+                Spacer(Modifier.height(32.dp))
 
                 Text(
                     text =
@@ -163,7 +156,7 @@ private fun BottomSheetContent(
                     style = MaterialTheme.typography.bodyLarge,
                 )
 
-                Spacer(Modifier.height(FirefoxTheme.layout.space.static200))
+                Spacer(Modifier.height(16.dp))
 
                 when (details) {
                     is PromptDetails.UnlimitedDataPromo ->
@@ -176,17 +169,11 @@ private fun BottomSheetContent(
                             maxGib = details.dataLimitGigabytes,
                             onLearnMoreClicked = onLearnMoreClicked,
                         )
-                    is PromptDetails.GpiPrompt ->
-                        IPProtectionGpiContent(
-                            gpiMaxGigabytes = details.gpiMaxGigabytes,
-                            fxaMaxGigabytes = details.fxaMaxGigabytes,
-                            onLearnMoreClicked = onLearnMoreClicked,
-                        )
                 }
             }
         }
 
-        Spacer(Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(Modifier.height(16.dp))
 
         IPProtectionButtons(
             onNotNowClicked = {
@@ -261,35 +248,6 @@ private fun IPProtectionContent(
     )
 }
 
-/** Content to show when we are showing the prompt for a user with no Firefox account. */
-@Composable
-private fun IPProtectionGpiContent(
-    gpiMaxGigabytes: Int,
-    fxaMaxGigabytes: Int,
-    onLearnMoreClicked: () -> Unit,
-) {
-    val learnMoreText = stringResource(R.string.ip_protection_onboarding_body_link_promo)
-    LinkText(
-        text =
-            stringResource(
-                id = R.string.ip_protection_onboarding_body_no_fxa,
-                gpiMaxGigabytes,
-                fxaMaxGigabytes,
-                learnMoreText,
-            ),
-        linkTextStates =
-            listOf(
-                LinkTextState(
-                    text = learnMoreText,
-                    url = "",
-                    onClick = { onLearnMoreClicked() },
-                )
-            ),
-        style = FirefoxTheme.typography.body2.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
-        linkTextDecoration = TextDecoration.Underline,
-    )
-}
-
 @Composable
 private fun IPProtectionButtons(
     onNotNowClicked: () -> Unit,
@@ -305,7 +263,7 @@ private fun IPProtectionButtons(
             onClick = onNotNowClicked,
         )
 
-        Spacer(Modifier.width(FirefoxTheme.layout.space.static100))
+        Spacer(Modifier.width(8.dp))
         FilledButton(
             text = stringResource(R.string.ip_protection_get_started),
             onClick = onGetStartedClicked,
@@ -339,7 +297,7 @@ private fun PromoBannerCard() {
 
 @Composable
 private fun BetaBadge() {
-    Box(modifier = Modifier.padding(FirefoxTheme.layout.space.static100)) {
+    Box(modifier = Modifier.padding(8.dp)) {
         Surface(
             shape = CircleShape,
             color = Color.Transparent,
@@ -347,11 +305,7 @@ private fun BetaBadge() {
         ) {
             Text(
                 text = stringResource(R.string.preferences_ip_protection_beta_badge_label),
-                modifier =
-                    Modifier.padding(
-                        horizontal = FirefoxTheme.layout.space.static100,
-                        vertical = FirefoxTheme.layout.space.static50,
-                    ),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 color = MaterialTheme.colorScheme.tertiary,
                 style = FirefoxTheme.typography.body2,
             )
@@ -380,27 +334,6 @@ private fun IPProtectionPromoBottomSheetPreview(@PreviewParameter(PreviewThemePr
     FirefoxTheme(theme = theme) {
         IPProtectionBottomSheet(
             state = IPProtectionPromptState(PromptDetails.UnlimitedDataPromo(LocalDate.parse("2026-06-09"))),
-            onDismiss = {},
-            onDismissRequest = {},
-            onGetStartedClicked = {},
-            onLearnMoreClicked = {},
-            onNotNowClicked = {},
-        )
-    }
-}
-
-@FlexibleWindowPreview
-@Composable
-private fun IPProtectionNonFxaBottomSheetPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    FirefoxTheme(theme = theme) {
-        IPProtectionBottomSheet(
-            state =
-                IPProtectionPromptState(
-                    PromptDetails.GpiPrompt(
-                        gpiMaxGigabytes = 5,
-                        fxaMaxGigabytes = 50,
-                    )
-                ),
             onDismiss = {},
             onDismissRequest = {},
             onGetStartedClicked = {},

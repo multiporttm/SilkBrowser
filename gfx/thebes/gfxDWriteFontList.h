@@ -7,6 +7,7 @@
 
 #include <algorithm>
 
+#include "cairo-win32.h"
 #include "dwrite_3.h"
 #include "gfxDWriteCommon.h"
 #include "gfxFont.h"
@@ -422,10 +423,10 @@ class gfxDWriteFontList final : public gfxPlatformFontList {
     return mForceGDIClassicMaxFontSize;
   }
 
-  void AddSizeOfExcludingThis(mozilla::MallocSizeOf aMallocSizeOf,
-                              FontListSizes* aSizes) const override;
-  void AddSizeOfIncludingThis(mozilla::MallocSizeOf aMallocSizeOf,
-                              FontListSizes* aSizes) const override;
+  virtual void AddSizeOfExcludingThis(mozilla::MallocSizeOf aMallocSizeOf,
+                                      FontListSizes* aSizes) const;
+  virtual void AddSizeOfIncludingThis(mozilla::MallocSizeOf aMallocSizeOf,
+                                      FontListSizes* aSizes) const;
 
  protected:
   FontFamily GetDefaultFontForPlatform(
@@ -450,7 +451,7 @@ class gfxDWriteFontList final : public gfxPlatformFontList {
 
   void GetDirectWriteSubstitutes() MOZ_REQUIRES(mLock);
 
-  bool UsesSystemFallback() override { return true; }
+  virtual bool UsesSystemFallback() { return true; }
 
   void GetFontsFromCollection(IDWriteFontCollection* aCollection)
       MOZ_REQUIRES(mLock);
@@ -490,7 +491,7 @@ class gfxDWriteFontList final : public gfxPlatformFontList {
   FontFamilyTable mHardcodedSubstitutes;
   nsClassHashtable<nsCStringHashKey, nsCString> mHardcodedSubstitutions;
 
-  already_AddRefed<FontInfoData> CreateFontInfoData() override;
+  virtual already_AddRefed<FontInfoData> CreateFontInfoData();
 
   gfxFloat mForceGDIClassicMaxFontSize;
 

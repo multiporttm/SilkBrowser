@@ -2,7 +2,10 @@ import pytest
 
 from webdriver import MoveTargetOutOfBoundsException
 
-from tests.support.classic.helpers import get_inview_center
+from tests.classic.perform_actions.support.mouse import (
+    get_inview_center,
+    get_viewport_rect,
+)
 
 def get_last_move_coordinates(session):
     """Helper to get recorded move coordinates on a page generated with the
@@ -56,7 +59,7 @@ def test_element_center_point(session, mouse_chain, get_actions_origin_page):
         "width: 100px; height: 50px; background: green;"
     )
     elem = session.find.css("#inner", all=False)
-    center = get_inview_center(elem)
+    center = get_inview_center(elem.rect, get_viewport_rect(session))
 
     mouse_chain.pointer_move(0, 0, origin=elem).perform()
 
@@ -72,7 +75,7 @@ def test_element_center_point_with_offset(
         "width: 100px; height: 50px; background: green;"
     )
     elem = session.find.css("#inner", all=False)
-    center = get_inview_center(elem)
+    center = get_inview_center(elem.rect, get_viewport_rect(session))
 
     mouse_chain.pointer_move(10, 15, origin=elem).perform()
 
@@ -89,7 +92,7 @@ def test_element_in_view_center_point_partly_visible(
                                 position: relative; left: -50px; top: -25px;"""
     )
     elem = session.find.css("#inner", all=False)
-    center = get_inview_center(elem)
+    center = get_inview_center(elem.rect, get_viewport_rect(session))
 
     mouse_chain.pointer_move(0, 0, origin=elem).perform()
 
@@ -103,7 +106,7 @@ def test_element_larger_than_viewport(session, mouse_chain, get_actions_origin_p
         "width: 300vw; height: 300vh; background: green;"
     )
     elem = session.find.css("#inner", all=False)
-    center = get_inview_center(elem)
+    center = get_inview_center(elem.rect, get_viewport_rect(session))
 
     mouse_chain.pointer_move(0, 0, origin=elem).perform()
 
@@ -128,7 +131,7 @@ def test_element_center_point_inline_block_child(
         </script>
     """)
     elem = session.find.css("#link", all=False)
-    center = get_inview_center(elem)
+    center = get_inview_center(elem.rect, get_viewport_rect(session))
 
     mouse_chain.pointer_move(0, 0, origin=elem).perform()
 

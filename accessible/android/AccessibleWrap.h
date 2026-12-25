@@ -31,6 +31,10 @@ class AccessibleWrap : public LocalAccessible {
 
   static int32_t GetAndroidClass(role aRole);
 
+  static void GetRoleDescription(role aRole, AccAttributes* aAttributes,
+                                 nsAString& aGeckoRole,
+                                 nsAString& aRoleDescription);
+
   static int32_t AndroidClass(Accessible* aAccessible);
 
   static int32_t GetVirtualViewID(Accessible* aAccessible);

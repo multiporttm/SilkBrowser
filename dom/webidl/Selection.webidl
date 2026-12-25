@@ -41,7 +41,7 @@ interface Selection {
    * Returns the range at the specified index.  Throws if the index is
    * out of range.
    */
-  [Throws, NeedsCallerType]
+  [Throws]
   Range     getRangeAt(unsigned long index);
   /**
    * Adds a range to the current selection.
@@ -61,7 +61,6 @@ interface Selection {
   [Throws, BinaryName="RemoveAllRanges"]
   undefined empty();
 
-  [NeedsCallerType]
   sequence<StaticRange> getComposedRanges(optional (ShadowRoot or GetComposedRangesOptions) options = {}, ShadowRoot... shadowRoots);
 
   [Throws, BinaryName="collapseJS"]

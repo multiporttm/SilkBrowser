@@ -5,7 +5,6 @@ import shutil
 import tarfile
 import tempfile
 import unittest
-from pathlib import Path
 
 import responses
 from mozprofile.prefs import Preferences
@@ -14,7 +13,7 @@ from condprof.client import ROOT_URL, TC_SERVICE, get_profile
 from condprof.util import _DEFAULT_SERVER
 
 PROFILE = re.compile(ROOT_URL + "/.*/.*tgz")
-PROFILE_FOR_TESTS = str(Path(__file__).parent / "profile")
+PROFILE_FOR_TESTS = os.path.join(os.path.dirname(__file__), "profile")
 SECRETS = re.compile(_DEFAULT_SERVER + "/.*")
 SECRETS_PROXY = re.compile("http://taskcluster/secrets/.*")
 
@@ -24,7 +23,7 @@ class TestClient(unittest.TestCase):
         self.profile_dir = tempfile.mkdtemp()
 
         # creating profile.tgz on the fly for serving it
-        profile_tgz = Path(self.profile_dir, "profile.tgz")
+        profile_tgz = os.path.join(self.profile_dir, "profile.tgz")
         with tarfile.open(profile_tgz, "w:gz") as tar:
             tar.add(PROFILE_FOR_TESTS, arcname=".")
 
@@ -33,8 +32,8 @@ class TestClient(unittest.TestCase):
             self.profile_data = f.read()
 
         self.target = tempfile.mkdtemp()
-        self.download_dir = str(Path("~/.condprof-cache").expanduser())
-        if Path(self.download_dir).exists():
+        self.download_dir = os.path.expanduser("~/.condprof-cache")
+        if os.path.exists(self.download_dir):
             shutil.rmtree(self.download_dir)
 
         responses.add(
@@ -73,8 +72,8 @@ class TestClient(unittest.TestCase):
 
     @responses.activate
     def test_cache(self):
-        download_dir = Path("~/.condprof-cache").expanduser()
-        if download_dir.exists():
+        download_dir = os.path.expanduser("~/.condprof-cache")
+        if os.path.exists(download_dir):
             num_elmts = len(os.listdir(download_dir))
         else:
             num_elmts = 0
@@ -88,7 +87,7 @@ class TestClient(unittest.TestCase):
         # a HEAD and a GET and possibly a TC secret
         self.assertTrue(len(responses.calls) >= 2)
 
-        # resetting the response counters
+        # reseting the response counters
         responses.calls.reset()
 
         # and we should reuse them without downloading the file again
@@ -101,7 +100,7 @@ class TestClient(unittest.TestCase):
         # even the TC secret
         self.assertEqual(len(responses.calls), 2)
 
-        prefs_js = str(Path(self.target, "prefs.js"))
+        prefs_js = os.path.join(self.target, "prefs.js")
         prefs = Preferences.read_prefs(prefs_js)
 
         # check that the gfx.blacklist prefs where cleaned out
@@ -113,7 +112,7 @@ class TestClient(unittest.TestCase):
         self.assertEqual(prefs["extensions.startupScanScopes"], 1)
 
         # make sure we don't have any marionette option set
-        user_js = str(Path(self.target, "user.js"))
+        user_js = os.path.join(self.target, "user.js")
         for name, value in Preferences.read_prefs(user_js):
             self.assertFalse(name.startswith("marionette."))
 

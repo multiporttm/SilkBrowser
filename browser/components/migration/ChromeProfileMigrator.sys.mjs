@@ -163,7 +163,7 @@ export class ChromeProfileMigrator extends MigratorBase {
     return false;
   }
 
-  async getPermissions(win, { onFilePickerShown } = {}) {
+  async getPermissions(win) {
     // Get the original path to the user data and ignore any existing remapping.
     // This allows us to set a new remapping if the user navigates the platforms
     // filepicker to a different directory on a second permission request attempt.
@@ -187,7 +187,6 @@ export class ChromeProfileMigrator extends MigratorBase {
       // the local state folder, the OS should grant us read access to everything
       // inside, so we don't need to check or do anything else with what's
       // returned by the filepicker.
-      onFilePickerShown?.();
       let result = await new Promise(resolve => fp.open(resolve));
       // Bail if the user cancels the dialog:
       if (result == Ci.nsIFilePicker.returnCancel) {
@@ -202,8 +201,6 @@ export class ChromeProfileMigrator extends MigratorBase {
         fp.file && this._getDataPathFromPermissionFolder(fp.file.path);
       if (selectedDataPath && selectedDataPath !== originalDataPath) {
         this.#dataPathRemappings.set(originalDataPath, selectedDataPath);
-      } else {
-        this.#dataPathRemappings.delete(originalDataPath);
       }
     }
     return true;
@@ -352,20 +349,12 @@ export class ChromeProfileMigrator extends MigratorBase {
   }
 
   async getLastUsedDate() {
-    let chromeUserDataPath = await this._getChromeUserDataPathIfExists();
-    if (!chromeUserDataPath) {
-      return new Date(0);
-    }
-    if (this.#shouldAvoidReadingData()) {
-      // The profiles can't be read before the user selects the data folder,
-      // but the modification date of Local State can.
-      let info = await IOUtils.stat(
-        PathUtils.join(chromeUserDataPath, "Local State")
-      ).catch(() => null);
-      return new Date(info?.lastModified ?? 0);
-    }
     let sourceProfiles = await this.getSourceProfiles();
     if (!sourceProfiles) {
+      return new Date(0);
+    }
+    let chromeUserDataPath = await this._getChromeUserDataPathIfExists();
+    if (!chromeUserDataPath) {
       return new Date(0);
     }
     let datePromises = sourceProfiles.map(async profile => {
@@ -961,11 +950,8 @@ async function GetHistoryResource(aProfileFolder) {
         const TOTAL_LIMIT = Services.prefs.getIntPref(
           "browser.migrate.chrome.history.limit"
         );
-        // Without the import improvements no visits are read, so each page
-        // gets a single visit built from its last_visit_time and typed_count.
         const VISIT_LIMIT = MigrationUtils.getHistoryVisitLimit(
-          "browser.migrate.chrome.history.visit.limit",
-          0
+          "browser.migrate.chrome.history.visit.limit"
         );
 
         const maxAge = lazy.ChromeMigrationUtils.dateToChromeTime(
@@ -1143,37 +1129,22 @@ async function GetExtensionsResource(aProfileId, aBrowserKey = "chrome") {
     !Services.prefs.getBoolPref(
       "browser.migrate.chrome.extensions.enabled",
       false
-    ) ||
-    aBrowserKey !== "chrome"
+    )
   ) {
     return null;
   }
   let extensions = await lazy.ChromeMigrationUtils.getExtensionList(aProfileId);
-  if (!extensions.length) {
+  if (!extensions.length || aBrowserKey !== "chrome") {
     return null;
   }
 
-  let ids = extensions.map(extension => extension.id);
-  let mappedAddons = null;
   return {
     type: MigrationUtils.resourceTypes.EXTENSIONS,
     available: extensions.length,
-    async hasImportableItems() {
-      mappedAddons = await lazy.ChromeMigrationUtils.getMappedAddons(
-        aBrowserKey,
-        ids
-      );
-      // If AMO couldn't be reached, still offer the resource and let
-      // migrate() retry the lookup.
-      return !mappedAddons || !!mappedAddons.matchedIDs.length;
-    },
     async migrate(callback) {
+      let ids = extensions.map(extension => extension.id);
       let [progressValue, importedExtensions] =
-        await MigrationUtils.installExtensionsWrapper(
-          aBrowserKey,
-          ids,
-          mappedAddons
-        );
+        await MigrationUtils.installExtensionsWrapper(aBrowserKey, ids);
       let details = {
         progressValue,
         totalExtensions: extensions,

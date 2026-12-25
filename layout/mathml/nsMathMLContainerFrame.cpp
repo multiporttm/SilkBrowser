@@ -1494,35 +1494,32 @@ void nsMathMLContainerFrame::PropagateFrameFlagFor(nsIFrame* aFrame,
 }
 
 nsresult nsMathMLContainerFrame::ReportErrorToConsole(
-    const nsACString& aL10nId, const nsTArray<intl::FluentArg>& aArgs) {
+    const char* errorMsgId, const nsTArray<nsString>& aParams) {
   return nsContentUtils::ReportToConsole(
       nsIScriptError::errorFlag, "Layout: MathML"_ns, mContent->OwnerDoc(),
-      dom::FluentResourceFile::LAYOUT, aL10nId, aArgs);
+      PropertiesFile::MATHML_PROPERTIES, errorMsgId, aParams);
 }
 
 nsresult nsMathMLContainerFrame::ReportParseError(const char16_t* aAttribute,
                                                   const char16_t* aValue) {
-  return ReportErrorToConsole(
-      "mathml-attribute-parsing-error"_ns,
-      {{"value"_ns, nsDependentString(aValue)},
-       {"attribute"_ns, nsDependentString(aAttribute)},
-       {"tagName"_ns,
-        nsDependentAtomString(mContent->NodeInfo()->NameAtom())}});
+  AutoTArray<nsString, 3> argv;
+  argv.AppendElement(aValue);
+  argv.AppendElement(aAttribute);
+  argv.AppendElement(nsDependentAtomString(mContent->NodeInfo()->NameAtom()));
+  return ReportErrorToConsole("AttributeParsingError", argv);
 }
 
 nsresult nsMathMLContainerFrame::ReportChildCountError() {
-  return ReportErrorToConsole(
-      "mathml-incorrect-child-count"_ns,
-      {{"tagName"_ns,
-        nsDependentAtomString(mContent->NodeInfo()->NameAtom())}});
+  AutoTArray<nsString, 1> arg = {
+      nsDependentAtomString(mContent->NodeInfo()->NameAtom())};
+  return ReportErrorToConsole("ChildCountIncorrect", arg);
 }
 
 nsresult nsMathMLContainerFrame::ReportInvalidChildError(nsAtom* aChildTag) {
-  return ReportErrorToConsole(
-      "mathml-invalid-child"_ns,
-      {{"childTag"_ns, nsDependentAtomString(aChildTag)},
-       {"parentTag"_ns,
-        nsDependentAtomString(mContent->NodeInfo()->NameAtom())}});
+  AutoTArray<nsString, 2> argv = {
+      nsDependentAtomString(aChildTag),
+      nsDependentAtomString(mContent->NodeInfo()->NameAtom())};
+  return ReportErrorToConsole("InvalidChild", argv);
 }
 
 //==========================

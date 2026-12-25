@@ -14,26 +14,31 @@ const {
 } = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
 const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-types.mjs");
 
-const COMPONENTS_L10N = require("resource://devtools/client/shared/components-l10n.js");
+loader.lazyGetter(this, "l10n", function () {
+  const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+  return new LocalizationHelper(
+    "devtools/client/locales/components.properties"
+  );
+});
 
 const modifierOptions = [
   {
     value: "regexMatch",
     className: "regex-match-btn",
     svgName: "regex-match",
-    tooltip: COMPONENTS_L10N.getStr("search-modifier-regexp"),
+    tooltip: l10n.getStr("searchModifier.regExpModifier"),
   },
   {
     value: "caseSensitive",
     className: "case-sensitive-btn",
     svgName: "case-match",
-    tooltip: COMPONENTS_L10N.getStr("search-modifier-case-sensitive"),
+    tooltip: l10n.getStr("searchModifier.caseSensitiveModifier"),
   },
   {
     value: "wholeWord",
     className: "whole-word-btn",
     svgName: "whole-word-match",
-    tooltip: COMPONENTS_L10N.getStr("search-modifier-whole-word"),
+    tooltip: l10n.getStr("searchModifier.wholeWordModifier"),
   },
 ];
 

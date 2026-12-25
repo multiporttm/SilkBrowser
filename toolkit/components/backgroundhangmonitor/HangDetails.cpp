@@ -14,7 +14,6 @@
 #include "mozilla/FileUtils.h"
 #include "mozilla/SchedulerGroup.h"
 #include "mozilla/GfxMessageUtils.h"  // For ParamTraits<GeckoProcessType>
-#include "mozilla/LateWriteChecks.h"
 #include "mozilla/ResultExtensions.h"
 #include "mozilla/SharedLibraries.h"
 #include "mozilla/Try.h"
@@ -410,23 +409,21 @@ Result<Ok, nsresult> ReadData(PRFileDesc* aFile, void* aPtr, size_t aLength) {
   return Ok();
 }
 
-Result<Ok, nsresult> WriteData(nsTArray<uint8_t>& aBuffer, const void* aPtr,
-                               size_t aLength) {
-  if (!aBuffer.AppendElements(static_cast<const uint8_t*>(aPtr), aLength,
-                              fallible)) {
-    return Err(NS_ERROR_OUT_OF_MEMORY);
+Result<Ok, nsresult> WriteData(PRFileDesc* aFile, void* aPtr, size_t aLength) {
+  int32_t writeResult = PR_Write(aFile, aPtr, aLength);
+  if (writeResult < 0 || size_t(writeResult) != aLength) {
+    return Err(NS_ERROR_FAILURE);
   }
   return Ok();
 }
 
-Result<Ok, nsresult> WriteUint(nsTArray<uint8_t>& aBuffer,
-                               const CheckedUint32& aInt) {
+Result<Ok, nsresult> WriteUint(PRFileDesc* aFile, const CheckedUint32& aInt) {
   if (!aInt.isValid()) {
     MOZ_ASSERT_UNREACHABLE("Integer value out of bounds.");
     return Err(NS_ERROR_UNEXPECTED);
   }
   int32_t value = aInt.value();
-  MOZ_TRY(WriteData(aBuffer, &value, sizeof(value)));
+  MOZ_TRY(WriteData(aFile, (void*)&value, sizeof(value)));
   return Ok();
 }
 
@@ -436,20 +433,19 @@ Result<uint32_t, nsresult> ReadUint(PRFileDesc* aFile) {
   return value;
 }
 
-Result<Ok, nsresult> WriteCString(nsTArray<uint8_t>& aBuffer,
-                                  const char* aString) {
+Result<Ok, nsresult> WriteCString(PRFileDesc* aFile, const char* aString) {
   size_t length = strlen(aString);
-  MOZ_TRY(WriteUint(aBuffer, CheckedUint32(length)));
-  MOZ_TRY(WriteData(aBuffer, aString, length));
+  MOZ_TRY(WriteUint(aFile, CheckedUint32(length)));
+  MOZ_TRY(WriteData(aFile, (void*)aString, length));
   return Ok();
 }
 
 template <typename CharT>
-Result<Ok, nsresult> WriteTString(nsTArray<uint8_t>& aBuffer,
+Result<Ok, nsresult> WriteTString(PRFileDesc* aFile,
                                   const nsTString<CharT>& aString) {
-  MOZ_TRY(WriteUint(aBuffer, CheckedUint32(aString.Length())));
+  MOZ_TRY(WriteUint(aFile, CheckedUint32(aString.Length())));
   size_t size = aString.Length() * sizeof(CharT);
-  MOZ_TRY(WriteData(aBuffer, aString.get(), size));
+  MOZ_TRY(WriteData(aFile, (void*)aString.get(), size));
   return Ok();
 }
 
@@ -477,13 +473,12 @@ Result<nsTString<CharT>, nsresult> ReadTString(PRFileDesc* aFile) {
   return result;
 }
 
-Result<Ok, nsresult> WriteEntry(nsTArray<uint8_t>& aBuffer,
-                                const HangStack& aStack,
+Result<Ok, nsresult> WriteEntry(PRFileDesc* aFile, const HangStack& aStack,
                                 const HangEntry& aEntry) {
-  MOZ_TRY(WriteUint(aBuffer, uint32_t(aEntry.type())));
+  MOZ_TRY(WriteUint(aFile, uint32_t(aEntry.type())));
   switch (aEntry.type()) {
     case HangEntry::TnsCString: {
-      MOZ_TRY(WriteTString(aBuffer, aEntry.get_nsCString()));
+      MOZ_TRY(WriteTString(aFile, aEntry.get_nsCString()));
       break;
     }
     case HangEntry::THangEntryBufOffset: {
@@ -501,14 +496,14 @@ Result<Ok, nsresult> WriteEntry(nsTArray<uint8_t>& aBuffer,
       }
 
       const char* start = (const char*)aStack.strbuffer().Elements() + offset;
-      MOZ_TRY(WriteCString(aBuffer, start));
+      MOZ_TRY(WriteCString(aFile, start));
       break;
     }
     case HangEntry::THangEntryModOffset: {
       const HangEntryModOffset& mo = aEntry.get_HangEntryModOffset();
 
-      MOZ_TRY(WriteUint(aBuffer, CheckedUint32(mo.module())));
-      MOZ_TRY(WriteUint(aBuffer, CheckedUint32(mo.offset())));
+      MOZ_TRY(WriteUint(aFile, CheckedUint32(mo.module())));
+      MOZ_TRY(WriteUint(aFile, CheckedUint32(mo.offset())));
       break;
     }
     case HangEntry::THangEntryProgCounter:
@@ -644,8 +639,16 @@ Result<Ok, nsresult> WriteHangDetailsToFile(HangDetails& aDetails,
     return Err(NS_ERROR_INVALID_POINTER);
   }
 
-  nsTArray<uint8_t> buffer;
-  MOZ_TRY(WriteData(buffer, MAGIC, sizeof(MAGIC)));
+  AutoFDClose raiiFd;
+  nsresult rv = aFile->OpenNSPRFileDesc(
+      PR_WRONLY | PR_CREATE_FILE | PR_TRUNCATE, 0644, getter_Transfers(raiiFd));
+  const auto fd = raiiFd.get();
+
+  if (NS_FAILED(rv)) {
+    return Err(rv);
+  }
+
+  MOZ_TRY(WriteData(fd, (void*)MAGIC, sizeof(MAGIC)));
 
   double duration = aDetails.duration().ToMilliseconds();
   if (duration > double(std::numeric_limits<uint32_t>::max())) {
@@ -653,47 +656,32 @@ Result<Ok, nsresult> WriteHangDetailsToFile(HangDetails& aDetails,
     return Err(NS_ERROR_FAILURE);
   }
 
-  MOZ_TRY(WriteUint(buffer, uint32_t(duration)));
-  MOZ_TRY(WriteTString(buffer, aDetails.threadName()));
-  MOZ_TRY(WriteTString(buffer, aDetails.runnableName()));
-  MOZ_TRY(WriteTString(buffer, aDetails.process()));
-  MOZ_TRY(WriteTString(buffer, aDetails.remoteType()));
-  MOZ_TRY(WriteUint(buffer, CheckedUint32(aDetails.annotations().Length())));
+  MOZ_TRY(WriteUint(fd, uint32_t(duration)));
+  MOZ_TRY(WriteTString(fd, aDetails.threadName()));
+  MOZ_TRY(WriteTString(fd, aDetails.runnableName()));
+  MOZ_TRY(WriteTString(fd, aDetails.process()));
+  MOZ_TRY(WriteTString(fd, aDetails.remoteType()));
+  MOZ_TRY(WriteUint(fd, CheckedUint32(aDetails.annotations().Length())));
 
   for (auto& annot : aDetails.annotations()) {
-    MOZ_TRY(WriteTString(buffer, annot.name()));
-    MOZ_TRY(WriteTString(buffer, annot.value()));
+    MOZ_TRY(WriteTString(fd, annot.name()));
+    MOZ_TRY(WriteTString(fd, annot.value()));
   }
 
   auto& stack = aDetails.stack();
   ReadModuleInformation(stack);
 
-  MOZ_TRY(WriteUint(buffer, CheckedUint32(stack.stack().Length())));
+  MOZ_TRY(WriteUint(fd, CheckedUint32(stack.stack().Length())));
   for (auto& entry : stack.stack()) {
-    MOZ_TRY(WriteEntry(buffer, stack, entry));
+    MOZ_TRY(WriteEntry(fd, stack, entry));
   }
 
   auto& modules = stack.modules();
-  MOZ_TRY(WriteUint(buffer, CheckedUint32(modules.Length())));
+  MOZ_TRY(WriteUint(fd, CheckedUint32(modules.Length())));
 
   for (auto& module : modules) {
-    MOZ_TRY(WriteTString(buffer, module.name()));
-    MOZ_TRY(WriteTString(buffer, module.breakpadId()));
-  }
-
-  AutoSuspendLateWriteChecks suspendLateWriteChecks;
-
-  AutoFDClose raiiFd;
-  nsresult rv = aFile->OpenNSPRFileDesc(
-      PR_WRONLY | PR_CREATE_FILE | PR_TRUNCATE, 0644, getter_Transfers(raiiFd));
-  if (NS_FAILED(rv)) {
-    return Err(rv);
-  }
-
-  int32_t writeResult =
-      PR_Write(raiiFd.get(), buffer.Elements(), buffer.Length());
-  if (writeResult < 0 || size_t(writeResult) != buffer.Length()) {
-    return Err(NS_ERROR_FAILURE);
+    MOZ_TRY(WriteTString(fd, module.name()));
+    MOZ_TRY(WriteTString(fd, module.breakpadId()));
   }
 
   return Ok();

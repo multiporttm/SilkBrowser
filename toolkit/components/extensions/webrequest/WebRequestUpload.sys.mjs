@@ -382,15 +382,7 @@ function parseFormData(stream, channel, lenient = false) {
     }
 
     channel.QueryInterface(Ci.nsIHttpChannel);
-    let contentType;
-    try {
-      contentType = channel.getRequestHeader("Content-Type");
-    } catch (error) {
-      if (error.result != Cr.NS_ERROR_NOT_AVAILABLE) {
-        throw error;
-      }
-      return null;
-    }
+    let contentType = channel.getRequestHeader("Content-Type");
 
     switch (Headers.getParam(contentType, "")) {
       case "multipart/form-data": {

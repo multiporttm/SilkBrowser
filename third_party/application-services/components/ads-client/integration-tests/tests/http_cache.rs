@@ -12,9 +12,6 @@ use ads_client::http_cache::{CacheOutcome, CachePolicy, HttpCache};
 use mockito::mock;
 use viaduct::{Client, ClientSettings, Request};
 
-const MAX_SIZE: ByteSize = ByteSize::mib(1);
-const TTL: Duration = Duration::from_secs(60);
-
 /// Test-only hashable wrapper around Request.
 #[derive(Clone)]
 struct TestRequest(Request);
@@ -58,8 +55,11 @@ fn test_cache_works_using_real_timeouts() {
         Ok(()) => println!("Deleted previous test's `{test_db_location}`"),
         Err(e) => println!("Did not delete previous test's `{test_db_location}`: {e}"),
     }
-    let cache =
-        HttpCache::new("integration_tests.db", TTL, MAX_SIZE).expect("cache build should succeed");
+    let cache = HttpCache::builder("integration_tests.db")
+        .default_ttl(Duration::from_secs(60))
+        .max_size(ByteSize::mib(1))
+        .build()
+        .expect("cache build should succeed");
 
     let url = format!("{}/v1/ads", mockito::server_url()).parse().unwrap();
     let req = TestRequest(Request::post(url).json(&serde_json::json!({
@@ -122,26 +122,35 @@ fn test_cache_works_using_real_timeouts() {
 #[test]
 #[ignore = "integration test: run manually with -- --ignored"]
 fn test_bad_path_opens_memory_db() {
-    clear_test_dbs(&["good_path_httpstore.db"]);
+    clear_test_dbs(&["good_path.db"]);
 
-    let good_path = HttpCache::new("good_path_httpstore.db", TTL, MAX_SIZE)
+    let good_path = HttpCache::builder("good_path_httpstore.db")
+        .build()
         .expect("Should be able to build a bad path");
     assert!(
         !good_path.is_memory().unwrap(),
         "A valid path should result in a file-based sqlite database"
     );
 
-    let bad_path = HttpCache::new("this/is/a/test/bad/path", TTL, MAX_SIZE)
+    let bad_path = HttpCache::builder("this/is/a/test/bad/path")
+        .build()
         .expect("Should be able to build a bad path");
     assert!(
         bad_path.is_memory().unwrap(),
         "Invalid path should result in a memory-based sqlite database"
     );
 
-    let no_path =
-        HttpCache::new(":memory:", TTL, MAX_SIZE).expect("Should be able to build a memory db");
+    let empty_path = HttpCache::builder("").build();
+    assert!(
+        empty_path.is_err(),
+        "An empty string for a path should result in an error (because of validation step)"
+    );
+
+    let no_path = HttpCache::builder_memory()
+        .build()
+        .expect("Should be able to build a memory db");
     assert!(
         no_path.is_memory().unwrap(),
-        "`:memory:` should result in a memory-based sqlite database"
+        "`builder_memory` should result in a memory-based sqlite database"
     )
 }

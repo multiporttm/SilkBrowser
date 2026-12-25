@@ -147,6 +147,9 @@ class nsDisplaySliderMarks final : public nsPaintedDisplayItem {
 
   NS_DISPLAY_DECL_NAME("SliderMarks", TYPE_SLIDER_MARKS)
 
+  void PaintMarks(nsDisplayListBuilder* aDisplayListBuilder,
+                  wr::DisplayListBuilder* aBuilder, gfxContext* aCtx);
+
   nsRect GetBounds(nsDisplayListBuilder* aBuilder, bool* aSnap) const override {
     *aSnap = false;
     return mFrame->InkOverflowRectRelativeToSelf() + ToReferenceFrame();
@@ -161,26 +164,12 @@ class nsDisplaySliderMarks final : public nsPaintedDisplayItem {
   void Paint(nsDisplayListBuilder* aBuilder, gfxContext* aCtx) override;
 };
 
-WebRenderCommandsResult nsDisplaySliderMarks::CreateWebRenderCommands(
-    wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
-    const StackingContextHelper& aSc, layers::RenderRootStateManager* aManager,
-    nsDisplayListBuilder* aDisplayListBuilder) {
-  static_cast<nsSliderFrame*>(mFrame)->PaintMarks(
-      aDisplayListBuilder->ToReferenceFrame(mFrame), &aBuilder, nullptr);
-  return Ok();
-}
-
-void nsDisplaySliderMarks::Paint(nsDisplayListBuilder* aBuilder,
-                                 gfxContext* aCtx) {
-  static_cast<nsSliderFrame*>(mFrame)->PaintMarks(
-      aBuilder->ToReferenceFrame(mFrame), nullptr, aCtx);
-}
-
-}  // namespace mozilla
-
-void nsSliderFrame::PaintMarks(const nsPoint& aOffset,
-                               wr::DisplayListBuilder* aBuilder,
-                               gfxContext* aCtx) {
+// This is shared between the webrender and Paint() paths. For the former,
+// aBuilder should be assigned and aCtx will be null. For the latter, aBuilder
+// should be null and aCtx should be the gfxContext for painting.
+void nsDisplaySliderMarks::PaintMarks(nsDisplayListBuilder* aDisplayListBuilder,
+                                      wr::DisplayListBuilder* aBuilder,
+                                      gfxContext* aCtx) {
   DrawTarget* drawTarget = nullptr;
   if (aCtx) {
     drawTarget = aCtx->GetDrawTarget();
@@ -188,7 +177,7 @@ void nsSliderFrame::PaintMarks(const nsPoint& aOffset,
     MOZ_ASSERT(aBuilder);
   }
 
-  Document* doc = GetContent()->GetUncomposedDoc();
+  Document* doc = mFrame->GetContent()->GetUncomposedDoc();
   if (!doc) {
     return;
   }
@@ -199,23 +188,29 @@ void nsSliderFrame::PaintMarks(const nsPoint& aOffset,
     return;
   }
 
-  int32_t maxPos = Scrollbar()->GetMaxPos();
+  auto* sliderFrame = static_cast<nsSliderFrame*>(mFrame);
+  int32_t maxPos = sliderFrame->Scrollbar()->GetMaxPos();
 
   // Use the text highlight color for the tick marks.
   nscolor highlightColor =
-      LookAndFeel::Color(LookAndFeel::ColorID::TextHighlightBackground, this);
+      LookAndFeel::Color(LookAndFeel::ColorID::TextHighlightBackground, mFrame);
   DeviceColor fillColor = ToDeviceColor(highlightColor);
   fillColor.a = 0.3;  // make the mark mostly transparent
 
-  int32_t appUnitsPerDevPixel = PresContext()->AppUnitsPerDevPixel();
-  nsRect sliderRect = GetRect();
+  int32_t appUnitsPerDevPixel =
+      sliderFrame->PresContext()->AppUnitsPerDevPixel();
+  nsRect sliderRect = sliderFrame->GetRect();
+
+  nsPoint refPoint = aDisplayListBuilder->ToReferenceFrame(mFrame);
 
   // Increase the height of the tick mark rectangle by one pixel. If the
   // desktop scale is greater than 1, it should be increased more.
   // The tick marks should be drawn ignoring any page zoom that is applied.
-  float increasePixels =
-      PresContext()->DeviceContext()->GetDesktopToDeviceScale().scale;
-  const bool isHorizontal = Scrollbar()->IsHorizontal();
+  float increasePixels = sliderFrame->PresContext()
+                             ->DeviceContext()
+                             ->GetDesktopToDeviceScale()
+                             .scale;
+  const bool isHorizontal = sliderFrame->Scrollbar()->IsHorizontal();
   float increasePixelsX = isHorizontal ? increasePixels : 0;
   float increasePixelsY = isHorizontal ? 0 : increasePixels;
   nsSize initialSize =
@@ -231,7 +226,7 @@ void nsSliderFrame::PaintMarks(const nsPoint& aOffset,
     // The values in the marks array range up to the window's
     // scrollMax{X,Y} - scrollMin{X,Y} (the same as the slider's maxpos).
     // Scale the values to fit within the slider's width or height.
-    nsRect markRect(aOffset, initialSize);
+    nsRect markRect(refPoint, initialSize);
     if (isHorizontal) {
       markRect.x += (nscoord)((double)markValue / maxPos * sliderRect.width);
     } else {
@@ -248,11 +243,26 @@ void nsSliderFrame::PaintMarks(const nsPoint& aOffset,
           markRect, appUnitsPerDevPixel);
       dRect.Inflate(increasePixelsX, increasePixelsY);
       wr::LayoutRect layoutRect = wr::ToLayoutRect(dRect);
-      aBuilder->PushRect(layoutRect, layoutRect, !BackfaceIsHidden(), false,
+      aBuilder->PushRect(layoutRect, layoutRect, BackfaceIsHidden(), false,
                          false, wr::ToColorF(fillColor));
     }
   }
 }
+
+WebRenderCommandsResult nsDisplaySliderMarks::CreateWebRenderCommands(
+    wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
+    const StackingContextHelper& aSc, layers::RenderRootStateManager* aManager,
+    nsDisplayListBuilder* aDisplayListBuilder) {
+  PaintMarks(aDisplayListBuilder, &aBuilder, nullptr);
+  return Ok();
+}
+
+void nsDisplaySliderMarks::Paint(nsDisplayListBuilder* aBuilder,
+                                 gfxContext* aCtx) {
+  PaintMarks(aBuilder, nullptr, aCtx);
+}
+
+}  // namespace mozilla
 
 void nsSliderFrame::BuildDisplayList(nsDisplayListBuilder* aBuilder,
                                      const nsDisplayListSet& aLists) {
@@ -269,27 +279,25 @@ void nsSliderFrame::BuildDisplayList(nsDisplayListBuilder* aBuilder,
     BuildDisplayListForThumb(aBuilder, thumb, aLists);
   }
 
-  if (!aBuilder->IsForEventDelivery() && ShouldDisplayMarks()) {
-    aLists.Content()->AppendNewToTop<nsDisplaySliderMarks>(aBuilder, this);
-  }
-}
-
-bool nsSliderFrame::ShouldDisplayMarks() const {
   // If this is an scrollbar for the root frame, draw any markers.
   // Markers are not drawn for other scrollbars.
   // XXX seems like this should be done in nsScrollbarFrame instead perhaps?
-  nsScrollbarFrame* scrollbar = Scrollbar();
-  ScrollContainerFrame* scrollContainerFrame =
-      do_QueryFrame(scrollbar->GetParent());
-  if (!scrollContainerFrame ||
-      !scrollContainerFrame->IsRootScrollFrameOfDocument()) {
-    return false;
+  if (!aBuilder->IsForEventDelivery()) {
+    nsScrollbarFrame* scrollbar = Scrollbar();
+    if (ScrollContainerFrame* scrollContainerFrame =
+            do_QueryFrame(scrollbar->GetParent())) {
+      if (scrollContainerFrame->IsRootScrollFrameOfDocument()) {
+        nsGlobalWindowInner* window = nsGlobalWindowInner::Cast(
+            PresContext()->Document()->GetInnerWindow());
+        if (window &&
+            window->GetScrollMarksOnHScrollbar() == scrollbar->IsHorizontal() &&
+            window->GetScrollMarks().Length() > 0) {
+          aLists.Content()->AppendNewToTop<nsDisplaySliderMarks>(aBuilder,
+                                                                 this);
+        }
+      }
+    }
   }
-  nsGlobalWindowInner* window =
-      nsGlobalWindowInner::Cast(PresContext()->Document()->GetInnerWindow());
-  return window &&
-         window->GetScrollMarksOnHScrollbar() == scrollbar->IsHorizontal() &&
-         window->GetScrollMarks().Length() > 0;
 }
 
 static bool UsesCustomScrollbarMediator(nsIFrame* scrollbarBox) {
@@ -310,42 +318,6 @@ static bool UsesCustomScrollbarMediator(nsIFrame* scrollbarBox) {
     }
   }
   return false;
-}
-
-layers::ScrollbarData nsSliderFrame::GetThumbScrollbarData(
-    nsIFrame* aThumb, ScrollDirection aDirection,
-    layers::ScrollableLayerGuid::ViewID aScrollTargetId) {
-  const nsRect thumbRect(aThumb->GetRect());
-  nsRect sliderTrack = GetRect();
-  const bool isHorizontal = aDirection == ScrollDirection::eHorizontal;
-  const OuterCSSCoord thumbLength = OuterCSSPixel::FromAppUnits(
-      isHorizontal ? thumbRect.width : thumbRect.height);
-  const OuterCSSCoord minThumbLength =
-      OuterCSSPixel::FromAppUnits(mThumbMinLength);
-
-  nsIFrame* scrollbarBox = Scrollbar();
-  bool isAsyncDraggable = !UsesCustomScrollbarMediator(scrollbarBox);
-
-  nsPoint scrollPortOrigin;
-  if (ScrollContainerFrame* scrollContainerFrame =
-          do_QueryFrame(scrollbarBox->GetParent())) {
-    scrollPortOrigin = scrollContainerFrame->GetScrollPortRect().TopLeft();
-  } else {
-    isAsyncDraggable = false;
-  }
-
-  // This rect is the range in which the scroll thumb can slide in.
-  sliderTrack = sliderTrack + scrollbarBox->GetPosition() - scrollPortOrigin;
-  const OuterCSSCoord sliderTrackStart =
-      OuterCSSPixel::FromAppUnits(isHorizontal ? sliderTrack.x : sliderTrack.y);
-  const OuterCSSCoord sliderTrackLength = OuterCSSPixel::FromAppUnits(
-      isHorizontal ? sliderTrack.width : sliderTrack.height);
-  const OuterCSSCoord thumbStart =
-      OuterCSSPixel::FromAppUnits(isHorizontal ? thumbRect.x : thumbRect.y);
-
-  return ScrollbarData::CreateForThumb(
-      aDirection, GetThumbRatio(), thumbStart, thumbLength, minThumbLength,
-      isAsyncDraggable, sliderTrackStart, sliderTrackLength, aScrollTargetId);
 }
 
 void nsSliderFrame::BuildDisplayListForThumb(nsDisplayListBuilder* aBuilder,
@@ -375,6 +347,32 @@ void nsSliderFrame::BuildDisplayListForThumb(nsDisplayListBuilder* aBuilder,
     const Maybe<ScrollDirection> scrollDirection =
         aBuilder->GetCurrentScrollbarDirection();
     MOZ_ASSERT(scrollDirection.isSome());
+    const bool isHorizontal = *scrollDirection == ScrollDirection::eHorizontal;
+    const OuterCSSCoord thumbLength = OuterCSSPixel::FromAppUnits(
+        isHorizontal ? thumbRect.width : thumbRect.height);
+    const OuterCSSCoord minThumbLength =
+        OuterCSSPixel::FromAppUnits(mThumbMinLength);
+
+    nsIFrame* scrollbarBox = Scrollbar();
+    bool isAsyncDraggable = !UsesCustomScrollbarMediator(scrollbarBox);
+
+    nsPoint scrollPortOrigin;
+    if (ScrollContainerFrame* scrollContainerFrame =
+            do_QueryFrame(scrollbarBox->GetParent())) {
+      scrollPortOrigin = scrollContainerFrame->GetScrollPortRect().TopLeft();
+    } else {
+      isAsyncDraggable = false;
+    }
+
+    // This rect is the range in which the scroll thumb can slide in.
+    sliderTrack = sliderTrack + scrollbarBox->GetPosition() - scrollPortOrigin;
+    const OuterCSSCoord sliderTrackStart = OuterCSSPixel::FromAppUnits(
+        isHorizontal ? sliderTrack.x : sliderTrack.y);
+    const OuterCSSCoord sliderTrackLength = OuterCSSPixel::FromAppUnits(
+        isHorizontal ? sliderTrack.width : sliderTrack.height);
+    const OuterCSSCoord thumbStart =
+        OuterCSSPixel::FromAppUnits(isHorizontal ? thumbRect.x : thumbRect.y);
+
     const nsRect overflow = aThumb->InkOverflowRectRelativeToParent();
     nsSize refSize = aBuilder->RootReferenceFrame()->GetSize();
     nsRect dirty = aBuilder->GetVisibleRect().Intersect(thumbRect);
@@ -423,8 +421,11 @@ void nsSliderFrame::BuildDisplayListForThumb(nsDisplayListBuilder* aBuilder,
         /* aIndex = */ nsDisplayOwnLayer::OwnLayerForScrollThumb, &masterList,
         ownLayerASR, nsDisplayItem::ContainerASRType::AncestorOfContained,
         nsDisplayOwnLayerFlags::None,
-        GetThumbScrollbarData(aThumb, *scrollDirection, scrollTargetId), true,
-        false);
+        ScrollbarData::CreateForThumb(*scrollDirection, GetThumbRatio(),
+                                      thumbStart, thumbLength, minThumbLength,
+                                      isAsyncDraggable, sliderTrackStart,
+                                      sliderTrackLength, scrollTargetId),
+        true, false);
 
     return;
   }

@@ -11,14 +11,12 @@ ALL_HARNESSES = [
     "common",  # Harnesses without a specific package will look here.
     "condprof",
     "mochitest",
-    "mochitest-perftest",
     "reftest",
     "xpcshell",
     "cppunittest",
     "jittest",
     "mozbase",
     "web-platform",
-    "web-platform-test262",
     "talos",
     "raptor",
     "awsy",
@@ -34,11 +32,9 @@ PACKAGE_SPECIFIED_HARNESSES = [
     "condprof",
     "cppunittest",
     "mochitest",
-    "mochitest-perftest",
     "reftest",
     "xpcshell",
     "web-platform",
-    "web-platform-test262",
     "talos",
     "raptor",
     "awsy",
@@ -123,6 +119,7 @@ def generate_package_data(args):
 
     harness_requirements = dict([(k, [tests_common]) for k in ALL_HARNESSES])
 
+    condprof = args.condprof
     trainhop = args.trainhop
 
     if args.jittest:
@@ -131,11 +128,16 @@ def generate_package_data(args):
     if args.jsreftest and args.reftest:
         harness_requirements["jsreftest"].append(args.reftest)
 
+    if condprof:
+        harness_requirements["common"].append(condprof)
+
     for harness in PACKAGE_SPECIFIED_HARNESSES + OPTIONAL_PACKAGES:
         pkg_name = getattr(args, harness, None)
         if pkg_name is None:
             continue
         harness_requirements[harness].append(pkg_name)
+        if condprof:
+            harness_requirements[harness].append(condprof)
         if harness in HARNESSES_NEEDING_TRAINHOP and trainhop:
             harness_requirements[harness].append(trainhop)
     return harness_requirements

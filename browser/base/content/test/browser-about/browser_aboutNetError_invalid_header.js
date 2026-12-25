@@ -6,7 +6,7 @@
 const INVALID_HEADER =
   "https://example.com/browser/browser/base/content/test/browser-about/invalid_header.sjs";
 
-// From netError.ftl
+// From appstrings.properties
 const EXPECTED_SHORT_DESC =
   INVALID_HEADER +
   " sent back a header with empty characters not allowed by web security standards.";
@@ -64,11 +64,14 @@ add_task(async function test_invalidHeaderValue() {
       } else {
         titleEl = doc.querySelector(".title-text");
 
-        const shortDesc = await ContentTaskUtils.waitForCondition(
-          () => doc.querySelector("#errorShortDesc > span")?.textContent,
-          "Wait for the short description to be localized"
+        const shortDescElement = doc.getElementById("errorShortDesc");
+        await ContentTaskUtils.waitForCondition(() => {
+          return !!shortDescElement.textContent.trim().length;
+        });
+        ok(
+          shortDescElement.textContent.startsWith(expectedShortDesc),
+          "Correct error page title is set"
         );
-        is(shortDesc, expectedShortDesc, "Correct short description is set");
       }
 
       actualDataL10nID = titleEl.getAttribute("data-l10n-id");

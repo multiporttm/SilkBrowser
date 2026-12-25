@@ -4,7 +4,6 @@
 
 package mozilla.components.browser.toolbar.display
 
-import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.view.isVisible
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.assertNotNull
@@ -57,12 +56,7 @@ class HighlightViewTest {
     fun `setIcons will trigger an icon updated`() {
         val view = spy(HighlightView(testContext))
 
-        view.setIcon(
-            AppCompatResources.getDrawable(
-                testContext,
-                TrackingProtectionIconView.DEFAULT_ICON_ON_NO_TRACKERS_BLOCKED,
-            )!!
-        )
+        view.setIcon(testContext.getDrawable(TrackingProtectionIconView.DEFAULT_ICON_ON_NO_TRACKERS_BLOCKED)!!)
 
         verify(view).updateIcon()
     }

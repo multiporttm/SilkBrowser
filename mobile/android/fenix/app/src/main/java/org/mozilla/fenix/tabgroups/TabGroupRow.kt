@@ -136,7 +136,7 @@ private fun TabGroupTextContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TabGroupThemeDot(tabGroup.theme)
 
-            Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static50))
+            Spacer(modifier = Modifier.width(4.dp))
 
             Text(
                 text = tabGroup.title,
@@ -148,7 +148,7 @@ private fun TabGroupTextContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
             text =

@@ -5,7 +5,6 @@
 package mozilla.components.support.base.utils
 
 import android.content.Context
-import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.test.robolectric.testContext
@@ -44,9 +43,11 @@ class SharedPreferencesCacheTest {
         assertEquals(TestType("hi", 177), cache.getCached())
 
         // Corrupt the cache...
-        testContext.getSharedPreferences("testName", Context.MODE_PRIVATE).edit(commit = true) {
-            putString("testKey", "garbage")
-        }
+        testContext
+            .getSharedPreferences("testName", Context.MODE_PRIVATE)
+            .edit()
+            .putString("testKey", "garbage")
+            .commit()
 
         // Should handle bad data as 'no cached values'.
         assertNull(cache.getCached())

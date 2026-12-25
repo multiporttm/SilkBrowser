@@ -188,11 +188,6 @@ ClearDataCallback::OnClassifyComplete(
 }
 
 void ClearDataCallback::RecordPurgeEventTelemetry(bool aSuccess) {
-  // We don't collect this telemetry for private browsing.
-  if (mEntry->SiteRef().OriginAttributesRef().IsPrivateBrowsing()) {
-    return;
-  }
-
   // Record a glean event for the clear action.
   glean::bounce_tracking_protection::PurgeActionExtra extra = {
       .bounceTime = Some(mEntry->TimeStampRef() / PR_USEC_PER_SEC),

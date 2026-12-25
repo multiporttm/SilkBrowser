@@ -31,8 +31,6 @@ const OBSERVER_DEBOUNCE_TIMEOUT_MS = 5000;
  *   The number of times the page has been visited.
  * @property {string} guid
  *   The page's GUID.
- * @property {number} userContextId
- *   The userContextId of the visit, 0 for the default container.
  */
 
 /**
@@ -53,19 +51,6 @@ const OBSERVER_DEBOUNCE_TIMEOUT_MS = 5000;
  */
 
 /**
- * The options of the query the history cache holds the results of.
- *
- * @typedef {object} HistoryQueryOptions
- *
- * @property {number} daysOld
- *   The maximum number of days to go back in history.
- * @property {number} [limit]
- *   The maximum number of visits to return.
- * @property {Values<typeof SORT_BY>} sortBy
- *   The sorting order of history visits. See SORT_BY.
- */
-
-/**
  * Types returnable from the observer.
  *
  * @typedef {PlacesVisitRemoved | PlacesVisit | PlacesHistoryCleared | PlacesVisitTitle} PlacesEventObserved
@@ -80,7 +65,7 @@ const OBSERVER_DEBOUNCE_TIMEOUT_MS = 5000;
 export class PlacesQuery {
   /** @type {HistoryCache} */
   #cache = null;
-  /** @type {?HistoryQueryOptions} */
+  /** @type {object} */
   cachedHistoryOptions = null;
   /** @type {function(PlacesEventObserved[]): any} */
   #historyListener = null;
@@ -136,7 +121,7 @@ export class PlacesQuery {
   /**
    * Clear existing cache and store options for the new query.
    *
-   * @param {HistoryQueryOptions} options
+   * @param {object} options
    *   The database query options.
    */
   initializeCache(options = this.cachedHistoryOptions) {
@@ -155,13 +140,12 @@ export class PlacesQuery {
     switch (sortBy) {
       case SORT_BY.DATE:
       case SORT_BY.DATESITE:
-        groupBy =
-          "url, v.userContextId, date(visit_date / 1000000, 'unixepoch', 'localtime')";
+        groupBy = "url, date(visit_date / 1000000, 'unixepoch', 'localtime')";
         break;
       case SORT_BY.SITE:
       case SORT_BY.LAST_VISITED:
       case SORT_BY.MOST_VISITED:
-        groupBy = "url, v.userContextId";
+        groupBy = "url";
         break;
     }
     const whereClause =
@@ -174,7 +158,7 @@ export class PlacesQuery {
       sortBy === SORT_BY.MOST_VISITED
         ? "visit_count DESC, visit_date DESC"
         : "visit_date DESC";
-    const sql = `SELECT MAX(visit_date) as visit_date, h.visit_count as visit_count, title, url, guid, v.userContextId
+    const sql = `SELECT MAX(visit_date) as visit_date, h.visit_count as visit_count, title, url, guid
       FROM moz_historyvisits v
       JOIN moz_places h
       ON v.place_id = h.id
@@ -227,17 +211,17 @@ export class PlacesQuery {
         orderBy = "visit_count DESC, visit_date DESC";
         break;
     }
-    const sql = `SELECT MAX(visit_date) as visit_date, h.visit_count as visit_count, title, url, guid, v.userContextId
+    const sql = `SELECT MAX(visit_date) as visit_date, h.visit_count as visit_count, title, url, guid
       FROM moz_historyvisits v
       JOIN moz_places h
       ON v.place_id = h.id
       WHERE AUTOCOMPLETE_MATCH(:query, url, title, NULL, 1, 1, 1, 1, :matchBehavior, :searchBehavior, NULL)
       AND hidden = 0
-      GROUP BY url, v.userContextId
+      GROUP BY url
       ORDER BY ${orderBy}
       LIMIT ${limit > 0 ? limit : -1}`;
     if (this.#searchInProgress) {
-      lazy.PlacesUtils.interruptLargeCacheDBConnection();
+      db.interrupt();
     }
     try {
       this.#searchInProgress = true;
@@ -413,7 +397,6 @@ export class PlacesQuery {
       visitCount: Number(row.getResultByName("visit_count")),
       // @ts-expect-error - Bug 1966462
       guid: row.getResultByName("guid"),
-      userContextId: Number(row.getResultByName("userContextId")),
     };
   }
 
@@ -432,7 +415,6 @@ export class PlacesQuery {
       url: event.url,
       visitCount: event.visitCount,
       guid: event.pageGuid,
-      userContextId: event.userContextId,
     };
   }
 }
@@ -687,8 +669,8 @@ class HistoryCache {
 
   /**
    * Handle duplicate detection and removal. If an older visit for the same
-   * URL and userContextId exists in the container, it is removed. If a newer
-   * visit exists, the new visit is rejected.
+   * URL exists in the container, it is removed. If a newer visit exists,
+   * the new visit is rejected.
    *
    * @param {HistoryVisit} visit
    *   The visit to check.
@@ -702,10 +684,7 @@ class HistoryCache {
     }
 
     for (let existingVisit of existingVisitsForUrl) {
-      if (
-        existingVisit.userContextId === visit.userContextId &&
-        container.includes(existingVisit)
-      ) {
+      if (container.includes(existingVisit)) {
         if (existingVisit.date.getTime() >= visit.date.getTime()) {
           return false;
         }

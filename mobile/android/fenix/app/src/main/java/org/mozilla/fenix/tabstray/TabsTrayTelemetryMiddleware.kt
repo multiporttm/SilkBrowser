@@ -77,7 +77,7 @@ class TabsTrayTelemetryMiddleware(private val nimbusEventStore: NimbusEventStore
                     TabsTray.hasInactiveTabs.record(
                         TabsTray.HasInactiveTabsExtra(action.tabStorageUpdate.inactiveTabs.size)
                     )
-                    Metrics.inactiveTabsCount.set(action.tabStorageUpdate.inactiveTabs.size.toULong())
+                    Metrics.inactiveTabsCount.set(action.tabStorageUpdate.inactiveTabs.size.toLong())
                 }
             }
 
@@ -142,7 +142,7 @@ class TabsTrayTelemetryMiddleware(private val nimbusEventStore: NimbusEventStore
             is TabsTrayAction.SyncedTabsHeaderToggled,
             TabsTrayAction.NavigateBackInvoked,
             is TabsTrayAction.UpdatePbmLockStatus,
-            TabsTrayAction.DismissInactiveTabsCfr,
+            TabsTrayAction.DismissInactiveTabsCFR,
             TabsTrayAction.DismissInactiveTabsAutoCloseDialog,
             TabsTrayAction.TabDragCancel,
             is TabsTrayAction.TabItemLongClicked,
@@ -228,7 +228,6 @@ class TabsTrayTelemetryMiddleware(private val nimbusEventStore: NimbusEventStore
             }
 
             is TabGroupAction.TabAddedToExistingTabGroup,
-            is TabGroupAction.AddNewTabToGroupClicked,
             is TabGroupAction.SelectedTabsAddedToGroup -> {
                 handleTabAdditionToGroupAction(store, action)
             }
@@ -248,13 +247,9 @@ class TabsTrayTelemetryMiddleware(private val nimbusEventStore: NimbusEventStore
 
             is TabGroupAction.AddToNewTabGroup,
             is TabGroupAction.NewTabGroupFabClicked,
-            is TabGroupAction.NewTabGroupMenuClicked -> {
-                handleTabGroupCreationAction(store, action)
-            }
-
+            is TabGroupAction.NewTabGroupMenuClicked,
             is TabGroupAction.DragAndDropInitiated -> {
                 handleTabGroupCreationAction(store, action)
-                handleDragAndDropIntoGroup(store, action)
             }
 
             is TabGroupAction.CloseTabGroupClicked -> {
@@ -302,8 +297,7 @@ class TabsTrayTelemetryMiddleware(private val nimbusEventStore: NimbusEventStore
         action: TabGroupAction,
     ) {
         when (action) {
-            is TabGroupAction.TabAddedToExistingTabGroup,
-            is TabGroupAction.AddNewTabToGroupClicked -> {
+            is TabGroupAction.TabAddedToExistingTabGroup -> {
                 tabGroupTelemetry.recordTabAddedToGroup(tabCount = 1)
             }
 
@@ -314,24 +308,6 @@ class TabsTrayTelemetryMiddleware(private val nimbusEventStore: NimbusEventStore
             else -> {
                 // no-op
             }
-        }
-    }
-
-    private fun handleDragAndDropIntoGroup(
-        store: Store<TabsTrayState, TabsTrayAction>,
-        action: TabGroupAction.DragAndDropInitiated,
-    ) {
-        val items = store.state.normalTabsState.items
-        val source = items.find { it.id == action.sourceId }
-        val destination = items.find { it.id == action.destinationId }
-
-        when {
-            source is TabsTrayItem.Tab && destination is TabsTrayItem.TabGroup ->
-                tabGroupTelemetry.recordTabAddedToGroup(tabCount = 1)
-            source is TabsTrayItem.TabGroup && destination is TabsTrayItem.Tab ->
-                tabGroupTelemetry.recordTabAddedToGroup(tabCount = 1)
-            source is TabsTrayItem.TabGroup && destination is TabsTrayItem.TabGroup ->
-                tabGroupTelemetry.recordTabMovedToGroup(tabCount = source.tabs.size)
         }
     }
 

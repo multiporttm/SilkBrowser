@@ -35,10 +35,6 @@ class PEMFactory final {
   media::EncodeSupportSet Supports(const EncoderConfig& aConfig) const;
   media::EncodeSupportSet SupportsCodec(CodecType aCodec) const;
 
-  // The largest frame size, in pixels, any module supporting aCodec accepts.
-  // Nothing() if some supporting module has no known limit.
-  Maybe<uint32_t> MaxPixelsPerFrame(CodecType aCodec) const;
-
   // Asynchronous variant of Supports() that resolves once the encoder module
   // which would handle aConfig can report accurate (hardware-inclusive)
   // support. For remote modules this waits for the relevant process to report
@@ -50,19 +46,6 @@ class PEMFactory final {
   static media::EncodeSupportSet SupportsCodec(
       CodecType aCodec, const media::MediaCodecsSupported& aSupported,
       RemoteMediaIn aLocation);
-
-#  ifdef ENABLE_TESTS
-  // For GTests. While alive, every PEMFactory constructed uses only aPEM.
-  class MOZ_RAII AutoForcePEM {
-   public:
-    explicit AutoForcePEM(PlatformEncoderModule* aPEM) { ForcePEM(aPEM); }
-    ~AutoForcePEM() { ForcePEM(nullptr); }
-    AutoForcePEM(const AutoForcePEM&) = delete;
-    AutoForcePEM(AutoForcePEM&&) = delete;
-    AutoForcePEM& operator=(const AutoForcePEM&) = delete;
-    AutoForcePEM& operator=(AutoForcePEM&&) = delete;
-  };
-#  endif
 
  private:
   void InitGpuPEMs();
@@ -86,10 +69,6 @@ class PEMFactory final {
   nsTArray<RefPtr<PlatformEncoderModule>> mCurrentPEMs;
 
   static StaticMutex sSupportedMutex;
-
-#  ifdef ENABLE_TESTS
-  static void ForcePEM(PlatformEncoderModule* aPEM);
-#  endif
 };
 
 }  // namespace mozilla

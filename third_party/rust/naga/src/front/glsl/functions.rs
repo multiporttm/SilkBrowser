@@ -879,10 +879,6 @@ impl Frontend {
         proxy_writes: &mut Vec<ProxyWrite>,
         arguments: &mut Vec<Handle<Expression>>,
     ) -> Result<()> {
-        let is_derived_pointer = matches!(
-            ctx.expressions[original],
-            Expression::Access { .. } | Expression::AccessIndex { .. }
-        );
         let original_ty = ctx.resolve_type(original, meta)?;
         let original_pointer_space = original_ty.pointer_space();
 
@@ -898,19 +894,15 @@ impl Frontend {
                 },
                 Span::default(),
             )),
-            // If the argument is a pointer whose address space isn't `Function`,
-            // or a derived pointer into part of a value, spill to a local
-            // variable so the call passes a whole `Function`-space pointer.
-            TypeInner::Pointer { base, space }
-                if space != AddressSpace::Function || is_derived_pointer =>
-            {
-                Some(base)
-            }
+            // If the argument is a pointer whose address space isn't `Function`, an
+            // indirection through a local variable is needed to align the address
+            // spaces of the call argument and the overload parameter.
+            TypeInner::Pointer { base, space } if space != AddressSpace::Function => Some(base),
             TypeInner::ValuePointer {
                 size,
                 scalar,
                 space,
-            } if space != AddressSpace::Function || is_derived_pointer => {
+            } if space != AddressSpace::Function => {
                 let inner = match size {
                     Some(size) => TypeInner::Vector { size, scalar },
                     None => TypeInner::Scalar(scalar),
@@ -1252,10 +1244,9 @@ impl Frontend {
 
             let ty = ctx.module.global_variables[arg.handle].ty;
 
-            let mut binding = arg.binding.clone();
             ctx.arg_type_walker(
                 arg.name.clone(),
-                &mut binding,
+                arg.binding.clone(),
                 pointer,
                 ty,
                 &mut |ctx, name, pointer, ty, binding| {
@@ -1306,10 +1297,9 @@ impl Frontend {
 
             let ty = ctx.module.global_variables[arg.handle].ty;
 
-            let mut binding = arg.binding.clone();
             ctx.arg_type_walker(
                 arg.name.clone(),
-                &mut binding,
+                arg.binding.clone(),
                 pointer,
                 ty,
                 &mut |ctx, name, pointer, ty, binding| {
@@ -1409,7 +1399,7 @@ impl Context<'_> {
     fn arg_type_walker(
         &mut self,
         name: Option<String>,
-        binding: &mut crate::Binding,
+        binding: crate::Binding,
         pointer: Handle<Expression>,
         ty: Handle<Type>,
         f: &mut impl FnMut(
@@ -1421,96 +1411,89 @@ impl Context<'_> {
         ),
     ) -> Result<()> {
         match self.module.types[ty].inner {
-            TypeInner::Matrix {
-                columns,
-                rows,
-                scalar,
-            } => {
-                let vector = self.module.types.insert(
-                    Type {
-                        name: None,
-                        inner: TypeInner::Vector { size: rows, scalar },
-                    },
-                    Span::default(),
-                );
-                for index in 0..columns as u32 {
-                    let column = self.add_expression(
-                        Expression::AccessIndex {
-                            base: pointer,
-                            index,
-                        },
-                        Span::default(),
-                    )?;
-                    self.arg_type_walker(name.clone(), binding, column, vector, f)?;
-                }
-            }
-            // Arrays without a compile-time size are left intact for validation to reject.
-            // TODO: Report unsupported interface arrays here instead.
+            // TODO: Better error reporting
+            // right now we just don't walk the array if the size isn't known at
+            // compile time and let validation catch it
             TypeInner::Array {
                 base,
                 size: crate::ArraySize::Constant(size),
                 ..
             } => {
-                if matches!(binding, crate::Binding::BuiltIn(_)) {
-                    return Ok(());
-                }
+                let location = match binding {
+                    crate::Binding::Location { location, .. } => location,
+                    crate::Binding::BuiltIn(_) => return Ok(()),
+                };
+
+                let interpolation =
+                    self.module.types[base]
+                        .inner
+                        .scalar_kind()
+                        .map(|kind| match kind {
+                            ScalarKind::Float => crate::Interpolation::Perspective,
+                            _ => crate::Interpolation::Flat,
+                        });
+
                 for index in 0..size.get() {
-                    let element = self.add_expression(
+                    let member_pointer = self.add_expression(
                         Expression::AccessIndex {
                             base: pointer,
                             index,
                         },
                         Span::default(),
                     )?;
-                    self.arg_type_walker(name.clone(), binding, element, base, f)?;
+
+                    let binding = crate::Binding::Location {
+                        location: location + index,
+                        interpolation,
+                        sampling: None,
+                        blend_src: None,
+                        per_primitive: false,
+                    };
+
+                    self.arg_type_walker(name.clone(), binding, member_pointer, base, f)?
                 }
             }
             TypeInner::Struct { ref members, .. } => {
-                for (index, member) in members.clone().into_iter().enumerate() {
+                let mut location = match binding {
+                    crate::Binding::Location { location, .. } => location,
+                    crate::Binding::BuiltIn(_) => return Ok(()),
+                };
+
+                for (i, member) in members.clone().into_iter().enumerate() {
                     let member_pointer = self.add_expression(
                         Expression::AccessIndex {
                             base: pointer,
-                            index: index as u32,
+                            index: i as u32,
                         },
                         Span::default(),
                     )?;
-                    self.arg_type_walker(member.name, binding, member_pointer, member.ty, f)?;
+
+                    let binding = match member.binding {
+                        Some(binding) => binding,
+                        None => {
+                            let interpolation = self.module.types[member.ty]
+                                .inner
+                                .scalar_kind()
+                                .map(|kind| match kind {
+                                    ScalarKind::Float => crate::Interpolation::Perspective,
+                                    _ => crate::Interpolation::Flat,
+                                });
+                            let binding = crate::Binding::Location {
+                                location,
+                                interpolation,
+                                sampling: None,
+                                blend_src: None,
+                                per_primitive: false,
+                            };
+                            location += 1;
+                            binding
+                        }
+                    };
+
+                    self.arg_type_walker(member.name, binding, member_pointer, member.ty, f)?
                 }
             }
-            ref inner => {
-                let mut leaf_binding = binding.clone();
-                leaf_binding.apply_default_interpolation(inner);
-                if let crate::Binding::Location {
-                    ref mut interpolation,
-                    ref mut sampling,
-                    ..
-                } = leaf_binding
-                {
-                    // `centroid` and `sample` have no effect on a flat value.
-                    if *interpolation.get_or_insert(crate::Interpolation::Flat)
-                        == crate::Interpolation::Flat
-                    {
-                        *sampling = None;
-                    }
-                }
-                let locations = match *inner {
-                    TypeInner::Vector {
-                        size: crate::VectorSize::Tri | crate::VectorSize::Quad,
-                        scalar: Scalar::F64,
-                    } => 2,
-                    _ => 1,
-                };
-                f(self, name, pointer, ty, leaf_binding);
-                if let crate::Binding::Location {
-                    ref mut location, ..
-                } = *binding
-                {
-                    *location = location.checked_add(locations).ok_or_else(|| Error {
-                        kind: ErrorKind::SemanticError("interface location overflow".into()),
-                        meta: self.module.types.get_span(ty),
-                    })?;
-                }
-            }
+            _ => f(self, name, pointer, ty, binding),
         }
 
         Ok(())

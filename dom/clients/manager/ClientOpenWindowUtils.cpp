@@ -455,8 +455,27 @@ RefPtr<ClientOpPromise> ClientOpenWindow(
   RefPtr<ClientOpPromise::Private> promise =
       new ClientOpPromise::Private(__func__);
 
-  nsCOMPtr<nsIURI> uri = aArgs.uri().get();
-  nsCOMPtr<nsIURI> baseURI = aArgs.baseURI().get();
+  // [[1. Let url be the result of parsing url with entry settings object's API
+  //   base URL.]]
+  nsCOMPtr<nsIURI> baseURI;
+  nsresult rv = NS_NewURI(getter_AddRefs(baseURI), aArgs.baseURL());
+  if (NS_WARN_IF(NS_FAILED(rv))) {
+    nsPrintfCString err("Invalid base URL \"%s\"", aArgs.baseURL().get());
+    CopyableErrorResult errResult;
+    errResult.ThrowTypeError(err);
+    promise->Reject(errResult, __func__);
+    return promise;
+  }
+
+  nsCOMPtr<nsIURI> uri;
+  rv = NS_NewURI(getter_AddRefs(uri), aArgs.url(), nullptr, baseURI);
+  if (NS_WARN_IF(NS_FAILED(rv))) {
+    nsPrintfCString err("Invalid URL \"%s\"", aArgs.url().get());
+    CopyableErrorResult errResult;
+    errResult.ThrowTypeError(err);
+    promise->Reject(errResult, __func__);
+    return promise;
+  }
 
   auto principalOrErr = PrincipalInfoToPrincipal(aArgs.principalInfo());
   if (NS_WARN_IF(principalOrErr.isErr())) {
@@ -468,27 +487,20 @@ RefPtr<ClientOpPromise> ClientOpenWindow(
   nsCOMPtr<nsIPrincipal> principal = principalOrErr.unwrap();
   MOZ_DIAGNOSTIC_ASSERT(principal);
 
-  nsresult rv = nsContentUtils::GetSecurityManager()->CheckLoadURIWithPrincipal(
+  rv = nsContentUtils::GetSecurityManager()->CheckLoadURIWithPrincipal(
       principal, uri, nsIScriptSecurityManager::DONT_REPORT_ERRORS, 0);
   if (NS_FAILED(rv)) {
-    nsPrintfCString err("Opening \"%s\" is not allowed",
-                        uri->GetSpecOrDefault().get());
+    nsPrintfCString err("Opening \"%s\" is not allowed", aArgs.url().get());
     CopyableErrorResult errResult;
     errResult.ThrowTypeError(err);
     promise->Reject(errResult, __func__);
     return promise;
   }
 
+  nsCOMPtr<nsIContentSecurityPolicy> csp;
   nsCOMPtr<PolicyContainer> policyContainer;
   if (aArgs.cspInfo().isSome()) {
-    auto cspOrErr = CSPInfoToCSP(aArgs.cspInfo().ref(), nullptr);
-    if (NS_WARN_IF(cspOrErr.isErr())) {
-      CopyableErrorResult errResult;
-      errResult.ThrowTypeError("Failed to deserialize CSP");
-      promise->Reject(errResult, __func__);
-      return promise;
-    }
-    nsCOMPtr<nsIContentSecurityPolicy> csp = cspOrErr.unwrap();
+    csp = CSPInfoToCSP(aArgs.cspInfo().ref(), nullptr);
     policyContainer = new PolicyContainer();
     PolicyContainer::Cast(policyContainer)->SetCSP(csp);
   }
@@ -513,7 +525,6 @@ RefPtr<ClientOpPromise> ClientOpenWindow(
       NullPrincipal::Create(principal->OriginAttributesRef(), nullPrincipalURI);
   openInfo->mPrincipalToInheritForAboutBlank = std::move(initialPrincipal);
   openInfo->mIsRemote = true;
-  openInfo->mCreationURI = uri;
 
   RefPtr<BrowsingContext> bc;
   IgnoredErrorResult errResult;

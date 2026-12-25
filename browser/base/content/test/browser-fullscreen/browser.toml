@@ -30,8 +30,6 @@ tags = "vertical-tabs"
 
 ["browser_fullscreen_autohide_toolbox_height.js"]
 
-["browser_fullscreen_content_size.js"]
-
 ["browser_fullscreen_context_menu.js"]
 skip-if = [
   "os == 'mac' && os_version == '15.30' && arch == 'aarch64' && debug", # Bug 2034023, see also bug 1853186
@@ -89,8 +87,6 @@ support-files = ["fullscreen.html"]
 skip-if = [
   "os == 'linux' && os_version == '22.04' && arch == 'x86_64' && display == 'wayland' && opt", # Bug 1972541
 ]
-
-["browser_fullscreen_urlbar_focused.js"]
 
 ["browser_fullscreen_warning.js"]
 skip-if = [

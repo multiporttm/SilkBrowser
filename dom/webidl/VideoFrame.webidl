@@ -104,7 +104,7 @@ dictionary VideoFrameCopyToOptions {
   DOMRectInit rect;
   sequence<PlaneLayout> layout;
   VideoPixelFormat format;
-  PredefinedColorSpace colorSpace = "srgb";
+  PredefinedColorSpace colorSpace;
 };
 
 dictionary PlaneLayout {

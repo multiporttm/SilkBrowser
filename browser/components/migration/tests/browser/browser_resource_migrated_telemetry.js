@@ -138,7 +138,7 @@ add_task(async function test_resource_migrated_from_preferences() {
       window,
       "MigrationWizard:Ready"
     );
-    browser.contentDocument.getElementById("data-migration").click();
+    browser.contentWindow.gMainPane.showMigrationWizardDialog();
     await wizardReady;
 
     let wizard = browser.contentDocument.querySelector("migration-wizard");

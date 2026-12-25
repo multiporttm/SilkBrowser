@@ -14,6 +14,6 @@ impl PeUnwinding for ArchAarch64 {
         F: FnMut(u64) -> Result<u64, ()>,
         D: core::ops::Deref<Target = [u8]>,
     {
-        Err(PeUnwinderError::UnsupportedArchitecture)
+        Err(PeUnwinderError::Aarch64Unsupported)
     }
 }

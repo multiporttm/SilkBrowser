@@ -6,7 +6,6 @@ package mozilla.components.feature.downloads
 
 import android.Manifest.permission.INTERNET
 import android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -62,8 +61,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 
 @RunWith(AndroidJUnit4::class)
-// Lint reads the stubs and verifications on mocks below as real calls.
-@SuppressLint("CommitTransaction", "QueryPermissionsNeeded")
 class DownloadsFeatureTest {
     private val testDispatcher = StandardTestDispatcher()
 
@@ -2440,8 +2437,6 @@ private fun grantPermissions() {
     grantPermission(INTERNET, WRITE_EXTERNAL_STORAGE)
 }
 
-// Lint reads the stub on the mock below as a real call.
-@SuppressLint("CommitTransaction")
 private fun mockFragmentManager(): FragmentManager {
     val fragmentManager: FragmentManager = mock()
     doReturn(mock<FragmentTransaction>()).`when`(fragmentManager).beginTransaction()

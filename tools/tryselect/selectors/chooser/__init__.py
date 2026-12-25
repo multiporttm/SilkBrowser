@@ -36,6 +36,7 @@ class ChooserParser(BaseTryParser):
     common_groups = ["push", "task"]
     task_configs = [
         "artifact",
+        "browsertime",
         "chemspill-prio",
         "disable-pgo",
         "env",
@@ -50,7 +51,7 @@ class ChooserParser(BaseTryParser):
     ]
 
 
-def run(  # noqa: PLR0913
+def run(
     metrics,
     update=False,
     query=None,

@@ -25,7 +25,7 @@ class WaylandSurfaceLock final {
                               bool aSkipCommit = false);
   ~WaylandSurfaceLock();
 
-  WaylandSurface* GetSurface() const;
+  WaylandSurface* GetWaylandSurface() const;
   void RequestForceCommit() {
 #ifdef MOZ_WAYLAND
     mForceCommit = true;
@@ -33,7 +33,6 @@ class WaylandSurfaceLock final {
   }
 
 #ifdef MOZ_WAYLAND
-  wl_surface* GetWaylandSurface() const { return mSurface; }
   void Commit();
   void CommitAndFlushDisplay();
 #endif

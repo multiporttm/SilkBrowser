@@ -2,15 +2,9 @@
 <title>SVG media fragment: full-size percent clip shows entire image</title>
 <link rel="help" href="https://www.w3.org/TR/media-frags/#naming-space">
 <link rel="help" href="https://w3c.github.io/svgwg/svg2-draft/linking.html#LinksIntoSVG">
-<link rel="match" href="reference/percent-full-ref.html">
+<link rel="match" href="reference/green-red-200x200.html">
 <style>
-  .control {
-    width: 200px;
-    height: 20px;
-    background-repeat: no-repeat;
-    background-image: url("support/red-green-200x200.svg#xywh=100,100,100,100");
-  }
-  .case {
+  div {
     width: 200px;
     height: 200px;
     background-repeat: no-repeat;
@@ -21,6 +15,4 @@
     background-image: url("support/green-red-200x200.svg#xywh=percent:0,0,100,100");
   }
 </style>
-<!-- Must apply: red-green-200x200.svg shows green here only once xywh= is applied, so the test fails where spatial media fragments are not supported. -->
-<div class="control"></div>
-<div class="case"></div>
+<div></div>

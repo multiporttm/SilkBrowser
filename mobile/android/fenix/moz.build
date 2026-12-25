@@ -6,9 +6,6 @@ with Files("**"):
     BUG_COMPONENT = ("Firefox for Android", "General")
     SCHEDULES.exclusive = ["android", "fenix"]
 
-with Files("**/docs/**"):
-    SCHEDULES.exclusive = ["docs"]
-
 with Files("app/src/*/java/org/mozilla/fenix/components/accounts/**"):
     BUG_COMPONENT = ("Firefox for Android", "Accounts and Sync")
 
@@ -137,7 +134,10 @@ with Files(
 ):
     BUG_COMPONENT = ("Firefox for Android", "Toolbar")
 
-with Files("app/src/*/java/org/mozilla/fenix/debugsettings/**"):
+with Files(
+    "app/longfox/**",
+    "app/src/*/java/org/mozilla/fenix/debugsettings/**",
+):
     BUG_COMPONENT = ("Firefox for Android", "Tooling")
 
 with Files("app/src/*/java/org/mozilla/fenix/home/topsites/**"):

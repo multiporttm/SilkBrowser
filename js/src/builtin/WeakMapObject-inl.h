@@ -38,9 +38,13 @@ static MOZ_ALWAYS_INLINE void PreserveReflectorAndAssertValidEntry(
     JSContext* cx, Handle<WeakCollectionObject*> obj, HandleValue key,
     HandleValue value) {
   if (key.isObject()) {
-    // If the key (or the object it wraps) is a DOM reflector, preserve it.
-    JSObject* keyObj = &key.toObject();
-    if (JSObject* delegate = UncheckedUnwrapWithoutExpose(keyObj)) {
+    RootedObject keyObj(cx, &key.toObject());
+
+    // Preserve wrapped native keys to prevent wrapper optimization.
+    MaybePreserveDOMWrapper(cx, keyObj);
+
+    RootedObject delegate(cx, UncheckedUnwrapWithoutExpose(keyObj));
+    if (delegate) {
       MaybePreserveDOMWrapper(cx, delegate);
     }
   }

@@ -403,12 +403,6 @@ nsFocusManager::GetFocusedContentBrowsingContext(
 }
 
 NS_IMETHODIMP
-nsFocusManager::GetReservedFocusActionIdCount(uint64_t* aCount) {
-  *aCount = sFocusActionCounter;
-  return NS_OK;
-}
-
-NS_IMETHODIMP
 nsFocusManager::GetActiveContentBrowsingContext(
     BrowsingContext** aBrowsingContext) {
   MOZ_DIAGNOSTIC_ASSERT(
@@ -463,8 +457,7 @@ nsresult nsFocusManager::SetFocusedWindowWithCallerType(
                                 ? existingActionId.value()
                                 : sInstance->GenerateFocusActionId();
   if (rootWindow) {
-    LazyFocusActionId lazyActionId(actionId);
-    RaiseWindow(rootWindow, aCallerType, lazyActionId);
+    RaiseWindow(rootWindow, aCallerType, actionId);
   }
 
   LOGFOCUS(("<<SetFocusedWindow end actionid: %" PRIu64 ">>", actionId));
@@ -938,7 +931,7 @@ static void UpdateFocusWithinState(Element* aElement,
                                    bool aGettingFocus) {
   Element* focusedElement = nullptr;
   Document* document = aElement->GetComposedDoc();
-  if (document) {
+  if (aElement && document) {
     if (nsPIDOMWindowOuter* window = document->GetWindow()) {
       focusedElement = window->GetFocusedElement();
     }
@@ -1685,8 +1678,9 @@ void LogWarningFullscreenWindowRaise(Element* aElement) {
 
   // Log to console
   nsAutoString localizedMsg;
-  nsresult rv = nsContentUtils::FormatFluentString(
-      FluentResourceFile::DOM, "dom-fullscreen-exit-window-focus"_ns, {},
+  nsTArray<nsString> params;
+  nsresult rv = nsContentUtils::FormatLocalizedString(
+      PropertiesFile::DOM_PROPERTIES, "FullscreenExitWindowFocus", params,
       localizedMsg);
 
   NS_ENSURE_SUCCESS_VOID(rv);
@@ -2057,11 +2051,10 @@ Maybe<uint64_t> nsFocusManager::SetFocusInner(Element* aNewContent,
         if (XRE_IsParentProcess() || newRootBrowsingContext->IsInProcess()) {
           nsCOMPtr<nsPIDOMWindowOuter> outerWindow =
               newRootBrowsingContext->GetDOMWindow();
-          LazyFocusActionId lazyActionId(actionId);
           RaiseWindow(outerWindow,
                       aFlags & FLAG_NONSYSTEMCALLER ? CallerType::NonSystem
                                                     : CallerType::System,
-                      lazyActionId);
+                      actionId);
         } else {
           mozilla::dom::ContentChild* contentChild =
               mozilla::dom::ContentChild::GetSingleton();
@@ -3245,8 +3238,7 @@ void nsFocusManager::ScrollIntoView(PresShell* aPresShell, nsIContent* aContent,
 }
 
 void nsFocusManager::RaiseWindow(nsPIDOMWindowOuter* aWindow,
-                                 CallerType aCallerType,
-                                 LazyFocusActionId& aActionId) {
+                                 CallerType aCallerType, uint64_t aActionId) {
   // don't raise windows that are already raised or are in the process of
   // being lowered
 
@@ -3259,7 +3251,7 @@ void nsFocusManager::RaiseWindow(nsPIDOMWindowOuter* aWindow,
       if (!mFocusedWindow ||
           !IsSameOrAncestor(aWindow->GetBrowsingContext(),
                             mFocusedWindow->GetBrowsingContext())) {
-        MoveFocusToWindowAfterRaise(aWindow, aActionId.Get());
+        MoveFocusToWindowAfterRaise(aWindow, aActionId);
       }
       return;
     }
@@ -3297,7 +3289,7 @@ void nsFocusManager::RaiseWindow(nsPIDOMWindowOuter* aWindow,
       // in this process to make the focus event that is observable in this
       // process fire in the right order relative to mouseup when we are here
       // thanks to a mousedown.
-      WindowRaised(aWindow, aActionId.Get());
+      WindowRaised(aWindow, aActionId);
     }
   }
 
@@ -4660,20 +4652,6 @@ static Maybe<nsresult> MaybeDelegateToRemoteFrame(nsIContent* aContent,
   return Nothing();
 }
 
-static nsIContent* GetNextContentInTopLevelScope(nsIContent* aStartContent,
-                                                 bool aForward) {
-  MOZ_ASSERT(aStartContent);
-  MOZ_ASSERT(!FindScopeOwner(aStartContent));
-
-  nsIContent* resultContent =
-      aForward ? aStartContent->GetNextNode() : aStartContent->GetPrevNode();
-  while (resultContent && FindScopeOwner(resultContent)) {
-    resultContent =
-        aForward ? resultContent->GetNextNode() : resultContent->GetPrevNode();
-  }
-  return resultContent;
-}
-
 nsresult nsFocusManager::GetNextTabbableContent(
     PresShell* aPresShell, nsIContent* aRootContent,
     nsIContent* aOriginalStartContent, nsIContent* aStartContent, bool aForward,
@@ -4751,23 +4729,23 @@ nsresult nsFocusManager::GetNextTabbableContent(
         return NS_OK;
       }
 
-      // look for the next or previous content node that is owned by document in
-      // tree order
-      iterStartContent =
-          GetNextContentInTopLevelScope(iterStartContent, aForward);
+      // look for the next or previous content node in tree order
+      iterStartContent = aForward ? iterStartContent->GetNextNode()
+                                  : iterStartContent->GetPrevNode();
       if (!iterStartContent) {
         break;
       }
 
-      // If it is a scope owner, enter its scope.
-      if (IsScopeOwner(iterStartContent)) {
+      frame = nsLayoutUtils::GetPrimaryOrAreaImageFrame(iterStartContent);
+      // Host without frame, enter its scope.
+      if (!frame && IsScopeOwner(iterStartContent)) {
         int32_t tabIndex = ScopeOwnerTabIndexValue(iterStartContent);
         if (tabIndex >= 0 &&
             (aIgnoreTabIndex || aCurrentTabIndex == tabIndex)) {
           nsIContent* contentToFocus = GetNextTabbableContentInScope(
               iterStartContent, iterStartContent, aOriginalStartContent,
               aForward, aForward ? 1 : 0, aIgnoreTabIndex,
-              aForDocumentNavigation, aNavigateByKey, false /* aSkipOwner */,
+              aForDocumentNavigation, aNavigateByKey, true /* aSkipOwner */,
               aReachedToEndForDocumentNavigation);
           if (contentToFocus) {
             if (auto rv = MaybeDelegateToRemoteFrame(contentToFocus,
@@ -4780,8 +4758,6 @@ nsresult nsFocusManager::GetNextTabbableContent(
           }
         }
       }
-
-      frame = nsLayoutUtils::GetPrimaryOrAreaImageFrame(iterStartContent);
       // we've already skipped over the initial focused content, so we
       // don't want to traverse frames.
       getNextFrame = false;
@@ -5748,20 +5724,21 @@ void nsFocusManager::InsertNewFocusActionId(uint64_t aActionId) {
   mPendingFocusedBrowsingContextActions.AppendElement(aActionId);
 }
 
-// Removes the content-initiated actions among the first aUntil elements of
-// aPendingActions, preserving the order of the remaining ones. This is done in
-// a single pass to avoid quadratic behavior when there are many pending
-// content-initiated actions.
 static void RemoveContentInitiatedActionsUntil(
     nsTArray<uint64_t>& aPendingActions,
     nsTArray<uint64_t>::index_type aUntil) {
-  MOZ_ASSERT(aUntil <= aPendingActions.Length());
-  uint64_t* begin = aPendingActions.Elements();
-  uint64_t* end = begin + aUntil;
-  uint64_t* newEnd = std::remove_if(begin, end, [](uint64_t aActionId) {
-    return std::get<0>(nsContentUtils::SplitProcessSpecificId(aActionId)) != 0;
-  });
-  aPendingActions.RemoveElementsAt(newEnd - begin, end - newEnd);
+  nsTArray<uint64_t>::index_type i = 0;
+  while (i < aUntil) {
+    auto [actionProc, actionId] =
+        nsContentUtils::SplitProcessSpecificId(aPendingActions[i]);
+    (void)actionId;
+    if (actionProc) {
+      aPendingActions.RemoveElementAt(i);
+      --aUntil;
+      continue;
+    }
+    ++i;
+  }
 }
 
 bool nsFocusManager::ProcessPendingActiveBrowsingContextActionId(

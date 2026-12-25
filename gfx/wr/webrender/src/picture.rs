@@ -690,7 +690,6 @@ impl PictureInstance {
         data_stores: &DataStores,
         scratch: &mut PrimitiveScratchBuffer,
         tile_caches: &mut FastHashMap<SliceId, Box<TileCacheInstance>>,
-        prim_coverage_rect: Option<PictureRect>,
     ) -> Option<(PictureContext, PictureState, storage::Index<PictureScratch>)> {
         let mut picture_scratch = PictureScratch::empty();
 
@@ -746,16 +745,6 @@ impl PictureInstance {
 
                 let max_surface_size = frame_context.max_surface_size() as f32;
 
-                // Snapshots are sampled as textures and backdrop chains are
-                // captured separately, so neither can rely on the picture
-                // primitive's visible area.
-                let in_backdrop_chain = frame_state.surfaces[raster_config.surface_index.0].in_backdrop_chain;
-                let prim_coverage_rect = if self.snapshot.is_some() || in_backdrop_chain {
-                    None
-                } else {
-                    prim_coverage_rect
-                };
-
                 let surface_rects = match get_surface_rects(
                     raster_config.surface_index,
                     &raster_config.composite_mode,
@@ -764,7 +753,6 @@ impl PictureInstance {
                     frame_context.spatial_tree,
                     max_surface_size,
                     force_scissor_rect,
-                    prim_coverage_rect,
                 ) {
                     Some(rects) => rects,
                     None => return None,
@@ -896,10 +884,6 @@ impl PictureInstance {
             frame_state.surface_builder.pop_surface(
                 frame_state.rg_builder,
             );
-        }
-
-        if let Some(snapshot) = self.snapshot {
-            frame_state.pending_snapshots.remove(&snapshot.key.as_image());
         }
 
         if let Picture3DContext::In { root_data: Some(ref mut list), plane_splitter_index, ancestor_index, .. } = self.context_3d {
@@ -1890,6 +1874,17 @@ fn prepare_tiled_picture_surface(
                     .map_to_device_rect(&tile.cached_surface.local_dirty_rect),
             );
 
+            // Update the device dirty rect
+            let device_dirty_rect = map_pic_to_device
+                .map(&tile.cached_surface.local_dirty_rect)
+                .expect("bug");
+
+            let device_rect = tile.device_tile_rect.round();
+            tile.device_dirty_rect = device_dirty_rect
+                .round_out()
+                .intersection(&device_rect)
+                .unwrap_or_else(DeviceRect::zero);
+
             if tile.cached_surface.is_valid {
                 if frame_context.fb_config.testing {
                     debug_info.add_tile(
@@ -2392,11 +2387,6 @@ pub fn prepare_picture_clips(
 
         // Collect the source clips, also add image-mask dependencies as needed
         let mut source_clips = QuadClipStack::new();
-        let (source_raster_spatial_node_index, source_device_pixel_scale) = {
-            let pic_task = frame_state.rg_builder.get_task(parent_task_id);
-            let RenderTaskKind::Picture(info) = &pic_task.kind else { unreachable!() };
-            (info.raster_spatial_node_index, info.device_pixel_scale)
-        };
         for instance in source_masks {
             let clip_instance = frame_state.clip_store.get_instance_from_range(&clip_chain.clips_range, instance);
 
@@ -2412,11 +2402,6 @@ pub fn prepare_picture_clips(
                 clip_instance,
                 clips,
                 frame_context.dl_stores,
-                source_raster_spatial_node_index,
-                source_device_pixel_scale,
-                frame_context.spatial_tree,
-                frame_state.stroked_paths,
-                false,
             );
         }
 
@@ -2455,23 +2440,9 @@ pub fn prepare_picture_clips(
         let mut target_clips = QuadClipStack::new();
         let dest = if use_quads { &mut *composite_target_clips } else { &mut target_clips };
 
-        let target_surface = &frame_state.surfaces[pic_context.surface_index.0];
-        let target_raster_spatial_node_index = target_surface.raster_spatial_node_index;
-        let target_device_pixel_scale = target_surface.device_pixel_scale;
-
         for instance in target_masks {
             let clip_instance = frame_state.clip_store.get_instance_from_range(&clip_chain.clips_range, instance);
-            frame_state.clip_store.push_quad_clip(
-                dest,
-                clip_instance,
-                clips,
-                frame_context.dl_stores,
-                target_raster_spatial_node_index,
-                target_device_pixel_scale,
-                frame_context.spatial_tree,
-                frame_state.stroked_paths,
-                false,
-            );
+            frame_state.clip_store.push_quad_clip(dest, clip_instance, clips, frame_context.dl_stores);
         }
 
         if !use_quads {
@@ -2648,14 +2619,7 @@ pub fn prepare_picture_primitive(
         .expect("bug: no render task for composited picture");
 
     let surface = &frame_state.surfaces[raster_config.surface_index.0];
-    let mut pic_local_rect = raster_config.composite_mode.get_rect(surface, None);
-    if let PictureCompositeMode::SVGFEGraph(..) = raster_config.composite_mode {
-        // The filter graph's output uv rect spans the device-rounded prim
-        // subregion (see RenderTask::new_svg_filter_graph), so the pattern rect
-        // has to be the same rounded rect for samples to land on texel centers.
-        let device_rect = surface.map_to_device_rect(&pic_local_rect.cast_unit()).round();
-        pic_local_rect = surface.device_to_picture_rect(&device_rect).cast_unit();
-    }
+    let pic_local_rect = raster_config.composite_mode.get_rect(surface, None);
     let surface_spatial_node_index = surface.surface_spatial_node_index;
     let is_same_coord_system = surface_spatial_node_index == surface.raster_spatial_node_index;
 
@@ -2961,7 +2925,6 @@ fn test_large_surface_scale_1() {
         &spatial_tree,
         MAX_SURFACE_SIZE as f32,
         false,
-        None,
     );
 }
 
@@ -3084,7 +3047,6 @@ fn test_drop_filter_dirty_region_outside_prim() {
         &spatial_tree,
         MAX_SURFACE_SIZE as f32,
         false,
-        None,
     ).expect("No surface rect");
     assert_eq!(info.task_size, DeviceIntSize::new(1200, 900));
 
@@ -3101,7 +3063,6 @@ fn test_drop_filter_dirty_region_outside_prim() {
         &spatial_tree,
         MAX_SURFACE_SIZE as f32,
         false,
-        None,
     ).expect("No surface rect");
     assert_eq!(info.task_size, DeviceIntSize::new(432, 578));
 }
@@ -3209,7 +3170,6 @@ fn test_drop_filter_partial_dirty_content_inflate() {
         &spatial_tree,
         MAX_SURFACE_SIZE as f32,
         false,
-        None,
     ).expect("No surface rect");
 
     // With the fix, the image-content side of required_local_rect is inflated

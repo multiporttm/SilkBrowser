@@ -10,11 +10,10 @@
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkScalar.h"
 #include "include/core/SkTypes.h"
+#include "src/base/SkUTF.h"
 #include "src/core/SkAdvancedTypefaceMetrics.h"
 #include "src/core/SkStrikeSpec.h"
 #include "src/core/SkTHash.h"
-#include "src/core/SkUTF.h"
-#include "src/partition_alloc/raw_ptr.h"
 #include "src/pdf/SkPDFGlyphUse.h"
 #include "src/pdf/SkPDFTypes.h"
 
@@ -24,9 +23,9 @@
 class SkDescriptor;
 class SkFont;
 class SkGlyph;
+class SkPaint;
 class SkPDFDocument;
 class SkPDFFont;
-class SkPaint;
 class SkString;
 class SkTypeface;
 
@@ -48,7 +47,7 @@ public:
     const SkPDFStrikeSpec fPath;
     const SkPDFStrikeSpec fImage;
     const bool fHasMaskFilter;
-    raw_ptr<SkPDFDocument> fDoc;
+    SkPDFDocument* fDoc;
     skia_private::THashMap<SkGlyphID, SkPDFFont> fFontMap;
 
     /** Get the font resource for the glyph.
@@ -145,7 +144,7 @@ public:
     const SkPDFStrike& strike() const { return *fStrike; }
 
 private:
-    raw_ptr<const SkPDFStrike> fStrike;
+    const SkPDFStrike* fStrike;
     SkPDFGlyphUse fGlyphUsage;
     SkPDFIndirectReference fIndirectReference;
     SkAdvancedTypefaceMetrics::FontType fFontType;

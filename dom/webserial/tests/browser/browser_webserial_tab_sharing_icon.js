@@ -165,7 +165,7 @@ add_task(async function testWebRTCSharingTakesPriority() {
   });
   await closePort(browser);
   await TestUtils.waitForCondition(
-    () => !browser.sharingState.serial,
+    () => !browser._sharingState.serial,
     "Serial sharing state should be cleared"
   );
   is(

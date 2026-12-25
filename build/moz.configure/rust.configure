@@ -51,6 +51,7 @@ def unwrap_rustup(prog, name):
     # "+stable" file. We'll examine the error output to try and distinguish
     # between failing rustup and failing rustc.
     @depends(prog, dependable(name))
+    @imports(_from="__builtin__", _import="open")
     @imports("os")
     def unwrap(prog, name):
         if not prog:
@@ -925,7 +926,6 @@ set_config("RUST_SANCOV_FLAGS", rust_sancov_flags)
     moz_pgo_rust,
     enable_profile_generate,
     enable_profile_use,
-    cs_profile_generate,
     pgo_flags.gen_cflags,
     pgo_profile_path,
     c_compiler,
@@ -936,7 +936,6 @@ def rust_pgo_flags(
     moz_pgo_rust,
     profile_generate,
     profile_use,
-    cs_generate,
     gen_cflags,
     profile_path,
     c_compiler,
@@ -945,10 +944,6 @@ def rust_pgo_flags(
 ):
     if not moz_pgo_rust:
         return []
-    # rustc doesn't do context-sensitive instrumentation, but with
-    # cross-language LTO, the Rust code gets it in the LTO backend.
-    if cs_generate:
-        return ["-C", f"profile-use={profile_path}"]
     if profile_generate:
         flags = ["-C", f"profile-generate={build_environment.topobjdir}"]
         # Disable value profiling when:
@@ -990,14 +985,7 @@ def rust_pgo_cflags(profile_generate, profile_use, gen_cflags, use_cflags):
         flags = list(use_cflags or [])
     else:
         return []
-    return [
-        f
-        for f in flags
-        if not f.removeprefix("/clang:").startswith((
-            "-fprofile-generate",
-            "-fcs-profile-generate",
-        ))
-    ]
+    return [f for f in flags if not f.startswith("-fprofile-generate")]
 
 
 set_config("RUST_PGO_CFLAGS", rust_pgo_cflags)
@@ -1202,7 +1190,6 @@ def cargo_ldflags_filter_out(sanitizers):
         "ExceptionHandling",
         "-fprofile-%",
         "-Wl,--build-id=uuid",
-        "-Wl,-plugin-opt=-moz-force-full-lto=1",
     ]
     program = []
     if "-Zsanitizer=thread" in sanitizers:

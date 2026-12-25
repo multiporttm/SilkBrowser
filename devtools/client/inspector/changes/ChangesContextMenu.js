@@ -12,7 +12,7 @@ loader.lazyRequireGetter(
 );
 
 const {
-  getAttributes,
+  getStr,
 } = require("resource://devtools/client/inspector/changes/utils/l10n.js");
 
 /**
@@ -20,7 +20,7 @@ const {
  */
 class ChangesContextMenu extends Menu {
   constructor(config = {}) {
-    super(config);
+    super({ ...config, accesskeyConflictsBug: 2073896 });
     this.onCopy = config.onCopy;
     this.onCopyAllChanges = config.onCopyAllChanges;
     this.onCopyDeclaration = config.onCopyDeclaration;
@@ -46,7 +46,8 @@ class ChangesContextMenu extends Menu {
     // Copy option
     const menuitemCopy = new MenuItem({
       id: "changes-contextmenu-copy",
-      ...getAttributes("changes-context-menu-copy"),
+      label: getStr("changes.contextmenu.copy"),
+      accesskey: getStr("changes.contextmenu.copy.accessKey"),
       click: this.onCopy,
       disabled: !this._hasTextSelected(),
     });
@@ -61,7 +62,7 @@ class ChangesContextMenu extends Menu {
       this.append(
         new MenuItem({
           id: "changes-contextmenu-copy-rule",
-          ...getAttributes("changes-context-menu-copy-rule2"),
+          label: getStr("changes.contextmenu.copyRule"),
           click: () => this.onCopyRule(ruleId, true),
         })
       );
@@ -70,7 +71,7 @@ class ChangesContextMenu extends Menu {
       this.append(
         new MenuItem({
           id: "changes-contextmenu-copy-declaration",
-          ...getAttributes("changes-context-menu-copy-declaration2"),
+          label: getStr("changes.contextmenu.copyDeclaration"),
           click: () => this.onCopyDeclaration(declEl),
           visible: !!declEl,
         })
@@ -86,7 +87,8 @@ class ChangesContextMenu extends Menu {
     // Select All option
     const menuitemSelectAll = new MenuItem({
       id: "changes-contextmenu-select-all",
-      ...getAttributes("changes-context-menu-select-all"),
+      label: getStr("changes.contextmenu.selectAll"),
+      accesskey: getStr("changes.contextmenu.selectAll.accessKey"),
       click: this.onSelectAll,
     });
     this.append(menuitemSelectAll);

@@ -12,10 +12,8 @@ import {
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  AutofillDataTypes:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs",
-  AutofillTelemetry:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillTelemetry.sys.mjs",
+  AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
+  AutofillTelemetry: "resource://gre/modules/shared/AutofillTelemetry.sys.mjs",
   formAutofillStorage: "resource://autofill/FormAutofillStorage.sys.mjs",
   MIGRATION_SAFE_POINT_TOPIC: "resource://autofill/FormAutofillStorage.sys.mjs",
 });

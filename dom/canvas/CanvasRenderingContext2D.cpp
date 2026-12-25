@@ -108,7 +108,6 @@
 #include "nsIFrame.h"
 #include "nsIInterfaceRequestorUtils.h"
 #include "nsIMemoryReporter.h"
-#include "nsImageRenderer.h"
 #include "nsLayoutUtils.h"
 #include "nsMathUtils.h"
 #include "nsPIDOMWindow.h"
@@ -1664,6 +1663,16 @@ void CanvasRenderingContext2D::RestoreClipsAndTransformToTarget() {
   // Restore clips and transform.
   mTarget->SetTransform(Matrix());
 
+  if (mTarget->GetBackendType() == gfx::BackendType::CAIRO) {
+    // Cairo doesn't play well with huge clips. When given a very big clip it
+    // will try to allocate big mask surface without taking the target
+    // size into account which can cause OOM. See bug 1034593.
+    // This limits the clip extents to the size of the canvas.
+    // A fix in Cairo would probably be preferable, but requires somewhat
+    // invasive changes.
+    mTarget->PushClipRect(gfx::Rect(0, 0, mWidth, mHeight));
+  }
+
   for (auto& style : mStyleStack) {
     for (auto& clipOrTransform : style.clipsAndTransforms) {
       if (clipOrTransform.IsClip()) {
@@ -2236,6 +2245,13 @@ void CanvasRenderingContext2D::ReturnTarget(bool aForceReset) {
             mTarget->PopClip();
           }
         }
+      }
+
+      if (mTarget->GetBackendType() == gfx::BackendType::CAIRO) {
+        // With the cairo backend we pushed an extra clip rect which we have to
+        // balance out here. See the comment in
+        // RestoreClipsAndTransformToTarget.
+        mTarget->PopClip();
       }
 
       mTarget->SetTransform(Matrix());
@@ -3306,7 +3322,9 @@ class CanvasUserSpaceMetrics final : public UserSpaceMetricsWithSize {
 };
 
 void CanvasRenderingContext2D::UpdateFilter(bool aFlushIfNeeded) {
-  const bool writeOnly = IsWriteOnly();
+  const bool writeOnly = IsWriteOnly() ||
+                         (mCanvasElement && mCanvasElement->IsWriteOnly()) ||
+                         (mOffscreenCanvas && mOffscreenCanvas->IsWriteOnly());
 
   RefPtr<PresShell> presShell = GetPresShell();
   if (!mOffscreenCanvas && (!presShell || presShell->IsDestroying())) {
@@ -5981,14 +5999,6 @@ bool ValidSurfaceDescriptorForRemoteCanvas2d(
   switch (sdrd.videoType()) {
     case layers::RemoteDecoderVideoType::Buffer:
       break;
-#ifdef MOZ_WIDGET_ANDROID
-    case layers::RemoteDecoderVideoType::AndroidImageReaderImage:
-      if (!StaticPrefs::
-              gfx_canvas_remote_use_draw_image_fast_path_aimage_reader()) {
-        return false;
-      }
-      break;
-#endif
 #ifdef XP_MACOSX
     case layers::RemoteDecoderVideoType::MacIOSurface: {
       break;
@@ -6101,49 +6111,6 @@ bool CanvasRenderingContext2D::MaybeAccelerateForDrawImage(
     mBufferNeedsClear = false;
   }
   return true;
-}
-
-// Returns the concrete object size of aImage, as resolved by the CSS default
-// sizing algorithm with no specified size and the given default object size.
-// Any natural dimensions that the image has are returned unmodified.
-// https://drafts.csswg.org/css-images-3/#default-sizing
-static CSSIntSize ComputeConcreteObjectSizeForImage(
-    imgIContainer* aImage, const image::Resolution& aResolution,
-    const CSSIntSize& aDefaultObjectSize) {
-  CSSIntSize imageSize;
-  AspectRatio imageRatio;
-  bool gotWidth, gotHeight;
-  nsLayoutUtils::ComputeSizeForDrawing(aImage, aResolution, imageSize,
-                                       imageRatio, gotWidth, gotHeight);
-  if (gotWidth && gotHeight) {
-    return imageSize;
-  }
-
-  // We're missing at least one natural dimension. The rest of this function
-  // figures out what value(s) to use.
-  CSSSizeOrRatio intrinsicSize;
-  intrinsicSize.mRatio = imageRatio;
-  if (gotWidth) {
-    intrinsicSize.SetWidth(CSSPixel::ToAppUnits(imageSize.width));
-  }
-  if (gotHeight) {
-    intrinsicSize.SetHeight(CSSPixel::ToAppUnits(imageSize.height));
-  }
-
-  CSSIntSize concreteSize =
-      CSSPixel::FromAppUnitsRounded(nsImageRenderer::ComputeConcreteSize(
-          CSSSizeOrRatio(), intrinsicSize,
-          CSSPixel::ToAppUnits(aDefaultObjectSize)));
-  // Ensure that any natural dimensions get returned unmodified. (Likely
-  // concreteSize will have them intact already, but huge values may not
-  // faithfully survive the round trip to/from app units.)
-  if (gotWidth) {
-    concreteSize.width = imageSize.width;
-  }
-  if (gotHeight) {
-    concreteSize.height = imageSize.height;
-  }
-  return concreteSize;
 }
 
 void CanvasRenderingContext2D::DrawImage(const CanvasImageSource& aImage,
@@ -6341,28 +6308,6 @@ void CanvasRenderingContext2D::DrawImage(const CanvasImageSource& aImage,
       }
     } else {
       drawInfo = res.mDrawInfo;
-      if (drawInfo.mImgContainer &&
-          drawInfo.mImgContainer->GetType() == imgIContainer::TYPE_VECTOR &&
-          (res.mUsedFallbackWidth || res.mUsedFallbackHeight)) {
-        // Per spec, an image without natural dimensions (i.e. an SVG
-        // image without a definite width/height) uses its concrete
-        // object size, which must be resolved with the "default
-        // object size" being the size of the output bitmap (i.e.
-        // our mWidth and mHeight).
-        // https://html.spec.whatwg.org/multipage/canvas.html#drawing-images
-        gfx::IntSize concreteSize =
-            ComputeConcreteObjectSizeForImage(
-                drawInfo.mImgContainer, drawInfo.mImgContainer->GetResolution(),
-                CSSIntSize(mWidth, mHeight))
-                .ToUnknownSize();
-        MOZ_ASSERT(
-            res.mUsedFallbackWidth || concreteSize.width == res.mSize.width,
-            "concrete width should match the image's natural width");
-        MOZ_ASSERT(
-            res.mUsedFallbackHeight || concreteSize.height == res.mSize.height,
-            "concrete height should match the image's natural height");
-        imgSize = intrinsicImgSize = concreteSize;
-      }
     }
   }
 
@@ -6885,7 +6830,7 @@ already_AddRefed<ImageData> CanvasRenderingContext2D::GetImageData(
 
   // Check only if we have a canvas element; if we were created with a docshell,
   // then it's special internal use.
-  if (IsWriteOnly(false /* aCheckCanvas */) ||
+  if (IsWriteOnly() ||
       (mCanvasElement && !mCanvasElement->CallerCanRead(aSubjectPrincipal)) ||
       (mOffscreenCanvas &&
        !mOffscreenCanvas->CallerCanRead(aSubjectPrincipal))) {

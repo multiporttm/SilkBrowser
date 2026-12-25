@@ -94,12 +94,7 @@ private data class MenuStatus(
 
 private fun MenuStatus.toMenuGroups(): List<MenuItemsGroup> =
     listOf(
-            MenuItemsGroup.Grid(
-                id = NAVIGATION_GROUP_ID,
-                items = navigationItems(),
-                isSticky = true,
-                showTitles = false,
-            ),
+            MenuItemsGroup.Grid(id = NAVIGATION_GROUP_ID, items = navigationItems(), isSticky = true),
             MenuItemsGroup.Row(id = SHORTCUTS_GROUP_ID, items = listOfNotNull(shortcutItem())),
             MenuItemsGroup.Row(
                 id = WEBPAGE_GROUP_ID,

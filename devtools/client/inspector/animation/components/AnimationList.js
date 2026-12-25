@@ -53,7 +53,6 @@ class AnimationList extends PureComponent {
       },
       animations.map((animation, index) =>
         AnimationItem({
-          key: animation.actorID,
           animation,
           dispatch,
           getAnimatedPropertyMap,

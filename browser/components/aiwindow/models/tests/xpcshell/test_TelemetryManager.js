@@ -61,21 +61,24 @@ add_task(async function test_scheduler_first_run_processes_conversation() {
 
   sb.stub(ChatStore, "getConversationsForTelemetry").resolves([
     {
-      type: "chat",
-      event: "endOfConversation",
       convId: "c1",
       modelId: "model",
       telemetryJobs: { wasSuccessful: 5 },
       telemetryProbs: { wasSuccessful: 0.5 },
-      promptsCompleted: {},
       uniformSamplingProbability: 0.1,
     },
   ]);
   sb.stub(ChatStore, "findConversationById").resolves(conv);
   const markSpy = sb.stub(ChatStore, "markLLMTelemetryProcessed").resolves();
   const runStub = sb
-    .stub(TelemetryEngine.prototype, "buildTelemetryJobs")
-    .resolves([]);
+    .stub(TelemetryEngine.prototype, "runTelemetryByName")
+    .resolves([
+      {
+        telemetry_name: "wasSuccessful",
+        result: { wasSuccessful: "yes" },
+        telemetry_version: 1,
+      },
+    ]);
 
   const scheduler = TelemetryScheduler.maybeInit();
   try {
@@ -84,23 +87,10 @@ add_task(async function test_scheduler_first_run_processes_conversation() {
       "scheduler marked the conversation as processed"
     );
 
-    const [data, options] = runStub.firstCall.args;
-    Assert.equal(
-      data,
-      conv,
-      "buildTelemetryJobs receives the loaded conversation"
-    );
     Assert.deepEqual(
-      options,
-      {
-        type: "chat",
-        event: "endOfConversation",
-        telemetryNames: ["wasSuccessful"],
-        samplingProbabilities: { wasSuccessful: 0.5 },
-        triggers: [],
-        model: "model",
-      },
-      "buildTelemetryJobs receives the job names, probabilities and model from the record"
+      runStub.firstCall.args[0],
+      ["wasSuccessful"],
+      "runTelemetryByName receives the telemetry-job names from the record"
     );
     Assert.equal(
       markSpy.firstCall.args[0],
@@ -142,7 +132,7 @@ add_task(async function test_destroy_stops_midloop_processing() {
       return { id, currentTurnIndex: () => 0 };
     });
   sb.stub(ChatStore, "markLLMTelemetryProcessed").resolves();
-  sb.stub(TelemetryEngine.prototype, "buildTelemetryJobs").resolves([]);
+  sb.stub(TelemetryEngine.prototype, "runTelemetryByName").resolves([]);
 
   scheduler = TelemetryScheduler.maybeInit();
   try {

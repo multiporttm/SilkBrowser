@@ -337,11 +337,15 @@ void MacroAssemblerARM::ma_nop() { as_nop(); }
 BufferOffset MacroAssemblerARM::ma_movPatchable(Imm32 imm_, Register dest,
                                                 Assembler::Condition c) {
   int32_t imm = imm_.value;
-  AutoForbidPoolsAndNops afp(this,
-                             /* max number of instructions in scope = */ 2);
-  BufferOffset offset = as_movw(dest, Imm16(imm & 0xffff), c);
-  as_movt(dest, Imm16(imm >> 16 & 0xffff), c);
-  return offset;
+  if (ARMFlags::HasMOVWT()) {
+    AutoForbidPoolsAndNops afp(this,
+                               /* max number of instructions in scope = */ 2);
+    BufferOffset offset = as_movw(dest, Imm16(imm & 0xffff), c);
+    as_movt(dest, Imm16(imm >> 16 & 0xffff), c);
+    return offset;
+  } else {
+    return as_Imm32Pool(dest, imm, c);
+  }
 }
 
 BufferOffset MacroAssemblerARM::ma_movPatchable(ImmPtr imm, Register dest,
@@ -352,22 +356,32 @@ BufferOffset MacroAssemblerARM::ma_movPatchable(ImmPtr imm, Register dest,
 /* static */
 template <class Iter>
 void MacroAssemblerARM::ma_mov_patch(Imm32 imm32, Register dest,
-                                     Assembler::Condition c, Iter iter) {
+                                     Assembler::Condition c, RelocStyle rs,
+                                     Iter iter) {
   // The current instruction must be an actual instruction,
   // not automatically-inserted boilerplate.
   MOZ_ASSERT(iter.cur());
   MOZ_ASSERT(iter.cur() == iter.maybeSkipAutomaticInstructions());
 
   int32_t imm = imm32.value;
-  Assembler::as_movw_patch(dest, Imm16(imm & 0xffff), c, iter.cur());
-  Assembler::as_movt_patch(dest, Imm16(imm >> 16 & 0xffff), c, iter.next());
+  switch (rs) {
+    case L_MOVWT:
+      Assembler::as_movw_patch(dest, Imm16(imm & 0xffff), c, iter.cur());
+      Assembler::as_movt_patch(dest, Imm16(imm >> 16 & 0xffff), c, iter.next());
+      break;
+    case L_LDR:
+      Assembler::WritePoolEntry(iter.cur(), c, imm);
+      break;
+  }
 }
 
 template void MacroAssemblerARM::ma_mov_patch(Imm32 imm32, Register dest,
                                               Assembler::Condition c,
+                                              RelocStyle rs,
                                               InstructionIterator iter);
 template void MacroAssemblerARM::ma_mov_patch(Imm32 imm32, Register dest,
                                               Assembler::Condition c,
+                                              RelocStyle rs,
                                               BufferInstructionIterator iter);
 
 void MacroAssemblerARM::ma_mov(Register src, Register dest, SBit s,
@@ -393,13 +407,20 @@ void MacroAssemblerARM::ma_mov(Imm32 imm, Register dest,
     return;
   }
 
-  // Use movw/movt. movw zero-extends its 16 bit argument, so we can set the
-  // register this way. movt leaves the bottom 16 bits intact, so we always need
-  // a movw.
-  as_movw(dest, Imm16(imm.value & 0xffff), c);
-  if (uint32_t(imm.value) >> 16) {
-    as_movt(dest, Imm16(uint32_t(imm.value) >> 16), c);
+  // Try movw/movt.
+  if (ARMFlags::HasMOVWT()) {
+    // ARMv7 supports movw/movt. movw zero-extends its 16 bit argument,
+    // so we can set the register this way. movt leaves the bottom 16
+    // bits in tact, so we always need a movw.
+    as_movw(dest, Imm16(imm.value & 0xffff), c);
+    if (uint32_t(imm.value) >> 16) {
+      as_movt(dest, Imm16(uint32_t(imm.value) >> 16), c);
+    }
+    return;
   }
+
+  // If we don't have movw/movt, we need a load.
+  as_Imm32Pool(dest, imm.value, c);
 }
 
 void MacroAssemblerARM::ma_mov(ImmWord imm, Register dest,
@@ -789,6 +810,8 @@ Assembler::Condition MacroAssemblerARM::ma_check_mul(Register src1,
                                                      Register dest,
                                                      AutoRegisterScope& scratch,
                                                      Condition cond) {
+  // TODO: this operation is illegal on armv6 and earlier
+  // if src2 == scratch or src2 == dest.
   if (cond == Equal || cond == NotEqual) {
     as_smull(scratch, dest, src1, src2, SetCC);
     return cond;
@@ -1203,9 +1226,21 @@ void MacroAssemblerARM::ma_vpush(VFPRegister r) {
 }
 
 // Barriers
-void MacroAssemblerARM::ma_dmb(BarrierOption option) { as_dmb(option); }
+void MacroAssemblerARM::ma_dmb(BarrierOption option) {
+  if (ARMFlags::HasDMBDSBISB()) {
+    as_dmb(option);
+  } else {
+    as_dmb_trap();
+  }
+}
 
-void MacroAssemblerARM::ma_dsb(BarrierOption option) { as_dsb(option); }
+void MacroAssemblerARM::ma_dsb(BarrierOption option) {
+  if (ARMFlags::HasDMBDSBISB()) {
+    as_dsb(option);
+  } else {
+    as_dsb_trap();
+  }
+}
 
 // Branches when done from within arm-specific code.
 BufferOffset MacroAssemblerARM::ma_b(Label* dest, Assembler::Condition c) {
@@ -1214,6 +1249,11 @@ BufferOffset MacroAssemblerARM::ma_b(Label* dest, Assembler::Condition c) {
 
 void MacroAssemblerARM::ma_bx(Register dest, Assembler::Condition c) {
   as_bx(dest, c);
+}
+
+void MacroAssemblerARM::ma_b(void* target, Assembler::Condition c) {
+  // An immediate pool is used for easier patching.
+  as_Imm32Pool(pc, uint32_t(target), c);
 }
 
 // This is almost NEVER necessary: we'll basically never be calling a label,
@@ -1325,18 +1365,20 @@ static inline uint32_t DoubleLowWord(double d) {
 
 void MacroAssemblerARM::ma_vimm(double value, FloatRegister dest,
                                 Condition cc) {
-  if (DoubleLowWord(value) == 0) {
-    if (DoubleHighWord(value) == 0) {
-      // To zero a register, load 1.0, then execute dN <- dN - dN
-      as_vimm(dest, VFPImm::One, cc);
-      as_vsub(dest, dest, dest, cc);
-      return;
-    }
+  if (ARMFlags::HasVFPv3()) {
+    if (DoubleLowWord(value) == 0) {
+      if (DoubleHighWord(value) == 0) {
+        // To zero a register, load 1.0, then execute dN <- dN - dN
+        as_vimm(dest, VFPImm::One, cc);
+        as_vsub(dest, dest, dest, cc);
+        return;
+      }
 
-    VFPImm enc(DoubleHighWord(value));
-    if (enc.isValid()) {
-      as_vimm(dest, enc, cc);
-      return;
+      VFPImm enc(DoubleHighWord(value));
+      if (enc.isValid()) {
+        as_vimm(dest, enc, cc);
+        return;
+      }
     }
   }
   // Fall back to putting the value in a pool.
@@ -1346,26 +1388,28 @@ void MacroAssemblerARM::ma_vimm(double value, FloatRegister dest,
 void MacroAssemblerARM::ma_vimm_f32(float value, FloatRegister dest,
                                     Condition cc) {
   VFPRegister vd = VFPRegister(dest).singleOverlay();
-  if (IsPositiveZero(value)) {
-    // To zero a register, load 1.0, then execute sN <- sN - sN.
-    as_vimm(vd, VFPImm::One, cc);
-    as_vsub(vd, vd, vd, cc);
-    return;
-  }
-
-  // Note that the vimm immediate float32 instruction encoding differs
-  // from the vimm immediate double encoding, but this difference matches
-  // the difference in the floating point formats, so it is possible to
-  // convert the float32 to a double and then use the double encoding
-  // paths. It is still necessary to firstly check that the double low
-  // word is zero because some float32 numbers set these bits and this can
-  // not be ignored.
-  double doubleValue(value);
-  if (DoubleLowWord(doubleValue) == 0) {
-    VFPImm enc(DoubleHighWord(doubleValue));
-    if (enc.isValid()) {
-      as_vimm(vd, enc, cc);
+  if (ARMFlags::HasVFPv3()) {
+    if (IsPositiveZero(value)) {
+      // To zero a register, load 1.0, then execute sN <- sN - sN.
+      as_vimm(vd, VFPImm::One, cc);
+      as_vsub(vd, vd, vd, cc);
       return;
+    }
+
+    // Note that the vimm immediate float32 instruction encoding differs
+    // from the vimm immediate double encoding, but this difference matches
+    // the difference in the floating point formats, so it is possible to
+    // convert the float32 to a double and then use the double encoding
+    // paths. It is still necessary to firstly check that the double low
+    // word is zero because some float32 numbers set these bits and this can
+    // not be ignored.
+    double doubleValue(value);
+    if (DoubleLowWord(doubleValue) == 0) {
+      VFPImm enc(DoubleHighWord(doubleValue));
+      if (enc.isValid()) {
+        as_vimm(vd, enc, cc);
+        return;
+      }
     }
   }
 
@@ -2836,7 +2880,7 @@ void MacroAssemblerARMCompat::boxNonDouble(JSValueType type, Register src,
     Label upperBitsZeroed;
     as_cmp(src, Imm8(1));
     ma_b(&upperBitsZeroed, Assembler::BelowOrEqual);
-    crash();
+    breakpoint();
     bind(&upperBitsZeroed);
   }
 #endif
@@ -2868,16 +2912,16 @@ void MacroAssemblerARMCompat::boxNonDouble(Register type, Register src,
                     &ok);
   asMasm().branch32(Assembler::Equal, type, Imm32(JSVAL_TYPE_BIGINT), &ok);
   asMasm().branch32(Assembler::Equal, type, Imm32(JSVAL_TYPE_OBJECT), &ok);
-  crash();
+  breakpoint();
   {
     bind(&isNullOrUndefined);
     asMasm().branchTest32(Assembler::Zero, src, src, &ok);
-    crash();
+    breakpoint();
   }
   {
     bind(&isBoolean);
     asMasm().branch32(Assembler::BelowOrEqual, src, Imm32(1), &ok);
-    crash();
+    breakpoint();
   }
   bind(&ok);
 #endif
@@ -3264,11 +3308,11 @@ void MacroAssemblerARM::ma_call(ImmPtr dest) {
   as_blx(CallReg);
 }
 
-void MacroAssemblerARMCompat::resumableBreakpoint() { as_bkpt(); }
+void MacroAssemblerARMCompat::breakpoint() { as_bkpt(); }
 
 void MacroAssemblerARMCompat::crash() {
 #ifdef DEBUG
-  resumableBreakpoint();
+  breakpoint();
 #endif
   as_illegal_trap();
 }
@@ -3279,6 +3323,10 @@ void MacroAssemblerARMCompat::simulatorStop(const char* msg) {
   writeInst(0xefffffff);
   writeInst((int)msg);
 #endif
+}
+
+void MacroAssemblerARMCompat::breakpoint(Condition cc) {
+  ma_ldr(DTRAddr(r12, DtrRegImmShift(r12, LSL, 0, IsDown)), r12, Offset, cc);
 }
 
 void MacroAssemblerARMCompat::checkStackAlignment() {
@@ -4448,16 +4496,18 @@ CodeOffset MacroAssembler::move32WithPatch(Register dest) {
 
 void MacroAssembler::patchMove32(CodeOffset offset, Imm32 n) {
   Register dest;
+  Assembler::RelocStyle rs;
+
   {
     BufferInstructionIterator iter(BufferOffset(offset.offset()), &m_buffer);
-    DebugOnly<const uint32_t*> val = GetPtr32Target(iter, &dest);
+    DebugOnly<const uint32_t*> val = GetPtr32Target(iter, &dest, &rs);
     MOZ_ASSERT(uint32_t((const uint32_t*)val) == uint32_t(-1));
   }
 
   // Patch over actual instructions.
   {
     BufferInstructionIterator iter(BufferOffset(offset.offset()), &m_buffer);
-    MacroAssembler::ma_mov_patch(n, dest, Always, iter);
+    MacroAssembler::ma_mov_patch(n, dest, Always, rs, iter);
   }
 }
 

@@ -245,22 +245,6 @@ async function applyV13(conn, version) {
   await conn.execute("ALTER TABLE llm_telemetry ADD COLUMN triggers BLOB");
 }
 
-// Track which telemetry prompts were already sent for a conversation
-async function applyV14(conn, version) {
-  if (version >= 14) {
-    return;
-  }
-
-  const columns = await getColumns(conn, "llm_telemetry");
-  if (columns.has("prompts_completed")) {
-    return;
-  }
-
-  await conn.execute(
-    "ALTER TABLE llm_telemetry ADD COLUMN prompts_completed BLOB"
-  );
-}
-
 /**
  * Array of migration functions to run in the order they should be run in.
  *
@@ -279,5 +263,4 @@ export const migrations = [
   applyV11,
   applyV12,
   applyV13,
-  applyV14,
 ];

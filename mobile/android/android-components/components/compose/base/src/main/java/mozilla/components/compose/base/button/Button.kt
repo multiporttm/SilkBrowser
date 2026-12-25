@@ -30,11 +30,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
+import mozilla.components.compose.base.theme.acornPrivateColorScheme
+import mozilla.components.compose.base.theme.privateColorPalette
 import mozilla.components.ui.icons.R as iconsR
 
 const val DEFAULT_MAX_LINES = 2
@@ -252,8 +252,8 @@ private fun Boolean.getBorderColor(borderOutline: Color): BorderStroke {
 private fun ButtonPreviewContent() {
     Surface {
         Column(
-            modifier = Modifier.padding(AcornTheme.layout.space.static200),
-            verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static200),
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             FilledButton(
                 text = "Label",
@@ -324,9 +324,20 @@ private fun ButtonPreviewContent() {
 }
 
 @Composable
+@PreviewLightDark
+private fun ButtonPreview() {
+    AcornTheme {
+        ButtonPreviewContent()
+    }
+}
+
+@Composable
 @Preview
-private fun ButtonPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun ButtonPrivatePreview() {
+    AcornTheme(
+        colors = privateColorPalette,
+        colorScheme = acornPrivateColorScheme(),
+    ) {
         ButtonPreviewContent()
     }
 }

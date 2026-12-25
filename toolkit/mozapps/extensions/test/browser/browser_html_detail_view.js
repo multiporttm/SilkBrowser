@@ -237,18 +237,6 @@ async function hasPrivateAllowed(id) {
   return perms.permissions.includes("internal:privateBrowsingAllowed");
 }
 
-// AddonCard.update() hides the private browsing badge, then shows it once its
-// own ExtensionPermissions lookup resolves, which can be after the card's
-// "update" event and after hasPrivateAllowed() resolves.
-async function assertPBBadgeShown(badge, description) {
-  await BrowserTestUtils.waitForMutationCondition(
-    badge,
-    { attributeFilter: ["hidden"] },
-    () => !badge.hidden
-  );
-  ok(!badge.hidden, description);
-}
-
 async function assertBackButtonIsDisabled(win) {
   let backButton = await TestUtils.waitForCondition(async () => {
     let backButton = win.document.querySelector(".back-button");
@@ -1061,7 +1049,10 @@ add_task(async function testPrivateBrowsingExtension() {
   // Check the PB stuff.
   await updated;
 
-  await assertPBBadgeShown(badge, "The PB badge is now shown");
+  // Not sure what better to await here.
+  await TestUtils.waitForCondition(() => !badge.hidden);
+
+  ok(!badge.hidden, "The PB badge is now shown");
   ok(await hasPrivateAllowed(id), "PB is allowed");
   is(
     doc.l10n.getAttributes(name).id,
@@ -1081,8 +1072,8 @@ add_task(async function testPrivateBrowsingExtension() {
   await updated;
 
   // It's still allowed in PB.
-  await assertPBBadgeShown(badge, "The PB badge is shown");
   ok(await hasPrivateAllowed(id), "PB is allowed");
+  ok(!badge.hidden, "The PB badge is shown");
 
   // Disallow PB.
   updated = BrowserTestUtils.waitForEvent(card, "update");
@@ -1097,8 +1088,8 @@ add_task(async function testPrivateBrowsingExtension() {
   allow.click();
   await updated;
 
-  await assertPBBadgeShown(badge, "The PB badge is shown");
-  ok(await hasPrivateAllowed(id), "PB is allowed");
+  ok(!badge.hidden, "The PB badge is hidden");
+  ok(await hasPrivateAllowed(id), "PB is disallowed");
 
   await closeView(win);
   await extension.unload();
@@ -1230,10 +1221,7 @@ add_task(async function testPrivateBrowsingAllowedListView() {
   // The allowed extension should have a badge on load.
   let card = getAddonCard(win, "allowed@mochi.test");
   let badge = card.querySelector(".addon-badge-private-browsing-allowed");
-  await assertPBBadgeShown(
-    badge,
-    "The PB badge is shown for the allowed add-on"
-  );
+  ok(!badge.hidden, "The PB badge is shown for the allowed add-on");
 
   await extension.unload();
   await closeView(win);

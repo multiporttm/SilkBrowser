@@ -45,10 +45,11 @@ skip-if = [
 ["browser_searchbar_new.js"]
 
 ["browser_select.js"]
+skip-if = [
+  "os == 'mac' && os_version == '15.30' && arch == 'aarch64'", # Bug 2034604
+]
 
 ["browser_shadowdom.js"]
-
-["browser_svg.js"]
 
 ["browser_table.js"]
 
@@ -59,8 +60,6 @@ skip-if = [
 ["browser_test_aria_hidden_svg.js"]
 
 ["browser_test_nsIAccessibleDocument_URL.js"]
-
-["browser_unrendered_listener_attribute.js"]
 
 ["browser_view_transition.js"]
 

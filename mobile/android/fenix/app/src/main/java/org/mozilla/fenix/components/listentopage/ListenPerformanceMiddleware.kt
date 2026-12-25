@@ -12,8 +12,8 @@ import kotlinx.coroutines.launch
 import mozilla.components.concept.base.profiler.Profiler
 import mozilla.components.feature.listentopage.ListenAction
 import mozilla.components.feature.listentopage.ListenState
+import mozilla.components.feature.listentopage.PlaybackPhase
 import mozilla.components.feature.listentopage.facts.ListenToPageFacts
-import mozilla.components.feature.listentopage.playback.PlaybackPhase
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
 import mozilla.components.support.base.Component
@@ -56,9 +56,6 @@ class ListenPerformanceMiddleware(
     // Whether the seek being measured had to have its chunk made again, rather than finding it queued.
     private var seekRemade = false
 
-    // Collects useful data while a session is active or null outside a session.
-    @Volatile private var summary: SynthesisSummary? = null
-
     override fun invoke(
         store: Store<ListenState, ListenAction>,
         next: (ListenAction) -> Unit,
@@ -70,68 +67,62 @@ class ListenPerformanceMiddleware(
 
         when (action) {
             // Reading starts as soon as the reader asks to listen, so that is when the wait for audio starts.
-            is ListenAction.User.Session.ListenRequested -> {
-                recordSummary(previous)
-                summary = SynthesisSummary()
+            is ListenAction.Session.ListenRequested -> {
                 seekOrVoiceChangePending = false
                 cancelAll(action)
                 start(
                     markerName = TIME_TO_FIRST_AUDIO,
-                    onEnd = { durationMs ->
-                        ListenToPage.timeToFirstAudio.accumulateSamples(listOf(durationMs.toULong()))
-                    },
+                    onEnd = { durationMs -> ListenToPage.timeToFirstAudio.accumulateSamples(listOf(durationMs)) },
                 )
                 startPhase(EXTRACTION, ListenToPage.extractionDuration)
             }
 
-            is ListenAction.User.Session.StopRequested -> {
-                recordSummary(previous)
-                summary = null
+            is ListenAction.Session.StopRequested -> {
                 seekOrVoiceChangePending = false
                 cancelAll(action)
             }
 
-            is ListenAction.System.Content.ContentReady -> {
+            is ListenAction.Content.ContentReady -> {
                 end(EXTRACTION)
                 if (TIME_TO_FIRST_AUDIO in spans) startPreparation()
             }
 
-            ListenAction.System.Content.ContentUnavailable,
-            ListenAction.System.Voices.NoOfflineVoicesAvailable,
-            ListenAction.System.Synthesis.SynthesisFailed,
-            ListenAction.System.Playback.PlaybackFailed -> failAll(action)
+            ListenAction.Content.ContentUnavailable,
+            ListenAction.Voices.NoOfflineVoicesAvailable,
+            ListenAction.Synthesis.SynthesisFailed,
+            ListenAction.Playback.PlaybackFailed -> failAll(action)
 
             // Reading starts without a press, so this pauses or resumes it.
-            ListenAction.User.Controls.PlayPauseClicked -> {
+            ListenAction.Controls.PlayPauseClicked -> {
                 cancel(CHUNK_GAP, action)
                 cancel(SEEK_LATENCY, action)
             }
 
-            is ListenAction.User.Voices.VoiceSelected,
-            is ListenAction.User.Controls.SeekRequested,
-            ListenAction.User.Controls.RewindClicked,
-            ListenAction.User.Controls.ForwardClicked -> onPlaybackMoved(action, previous.playbackState.phase)
+            is ListenAction.Voices.VoiceSelected,
+            is ListenAction.Playback.SeekRequested,
+            ListenAction.Controls.RewindClicked,
+            ListenAction.Controls.ForwardClicked -> onPlaybackMoved(action, previous.playbackState.phase)
 
-            ListenAction.System.Playback.PlaybackWaiting -> {
+            ListenAction.Playback.PlaybackWaiting -> {
                 if (SEEK_LATENCY in spans) seekRemade = true
                 // Only a wait after audio has played is a gap. The waits for the opening and for a replay are not.
                 if (previous.playbackState.phase == PlaybackPhase.Playing) startChunkGap(ChunkGapCause.Waiting)
             }
 
-            is ListenAction.System.Playback.PlaybackStarted -> onPlaying()
+            is ListenAction.Playback.PlaybackStarted -> onPlaying()
 
-            is ListenAction.System.Playback.StateChangeObserved -> action.handleStateChange(previous)
+            is ListenAction.Playback.StateChangeObserved -> action.handleStateChange(previous)
 
-            is ListenAction.System.Voices.AvailableVoicesLoaded,
-            ListenAction.User.Voices.VoicesClicked,
-            ListenAction.User.Voices.VoicesDismissed,
-            ListenAction.User.Controls.PlaybackSpeedClicked,
-            ListenAction.User.Controls.PlaybackSpeedDismissed,
-            is ListenAction.User.Controls.PlaybackSpeedSelected,
-            is ListenAction.System.Playback.ArticleProgressReverted,
-            ListenAction.System.Playback.PlaybackEnded,
-            is ListenAction.User.ModeChanged,
-            ListenAction.User.ErrorDismissed -> Unit
+            is ListenAction.Voices.AvailableVoicesLoaded,
+            ListenAction.Controls.VoicesClicked,
+            ListenAction.Controls.VoicesDismissed,
+            ListenAction.Controls.PlaybackSpeedClicked,
+            ListenAction.Controls.PlaybackSpeedDismissed,
+            is ListenAction.Controls.PlaybackSpeedSelected,
+            is ListenAction.Playback.ArticleProgressReverted,
+            ListenAction.Playback.PlaybackEnded,
+            is ListenAction.ModeChanged,
+            ListenAction.ErrorDismissed -> Unit
 
             // The session's own actions, which are internal to it.
             else -> Unit
@@ -150,10 +141,7 @@ class ListenPerformanceMiddleware(
             start(
                 markerName = CHUNK_GAP,
                 text = "cause=${cause.name.lowercase()}",
-                onEnd = { durationMs ->
-                    ListenToPage.chunkGapDuration.accumulateSamples(listOf(durationMs.toULong()))
-                    summary?.addGap(durationMs)
-                },
+                onEnd = { durationMs -> ListenToPage.chunkGapDuration.accumulateSamples(listOf(durationMs)) },
             )
         if (started && cause == ChunkGapCause.Waiting) {
             ListenToPage.audioRanOut.add()
@@ -177,14 +165,14 @@ class ListenPerformanceMiddleware(
         cancel(CHUNK_GAP, action)
         cancel(SEEK_LATENCY, action)
 
-        val isSeek = action !is ListenAction.User.Voices.VoiceSelected
+        val isSeek = action !is ListenAction.Voices.VoiceSelected
         if (isSeek && (phase == PlaybackPhase.Playing || phase == PlaybackPhase.Buffering)) {
             seekRemade = false
             start(
                 markerName = SEEK_LATENCY,
                 onEnd = { durationMs ->
                     val metric = if (seekRemade) ListenToPage.seekLatency else ListenToPage.seekLatencyQueued
-                    metric.accumulateSamples(listOf(durationMs.toULong()))
+                    metric.accumulateSamples(listOf(durationMs))
                 },
             )
         }
@@ -215,7 +203,7 @@ class ListenPerformanceMiddleware(
         start(
             markerName,
             onEnd = { durationMs ->
-                metric.accumulateSamples(listOf(durationMs.toULong()))
+                metric.accumulateSamples(listOf(durationMs))
                 phaseDurationsMs = phaseDurationsMs + (markerName to durationMs)
             },
         )
@@ -274,7 +262,7 @@ class ListenPerformanceMiddleware(
         phaseDurationsMs = emptyMap()
     }
 
-    private fun ListenAction.System.Playback.StateChangeObserved.handleStateChange(prevState: ListenState) =
+    private fun ListenAction.Playback.StateChangeObserved.handleStateChange(prevState: ListenState) =
         when (playbackState.phase) {
             PlaybackPhase.Playing -> onPlaying()
             PlaybackPhase.Paused -> {
@@ -297,15 +285,6 @@ class ListenPerformanceMiddleware(
 
             ListenToPageFacts.Items.CHUNK_SYNTHESIZED -> fact.recordChunkSynthesized()
             ListenToPageFacts.Items.ENGINE_BOUND -> fact.recordEngineBound()
-            ListenToPageFacts.Items.AUDIO_RECLAIMED -> {
-                ListenToPage.chunkAudioReclaimed.add()
-                summary?.addReclaimed()
-            }
-
-            ListenToPageFacts.Items.AUDIO_CACHE_SIZE ->
-                fact.value?.toLongOrNull()?.let {
-                    ListenToPage.audioCacheSize.accumulate((it / BYTES_PER_KILOBYTE).toULong())
-                }
         }
     }
 
@@ -324,12 +303,11 @@ class ListenPerformanceMiddleware(
 
         // The opening is a single sentence and has its own measurement, so it is kept out of the other chunks' samples.
         if (chunk.index != 0) {
-            ListenToPage.chunkSynthesisDuration.accumulateSamples(listOf(chunk.synthesisMs.toULong()))
-            summary?.addChunk(chunk)
+            ListenToPage.chunkSynthesisDuration.accumulateSamples(listOf(chunk.synthesisMs))
         }
         chunk.fileKilobytes?.let { kilobytes ->
             val size = if (chunk.index == 0) ListenToPage.openingChunkAudioSize else ListenToPage.chunkAudioSize
-            size.accumulate(kilobytes.toULong())
+            size.accumulate(kilobytes)
         }
 
         val endTime = profiler.getProfilerTime() ?: return
@@ -342,79 +320,7 @@ class ListenPerformanceMiddleware(
         val packageName = value ?: return
         engine = packageName
         logger.debug("Speech engine bound: $packageName")
-        ListenToPage.engineBound.record(ListenToPage.EngineBoundExtra(engine = packageName))
-    }
-
-    /** Records the summary of the session that [state] describes, if it made any chunks after the opening. */
-    private fun recordSummary(state: ListenState) {
-        val extra =
-            summary?.toExtra(
-                language = state.languageTag,
-                engine = engine,
-                playbackSpeed = state.playbackState.speed.multiplier.toString(),
-            ) ?: return
-        ListenToPage.synthesisSummary.record(extra)
-    }
-
-    /**
-     * Totals of one session's chunks after the opening, and of its gaps. Facts are processed outside the store's lock
-     * and actions can be dispatched from any thread, so its methods are synchronized.
-     */
-    private class SynthesisSummary {
-        private var chunks = 0
-        private var chars = 0L
-        private var synthesisMs = 0L
-        private var measuredChunks = 0
-        private var audioMs = 0L
-        private var sizedChunks = 0
-        private var kilobytes = 0L
-        private var gaps = 0
-        private var gapMs = 0L
-        private var reclaimed = 0
-
-        @Synchronized
-        fun addChunk(chunk: ListenToPageFacts.ChunkSynthesis) {
-            chunks++
-            chars += chunk.length
-            synthesisMs += chunk.synthesisMs
-            chunk.audioMs?.let {
-                measuredChunks++
-                audioMs += it
-            }
-            chunk.fileKilobytes?.let {
-                sizedChunks++
-                kilobytes += it
-            }
-        }
-
-        @Synchronized
-        fun addReclaimed() {
-            reclaimed++
-        }
-
-        @Synchronized
-        fun addGap(durationMs: Long) {
-            gaps++
-            gapMs += durationMs
-        }
-
-        @Synchronized
-        fun toExtra(language: String?, engine: String?, playbackSpeed: String): ListenToPage.SynthesisSummaryExtra? {
-            if (chunks == 0) return null
-            return ListenToPage.SynthesisSummaryExtra(
-                language = language,
-                engine = engine,
-                chunks = chunks,
-                chunkCharsAvg = (chars / chunks).toInt(),
-                chunkAudioMsAvg = if (measuredChunks > 0) (audioMs / measuredChunks).toInt() else null,
-                chunkAudioKbAvg = if (sizedChunks > 0) (kilobytes / sizedChunks).toInt() else null,
-                chunkSynthesisMsAvg = (synthesisMs / chunks).toInt(),
-                gaps = gaps,
-                gapMsTotal = gapMs.toInt(),
-                playbackSpeedEnd = playbackSpeed,
-                chunksReclaimed = reclaimed,
-            )
-        }
+        ListenToPage.ttsEngine.set(packageName)
     }
 
     private enum class ChunkGapCause {
@@ -453,5 +359,3 @@ class ListenPerformanceMiddleware(
 private fun Long.toMegabytes(): String = String.format(Locale.ROOT, "%.2f", this / KILOBYTES_PER_MEGABYTE)
 
 private const val KILOBYTES_PER_MEGABYTE = 1024.0
-
-private const val BYTES_PER_KILOBYTE = 1024L

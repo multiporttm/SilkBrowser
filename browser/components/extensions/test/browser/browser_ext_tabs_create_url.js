@@ -8,7 +8,7 @@ async function runWithDisabledPrivateBrowsing(callback) {
 
   PoliciesPrefTracker.start();
   await EnterprisePolicyTesting.setupPolicyEngineWithJson({
-    policies: { PrivateBrowsingModeAvailability: 1 },
+    policies: { DisablePrivateBrowsing: true },
   });
 
   try {

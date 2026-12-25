@@ -592,10 +592,6 @@ function setPropertyOfFormField(browserContext, selector, propName, newValue) {
   );
 }
 
-// Session history only holds weak references to its listeners, so this keeps
-// the promiseOnHistoryReplaceEntry listeners alive until they get notified.
-const gHistoryReplaceEntryListeners = new Set();
-
 function promiseOnHistoryReplaceEntry(browser) {
   return new Promise((resolve, reject) => {
     let sessionHistory = browser.browsingContext?.sessionHistory;
@@ -612,8 +608,6 @@ function promiseOnHistoryReplaceEntry(browser) {
       },
 
       OnHistoryReplaceEntry() {
-        sessionHistory.removeSHistoryListener(historyListener);
-        gHistoryReplaceEntryListeners.delete(historyListener);
         resolve();
       },
 
@@ -623,7 +617,6 @@ function promiseOnHistoryReplaceEntry(browser) {
       ]),
     };
 
-    gHistoryReplaceEntryListeners.add(historyListener);
     sessionHistory.addSHistoryListener(historyListener);
   });
 }

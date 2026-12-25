@@ -51,14 +51,15 @@ class AbstractGeneratorObject : public NativeObject {
                 "RESUME_INDEX_INITIAL_YIELD must match self-hosting define for "
                 "resume index initial yield.");
 
+ private:
+  static JSObject* createModuleGenerator(JSContext* cx, AbstractFramePtr frame);
+
  public:
   static JSObject* createFromFrame(JSContext* cx, AbstractFramePtr frame);
   static AbstractGeneratorObject* create(JSContext* cx, HandleFunction callee,
+                                         HandleScript script,
                                          HandleObject environmentChain,
                                          Handle<ArgumentsObject*> argsObject);
-  static AbstractGeneratorObject* create(JSContext* cx,
-                                         Handle<ModuleObject*> module,
-                                         HandleObject environmentChain);
 
   static void resume(JSContext* cx, InterpreterActivation& activation,
                      Handle<AbstractGeneratorObject*> genObj, HandleValue arg,
@@ -140,10 +141,9 @@ class AbstractGeneratorObject : public NativeObject {
   // RESUME_INDEX_RUNNING.
   //
   // If the generator is suspended, it's the resumeIndex (stored as
-  // JSOp::InitialYield/JSOp::Yield/JSOp::AwaitThenYield/JSOp::Await operand) of
-  // the yield instruction that suspended the generator. The resumeIndex can be
-  // mapped to the bytecode offset (interpreter) or to the native code offset
-  // (JIT).
+  // JSOp::InitialYield/JSOp::Yield/JSOp::Await operand) of the yield
+  // instruction that suspended the generator. The resumeIndex can be mapped to
+  // the bytecode offset (interpreter) or to the native code offset (JIT).
 
   bool isBeforeInitialYield() const {
     return getFixedSlotTyped(RESUME_INDEX_SLOT).isUndefined();
@@ -165,7 +165,7 @@ class AbstractGeneratorObject : public NativeObject {
   }
   void setResumeIndex(const jsbytecode* pc) {
     MOZ_ASSERT(JSOp(*pc) == JSOp::InitialYield || JSOp(*pc) == JSOp::Yield ||
-               JSOp(*pc) == JSOp::AwaitThenYield || JSOp(*pc) == JSOp::Await);
+               JSOp(*pc) == JSOp::Await);
 
     MOZ_ASSERT_IF(JSOp(*pc) == JSOp::InitialYield,
                   getFixedSlotTyped(RESUME_INDEX_SLOT).isUndefined());
@@ -189,10 +189,13 @@ class AbstractGeneratorObject : public NativeObject {
   }
   void setClosed(JSContext* cx);
 
-  // Returns the JSOp that suspended this generator (for example JSOp::Yield or
-  // JSOp::Await).
-  JSOp suspendOp() const;
+  bool isAfterYield();
+  bool isAfterAwait();
 
+ private:
+  bool isAfterYieldOrAwait(JSOp op);
+
+ public:
   void trace(JSTracer* trc);
 
   static size_t offsetOfCalleeOrModuleSlot() {

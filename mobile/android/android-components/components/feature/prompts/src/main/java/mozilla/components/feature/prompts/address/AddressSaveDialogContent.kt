@@ -59,7 +59,7 @@ internal fun AddressSaveDialogContent(
                     modifier = Modifier.size(24.dp),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(modifier = Modifier.width(AcornTheme.layout.space.static150))
+                Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text =
                         stringResource(
@@ -97,7 +97,7 @@ internal fun AddressSaveDialogContent(
                     text = stringResource(R.string.mozac_feature_prompt_not_now),
                     onClick = onCancel,
                 )
-                Spacer(modifier = Modifier.width(AcornTheme.layout.space.static100))
+                Spacer(modifier = Modifier.width(8.dp))
                 FilledButton(
                     text =
                         stringResource(
@@ -128,7 +128,7 @@ private fun AddressLines(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static50),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         address.toDisplayLines().forEach { line ->
             Text(

@@ -10,6 +10,7 @@ const {
 } = require("resource://devtools/client/shared/vendor/react.mjs");
 const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
 const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-types.mjs");
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
 
 const ComputedProperty = createFactory(
   require("resource://devtools/client/inspector/boxmodel/components/ComputedProperty.js")
@@ -17,7 +18,8 @@ const ComputedProperty = createFactory(
 
 const Types = require("resource://devtools/client/inspector/boxmodel/types.js");
 
-const BOXMODEL_L10N = require("resource://devtools/client/inspector/boxmodel/utils/l10n.js");
+const BOXMODEL_STRINGS_URI = "devtools/client/locales/boxmodel.properties";
+const BOXMODEL_L10N = new LocalizationHelper(BOXMODEL_STRINGS_URI);
 
 class BoxModelProperties extends PureComponent {
   static get propTypes() {
@@ -66,7 +68,7 @@ class BoxModelProperties extends PureComponent {
     ) {
       return {
         referenceElement: this.props.boxModel.offsetParent,
-        referenceElementType: BOXMODEL_L10N.getStr("boxmodel-offset-parent"),
+        referenceElementType: BOXMODEL_L10N.getStr("boxmodel.offsetParent"),
       };
     }
 
@@ -123,12 +125,12 @@ class BoxModelProperties extends PureComponent {
           role: "button",
           "aria-label": BOXMODEL_L10N.getStr(
             this.state.isOpen
-              ? "boxmodel-properties-hide-label"
-              : "boxmodel-properties-show-label"
+              ? "boxmodel.propertiesHideLabel"
+              : "boxmodel.propertiesShowLabel"
           ),
           onClick: this.onToggleExpander,
         }),
-        BOXMODEL_L10N.getStr("boxmodel-properties-label")
+        BOXMODEL_L10N.getStr("boxmodel.propertiesLabel")
       ),
       dom.div(
         {

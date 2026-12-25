@@ -10,16 +10,24 @@
 
     <style>
       @mixin --m1() {
-        color: red;
-        --custom-property: wrong;
+        @result {
+          color: red;
+          --custom-property: wrong;
+        }
         @media (width < 1000px) {
-          color: green;
+          @result {
+            color: green;
+          }
         }
         @supports (color: green) {
-          --custom-property: exists;
+          @result {
+            --custom-property: exists;
+          }
         }
         @media (width > 1000px) {
-          color: red;
+          @result {
+            color: red;
+          }
         }
       }
       #e1 {
@@ -32,7 +40,7 @@
         let e1 = document.getElementById('e1');
         assert_equals(getComputedStyle(e1).color, 'rgb(0, 128, 0)');
         assert_equals(getComputedStyle(e1).getPropertyValue('--custom-property'), 'exists');
-      }, '@media and @supports wrapping mixin declarations');
+      }, '@media and @supports wrapping @result');
     </script>
 
 
@@ -44,13 +52,19 @@
       }
       @mixin --m2() {
         @container (width = 50px) {
-          color: red;
+          @result {
+            color: red;
+          }
         }
         @container (width = 100px) {
-          color: green;
+          @result {
+            color: green;
+          }
         }
         @container (width = 200px) {
-          color: red;
+          @result {
+            color: red;
+          }
         }
       }
       #e2 {
@@ -62,24 +76,26 @@
       test(() => {
         let e2 = document.getElementById('e2');
         assert_equals(getComputedStyle(e2).color, 'rgb(0, 128, 0)');
-      }, '@container wrapping mixin declarations');
+      }, '@container wrapping @result');
     </script>
 
 
     <style>
       @mixin --m3() {
-        @private { --some-color: red; }
+        --some-color: red;
         @media (width < 3000px) {
-          @private { --some-color: green; }
+          --some-color: green;
         }
         @supports (color: green) {
-          @private { --some-other-color: blue; }
+          --some-other-color: blue;
         }
         @media (width > 3000px) {
-          @private { --some-color: red; }
+          --some-color: red;
         }
-        color: var(--some-color);
-        --custom-property: var(--some-other-color);
+        @result {
+          color: var(--some-color);
+          --custom-property: var(--some-other-color);
+        }
       }
       #e3 {
         @apply --m3;
@@ -91,7 +107,7 @@
         let e3 = document.getElementById('e3');
         assert_equals(getComputedStyle(e3).color, 'rgb(0, 128, 0)');
         assert_equals(getComputedStyle(e3).getPropertyValue('--custom-property'), 'blue');
-      }, '@media and @supports wrapping @private variables');
+      }, '@media and @supports wrapping locals');
     </script>
 
 
@@ -102,20 +118,22 @@
         height: 50px;
       }
       @mixin --m4() {
-        @private { --some-color: red; }
+        --some-color: red;
         @container (width = 50px) {
-          @private { --some-color: pink; }
+          --some-color: pink;
         }
         @container (width = 100px) {
-          @private { --some-color: pink; }
+          --some-color: pink;
         }
         @container (width = 100px) {
-          @private { --some-color: green; }
+          --some-color: green;
         }
         @container (width = 400px) {
-          @private { --some-color: blue; }
+          --some-color: blue;
         }
-        color: var(--some-color);
+        @result {
+          color: var(--some-color);
+        }
       }
       #e4 {
         @apply --m4;
@@ -126,7 +144,7 @@
       test(() => {
         let e4 = document.getElementById('e4');
         assert_equals(getComputedStyle(e4).color, 'rgb(0, 128, 0)');
-      }, '@container wrapping @private variables');
+      }, '@container wrapping locals');
     </script>
 
 
@@ -145,20 +163,22 @@
       test(() => {
         let e4b = document.getElementById('e4b');
         assert_equals(getComputedStyle(e4b).color, 'rgb(0, 0, 255)');
-      }, '@private variables with different containers are not incorrectly cached');
+      }, '@container wrapping locals with different container is not cached');
     </script>
 
 
     <style>
       @mixin --m5() {
         @media (screen) {
-          @private { --some-color: pink; }
+          --some-color: pink;
         }
         @supports (color: green) {
-          @private { --some-color: fuchsia; }
+          --some-color: fuchsia;
         }
-        @private { --some-color: green; }
-        color: var(--some-color);
+        --some-color: green;
+        @result {
+          color: var(--some-color);
+        }
       }
       #e5 {
         @apply --m5;
@@ -169,7 +189,7 @@
       test(() => {
         let e5 = document.getElementById('e5');
         assert_equals(getComputedStyle(e5).color, 'rgb(0, 128, 0)');
-      }, 'Unconditional @private declarations override earlier conditional ones');
+      }, 'Bare locals overriding earlier conditional-wrapped locals');
     </script>
 
 
@@ -180,25 +200,27 @@
         height: 50px;
       }
       @mixin --m6() {
-        @private { --some-color: red; }
+        --some-color: red;
         @media (width < 3000px) {
           @container (width = 50px) {
-            @private { --some-color: pink; }
+            --some-color: pink;
           }
         }
         @container (width = 100px) {
           @media (width > 3000px) {
-            @private { --some-color: violet; }
+            --some-color: violet;
           }
         }
         @container (width = 100px) {
           @media (width < 4000px) {
-            @private { --some-color: green; }
+            --some-color: green;
           }
         }
         @media (width < 2000px) {
           @container (width = 100px) {
-            color: var(--some-color);
+            @result {
+              color: var(--some-color);
+            }
           }
         }
       }
@@ -211,7 +233,7 @@
       test(() => {
         let e6 = document.getElementById('e6');
         assert_equals(getComputedStyle(e6).color, 'rgb(0, 128, 0)');
-      }, '@private variables in nested @media and @container rules');
+      }, 'Nested @media and @container locals');
     </script>
 
   </body>

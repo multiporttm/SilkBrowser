@@ -124,12 +124,7 @@ class DefaultDownloadFileWriter(
             }
 
         if (append) {
-            val existingUri =
-                resolver.findFileInMediaStore(
-                    collection = collection,
-                    fileName = fileName,
-                    includePending = true,
-                )
+            val existingUri = resolver.findFileInMediaStore(collection = collection, fileName = fileName)
             if (existingUri != null) {
                 return existingUri
             }

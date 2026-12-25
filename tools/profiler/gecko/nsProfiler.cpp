@@ -24,8 +24,6 @@
 #include "mozilla/SharedLibraries.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/dom/TypedArray.h"
-#include "mozilla/ipc/SharedMemoryHandle.h"
-#include "mozilla/ipc/SharedMemoryMapping.h"
 #include "mozilla/Preferences.h"
 #include "nsComponentManagerUtils.h"
 #include "nsIInterfaceRequestor.h"
@@ -1327,25 +1325,23 @@ RefPtr<nsProfiler::GatheringPromise> nsProfiler::StartGathering(
           [self = RefPtr<nsProfiler>(this), childPid = profile.childPid](
               IPCProfileAndAdditionalInformation&& aResult) {
             PendingProfile* pendingProfile = self->GetPendingProfile(childPid);
-            const mozilla::ipc::MutableSharedMemoryHandle& profileHandle =
-                aResult.profileHandle();
-            const mozilla::ipc::SharedMemoryMapping profileMapping =
-                profileHandle.Map();
-            NS_WARNING_ASSERTION(!profileHandle || profileMapping,
-                                 "Couldn't map the profile of a child process");
+            mozilla::ipc::Shmem profileShmem = aResult.profileShmem();
             LOG("GatherProfile(%u) response: %u bytes (%u were pending, %s %u)",
-                unsigned(childPid), unsigned(profileMapping.Size()),
+                unsigned(childPid), unsigned(profileShmem.Size<char>()),
                 unsigned(self->mPendingProfiles.length()),
                 pendingProfile ? "including" : "excluding", unsigned(childPid));
-            if (profileMapping.Size() > 0) {
+            if (profileShmem.IsReadable()) {
               self->LogEvent([&](Json::Value& aEvent) {
                 aEvent.append(
                     Json::StaticString{"Got profile from pid, with size:"});
                 aEvent.append(Json::Value::UInt64(childPid));
-                aEvent.append(Json::Value::UInt64{profileMapping.Size()});
+                aEvent.append(Json::Value::UInt64{profileShmem.Size<char>()});
               });
+              const size_t profileLength = profileShmem.Size<char>() > 0
+                                               ? profileShmem.Size<char>() - 1
+                                               : 0;
               const nsDependentCSubstring profileString(
-                  profileMapping.DataAs<char>(), profileMapping.Size() - 1);
+                  profileShmem.get<char>(), profileLength);
               if (profileString.IsEmpty() || profileString[0] != '*') {
                 self->GatheredOOPProfile(
                     childPid, profileString,
@@ -1361,8 +1357,8 @@ RefPtr<nsProfiler::GatheringPromise> nsProfiler::StartGathering(
                 self->GatheredOOPProfile(childPid, ""_ns, Nothing());
               }
             } else {
-              // This can happen if the child failed to allocate the shared
-              // memory, or if this process couldn't map it.
+              // This can happen if the child failed to allocate
+              // the Shmem (or maliciously sent an invalid Shmem).
               self->LogEvent([&](Json::Value& aEvent) {
                 aEvent.append(Json::StaticString{"Got failure from pid:"});
                 aEvent.append(Json::Value::UInt64(childPid));

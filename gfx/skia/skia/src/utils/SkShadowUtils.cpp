@@ -5,7 +5,6 @@
 * found in the LICENSE file.
 */
 
-#include <array>
 #include "include/utils/SkShadowUtils.h"
 
 #include "include/core/SkBlendMode.h"
@@ -23,18 +22,17 @@
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkVertices.h"
-#include "include/private/SkFloatingPoint.h"
 #include "include/private/SkIDChangeListener.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "include/private/SkTPin.h"
-#include "include/private/SkTemplates.h"
-#include "include/private/SkTo.h"
+#include "include/private/base/SkFloatingPoint.h"
+#include "include/private/base/SkTPin.h"
+#include "include/private/base/SkTemplates.h"
+#include "include/private/base/SkTo.h"
+#include "src/base/SkRandom.h"
 #include "src/core/SkBlurMask.h"
 #include "src/core/SkColorFilterPriv.h"
 #include "src/core/SkDevice.h"
 #include "src/core/SkDrawShadowInfo.h"
 #include "src/core/SkPathPriv.h"
-#include "src/core/SkRandom.h"
 #include "src/core/SkResourceCache.h"
 #include "src/core/SkVerticesPriv.h"
 
@@ -259,7 +257,7 @@ private:
             sk_sp<SkVertices> fVertices;
             SkMatrix fMatrix;
         };
-        std::array<Entry, MAX_ENTRIES> fEntries;
+        Entry fEntries[MAX_ENTRIES];
         int fCount = 0;
         size_t fSize = 0;
         SkRandom fRandom;
@@ -311,8 +309,6 @@ private:
  */
 template <typename FACTORY>
 struct FindContext {
-    SK_ONLY_STACK_ALLOCATABLE;
-
     FindContext(const SkMatrix* viewMatrix, const FACTORY* factory)
             : fViewMatrix(viewMatrix), fFactory(factory) {}
     const SkMatrix* const fViewMatrix;
@@ -350,8 +346,6 @@ bool FindVisitor(const SkResourceCache::Rec& baseRec, void* ctx) {
 
 class ShadowedPath {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     ShadowedPath(const SkPath* path, const SkMatrix* viewMatrix)
             : fPath(path)
             , fViewMatrix(viewMatrix)

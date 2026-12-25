@@ -1,6 +1,8 @@
 [DEFAULT]
 prefs = [
   "apz.zoom-to-focused-input.enabled=false",
+  # Bug 2077709
+  "dom.navigation.navigationRateLimit.count=0",
   "test.ime_content_observer.assert_valid_cache=true",
   "ui.dragThresholdX=4", # Bug 1873142
   "ui.dragThresholdY=4", # Bug 1873142
@@ -107,6 +109,7 @@ skip-if = [
 
 ["test_bug490879.html"]
 skip-if = [
+  "headless",
   "os == 'android'", # bug 1299578
 ]
 
@@ -498,8 +501,6 @@ skip-if = [
 ["test_htmleditor_tab_key_handling.html"]
 
 ["test_htmleditor_toggle_text_direction.html"]
-
-["test_ime_content_observer_text_change_by_dom_mutations.html"]
 
 ["test_initial_selection_and_caret_of_designMode.html"]
 

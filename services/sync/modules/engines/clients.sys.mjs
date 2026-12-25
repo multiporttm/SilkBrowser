@@ -35,6 +35,7 @@ import {
   SyncEngine,
   LegacyTracker,
 } from "resource://services-sync/engines.sys.mjs";
+import { Weave } from "resource://services-sync/main.sys.mjs";
 import { CryptoWrapper } from "resource://services-sync/record.sys.mjs";
 import { Resource } from "resource://services-sync/resource.sys.mjs";
 import { Svc, Utils } from "resource://services-sync/util.sys.mjs";
@@ -864,7 +865,10 @@ ClientEngine.prototype = {
             break;
           case "wipeEngine":
             // We'd never download the replacement data for a disabled engine.
-            if (!this.service.engineManager.get(args[0])?.enabled) {
+            if (
+              Weave.perDeviceEngineChoices &&
+              !this.service.engineManager.get(args[0])?.enabled
+            ) {
               this._log.info(`Not wiping locally disabled engine ${args[0]}`);
               break;
             }

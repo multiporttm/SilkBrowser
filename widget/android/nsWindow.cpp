@@ -558,8 +558,7 @@ class NPZCSupport final
 
  public:
   int32_t HandleMouseEvent(int32_t aAction, int64_t aTime, int32_t aMetaState,
-                           float aX, float aY, int buttons, int32_t aToolType,
-                           float aOrientation, float aTilt) {
+                           float aX, float aY, int buttons, int32_t aToolType) {
     MOZ_ASSERT(AndroidBridge::IsJavaUiThread());
 
     RefPtr<IAPZCTreeManager> controller;
@@ -637,15 +636,11 @@ class NPZCSupport final
       return INPUT_RESULT_IGNORED;
     }
 
-    PostInputEvent([input = std::move(input), result, aOrientation, aTilt,
+    PostInputEvent([input = std::move(input), result,
                     clickCount = sLastClickCount](nsWindow* window) {
       WidgetMouseEvent mouseEvent =
           input.ToWidgetEvent<WidgetMouseEvent>(window);
       mouseEvent.mClickCount = clickCount;
-      if (input.mInputSource == MouseEvent_Binding::MOZ_SOURCE_PEN) {
-        auto [tiltX, tiltY] = ConvertToTiltXY(aOrientation, aTilt);
-        mouseEvent.mTilt.emplace(tiltX, tiltY);
-      }
       window->ProcessUntransformedAPZEvent(&mouseEvent, result);
       if (MouseInput::SECONDARY_BUTTON == input.mButtonType) {
         if ((StaticPrefs::ui_context_menus_after_mouseup() &&
@@ -718,16 +713,16 @@ class NPZCSupport final
     return std::make_pair(angle, radius);
   }
 
-  static std::pair<int32_t, int32_t> ConvertToTiltXY(float aOrientation,
-                                                     float aTilt) {
+  static void SetTiltXY(float aOrientation, float aTilt,
+                        SingleTouchData& aSingleTouchData) {
     float r = sinf(aTilt);
     float z = cosf(aTilt);
 
     float x = atan2f(sinf(-aOrientation) * r, z);
     float y = atan2f(cosf(-aOrientation) * r, z);
 
-    return std::make_pair(int32_t(floorf(x * 180.0 / std::numbers::pi)),
-                          int32_t(floorf(y * 180.0 / std::numbers::pi)));
+    aSingleTouchData.mTiltX = int32_t(floorf(x * 180.0 / std::numbers::pi));
+    aSingleTouchData.mTiltY = int32_t(floorf(y * 180.0 / std::numbers::pi));
   }
 
   void HandleMotionEvent(
@@ -837,9 +832,7 @@ class NPZCSupport final
       ScreenIntPoint point(int32_t(floorf(x[i])), int32_t(floorf(y[i])));
       SingleTouchData singleTouchData(pointerId[i], point, radius, orien,
                                       pressure[i]);
-      auto [tiltX, tiltY] = ConvertToTiltXY(orientation[i], tilt[i]);
-      singleTouchData.mTiltX = tiltX;
-      singleTouchData.mTiltY = tiltY;
+      SetTiltXY(orientation[i], tilt[i], singleTouchData);
 
       for (size_t historyIndex = 0; historyIndex < historySize;
            historyIndex++) {
@@ -2048,12 +2041,6 @@ void GeckoViewSupport::AttachAccessibility(
       "GeckoViewSupport::AttachAccessibility",
       [sa = java::SessionAccessibility::NativeProvider::GlobalRef(
            sessionAccessibility)] { sa->SetAttached(true); });
-
-  // The content process may have sent its documents before we got here.
-  if (RefPtr<a11y::SessionAccessibility> sa =
-          mWindow->GetSessionAccessibility()) {
-    sa->RegisterExistingTopLevelDocs();
-  }
 }
 
 auto GeckoViewSupport::OnLoadRequest(mozilla::jni::String::Param aUri,
@@ -3350,10 +3337,7 @@ void nsWindow::OnDragEvent(int32_t aAction, float aX, float aY,
     switch (aAction) {
       case java::sdk::DragEvent::ACTION_DRAG_LOCATION:
         dragSession->SetDragEndPoint(point.x, point.y);
-        if (nsCOMPtr<nsIWidget> widget = dragSession->GetSourceWidget();
-            this == widget) {
-          dragSession->FireDragEventAtSource(eDrag, 0, point);
-        }
+        dragSession->FireDragEventAtSource(eDrag, 0);
         break;
       case java::sdk::DragEvent::ACTION_DROP: {
         bool canDrop = false;
@@ -3865,18 +3849,14 @@ void nsWindow::NotifyCompositorScrollUpdates(
     const auto& compositor = lvs->GetJavaCompositor();
     mContentDocumentDisplayed = true;
     const auto session = compositor->GetSession();
-    const size_t length = aUpdates.Length();
-    auto updates =
-        jni::ObjectArray::New<java::GeckoSession::ScrollPositionUpdate>(length);
-    for (size_t i = 0; i < length; i++) {
-      const auto& update = aUpdates[i];
-      auto javaUpdate = java::GeckoSession::ScrollPositionUpdate::New(
-          session, update.mMetrics.mVisualScrollOffset.x,
-          update.mMetrics.mVisualScrollOffset.y, update.mMetrics.mZoom.scale,
-          ConvertScrollUpdateSource(update.mSource));
-      updates->SetElement(i, javaUpdate);
+    for (const auto& update : aUpdates) {
+      compositor->NotifyCompositorScrollUpdate(
+          java::GeckoSession::ScrollPositionUpdate::New(
+              session, update.mMetrics.mVisualScrollOffset.x,
+              update.mMetrics.mVisualScrollOffset.y,
+              update.mMetrics.mZoom.scale,
+              ConvertScrollUpdateSource(update.mSource)));
     }
-    compositor->NotifyCompositorScrollUpdates(updates);
   }
 }
 

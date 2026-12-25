@@ -154,9 +154,10 @@ internal abstract class SyncManager(private val syncConfig: SyncConfig) {
     /**
      * Configures and initializes sync, persisting that sync is connected on this device.
      *
+     * @param params The [ConnectParams] describing how sync should be connected.
      * @return [ConnectResult.Success] once sync is connected, or [ConnectResult.Failure] if connect did not succeed
      */
-    abstract suspend fun connect(): ConnectResult
+    abstract suspend fun connect(params: ConnectParams): ConnectResult
 
     /** Disconnect sync on this device. */
     abstract suspend fun disconnect()
@@ -189,7 +190,7 @@ internal abstract class SyncManager(private val syncConfig: SyncConfig) {
     internal fun start() =
         synchronized(this) {
             logger.debug("Enabling...")
-            syncDispatcher = initDispatcher(newDispatcher(syncDispatcher))
+            syncDispatcher = initDispatcher(newDispatcher(syncDispatcher, syncConfig.supportedEngines))
             logger.debug("set and initialized new dispatcher: $syncDispatcher")
         }
 
@@ -201,11 +202,14 @@ internal abstract class SyncManager(private val syncConfig: SyncConfig) {
             syncDispatcher = null
         }
 
-    internal abstract fun createDispatcher(syncConfig: SyncConfig): SyncDispatcher
+    internal abstract fun createDispatcher(supportedEngines: Set<SyncEngine>): SyncDispatcher
 
     internal abstract fun dispatcherUpdated(dispatcher: SyncDispatcher)
 
-    private fun newDispatcher(currentDispatcher: SyncDispatcher?): SyncDispatcher {
+    private fun newDispatcher(
+        currentDispatcher: SyncDispatcher?,
+        supportedEngines: Set<SyncEngine>,
+    ): SyncDispatcher {
         // Let the existing dispatcher, if present, cleanup.
         currentDispatcher?.close()
         // TODO will events from old and new dispatchers overlap..? How do we ensure correct sequence
@@ -213,7 +217,7 @@ internal abstract class SyncManager(private val syncConfig: SyncConfig) {
         currentDispatcher?.unregister(dispatcherStatusObserver)
 
         // Create a new dispatcher bound to current stores and account.
-        return createDispatcher(syncConfig)
+        return createDispatcher(supportedEngines)
     }
 
     private fun initDispatcher(dispatcher: SyncDispatcher): SyncDispatcher {

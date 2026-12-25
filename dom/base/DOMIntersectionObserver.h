@@ -19,12 +19,9 @@
 #include "nsTArray.h"
 #include "nsTHashSet.h"
 
-class nsITimer;
-
 namespace mozilla::dom {
 
 class DOMIntersectionObserver;
-class IntersectionRegistration;
 
 class DOMIntersectionObserverEntry final : public nsISupports,
                                            public nsWrapperCache {
@@ -122,7 +119,10 @@ class DOMIntersectionObserver final
       public nsWrapperCache,
       public LinkedListElement<DOMIntersectionObserver>,
       public DoublyLinkedListElement<DOMIntersectionObserver> {
-  ~DOMIntersectionObserver();
+  ~DOMIntersectionObserver() {
+    NodeOwnedObjectList<DOMIntersectionObserver>::Remove(this);
+    Disconnect();
+  }
 
   using NativeCallback = void (*)(
       const Sequence<OwningNonNull<DOMIntersectionObserverEntry>>& aEntries);
@@ -157,11 +157,11 @@ class DOMIntersectionObserver final
   bool SetScrollMargin(const nsACString&);
 
   void GetThresholds(nsTArray<double>& aRetVal);
-  int32_t Delay() const { return mDelay; }
   void Observe(Element& aTarget);
   void Unobserve(Element& aTarget);
   [[nodiscard]] bool Observes(Element& aTarget) const;
 
+  void UnlinkTarget(Element& aTarget);
   void Disconnect();
 
   bool HasOwnerInCCGenerationDocument() const;
@@ -200,10 +200,7 @@ class DOMIntersectionObserver final
                                                  const nsRect& aOtherRect);
 
  protected:
-  friend class IntersectionRegistration;
-  void ForgetTarget(Element& aTarget);
   void Connect();
-  void ScheduleDelayedUpdate(DOMHighResTimeStamp aDelayMs);
   void QueueIntersectionObserverEntry(Element* aTarget,
                                       DOMHighResTimeStamp time,
                                       const Maybe<nsRect>& aRootRect,
@@ -219,14 +216,17 @@ class DOMIntersectionObserver final
   StyleRect<LengthPercentage> mRootMargin;
   StyleRect<LengthPercentage> mScrollMargin;
   AutoTArray<double, 1> mThresholds;
-  int32_t mDelay = 0;
 
-  // Both the targets and the registrations are kept alive by the target, and
-  // removed from here by IntersectionRegistration::Detach().
-  ECMAMap<Element*, IntersectionRegistration*> mObservationTargets;
+  // Value can be:
+  //   -2:   Makes sure next calculated threshold always differs, leading to a
+  //         notification task being scheduled.
+  //   -1:   Non-intersecting.
+  //   >= 0: Intersecting, valid index of aObserver->mThresholds.
+  enum ObservationState : int32_t { Uninitialized = -2, NotIntersecting = -1 };
+  // Raw target pointers are explicitly cleared by UnlinkTarget().
+  ECMAMap<Element*, int32_t> mObservationTargets;
 
   nsTArray<RefPtr<DOMIntersectionObserverEntry>> mQueuedEntries;
-  nsCOMPtr<nsITimer> mDelayTimer;
   bool mConnected = false;
 };
 

@@ -53,6 +53,13 @@ impl GeckoElementSnapshot {
         (self.mContains as u8 & flags as u8) != 0
     }
 
+    /// Returns true if the snapshot has stored state for pseudo-classes
+    /// that depend on things other than `ElementState`.
+    #[inline]
+    pub fn has_other_pseudo_class_state(&self) -> bool {
+        self.has_any(Flags::OtherPseudoClassState)
+    }
+
     /// Returns true if the snapshot recorded an id change.
     #[inline]
     pub fn id_changed(&self) -> bool {
@@ -191,15 +198,5 @@ impl ElementSnapshot for GeckoElementSnapshot {
                 AtomIdent::with(atom.mRawPtr, &mut callback)
             }
         }
-    }
-
-    #[inline]
-    fn has_other_pseudo_class_state(&self) -> bool {
-        self.has_any(Flags::OtherPseudoClassState)
-    }
-
-    #[inline]
-    fn is_table_border_nonzero(&self) -> bool {
-        self.mIsTableBorderNonzero()
     }
 }

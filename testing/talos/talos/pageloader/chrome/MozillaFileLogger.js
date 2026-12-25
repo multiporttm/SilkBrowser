@@ -6,7 +6,8 @@
  * MozillaFileLogger, a log listener that can write to a local file.
  */
 
-// Log to stdout and to the talos.logfile file.
+// double logging to account for normal mode and ipc mode (mobile_profile only)
+// Ideally we would remove the dump() and just do ipc logging
 function dumpLog(msg) {
   dump(msg);
   MozillaFileLogger.log(msg);
@@ -72,6 +73,7 @@ MozillaFileLogger.getLogCallback = function () {
   };
 };
 
+// This is only used from chrome space by the reftest harness
 MozillaFileLogger.log = function (msg) {
   try {
     if (MozillaFileLogger._foStream) {

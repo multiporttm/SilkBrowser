@@ -2,7 +2,7 @@
 
 use core::ops::Range;
 
-use super::{program::Program, HintErrorKind};
+use super::{error::HintErrorKind, program::Program};
 
 /// Code range and properties for a function or instruction definition.
 // Note: this type is designed to support allocation from user memory

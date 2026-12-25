@@ -15,7 +15,7 @@ from chrome_handler_mixin import ChromeHandlerMixin
 
 class TestCloseWindow(ChromeHandlerMixin, WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestCloseWindow, self).setUp()
 
         self.marionette.set_context("chrome")
 
@@ -23,7 +23,7 @@ class TestCloseWindow(ChromeHandlerMixin, WindowManagerMixin, MarionetteTestCase
         self.close_all_windows()
         self.close_all_tabs()
 
-        super().tearDown()
+        super(TestCloseWindow, self).tearDown()
 
     def test_close_chrome_window_for_browser_window(self):
         new_window = self.open_window()

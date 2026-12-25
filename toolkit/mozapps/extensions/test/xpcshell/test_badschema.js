@@ -191,13 +191,7 @@ add_task(async function setup() {
       await setInitialState(addons.get(id), addon.initialState);
     }
     if (addon.findUpdates) {
-      // The compatibility update enables the add-on asynchronously, after the
-      // update check has finished, so wait for that before restarting.
-      let enabled =
-        addon.desiredValues.isActive &&
-        promiseAddonEvent("onEnabled", a => a.id == id);
       await promiseUpdates(addons.get(id));
-      await enabled;
     }
   }
 });

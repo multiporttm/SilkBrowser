@@ -277,7 +277,7 @@ void WindowSurfaceWaylandMB::Commit(
     return;
   }
 
-  auto waylandSurface = aWaylandSurfaceLock.GetSurface();
+  auto waylandSurface = aWaylandSurfaceLock.GetWaylandSurface();
   waylandSurface->InvalidateRegionLocked(aWaylandSurfaceLock,
                                          aInvalidRegion.ToUnknownRegion());
   waylandSurface->AttachLocked(aWaylandSurfaceLock, mInProgressBuffer);

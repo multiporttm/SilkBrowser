@@ -115,7 +115,7 @@ private fun ModelInformation(
                 ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.width(AcornTheme.layout.space.static100))
+        Spacer(Modifier.width(8.dp))
 
         info.iconRes?.let {
             Image(
@@ -124,7 +124,7 @@ private fun ModelInformation(
                 modifier = Modifier.size(16.dp).offset(y = (-1).dp),
             )
 
-            Spacer(Modifier.width(AcornTheme.layout.space.static100))
+            Spacer(Modifier.width(8.dp))
         }
 
         Text(
@@ -137,7 +137,7 @@ private fun ModelInformation(
             color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
 
-        Spacer(Modifier.width(AcornTheme.layout.space.static100))
+        Spacer(Modifier.width(8.dp))
     }
 }
 

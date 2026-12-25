@@ -9,9 +9,6 @@
 #define SKSL_PARSER
 
 #include "include/core/SkTypes.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "src/partition_alloc/raw_ptr.h"
-#include "src/partition_alloc/raw_ptr_exclusion.h"
 #include "src/sksl/SkSLDefines.h"
 #include "src/sksl/SkSLLexer.h"
 #include "src/sksl/SkSLOperator.h"
@@ -32,9 +29,9 @@ class Compiler;
 class ErrorReporter;
 class Expression;
 class FunctionDeclaration;
-class ProgramElement;
 struct Module;
 struct Program;
+class ProgramElement;
 enum class ProgramKind : int8_t;
 class Statement;
 class SymbolTable;
@@ -164,8 +161,6 @@ private:
     bool defineFunction(SkSL::FunctionDeclaration* decl);
 
     struct VarDeclarationsPrefix {
-        SK_ONLY_STACK_ALLOCATABLE;
-
         Position fPosition;
         Modifiers fModifiers;
         const Type* fType;
@@ -321,10 +316,9 @@ private:
 
     SymbolTable* symbolTable();
 
-    // RAW_PTR_EXCLUSION: Performance: +3.5% on sksl_*.
-    RAW_PTR_EXCLUSION Compiler& fCompiler;
+    Compiler& fCompiler;
     ProgramSettings fSettings;
-    raw_ptr<ErrorReporter> fErrorReporter;
+    ErrorReporter* fErrorReporter;
     bool fEncounteredFatalError;
     ProgramKind fKind;
     std::unique_ptr<std::string> fText;

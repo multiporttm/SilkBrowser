@@ -19,12 +19,17 @@ const {
   parseURL,
   getSourceMappedFile,
 } = require("resource://devtools/client/shared/source-utils.js");
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
 const {
   MESSAGE_SOURCE,
 } = require("resource://devtools/client/webconsole/constants.js");
 
-const COMPONENTS_L10N = require("resource://devtools/client/shared/components-l10n.js");
-const webl10n = require("resource://devtools/shared/webconsole/l10n.js");
+const l10n = new LocalizationHelper(
+  "devtools/client/locales/components.properties"
+);
+const webl10n = new LocalizationHelper(
+  "devtools/shared/locales/webconsole.properties"
+);
 
 function savedFrameToDebuggerLocation(frame) {
   const { source: url, line, column, sourceId } = frame;
@@ -64,9 +69,9 @@ function getTooltipMessage(messageSource, url) {
     messageSource &&
     messageSource === MESSAGE_SOURCE.CSS
   ) {
-    return COMPONENTS_L10N.getStr("frame-view-source-in-style-editor", { url });
+    return l10n.getFormatStr("frame.viewsourceinstyleeditor", url);
   }
-  return COMPONENTS_L10N.getStr("frame-view-source-in-debugger", { url });
+  return l10n.getFormatStr("frame.viewsourceindebugger", url);
 }
 
 class Frame extends Component {
@@ -392,8 +397,7 @@ class Frame extends Component {
             key: "function-display-name",
             className: "frame-link-function-display-name",
           },
-          functionDisplayName ||
-            webl10n.getStr("webconsole-stacktrace-anonymous-function")
+          functionDisplayName || webl10n.getStr("stacktrace.anonymousFunction")
         ),
         " ",
       ];

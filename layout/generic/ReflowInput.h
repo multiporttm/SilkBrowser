@@ -175,6 +175,7 @@ struct SizeComputationInput {
                    LayoutFrameType aFrameType, ComputeSizeFlags aFlags,
                    const Maybe<LogicalMargin>& aBorder,
                    const Maybe<LogicalMargin>& aPadding,
+                   const nsStyleDisplay* aDisplay = nullptr,
                    EnumSet<LogicalSide> aTrimmedMarginSides = {});
 
   /**

@@ -394,7 +394,7 @@ export var TelemetryEnvironmentTesting = {
       Glean.intl.availableLocales.testGetValue()
     );
     lazy.Assert.deepEqual(
-      Services.locale.appLocales,
+      Services.locale.appLocalesAsBCP47,
       Glean.intl.appLocales.testGetValue()
     );
     try {
@@ -413,7 +413,7 @@ export var TelemetryEnvironmentTesting = {
       // Ignore.
     }
     lazy.Assert.deepEqual(
-      Services.locale.acceptLanguages,
+      Services.locale.acceptLanguages.split(/\s*,\s*/g),
       Glean.intl.acceptLanguages.testGetValue()
     );
   },

@@ -26,7 +26,7 @@ android {
 }
 
 tasks.register("updateBuiltInExtensionVersion", Copy) { task ->
-    updateExtensionVersion(task, 'src/main/assets/extensions/browser-icons', config.componentsVersion)
+    updateExtensionVersion(task, 'src/main/assets/extensions/browser-icons', rootProject.ext.config.componentsVersion)
 }
 
 // Make sure DAGP asset-source exploding happens after ExtensionVersion tasks
@@ -35,7 +35,6 @@ tasks.matching { it.name.startsWith("explodeAssetSource") }.configureEach { t ->
 }
 
 dependencies {
-    api project(':components:compose-base')
     api project(':components:service-merino-manifest')
     api project(':components:support-images')
 

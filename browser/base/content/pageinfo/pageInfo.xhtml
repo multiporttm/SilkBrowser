@@ -26,7 +26,6 @@
     <html:link rel="stylesheet" href="chrome://browser/skin/pageInfo.css" />
 
     <html:link rel="localization" href="browser/pageInfo.ftl"/>
-    <html:link rel="localization" href="browser/sitePermissions.ftl"/>
   </linkset>
   #ifdef XP_MACOSX
   #include ../macWindow.inc.xhtml
@@ -279,8 +278,8 @@
     <!-- Security & Privacy -->
     <vbox id="securityPanel">
       <!-- Identity Section -->
-      <html:fieldset class="plain">
-        <html:legend><label class="header" data-l10n-id="security-view-identity"/></html:legend>
+      <groupbox>
+        <label class="header" data-l10n-id="security-view-identity"/>
         <table xmlns="http://www.w3.org/1999/xhtml">
           <!-- Domain -->
           <tr>
@@ -335,11 +334,11 @@
             </td>
           </tr>
         </table>
-      </html:fieldset>
+      </groupbox>
 
       <!-- Privacy & History section -->
-      <html:fieldset class="plain">
-        <html:legend><label class="header" data-l10n-id="security-view-privacy"/></html:legend>
+      <groupbox>
+        <label class="header" data-l10n-id="security-view-privacy"/>
         <table id="securityTable" xmlns="http://www.w3.org/1999/xhtml">
           <!-- History -->
           <tr>
@@ -380,16 +379,16 @@
             </td>
           </tr>
         </table>
-      </html:fieldset>
+      </groupbox>
 
       <!-- Technical Details section -->
-      <html:fieldset class="plain">
-        <html:legend><label class="header" data-l10n-id="security-view-technical"/></html:legend>
+      <groupbox>
+        <label class="header" data-l10n-id="security-view-technical"/>
         <label id="security-technical-shortform"/>
         <description id="security-technical-longform1"/>
         <description id="security-technical-longform2"/>
         <description id="security-technical-certificate-transparency"/>
-      </html:fieldset>
+      </groupbox>
 
       <hbox pack="end">
         <button command="cmd_help" data-l10n-id="help-button" class="help-button"/>

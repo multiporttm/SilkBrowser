@@ -1235,7 +1235,14 @@ nsresult nsImageLoadingContent::LoadImage(nsIURI* aNewURI, bool aForce,
     }
   }
 
-  if (!aDocument->ShouldLoadImages()) {
+  // Data documents, or documents from DOMParser shouldn't perform image
+  // loading.
+  //
+  // FIXME(emilio): Shouldn't this check be part of
+  // Document::ShouldLoadImages()? Or alternatively check ShouldLoadImages here
+  // instead? (It seems we only check ShouldLoadImages in HTMLImageElement,
+  // which seems wrong...)
+  if (aDocument->IsLoadedAsData() && !aDocument->IsStaticDocument()) {
     // Clear our pending request if we do have one.
     ClearPendingRequest(NS_BINDING_ABORTED, Some(OnNonvisible::DiscardImages));
 
@@ -1395,7 +1402,7 @@ already_AddRefed<Promise> nsImageLoadingContent::RecognizeCurrentImageText(
     // The app locales should also be included after the document's locales.
     // Extract the language tag like above.
     nsTArray<nsCString> appLocales;
-    intl::LocaleService::GetInstance()->GetAppLocales(appLocales);
+    intl::LocaleService::GetInstance()->GetAppLocalesAsBCP47(appLocales);
 
     for (const auto& localeString : appLocales) {
       intl::Locale locale;

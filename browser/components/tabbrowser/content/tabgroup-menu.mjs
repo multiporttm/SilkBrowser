@@ -35,7 +35,6 @@ ChromeUtils.importESModule(
 );
 
 export class MozTabbrowserTabGroupMenu extends MozXULElement {
-  /** @type {TabGroupColor[]} */
   static COLORS = [
     "blue",
     "purple",
@@ -130,6 +129,7 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
         class="subviewbutton"
         data-l10n-id="tab-group-editor-action-ungroup">
       </toolbarbutton>
+      <toolbarseparator class="tab-group-edit-mode-only" />
       <toolbarbutton
         tabindex="0"
         id="tabGroupEditor_deleteGroup"
@@ -238,7 +238,7 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
 
       ${this.headerSection}
 
-      <html:div id="tab-group-editor-swatches-placeholder" />
+      <toolbarseparator />
 
       <html:div
         class="tab-group-editor-name">
@@ -257,6 +257,10 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
 
       <html:div id="tab-group-main" class="panel-subview-body">
         <html:div id="tab-group-properties-and-actions">
+          <html:div id="tab-group-editor-swatches-placeholder" />
+
+          <toolbarseparator class="tab-group-edit-mode-only"/>
+
           ${this.editActions}
 
           <toolbarseparator id="tab-group-suggestions-separator" hidden="true"/>
@@ -322,6 +326,7 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
   #createButton;
   #createMode;
   #keepNewlyCreatedGroup;
+  #nameContainer;
   #nameField;
   #panel;
   #swatchesContainer;
@@ -412,6 +417,7 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
     this.#createButton = this.querySelector("#tab-group-editor-button-create");
     this.#panel = this.querySelector("panel");
     this.#nameField = this.querySelector("#tab-group-name");
+    this.#nameContainer = this.querySelector(".tab-group-editor-name");
     this.#panel.addEventListener("click", e => {
       if (e.target !== this.#nameField) {
         this.#nameField.blur();
@@ -545,7 +551,7 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
 
   get smartTabGroupsEnabled() {
     return (
-      Services.locale.appLocale.startsWith("en") &&
+      Services.locale.appLocaleAsBCP47.startsWith("en") &&
       this.smartTabGroupsUserEnabled &&
       this.smartTabGroupsFeatureConfigEnabled &&
       !lazy.PrivateBrowsingUtils.isWindowPrivate(this.documentGlobal) &&
@@ -847,9 +853,9 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
 
   get #panelPosition() {
     if (gBrowser.tabContainer.verticalMode) {
-      return SidebarController.positionStart
-        ? "topright topleft"
-        : "topleft topright";
+      return SidebarController._positionStart
+        ? "topleft topright"
+        : "topright topleft";
     }
     return "bottomleft topleft";
   }
@@ -906,6 +912,8 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
       ? MozTabbrowserTabGroupMenu.State.CREATE_AI_INITIAL
       : MozTabbrowserTabGroupMenu.State.CREATE_STANDARD_INITIAL;
 
+    this.#maybeUpdateLayoutForNova();
+
     this.#panel.openPopup(group.firstChild, {
       position: this.#panelPosition,
     });
@@ -949,6 +957,8 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
       ? MozTabbrowserTabGroupMenu.State.EDIT_AI_INITIAL
       : MozTabbrowserTabGroupMenu.State.EDIT_STANDARD_INITIAL;
 
+    this.#maybeUpdateLayoutForNova();
+
     this.#panel.openPopup(group.firstChild, {
       position: this.#panelPosition,
     });
@@ -963,6 +973,18 @@ export class MozTabbrowserTabGroupMenu extends MozXULElement {
     );
     this.#commandButtons.copyAllLinks.disabled = !linkCount;
     this.#maybeDisableOrHideSaveButton();
+  }
+
+  #maybeUpdateLayoutForNova() {
+    const isNovaEnabled = Services.prefs.getBoolPref(
+      "browser.nova.enabled",
+      false
+    );
+    if (isNovaEnabled) {
+      this.#nameContainer.before(this.#swatchesContainer);
+    } else {
+      this.#tabGroupPropertiesActions.prepend(this.#swatchesContainer);
+    }
   }
 
   #maybeDisableOrHideSaveButton() {

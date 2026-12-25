@@ -72,15 +72,11 @@ extern PlainObject* NewPlainObjectWithUniqueNames(
     JSContext* cx, Handle<IdValueVector> properties,
     const NewObjectOptions& options = {});
 
-// The prototype of a plain object created with a list of properties.
-enum class PlainObjectProto { ObjectPrototype, Null };
-
 // Create a plain object with the given properties. The list may contain integer
 // keys or duplicate keys.
 extern PlainObject* NewPlainObjectWithMaybeDuplicateKeys(
     JSContext* cx, Handle<IdValueVector> properties,
-    const NewObjectOptions& options = {},
-    PlainObjectProto proto = PlainObjectProto::ObjectPrototype);
+    const NewObjectOptions& options = {});
 
 }  // namespace js
 

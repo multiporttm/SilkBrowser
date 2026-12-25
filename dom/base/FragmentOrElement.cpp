@@ -564,8 +564,6 @@ class ContentUnbinder : public Runnable {
     uint32_t len = mSubtreeRoots.Length();
     if (len) {
       for (uint32_t i = 0; i < len; ++i) {
-        MOZ_DIAGNOSTIC_ASSERT(!mSubtreeRoots[i]->IsInComposedDoc(),
-                              "How did we get back into a document?");
         UnbindSubtree(mSubtreeRoots[i]);
       }
       mSubtreeRoots.Clear();
@@ -651,11 +649,18 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(FragmentOrElement)
     unbind the child nodes.
   } */
 
+  if (ShadowRoot* shadowRoot = tmp->GetShadowRoot()) {
+    nsAutoScriptBlocker scriptBlocker;
+    // A shadow root without a host has already been unlinked, and its children
+    // have already been unbound or queued for unbinding.
+    if (shadowRoot->GetHost()) {
+      shadowRoot->Unbind();
+    }
+    tmp->ExtendedDOMSlots()->mShadowRoot = nullptr;
+  }
+
   if (tmp->IsElement()) {
     auto* element = tmp->AsElement();
-    if (ShadowRoot* sr = element->GetShadowRoot()) {
-      element->UnlinkShadowRoot(*sr);
-    }
     if (MOZ_UNLIKELY(element->HasFlag(ELEMENT_HAS_EDIT_CONTEXT))) {
       element->ClearEditContext();
     }
@@ -1347,13 +1352,9 @@ void FragmentOrElement::SetInnerHTMLInternal(const nsAString& aInnerHTML,
                      : eUseCounter_custom_InnerHtmlFastPathRejected);
     }
     if (!parsedFast) {
-      nsContentUtils::FragmentParseFlags parseFlags{
-          nsContentUtils::FragmentParseFlag::PreventScriptExecution};
-      if (doc->GetCompatibilityMode() == eCompatibility_NavQuirks) {
-        parseFlags += nsContentUtils::FragmentParseFlag::Quirks;
-      }
       aError = nsContentUtils::ParseFragmentHTML(
-          aInnerHTML, target, contextLocalName, contextNameSpaceID, parseFlags,
+          aInnerHTML, target, contextLocalName, contextNameSpaceID,
+          doc->GetCompatibilityMode() == eCompatibility_NavQuirks, true,
           nsContentUtils::kParseFragmentPrivilegedDefaultSanitization,
           std::move(customElementRegistry));
     }

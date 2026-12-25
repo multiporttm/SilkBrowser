@@ -247,12 +247,6 @@ pub enum CreateBindGroupError {
         layout_dimension: wgt::TextureViewDimension,
         view_dimension: wgt::TextureViewDimension,
     },
-    #[error("Texture binding {binding} is given a view with dimension = {view_dimension:?}, but the texture was created with texture_binding_view_dimension = {texture_binding_view_dimension:?}")]
-    InvalidTextureBindingViewDimension {
-        binding: u32,
-        view_dimension: wgt::TextureViewDimension,
-        texture_binding_view_dimension: wgt::TextureViewDimension,
-    },
     #[error("Storage texture binding {binding} expects format = {layout_format:?}, but given a view with format = {view_format:?}")]
     InvalidStorageTextureFormat {
         binding: u32,
@@ -328,8 +322,7 @@ impl WebGpuError for CreateBindGroupError {
             | Self::DepthStencilAspect
             | Self::MissingTLASVertexReturn { .. }
             | Self::InvalidExternalTextureMipLevelCount { .. }
-            | Self::InvalidExternalTextureFormat { .. }
-            | Self::InvalidTextureBindingViewDimension { .. } => ErrorType::Validation,
+            | Self::InvalidExternalTextureFormat { .. } => ErrorType::Validation,
         }
     }
 }
@@ -1282,9 +1275,6 @@ pub struct BindGroupLayout {
     pub(crate) state: ResourceState<BindGroupLayoutState>,
     pub(crate) device: Arc<Device>,
     pub(crate) entries: bgl::EntryMap,
-    /// Bindings of buffer entries without `min_binding_size`. Their sizes are checked against
-    /// the shader at draw or dispatch time.
-    pub(crate) late_sized_bindings: Vec<u32>,
     pub(crate) exclusive_pipeline: OnceCell<ExclusivePipeline>,
     /// The `label` from the descriptor used to create the resource.
     pub(crate) label: String,
@@ -1366,7 +1356,6 @@ impl BindGroupLayout {
             }),
             device: device.clone(),
             entries: bgl::EntryMap::default(),
-            late_sized_bindings: Vec::new(),
             exclusive_pipeline: OnceCell::from(exclusive_pipeline),
             label: String::new(),
         })
@@ -1377,7 +1366,6 @@ impl BindGroupLayout {
             state: ResourceState::Invalid,
             device: device.clone(),
             entries: bgl::EntryMap::default(),
-            late_sized_bindings: Vec::new(),
             exclusive_pipeline: OnceCell::from(ExclusivePipeline::None),
             label,
         })
@@ -1580,7 +1568,7 @@ impl PipelineLayout {
         bgl.entries.get(binding)
     }
 
-    pub fn invalid(device: Arc<Device>, label: String) -> Arc<Self> {
+    pub(crate) fn invalid(device: Arc<Device>, label: String) -> Arc<Self> {
         Arc::new(Self {
             raw: ResourceState::Invalid,
             device,
@@ -1763,6 +1751,14 @@ pub(crate) fn buffer_binding_type_bounds_check_alignment(
 }
 
 #[derive(Debug)]
+pub(crate) struct BindGroupLateBufferBindingInfo {
+    /// The normal binding index in the bind group.
+    pub binding_index: u32,
+    /// The size that exists at bind time.
+    pub size: wgt::BufferSize,
+}
+
+#[derive(Debug)]
 pub(crate) struct BindGroupState {
     pub(crate) raw: Snatchable<Box<dyn hal::DynBindGroup>>,
 }
@@ -1780,8 +1776,9 @@ pub struct BindGroup {
     pub(crate) texture_init_actions: Vec<TextureInitTrackerAction>,
     /// INVARIANT: Sorted by binding index order.
     pub(crate) dynamic_binding_info: Vec<BindGroupDynamicBindingData>,
-    /// Bound sizes of `layout.late_sized_bindings`, in the same order.
-    pub(crate) late_buffer_binding_sizes: Vec<wgt::BufferSize>,
+    /// Actual binding sizes for buffers that don't have `min_binding_size`
+    /// specified in BGL. Listed in the order of iteration of `BGL.entries`.
+    pub(crate) late_buffer_binding_infos: Vec<BindGroupLateBufferBindingInfo>,
 }
 
 impl Drop for BindGroup {
@@ -1850,7 +1847,7 @@ impl BindGroup {
             buffer_init_actions: Vec::new(),
             texture_init_actions: Vec::new(),
             dynamic_binding_info: Vec::new(),
-            late_buffer_binding_sizes: Vec::new(),
+            late_buffer_binding_infos: Vec::new(),
             device,
         })
     }

@@ -10,10 +10,9 @@
 
 #include "include/core/SkTextureCompressionType.h"
 #include "include/gpu/GpuTypes.h"
-#include "include/private/SkAssert.h"
+#include "include/private/base/SkAssert.h"
 #include "include/private/gpu/ganesh/GrTypesPriv.h"
 
-#include <array>
 #include <cstdint>
 
 class GrBackendFormat;
@@ -126,8 +125,6 @@ struct GrMockOptions {
         fConfigOptions[(int)GrColorType::kAlpha_8].fTexturable = true;
         fConfigOptions[(int)GrColorType::kBGR_565].fTexturable = true;
         fConfigOptions[(int)GrColorType::kRGB_565].fTexturable = true;
-        fConfigOptions[(int)GrColorType::kR_8].fTexturable = true;
-        fConfigOptions[(int)GrColorType::kR_16].fTexturable = true;
 
         fConfigOptions[(int)GrColorType::kBGRA_8888] = fConfigOptions[(int)GrColorType::kRGBA_8888];
 
@@ -151,10 +148,8 @@ struct GrMockOptions {
     int fMaxRenderTargetSize = 2048;
     int fMaxWindowRectangles = 0;
     int fMaxVertexAttributes = 16;
-    // Simulates drivers that round MSAA attachment dimensions/bpp to powers of two in uint32_t.
-    bool fEnforceImageFootprintFitsIn32Bits = false;
-    std::array<ConfigOptions, kGrColorTypeCnt> fConfigOptions;
-    std::array<ConfigOptions, kSkTextureCompressionTypeCount> fCompressedOptions;
+    ConfigOptions fConfigOptions[kGrColorTypeCnt];
+    ConfigOptions fCompressedOptions[kSkTextureCompressionTypeCount];
 
     // GrShaderCaps options.
     bool fIntegerSupport = false;

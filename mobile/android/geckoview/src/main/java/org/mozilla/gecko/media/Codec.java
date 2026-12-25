@@ -7,6 +7,7 @@ package org.mozilla.gecko.media;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecInfo.VideoCapabilities;
+import android.media.MediaCodecList;
 import android.media.MediaCrypto;
 import android.media.MediaFormat;
 import android.os.IBinder;
@@ -20,11 +21,11 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
 import org.mozilla.gecko.gfx.GeckoSurface;
-import org.mozilla.gecko.util.HardwareCodecCapabilityUtils;
 
 /* package */ final class Codec extends ICodec.Stub implements IBinder.DeathRecipient {
   private static final String LOGTAG = "GeckoRemoteCodec";
   private static final boolean DEBUG = false;
+  public static final String SW_CODEC_PREFIX = "OMX.google.";
 
   public enum Error {
     DECODE,
@@ -86,11 +87,7 @@ import org.mozilla.gecko.util.HardwareCodecCapabilityUtils;
       }
 
       if (sample.isEOS()) {
-        // queueInput() is oneway, so an EOS sent before a flush() can arrive
-        // after it. Queuing it would leave the codec ignoring all new input.
-        if (sample.session >= mSession) {
-          queueSample(sample);
-        }
+        queueSample(sample);
         return;
       }
 
@@ -434,8 +431,8 @@ import org.mozilla.gecko.util.HardwareCodecCapabilityUtils;
         Log.w(LOGTAG, "unable to configure " + name + ". Try next.");
         continue;
       }
+      mIsHardwareAccelerated = !name.startsWith(SW_CODEC_PREFIX);
       mCodec = codec;
-      mIsHardwareAccelerated = codec.isHardwareAccelerated();
       // Bug 1789846: Check if the Codec provides stride or height values to use.
       if (flags == MediaCodec.CONFIGURE_FLAG_ENCODE && fmt.containsKey(MediaFormat.KEY_WIDTH)) {
         final MediaFormat inputFormat = mCodec.getInputFormat();
@@ -475,8 +472,17 @@ import org.mozilla.gecko.util.HardwareCodecCapabilityUtils;
     final int height =
         format.containsKey(MediaFormat.KEY_HEIGHT) ? format.getInteger(MediaFormat.KEY_HEIGHT) : 0;
 
+    int numCodecs = 0;
     final List<String> found = new ArrayList<>();
-    for (final MediaCodecInfo info : HardwareCodecCapabilityUtils.getCodecList()) {
+    try {
+      numCodecs = MediaCodecList.getCodecCount();
+    } catch (final RuntimeException e) {
+      Log.e(LOGTAG, "Failed retrieving codec count finding matching codec names", e);
+      return found;
+    }
+
+    for (int i = 0; i < numCodecs; i++) {
+      final MediaCodecInfo info = MediaCodecList.getCodecInfoAt(i);
       if (info.isEncoder() == !isEncoder) {
         continue;
       }

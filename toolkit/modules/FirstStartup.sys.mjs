@@ -9,6 +9,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   ExperimentAPI: "resource://nimbus/ExperimentAPI.sys.mjs",
+  Normandy: "resource://normandy/Normandy.sys.mjs",
   TaskScheduler: "resource://gre/modules/TaskScheduler.sys.mjs",
 });
 
@@ -65,10 +66,15 @@ export var FirstStartup = {
 
     let promises = [];
 
-    let nimbusInitPromise = null;
-    if (AppConstants.MOZ_BUILD_APP === "browser") {
-      nimbusInitPromise = lazy.ExperimentAPI.init();
-      promises.push(nimbusInitPromise);
+    let normandyInitEndTime = null;
+    let normandyInitPromise = null;
+    if (AppConstants.MOZ_NORMANDY) {
+      normandyInitPromise = lazy.Normandy.init({ runAsync: false }).finally(
+        () => {
+          normandyInitEndTime = ChromeUtils.now();
+        }
+      );
+      promises.push(normandyInitPromise);
     }
 
     let deleteTasksEndTime = null;
@@ -99,9 +105,9 @@ export var FirstStartup = {
       false
     );
     let categoryTasksEndTime = null;
-    if (CATEGORY_TASKS_ENABLED && nimbusInitPromise) {
+    if (CATEGORY_TASKS_ENABLED && AppConstants.MOZ_NORMANDY) {
       promises.push(
-        nimbusInitPromise.finally(() => {
+        normandyInitPromise.finally(() => {
           return lazy.BrowserUtils.callModulesFromCategory({
             categoryName: CATEGORY_NAME,
             profileMarker: "first-startup-new-profile-tasks",
@@ -132,7 +138,11 @@ export var FirstStartup = {
       this._state = this.UNSUPPORTED;
     }
 
-    if (AppConstants.MOZ_BUILD_APP === "browser") {
+    if (AppConstants.MOZ_NORMANDY) {
+      Glean.firstStartup.normandyInitTime.set(
+        Math.ceil(normandyInitEndTime || ChromeUtils.now() - startingTime)
+      );
+
       const nimbusTimestamps =
         lazy.ExperimentAPI.getAndClearFirstStartupTimestamps();
 

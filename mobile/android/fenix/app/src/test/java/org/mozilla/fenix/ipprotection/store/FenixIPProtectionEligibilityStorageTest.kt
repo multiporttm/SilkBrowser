@@ -6,7 +6,6 @@ package org.mozilla.fenix.ipprotection.store
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.mockk
 import kotlinx.coroutines.flow.first
@@ -34,7 +33,7 @@ class FenixIPProtectionEligibilityStorageTest {
     @Before
     fun setup() {
         sharedPreferences = testContext.getSharedPreferences("test", Context.MODE_PRIVATE)
-        sharedPreferences.edit { clear() }
+        sharedPreferences.edit().clear().apply()
     }
 
     @Test
@@ -171,7 +170,7 @@ class FenixIPProtectionEligibilityStorageTest {
     @Test
     fun `WHEN secret toggle is enabled THEN status is Eligible regardless of nimbus`() = runTest {
         FxNimbus.features.ipProtection.withCachedValue(IpProtection(enabled = false))
-        sharedPreferences.edit { putBoolean(prefKey, true) }
+        sharedPreferences.edit().putBoolean(prefKey, true).apply()
 
         val browserStore =
             BrowserStore(initialState = BrowserState(search = SearchState(region = RegionState("JP", "JP"))))
@@ -203,7 +202,7 @@ class FenixIPProtectionEligibilityStorageTest {
 
         assertEquals(EligibilityStatus.Ineligible, storage.eligibilityStatus.first())
 
-        sharedPreferences.edit { putBoolean(prefKey, true) }
+        sharedPreferences.edit().putBoolean(prefKey, true).apply()
         storage.onPreferenceChange(sharedPreferences, prefKey)
 
         assertEquals(EligibilityStatus.Eligible, storage.eligibilityStatus.first())
@@ -212,7 +211,7 @@ class FenixIPProtectionEligibilityStorageTest {
     @Test
     fun `WHEN secret preference changes to disabled THEN status reverts`() = runTest {
         FxNimbus.features.ipProtection.withCachedValue(IpProtection(enabled = false))
-        sharedPreferences.edit { putBoolean(prefKey, true) }
+        sharedPreferences.edit().putBoolean(prefKey, true).apply()
 
         val browserStore =
             BrowserStore(initialState = BrowserState(search = SearchState(region = RegionState("JP", "JP"))))
@@ -227,7 +226,7 @@ class FenixIPProtectionEligibilityStorageTest {
 
         assertEquals(EligibilityStatus.Eligible, storage.eligibilityStatus.first())
 
-        sharedPreferences.edit { putBoolean(prefKey, false) }
+        sharedPreferences.edit().putBoolean(prefKey, false).apply()
         storage.onPreferenceChange(sharedPreferences, prefKey)
 
         assertEquals(EligibilityStatus.Ineligible, storage.eligibilityStatus.first())
@@ -249,7 +248,7 @@ class FenixIPProtectionEligibilityStorageTest {
 
         assertEquals(EligibilityStatus.Ineligible, storage.eligibilityStatus.first())
 
-        sharedPreferences.edit { putBoolean("some_other_key", true) }
+        sharedPreferences.edit().putBoolean("some_other_key", true).apply()
         storage.onPreferenceChange(sharedPreferences, "some_other_key")
 
         assertEquals(EligibilityStatus.Ineligible, storage.eligibilityStatus.first())

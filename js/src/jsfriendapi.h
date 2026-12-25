@@ -190,13 +190,8 @@ extern JS_PUBLIC_API void RunJobs(JSContext* cx);
 
 extern JS_PUBLIC_API JS::Zone* GetRealmZone(JS::Realm* realm);
 
-/**
- * Callbacks to preserve the wrapper of a DOM object and to check whether it has
- * been released. These must not GC, run JS, iterate JS frames on the stack, or
- * trigger more wrapper preservations.
- */
-using PreserveWrapperCallback = void (*)(JSContext*, JSObject*);
-using HasReleasedWrapperCallback = bool (*)(JSObject*);
+using PreserveWrapperCallback = void (*)(JSContext*, JS::HandleObject);
+using HasReleasedWrapperCallback = bool (*)(JS::HandleObject);
 
 extern JS_PUBLIC_API bool IsSystemRealm(JS::Realm* realm);
 
@@ -448,9 +443,9 @@ extern JS_PUBLIC_API uint64_t GetSCOffset(JSStructuredCloneWriter* writer);
 /* Statically asserted in FunctionFlags.cpp. */
 static const unsigned JS_FUNCTION_INTERPRETED_BITS = 0x0060;
 
-// Allow running script in the interrupted compartment for test purposes.
+// Allow running script in the interrupted realm for test purposes.
 class MOZ_RAII JS_PUBLIC_API AutoAllowScriptInInterrupt {
-  JS::Compartment* compartment_;
+  JS::Realm* realm_;
   bool wasHandling_;
 
  public:
@@ -567,11 +562,12 @@ extern JS_PUBLIC_API bool ExecuteInFrameScriptEnvironment(
 
 extern JS_PUBLIC_API bool IsSavedFrame(JSObject* obj);
 
+// Matches the condition in js/src/jit/ProcessExecutableMemory.cpp
+#if defined(XP_WIN)
 // Parameters use void* types to avoid #including windows.h. The return value of
 // this function is returned from the exception handler.
-using Win64JitExceptionHandler =
-    long (*)(void* exceptionRecord,  // PEXCEPTION_RECORD
-             void* context);         // PCONTEXT
+using JitExceptionHandler = long (*)(void* exceptionRecord,  // PEXECTION_RECORD
+                                     void* context);         // PCONTEXT
 
 /**
  * Windows uses "structured exception handling" to handle faults. When a fault
@@ -589,13 +585,11 @@ using Win64JitExceptionHandler =
  * This would be wrong if there was an outer __try block that expected to handle
  * the fault, but this is not generally allowed.
  *
- * Gecko must call SetWin64JitExceptionHandler before any JIT code is compiled
- * and only once per process.
- *
- * This is a no-op except on 64-bit Windows builds.
+ * Gecko must call SetJitExceptionFilter before any JIT code is compiled and
+ * only once per process.
  */
-extern JS_PUBLIC_API void SetWin64JitExceptionHandler(
-    Win64JitExceptionHandler handler);
+extern JS_PUBLIC_API void SetJitExceptionHandler(JitExceptionHandler handler);
+#endif
 
 extern JS_PUBLIC_API bool ReportIsNotFunction(JSContext* cx, JS::HandleValue v);
 

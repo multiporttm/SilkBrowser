@@ -7,7 +7,8 @@ import os
 import re
 import sys
 
-from buildconfig import topobjdir
+import mozpack.path as mozpath
+from buildconfig import topobjdir, topsrcdir
 
 from mozbuild.backend.configenvironment import PartialConfigEnvironment
 
@@ -30,6 +31,11 @@ def process_define_file(output, input):
     path = os.path.abspath(input)
 
     config = PartialConfigEnvironment(topobjdir)
+
+    if mozpath.basedir(
+        path, [mozpath.join(topsrcdir, "js/src")]
+    ) and not config.substs.get("JS_STANDALONE"):
+        config = PartialConfigEnvironment(mozpath.join(topobjdir, "js", "src"))
 
     with open(path) as input_file:
         r = re.compile(

@@ -22,12 +22,11 @@
 #include "include/core/SkSurfaceProps.h"
 #include "include/core/SkTileMode.h"
 #include "include/core/SkTypes.h"
-#include "include/private/SkEnumBitMask.h"
-#include "include/private/SkFloatingPoint.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "include/private/SkTArray.h"
-#include "include/private/SkTPin.h"
-#include "include/private/SkTo.h"
+#include "include/private/base/SkFloatingPoint.h"
+#include "include/private/base/SkTArray.h"
+#include "include/private/base/SkTPin.h"
+#include "include/private/base/SkTo.h"
+#include "src/base/SkEnumBitMask.h"
 #include "src/core/SkSpecialImage.h"
 
 #include <cstdint>
@@ -56,12 +55,6 @@ namespace skif {
 // Rounds in/out but with a tolerance.
 SkIRect RoundOut(SkRect);
 SkIRect RoundIn(SkRect);
-
-// Skia-controlled surfaces in image filtering (internally to FilterResult, or
-// coordinated by SkCanvas's layers for input) add this many pixels as padding. The padding is
-// either kept transparent black or allowed to hold overflowed "offscreen" content to make for
-// higher quality sampling.
-static constexpr int kLayerPadding = 1;
 
 // skif::IVector and skif::Vector represent plain-old-data types for storing direction vectors, so
 // that the coordinate-space templating system defined below can have a separate type id for
@@ -342,10 +335,6 @@ public:
     explicit LayerSpace(SkISize&& geometry) : fData(std::move(geometry)) {}
     explicit operator const SkISize&() const { return fData; }
 
-    static LayerSpace<SkISize> Padding() {
-        return LayerSpace(SkISize{kLayerPadding, kLayerPadding});
-    }
-
     int32_t width() const { return fData.width(); }
     int32_t height() const { return fData.height(); }
 
@@ -362,7 +351,6 @@ public:
     LayerSpace() = default;
     explicit LayerSpace(const SkSize& geometry) : fData(geometry) {}
     explicit LayerSpace(SkSize&& geometry) : fData(std::move(geometry)) {}
-    explicit LayerSpace(LayerSpace<SkISize> geometry) : fData(SkSize::Make(SkISize(geometry))) {}
     explicit operator const SkSize&() const { return fData; }
 
     SkScalar width() const { return fData.width(); }
@@ -821,8 +809,8 @@ public:
 
     // SkCanvas can prepare layer source images with transparent padding, similarly to AutoSurface.
     // This adjusts the FilterResult metadata to be aware of that padding. This should only be
-    // called when it's externally known that the FilterResult has a kLayerPadding buffer of
-    // transparent black pixels and has had no further modifications.
+    // called when it's externally known that the FilterResult has a 1px buffer of transparent
+    // black pixels and has had no further modifications.
     FilterResult insetForSaveLayer() const;
 
     class Builder;
@@ -879,8 +867,8 @@ private:
     FilterResult subset(const LayerSpace<SkIPoint>& knownOrigin,
                         const LayerSpace<SkIRect>& subsetBounds,
                         bool clampSrcIfDisjoint=false) const;
-    // Convenient version of subset() that insets by N pixels.
-    FilterResult insetByPixels(int n) const;
+    // Convenient version of subset() that insets a single pixel.
+    FilterResult insetByPixel() const;
 
     enum class BoundsAnalysis : int {
         // The image can be drawn directly, without needing to apply tiling, or handling how any
@@ -1021,8 +1009,6 @@ SK_MAKE_BITMASK_OPS(FilterResult::BoundsAnalysis)
 // layer bounds.
 class FilterResult::Builder {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     Builder(const Context& context);
     ~Builder();
 
@@ -1152,8 +1138,6 @@ sk_sp<Backend> MakeRasterBackend(const SkSurfaceProps& surfaceProps, SkColorType
 
 // Stats for a single image filter evaluation
 struct Stats {
-    SK_ONLY_STACK_ALLOCATABLE;
-
     int fNumVisitedImageFilters = 0; // size of the filter dag
     int fNumCacheHits = 0; // amount of reuse within the dag
     int fNumOffscreenSurfaces = 0; // difference to the # of visited filters shows deferred steps
@@ -1171,8 +1155,6 @@ struct Stats {
 // that's similar/compatible to the final consumer of the DAG's output.
 class Context {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     Context(sk_sp<Backend> backend,
             const Mapping& mapping,
             const LayerSpace<SkIRect>& desiredOutput,

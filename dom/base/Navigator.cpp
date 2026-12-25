@@ -18,6 +18,7 @@
 #include "mozilla/dom/File.h"
 #include "mozilla/dom/Serial.h"
 #include "mozilla/glean/DomMediaMetrics.h"
+#include "mozilla/glean/DomMetrics.h"
 #include "nsCharSeparatedTokenizer.h"
 #include "nsContentPolicyUtils.h"
 #include "nsContentUtils.h"
@@ -67,6 +68,7 @@
 #include "mozilla/dom/VRDisplay.h"
 #include "mozilla/dom/VRServiceTest.h"
 #include "mozilla/dom/WakeLockJS.h"
+#include "mozilla/dom/WindowContext.h"
 #include "mozilla/dom/XRSystem.h"
 #include "mozilla/dom/power/PowerManagerService.h"
 #include "mozilla/dom/workerinternals/RuntimeService.h"
@@ -345,14 +347,48 @@ void Navigator::GetAcceptLanguages(nsTArray<nsString>& aLanguages,
 
   aLanguages.Clear();
 
+  // E.g. "de-de, en-us,en".
+  nsAutoCString acceptLang;
   if (aLanguageOverride) {
-    aLanguages.AppendElement(NS_ConvertUTF8toUTF16(*aLanguageOverride));
+    acceptLang.Assign(aLanguageOverride->get());
   } else {
-    nsTArray<nsCString> acceptLangs;
-    intl::LocaleService::GetInstance()->GetAcceptLanguages(acceptLangs);
-    for (const auto& acceptLang : acceptLangs) {
-      aLanguages.AppendElement(NS_ConvertUTF8toUTF16(acceptLang));
+    intl::LocaleService::GetInstance()->GetAcceptLanguages(acceptLang);
+  }
+
+  // Split values on commas.
+  for (nsDependentCSubstring lang :
+       nsCCharSeparatedTokenizer(acceptLang, ',').ToRange()) {
+    // Replace "_" with "-" to avoid POSIX/Windows "en_US" notation.
+    // NOTE: we should probably rely on the pref being set correctly.
+    if (lang.Length() > 2 && lang[2] == '_') {
+      lang.Replace(2, 1, '-');
     }
+
+    // Use uppercase for country part, e.g. "en-US", not "en-us", see BCP47
+    // only uppercase 2-letter country codes, not "zh-Hant", "de-DE-x-goethe".
+    // NOTE: we should probably rely on the pref being set correctly.
+    if (lang.Length() > 2) {
+      int32_t pos = 0;
+      bool first = true;
+      for (const nsACString& code :
+           nsCCharSeparatedTokenizer(lang, '-').ToRange()) {
+        if (code.Length() == 2 && !first) {
+          nsAutoCString upper(code);
+          ToUpperCase(upper);
+          lang.Replace(pos, code.Length(), upper);
+        }
+
+        pos += code.Length() + 1;  // 1 is the separator
+        first = false;
+      }
+    }
+
+    aLanguages.AppendElement(NS_ConvertUTF8toUTF16(lang));
+  }
+  if (aLanguages.Length() == 0) {
+    nsTArray<nsCString> locales;
+    mozilla::intl::LocaleService::GetInstance()->GetWebExposedLocales(locales);
+    aLanguages.AppendElement(NS_ConvertUTF8toUTF16(locales[0]));
   }
 }
 
@@ -1066,6 +1102,19 @@ void Navigator::RegisterProtocolHandler(const nsAString& aScheme,
   CheckProtocolHandlerAllowed(aScheme, handlerURI, docURI, aRv);
   if (aRv.Failed()) {
     return;
+  }
+
+  if (WindowContext* wc = mWindow->GetWindowContext()) {
+    nsLiteralCString frame =
+        wc->IsTop() ? "top_level"_ns
+        : CredentialsContainer::IsSameOriginWithAncestors(mWindow)
+            ? "same_origin_iframe"_ns
+            : "cross_origin_iframe"_ns;
+    glean::dom::register_protocol_handler_calls
+        .Get(frame, wc->HasValidTransientUserGestureActivation()
+                        ? "activated"_ns
+                        : "not_activated"_ns)
+        .Add(1);
   }
 
   // Determine a title from the document URI.

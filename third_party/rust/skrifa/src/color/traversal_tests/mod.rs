@@ -17,7 +17,9 @@ use std::{
 
 use crate::{
     alloc::vec::Vec,
-    color::{traversal_tests::test_glyph_defs::*, Brush, ColorPainter, ColorStop, Transform},
+    color::{
+        transform::Transform, traversal_tests::test_glyph_defs::*, Brush, ColorPainter, ColorStop,
+    },
     setting::VariationSetting,
     MetadataProvider,
 };

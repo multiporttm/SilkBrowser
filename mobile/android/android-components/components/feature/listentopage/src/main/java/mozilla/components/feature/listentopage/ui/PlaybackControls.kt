@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -37,10 +36,10 @@ import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.theme.AcornTheme
 import mozilla.components.feature.listentopage.ArticleProgress
 import mozilla.components.feature.listentopage.ListenAction
+import mozilla.components.feature.listentopage.PlaybackSpeed
 import mozilla.components.feature.listentopage.R
+import mozilla.components.feature.listentopage.Voice
 import mozilla.components.feature.listentopage.VoiceState
-import mozilla.components.feature.listentopage.playback.PlaybackSpeed
-import mozilla.components.feature.listentopage.voices.Voice
 import mozilla.components.ui.icons.R as iconsR
 
 /** Listen to page audio player controls */
@@ -50,7 +49,7 @@ internal fun PlaybackControls(
     playbackUiState: PlaybackUiState,
     voiceState: VoiceState,
     speedState: SpeedState,
-    onAction: (ListenAction.User) -> Unit,
+    onAction: (ListenAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var voicesExpanded by remember { mutableStateOf(false) }
@@ -74,16 +73,16 @@ internal fun PlaybackControls(
             voicesExpanded = voicesExpanded,
             enabled = buttonsEnabled,
             onClick = {
-                onAction(ListenAction.User.Voices.VoicesClicked)
+                onAction(ListenAction.Controls.VoicesClicked)
                 voicesExpanded = true
             },
             onVoiceClick = {
                 voicesExpanded = false
-                onAction(ListenAction.User.Voices.VoiceSelected(it))
+                onAction(ListenAction.Voices.VoiceSelected(it))
             },
             onDismiss = {
                 voicesExpanded = false
-                onAction(ListenAction.User.Voices.VoicesDismissed)
+                onAction(ListenAction.Controls.VoicesDismissed)
             },
         )
 
@@ -102,12 +101,12 @@ internal fun PlaybackControls(
             speedsExpanded = speedsExpanded,
             enabled = buttonsEnabled,
             onClick = {
-                onAction(ListenAction.User.Controls.PlaybackSpeedClicked)
+                onAction(ListenAction.Controls.PlaybackSpeedClicked)
                 speedsExpanded = true
             },
             onDismiss = {
                 speedsExpanded = false
-                onAction(ListenAction.User.Controls.PlaybackSpeedDismissed)
+                onAction(ListenAction.Controls.PlaybackSpeedDismissed)
             },
         )
     }
@@ -134,7 +133,7 @@ private fun SpeedControls(
             onClick = onClick,
             contentDescription = stringResource(R.string.mozac_feature_listentopage_playback_speed),
             modifier =
-                Modifier.testTag(PlayerControl.Speed.testTag).semantics {
+                Modifier.semantics {
                     stateDescription = speedsStateDescription
                 },
         ) {
@@ -171,10 +170,7 @@ private fun VoiceControls(
             enabled = enabled,
             onClick = onClick,
             contentDescription = stringResource(R.string.mozac_feature_listentopage_voice_options),
-            modifier =
-                Modifier.testTag(PlayerControl.Voices.testTag).semantics {
-                    stateDescription = voicesStateDescription
-                },
+            modifier = Modifier.semantics { stateDescription = voicesStateDescription },
         ) {
             Icon(
                 painter = painterResource(iconsR.drawable.mozac_ic_audio_wave_24),
@@ -195,7 +191,7 @@ private fun VoiceControls(
 private fun CenterControls(
     articleProgressState: State<ArticleProgress>,
     playbackUiState: PlaybackUiState,
-    onAction: (ListenAction.User) -> Unit,
+    onAction: (ListenAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -212,15 +208,14 @@ private fun CenterControls(
         // Play/Pause
         PlayPauseButton(
             playbackUiState = playbackUiState,
-            onButtonClicked = { onAction(ListenAction.User.Controls.PlayPauseClicked) },
+            onButtonClicked = { onAction(ListenAction.Controls.PlayPauseClicked) },
             modifier = Modifier.size(AcornTheme.layout.size.static800),
         )
         // Forward
         IconButton(
             enabled = enabled,
-            onClick = { onAction(ListenAction.User.Controls.ForwardClicked) },
+            onClick = { onAction(ListenAction.Controls.ForwardClicked) },
             contentDescription = stringResource(R.string.mozac_feature_listentopage_forward_30_sec),
-            modifier = Modifier.testTag(PlayerControl.Forward.testTag),
         ) {
             // Speed icon hardcoded as of now
             Icon(
@@ -234,7 +229,7 @@ private fun CenterControls(
 @Composable
 internal fun RewindButton(
     articleProgressState: State<ArticleProgress>,
-    onAction: (ListenAction.User) -> Unit,
+    onAction: (ListenAction) -> Unit,
     enabled: Boolean,
 ) {
     val hasPlayed by remember {
@@ -245,9 +240,8 @@ internal fun RewindButton(
     val displayAsEnabled = enabled && hasPlayed
     IconButton(
         enabled = displayAsEnabled,
-        onClick = { onAction(ListenAction.User.Controls.RewindClicked) },
+        onClick = { onAction(ListenAction.Controls.RewindClicked) },
         contentDescription = stringResource(R.string.mozac_feature_listentopage_back_10_sec),
-        modifier = Modifier.testTag(PlayerControl.Rewind.testTag),
     ) {
         Icon(
             painter = painterResource(iconsR.drawable.mozac_ic_playback_rewind_24),

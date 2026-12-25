@@ -170,15 +170,15 @@ def get_virtualenv_base_dir(topsrcdir):
     )
 
 
-def win_to_msys_path(path: Union[str, Path]):
+def win_to_msys_path(path: Path):
     """Convert a windows-style path to msys-style."""
-    drive, rest = os.path.splitdrive(path)
-    msys_path = "/".join(rest.split("\\"))
+    drive, path = os.path.splitdrive(path)
+    path = "/".join(path.split("\\"))
     if drive:
-        if msys_path[0] == "/":
-            msys_path = msys_path[1:]
-        msys_path = f"/{drive[:-1]}/{msys_path}"
-    return PurePosixPath(msys_path)
+        if path[0] == "/":
+            path = path[1:]
+        path = f"/{drive[:-1]}/{path}"
+    return PurePosixPath(path)
 
 
 def to_optional_path(path: Optional[Path]):

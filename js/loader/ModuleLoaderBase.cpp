@@ -638,7 +638,9 @@ nsresult ModuleLoaderBase::StartOrRestartModuleLoad(ModuleLoadRequest* aRequest,
   // Steps 5-6. If the entry already exists (a module script or null, or a list
   // of waiting callbacks), WaitForModuleFetch runs or appends onComplete as
   // appropriate rather than starting a new fetch.
-  if (aRestart == RestartRequest::No && ModuleMapContainsRequestURL(aRequest)) {
+  if (aRestart == RestartRequest::No &&
+      ModuleMapContainsURL(
+          ModuleMapKey(aRequest->URI(), aRequest->mModuleType))) {
     LOG(("ScriptLoadRequest (%p): Waiting for module fetch", aRequest));
     WaitForModuleFetch(aRequest);
     return NS_OK;
@@ -664,12 +666,6 @@ nsresult ModuleLoaderBase::StartOrRestartModuleLoad(ModuleLoadRequest* aRequest,
 
 bool ModuleLoaderBase::ModuleMapContainsURL(const ModuleMapKey& key) const {
   return IsModuleFetching(key) || IsModuleFetched(key);
-}
-
-bool ModuleLoaderBase::ModuleMapContainsRequestURL(
-    ModuleLoadRequest* aRequest) const {
-  return ModuleMapContainsURL(
-      ModuleMapKey(aRequest->URI(), aRequest->mModuleType));
 }
 
 bool ModuleLoaderBase::IsModuleFetching(const ModuleMapKey& key) const {

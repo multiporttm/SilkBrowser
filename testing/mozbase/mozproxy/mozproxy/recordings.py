@@ -5,7 +5,6 @@ import json
 import os
 import shutil
 from datetime import datetime
-from pathlib import Path
 from shutil import copyfile
 from zipfile import ZipFile
 
@@ -16,8 +15,10 @@ class RecordingFile:
     def __init__(self, path_to_zip_file):
         self._recording_zip_path = path_to_zip_file
 
-        self._base_name = Path(self._recording_zip_path).stem
-        if Path(path_to_zip_file).suffix != ".zip":
+        self._base_name = os.path.splitext(os.path.basename(self._recording_zip_path))[
+            0
+        ]
+        if not os.path.splitext(path_to_zip_file)[1] == ".zip":
             LOG.error(
                 "Wrong file type! The provided recording should be a zip file. %s"
                 % path_to_zip_file
@@ -28,27 +29,27 @@ class RecordingFile:
 
         # create a temp dir
         self._mozproxy_dir = os.environ["MOZPROXY_DIR"]
-        self._tempdir = Path(self._mozproxy_dir, self._base_name)
+        self._tempdir = os.path.join(self._mozproxy_dir, self._base_name)
 
-        if self._tempdir.exists():
+        if os.path.exists(self._tempdir):
             LOG.info(
                 "The recording dir already exists! Resetting the existing dir and data."
             )
             shutil.rmtree(self._tempdir)
-        self._tempdir.mkdir()
+        os.mkdir(self._tempdir)
 
         self._metadata_path = self._get_temp_path("metadata.json")
         self._recording = self._get_temp_path("dump.mp")
 
-        if Path(path_to_zip_file).exists():
+        if os.path.exists(path_to_zip_file):
             with ZipFile(path_to_zip_file, "r") as zipObj:
                 # Extract all the contents of zip file in different directory
                 zipObj.extractall(self._tempdir)
 
-            if not Path(self._recording).exists():
+            if not os.path.exists(self._recording):
                 self._convert_to_new_format()
 
-            if not Path(self._metadata_path).exists():
+            if not os.path.exists(self._metadata_path):
                 LOG.error("metadata file is missing!")
                 raise Exception("metadata file is missing!")
 
@@ -75,39 +76,39 @@ class RecordingFile:
                 if tmp_file.startswith("mitm_netlocs_"):
                     LOG.info("Renaming %s to netlocs.json file" % tmp_file)
                     os.rename(
-                        self._get_temp_path(f"{Path(tmp_file).stem}.json"),
+                        self._get_temp_path("%s.json" % os.path.splitext(tmp_file)[0]),
                         self._get_temp_path("netlocs.json"),
                     )
                 else:
                     LOG.info("Renaming %s to metadata.json file" % tmp_file)
                     os.rename(
-                        self._get_temp_path(f"{Path(tmp_file).stem}.json"),
+                        self._get_temp_path("%s.json" % os.path.splitext(tmp_file)[0]),
                         self._get_temp_path("metadata.json"),
                     )
             elif tmp_file.endswith(".png"):
                 LOG.info("Renaming %s to screenshot.png file" % tmp_file)
                 os.rename(
-                    self._get_temp_path(f"{Path(tmp_file).stem}.png"),
+                    self._get_temp_path("%s.png" % os.path.splitext(tmp_file)[0]),
                     self._get_temp_path("screenshot.png"),
                 )
 
     def _get_temp_path(self, file_name):
-        return str(self._tempdir / file_name)
+        return os.path.join(self._tempdir, file_name)
 
     def validate_recording(self):
         # Validates that minimum zip file content exists
-        if not Path(self._recording).exists():
+        if not os.path.exists(self._recording):
             LOG.error("Recording file is missing!")
             raise Exception("Recording file is missing!")
 
-        if not Path(self._metadata_path).exists():
+        if not os.path.exists(self._metadata_path):
             LOG.error("Metadata file is missing!")
             raise Exception("Metadata file is missing!")
 
         if "content" in self._metadata:
             # check that all extra files specified in the recording are present
             for content_file in self._metadata["content"]:
-                if not Path(self._get_temp_path(content_file)).exists():
+                if not os.path.exists(self._get_temp_path(content_file)):
                     LOG.error("File %s does not exist!!" % content_file)
                     raise Exception("Recording file is missing!")
         else:
@@ -132,9 +133,9 @@ class RecordingFile:
 
     def add_file(self, path):
         # Adds file to Zip
-        if Path(path).exists():
+        if os.path.exists(path):
             copyfile(path, self._tempdir)
-            self._metadata["content"].append(Path(path).name)
+            self._metadata["content"].append(os.path.basename(path))
         else:
             LOG.error("Target file %s does not exist!!" % path)
             raise Exception("File does not exist!!!")
@@ -144,7 +145,7 @@ class RecordingFile:
         # This data is geerated after closing the MitMPtoxy process
 
         dump_file = self._get_temp_path("dump.json")
-        if Path(dump_file).exists():
+        if os.path.exists(dump_file):
             with open(dump_file) as dump:
                 dump_info = json.load(dump)
                 self._metadata.update(dump_info)

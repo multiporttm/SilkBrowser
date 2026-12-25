@@ -7,7 +7,7 @@ include LayersMessages;
 include PlatformWidgetTypes;
 include PCompositorBridgeTypes;
 include protocol PAPZ;
-include protocol PAPZBridge;
+include protocol PAPZCTreeManager;
 include protocol PBrowser;
 include protocol PCompositorManager;
 include protocol PCompositorWidget;
@@ -35,10 +35,9 @@ using mozilla::layers::CompositorOptions from "mozilla/layers/CompositorOptions.
 using mozilla::wr::PipelineId from "mozilla/webrender/WebRenderTypes.h";
 using mozilla::wr::IdNamespace from "mozilla/webrender/WebRenderTypes.h";
 using mozilla::wr::RenderReasons from "mozilla/webrender/webrender_ffi.h";
-using GeckoChildID from "mozilla/ProcessType.h";
+using base::ProcessId from "base/process.h";
 using mozilla::wr::MaybeExternalImageId from "mozilla/webrender/WebRenderTypes.h";
 using mozilla::layers::TransactionId from "mozilla/layers/LayersTypes.h";
-using struct mozilla::layers::CompositeTimings from "mozilla/layers/LayersTypes.h";
 
 namespace mozilla {
 namespace layers {
@@ -89,6 +88,7 @@ sync protocol PCompositorBridge
   manager PCompositorManager;
 
   manages PAPZ;
+  manages PAPZCTreeManager;
   // A Compositor manages a single Layer Manager (PLayerTransaction)
   manages PTexture;
   manages PCompositorWidget;
@@ -102,7 +102,8 @@ child:
   // if there was no transaction since the last composite.
   [Priority=control] async DidComposite(LayersId id,
                                         TransactionId[] transactionId,
-                                        CompositeTimings timings);
+                                        TimeStamp compositeStart,
+                                        TimeStamp compositeEnd);
 
   async NotifyFrameStats(FrameStats[] aFrameStats);
 
@@ -125,10 +126,7 @@ parent:
 
   // Must be called after Initialize(), and only succeeds if AsyncPanZoomEnabled() is true.
   async PAPZ(LayersId layersId);
-
-  // Must be called after Initialize(), and only for top-level compositors and
-  // when using a GPU process.
-  async InitAPZBridge(Endpoint<PAPZBridgeParent> endpoint);
+  async PAPZCTreeManager(LayersId layersId);
 
   // The child is about to be destroyed, so perform any necessary cleanup.
   sync WillClose();
@@ -151,7 +149,7 @@ parent:
   //
   // See bug 1316632 comment #33 for why this has to be sync. Otherwise,
   // there are ordering issues with SendPLayerTransactionConstructor.
-  sync MapAndNotifyChildCreated(LayersId id, LayersId embedderId, GeckoChildID owner)
+  sync MapAndNotifyChildCreated(LayersId id, LayersId embedderId, ProcessId owner)
     returns (CompositorOptions compositorOptions);
 
   // |embedderId| is |id|'s current embedder, recomputed by the caller at

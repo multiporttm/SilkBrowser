@@ -4,11 +4,11 @@
    - License, v. 2.0. If a copy of the MPL was not distributed with this
    - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
 
-<?csp default-src chrome:; ?>
-
 <window
   xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
   xmlns:html="http://www.w3.org/1999/xhtml"
+  onload="onLoad()"
+  oncancel="return onCancel();"
   data-l10n-id="print-setup"
   dialogroot="true"
   persist="screenX screenY"
@@ -48,7 +48,7 @@
             <vbox class="groupbox-body">
               <hbox align="center">
                 <label control="orientation" data-l10n-id="orientation-label" />
-                <radiogroup id="orientation">
+                <radiogroup id="orientation" oncommand="setOrientation()">
                   <hbox align="center">
                     <radio
                       id="portrait"
@@ -66,10 +66,21 @@
               <separator />
               <hbox align="center">
                 <label control="scalingInput" data-l10n-id="scale" />
-                <html:input id="scalingInput" size="4" />
+                <html:input
+                  id="scalingInput"
+                  size="4"
+                  oninput="checkDouble(this)"
+                />
                 <label data-l10n-id="scale-percent" />
                 <separator />
-                <checkbox id="shrinkToFit" data-l10n-id="shrink-to-fit" />
+                <checkbox
+                  id="shrinkToFit"
+                  data-l10n-id="shrink-to-fit"
+                  oncommand="
+                    gDialog.scalingInput.disabled =
+                      gDialog.scalingLabel.disabled = this.checked
+                  "
+                />
               </hbox>
             </vbox>
           </html:fieldset>
@@ -86,18 +97,24 @@
         </vbox>
         <vbox>
           <html:fieldset>
-            <html:legend><label id="marginGroup" /></html:legend>
+            <html:legend
+              ><label id="marginGroup" data-l10n-id="margin-group-label"
+            /></html:legend>
             <vbox class="groupbox-body">
               <hbox align="center">
                 <spacer flex="1" />
                 <label control="topInput" data-l10n-id="margin-top" />
-                <html:input id="topInput" size="5" />
+                <html:input
+                  id="topInput"
+                  size="5"
+                  oninput="changeMargin(this)"
+                />
                 <!-- This invisible label (with same content as the visible one!) is used
                    to ensure that the <input> is centered above the page.  The same
                    technique is deployed for the bottom/left/right input fields, below. -->
                 <label
                   data-l10n-id="margin-top-invisible"
-                  class="invisible-label"
+                  style="visibility: hidden"
                 />
                 <spacer flex="1" />
               </hbox>
@@ -106,10 +123,14 @@
                 <vbox>
                   <spacer flex="1" />
                   <label control="leftInput" data-l10n-id="margin-left" />
-                  <html:input id="leftInput" size="5" />
+                  <html:input
+                    id="leftInput"
+                    size="5"
+                    oninput="changeMargin(this)"
+                  />
                   <label
                     data-l10n-id="margin-left-invisible"
-                    class="invisible-label"
+                    style="visibility: hidden"
                   />
                   <spacer flex="1" />
                 </vbox>
@@ -117,22 +138,33 @@
                    for the margins.  The height/width style attributes of the marginTop,
                    marginBottom, marginLeft, and marginRight elements are set by
                    the JS code dynamically based on the user input. -->
-                <vbox id="marginPage">
-                  <box id="marginTop" />
+                <vbox id="marginPage" style="height: 29.7mm">
+                  <box id="marginTop" style="height: 0.05in" />
                   <hbox flex="1" dir="ltr">
-                    <box id="marginLeft" />
-                    <box id="marginBox" flex="1" />
-                    <box id="marginRight" />
+                    <box id="marginLeft" style="width: 0.025in" />
+                    <box
+                      style="
+                        border: 1px;
+                        border-style: dashed;
+                        border-color: gray;
+                      "
+                      flex="1"
+                    />
+                    <box id="marginRight" style="width: 0.025in" />
                   </hbox>
-                  <box id="marginBottom" />
+                  <box id="marginBottom" style="height: 0.05in" />
                 </vbox>
                 <vbox>
                   <spacer flex="1" />
                   <label control="rightInput" data-l10n-id="margin-right" />
-                  <html:input id="rightInput" size="5" />
+                  <html:input
+                    id="rightInput"
+                    size="5"
+                    oninput="changeMargin(this)"
+                  />
                   <label
                     data-l10n-id="margin-right-invisible"
-                    class="invisible-label"
+                    style="visibility: hidden"
                   />
                   <spacer flex="1" />
                 </vbox>
@@ -141,10 +173,14 @@
               <hbox align="center">
                 <spacer flex="1" />
                 <label control="bottomInput" data-l10n-id="margin-bottom" />
-                <html:input id="bottomInput" size="5" />
+                <html:input
+                  id="bottomInput"
+                  size="5"
+                  oninput="changeMargin(this)"
+                />
                 <label
                   data-l10n-id="margin-bottom-invisible"
-                  class="invisible-label"
+                  style="visibility: hidden"
                 />
                 <spacer flex="1" />
               </hbox>
@@ -155,7 +191,11 @@
               ><label data-l10n-id="header-footer-label"
             /></html:legend>
             <box id="header-footer-grid" class="groupbox-body" dir="ltr">
-              <menulist id="hLeftOption" data-l10n-id="header-left-tip">
+              <menulist
+                id="hLeftOption"
+                oncommand="customize(this)"
+                data-l10n-id="header-left-tip"
+              >
                 <menupopup>
                   <menuitem value="0" data-l10n-id="hf-blank" />
                   <menuitem value="1" data-l10n-id="hf-title" />
@@ -166,7 +206,11 @@
                   <menuitem value="6" data-l10n-id="hf-custom" />
                 </menupopup>
               </menulist>
-              <menulist id="hCenterOption" data-l10n-id="header-center-tip">
+              <menulist
+                id="hCenterOption"
+                oncommand="customize(this)"
+                data-l10n-id="header-center-tip"
+              >
                 <menupopup>
                   <menuitem value="0" data-l10n-id="hf-blank" />
                   <menuitem value="1" data-l10n-id="hf-title" />
@@ -177,7 +221,11 @@
                   <menuitem value="6" data-l10n-id="hf-custom" />
                 </menupopup>
               </menulist>
-              <menulist id="hRightOption" data-l10n-id="header-right-tip">
+              <menulist
+                id="hRightOption"
+                oncommand="customize(this)"
+                data-l10n-id="header-right-tip"
+              >
                 <menupopup>
                   <menuitem value="0" data-l10n-id="hf-blank" />
                   <menuitem value="1" data-l10n-id="hf-title" />
@@ -197,7 +245,11 @@
               <vbox align="center">
                 <label data-l10n-id="hf-right-label" />
               </vbox>
-              <menulist id="fLeftOption" data-l10n-id="footer-left-tip">
+              <menulist
+                id="fLeftOption"
+                oncommand="customize(this)"
+                data-l10n-id="footer-left-tip"
+              >
                 <menupopup>
                   <menuitem value="0" data-l10n-id="hf-blank" />
                   <menuitem value="1" data-l10n-id="hf-title" />
@@ -208,7 +260,11 @@
                   <menuitem value="6" data-l10n-id="hf-custom" />
                 </menupopup>
               </menulist>
-              <menulist id="fCenterOption" data-l10n-id="footer-center-tip">
+              <menulist
+                id="fCenterOption"
+                oncommand="customize(this)"
+                data-l10n-id="footer-center-tip"
+              >
                 <menupopup>
                   <menuitem value="0" data-l10n-id="hf-blank" />
                   <menuitem value="1" data-l10n-id="hf-title" />
@@ -219,7 +275,11 @@
                   <menuitem value="6" data-l10n-id="hf-custom" />
                 </menupopup>
               </menulist>
-              <menulist id="fRightOption" data-l10n-id="footer-right-tip">
+              <menulist
+                id="fRightOption"
+                oncommand="customize(this)"
+                data-l10n-id="footer-right-tip"
+              >
                 <menupopup>
                   <menuitem value="0" data-l10n-id="hf-blank" />
                   <menuitem value="1" data-l10n-id="hf-title" />

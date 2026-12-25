@@ -69,7 +69,7 @@ abstract class TemporaryDownloadFeature(
      */
     protected val operationTimeoutMs: Long = 20 * 1000L
 
-    @VisibleForTesting(otherwise = PROTECTED) var scope: CoroutineScope? = null
+    @VisibleForTesting(otherwise = VisibleForTesting.PROTECTED) var scope: CoroutineScope? = null
 
     override fun stop() {
         scope?.cancel()

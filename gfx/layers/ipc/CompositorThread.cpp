@@ -13,7 +13,6 @@
 #include "mozilla/layers/CompositorManagerParent.h"
 #include "mozilla/layers/ImageBridgeParent.h"
 #include "mozilla/layers/VideoBridgeParent.h"
-#include "mozilla/layers/WebRenderBridgeParent.h"
 #include "mozilla/media/MediaSystemResourceService.h"
 #include "nsThread.h"
 #include "nsThreadUtils.h"
@@ -156,7 +155,6 @@ void CompositorThreadHolder::Shutdown() {
            RefPtr<CompositorThreadHolder>(sCompositorThreadHolder),
        backgroundHangMonitor = UniquePtr<mozilla::BackgroundHangMonitor>(
            sBackgroundHangMonitor)]() {
-        WebRenderBridgeParent::ShutdownRenderIdleCheck();
         VideoBridgeParent::UnregisterExternalImages();
         nsCOMPtr<nsIThread> thread = NS_GetCurrentThread();
         static_cast<nsThread*>(thread.get())->SetUseHangMonitor(false);

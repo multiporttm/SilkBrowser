@@ -23,7 +23,7 @@ describe("settings ai features", () => {
     await SpecialPowers.pushPrefEnv({
       set: [["browser.preferences.aiControls", true]],
     });
-    await openPreferencesViaOpenPreferencesAPI("sync", { leaveOpen: true });
+    await openPreferencesViaOpenPreferencesAPI("general", { leaveOpen: true });
     doc = gBrowser.selectedBrowser.contentDocument;
     win = doc.documentGlobal;
   });
@@ -253,18 +253,12 @@ describe("settings ai features", () => {
     );
     Assert.equal(providerControl.value, "available", "No provider set");
 
-    // Wait for the notification that the feature has actually changed since the
-    // Settings dispatch a stale event before all the pref observers fire across
-    // the OnDeviceModelManager, Preferences, and GenAI modules.
-    let modelChanged = TestUtils.topicObserved(
-      "OnDeviceModelManagerChange",
-      (_, data) => data == "sidebarChatbot"
-    );
+    let settingChanged = waitForSettingChange(providerControl.setting);
     Services.prefs.setStringPref(
       "browser.ml.chat.provider",
       TEST_CHAT_PROVIDER_URL
     );
-    await modelChanged;
+    await settingChanged;
 
     Assert.equal(
       Services.prefs.getStringPref("browser.ml.chat.provider"),
@@ -277,12 +271,9 @@ describe("settings ai features", () => {
       "Select is set to provider URL"
     );
 
-    modelChanged = TestUtils.topicObserved(
-      "OnDeviceModelManagerChange",
-      (_, data) => data == "sidebarChatbot"
-    );
+    settingChanged = waitForSettingChange(providerControl.setting);
     Services.prefs.setStringPref("browser.ml.chat.provider", "");
-    await modelChanged;
+    await settingChanged;
 
     Assert.equal(
       Services.prefs.getStringPref("browser.ml.chat.provider"),

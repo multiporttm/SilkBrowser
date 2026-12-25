@@ -879,15 +879,18 @@ FaultingCodeRange MacroAssemblerMIPS64::ma_store(ImmWord imm,
   // Make sure that scratch2 contains absolute address so that
   // offset is 0.
   asMasm().computeEffectiveAddress(dest, scratch2);
-  return ma_store(imm, Address(scratch2, 0), size, extension);
+  // Scrach register is free now, use it for loading imm value
+  Register scratch = temps.Acquire();
+  ma_li(scratch, ImmWord(imm.value));
+
+  // with offset=0 scratch will not be used in ma_store()
+  // so we can use it as a parameter here
+  return ma_store(scratch, Address(scratch2, 0), size, extension);
 }
 
 FaultingCodeRange MacroAssemblerMIPS64::ma_store(ImmWord imm, Address address,
                                                  LoadStoreSize size,
                                                  LoadStoreExtension extension) {
-  if (imm.value == 0) {
-    return ma_store(zero, address, size, extension);
-  }
   UseScratchRegisterScope temps(*this);
   Register scratch2 = temps.Acquire();
   ma_li(scratch2, imm);
@@ -1635,9 +1638,6 @@ FaultingCodeRange MacroAssemblerMIPS64Compat::store32(Register src,
 
 FaultingCodeRange MacroAssemblerMIPS64Compat::store32(Imm32 src,
                                                       const Address& address) {
-  if (src.value == 0) {
-    return ma_store(zero, address, SizeWord);
-  }
   UseScratchRegisterScope temps(*this);
   Register scratch2 = temps.Acquire();
   move32(src, scratch2);
@@ -1983,14 +1983,14 @@ static void AssertValidPayload(MacroAssemblerMIPS64Compat& masm,
     Label signExtended;
     masm.ma_sll(scratch, payload, Imm32(0));
     masm.ma_b(payload, scratch, &signExtended, Assembler::Equal, ShortJump);
-    masm.crash();
+    masm.breakpoint();
     masm.bind(&signExtended);
   } else {
     // All bits above the payload must be zeroed.
     Label zeroed;
     masm.ma_dsrl(scratch, payload, Imm32(PayloadSize(type)));
     masm.ma_b(scratch, scratch, &zeroed, Assembler::Zero, ShortJump);
-    masm.crash();
+    masm.breakpoint();
     masm.bind(&zeroed);
   }
 #endif
@@ -2031,20 +2031,20 @@ void MacroAssemblerMIPS64Compat::boxValue(Register type, Register src,
                     &isInt32OrMagic);
   // GCThing types aren't currently supported, because ma_dins truncates
   // payloads above UINT32_MAX.
-  crash();
+  breakpoint();
   {
     bind(&isNullOrUndefined);
 
     // Ensure no payload for null and undefined.
     ma_b(src, src, &done, Assembler::Zero, ShortJump);
-    crash();
+    breakpoint();
   }
   {
     bind(&isBoolean);
 
     // Ensure boolean values are either 0 or 1.
     ma_b(src, Imm32(1), &done, Assembler::BelowOrEqual, ShortJump);
-    crash();
+    breakpoint();
   }
   {
     bind(&isInt32OrMagic);
@@ -2054,7 +2054,7 @@ void MacroAssemblerMIPS64Compat::boxValue(Register type, Register src,
     Register scratch = temps.Acquire();
     ma_sll(scratch, src, Imm32(0));
     ma_b(src, scratch, &done, Assembler::Equal, ShortJump);
-    crash();
+    breakpoint();
   }
   bind(&done);
 #endif
@@ -2301,7 +2301,7 @@ void MacroAssemblerMIPS64Compat::popValue(ValueOperand val) {
   as_daddiu(StackPointer, StackPointer, sizeof(Value));
 }
 
-void MacroAssemblerMIPS64Compat::resumableBreakpoint() { as_break(0); }
+void MacroAssemblerMIPS64Compat::breakpoint() { as_break(0); }
 
 void MacroAssemblerMIPS64Compat::crash() { as_break(0); }
 

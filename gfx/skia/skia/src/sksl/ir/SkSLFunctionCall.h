@@ -8,7 +8,6 @@
 #ifndef SKSL_FUNCTIONCALL
 #define SKSL_FUNCTIONCALL
 
-#include "src/partition_alloc/raw_ptr_exclusion.h"
 #include "src/sksl/SkSLDefines.h"
 #include "src/sksl/SkSLPosition.h"
 #include "src/sksl/ir/SkSLExpression.h"
@@ -37,11 +36,11 @@ public:
                  const Type* type,
                  const FunctionDeclaration* function,
                  ExpressionArray arguments,
-                 uintptr_t stablePointer = 0)
+                 const FunctionCall* stablePointer)
             : INHERITED(pos, kIRNodeKind, type)
             , fFunction(*function)
             , fArguments(std::move(arguments))
-            , fStablePointer(stablePointer ? stablePointer : reinterpret_cast<uintptr_t>(this)) {}
+            , fStablePointer(stablePointer ? stablePointer : this) {}
 
     // Resolves generic types, performs type conversion on arguments, determines return type, and
     // chooses a unique stable ID. Reports errors via the ErrorReporter.
@@ -78,7 +77,7 @@ public:
         return fArguments;
     }
 
-    uintptr_t stablePointer() const {
+    const FunctionCall* stablePointer() const {
         return fStablePointer;
     }
 
@@ -87,13 +86,12 @@ public:
     std::string description(OperatorPrecedence) const override;
 
 private:
-    // RAW_PTR_EXCLUSION: Performance: +2% on sksl_*.
-    RAW_PTR_EXCLUSION const FunctionDeclaration& fFunction;
+    const FunctionDeclaration& fFunction;
     ExpressionArray fArguments;
 
     // The stable pointer uniquely identifies this FunctionCall across an entire SkSL program.
     // This allows us to clone() a FunctionCall but still find that call in a hash-map.
-    uintptr_t fStablePointer = 0;
+    const FunctionCall* fStablePointer = nullptr;
 
     using INHERITED = Expression;
 };

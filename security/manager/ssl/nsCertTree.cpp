@@ -272,7 +272,7 @@ nsresult nsCertTree::UpdateUIContents() {
     for (int32_t i = 0; i < mNumOrgs; i++) {
       nsString& orgNameRef = mTreeArray[i].orgName;
       if (!orgCert) {
-        GetPIPNSSString("pipnss-cert-org-unknown"_ns, orgNameRef);
+        GetPIPNSSBundleString("CertOrgUnknown", orgNameRef);
       } else {
         orgCert->GetIssuerOrganization(orgNameRef);
         if (orgNameRef.IsEmpty()) orgCert->GetCommonName(orgNameRef);
@@ -556,7 +556,7 @@ nsCertTree::GetCellText(int32_t row, nsTreeColumn* col, nsAString& _retval) {
 
   if (u"certcol"_ns.Equals(colID)) {
     if (!cert) {
-      rv = GetPIPNSSString("pipnss-cert-not-stored"_ns, _retval);
+      rv = GetPIPNSSBundleString("CertNotStored", _retval);
     } else {
       rv = cert->GetDisplayName(_retval);
     }

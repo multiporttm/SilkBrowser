@@ -72,7 +72,7 @@ const WebRTCIndicator = {
       Services.prefs.getBoolPref("privacy.webrtc.hideGlobalIndicator", false) ||
       Services.appinfo.isWayland;
 
-    if (this.hideGlobalIndicator || webrtcUI.sharingOnlyThroughOsPicker) {
+    if (this.hideGlobalIndicator) {
       this.setVisibility(false);
     }
   },
@@ -134,14 +134,7 @@ const WebRTCIndicator = {
       }
     }
 
-    // Hide the indicator if there are no mute toggles to show, and either
-    // nothing is shared or every share already has macOS's own stop controls.
-    // Otherwise show it, unless the pref or Wayland keeps it hidden.
-    if (
-      !this.showGlobalMuteToggles &&
-      (!webrtcUI.showScreenSharingIndicator ||
-        webrtcUI.sharingOnlyThroughOsPicker)
-    ) {
+    if (!this.showGlobalMuteToggles && !webrtcUI.showScreenSharingIndicator) {
       this.setVisibility(false);
     } else if (!this.hideGlobalIndicator) {
       this.setVisibility(true);

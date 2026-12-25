@@ -767,15 +767,19 @@ nsresult IndexedDatabaseManager::EnsureLocale() {
     return NS_OK;
   }
 
-  nsTArray<nsCString> acceptLangs;
-  intl::LocaleService::GetInstance()->GetAcceptLanguages(acceptLangs);
-  mLocale.AssignASCII(acceptLangs[0]);
+  nsAutoCString acceptLang;
+  intl::LocaleService::GetInstance()->GetAcceptLanguages(acceptLang);
 
-  mozilla::intl::LocaleCanonicalizer::Vector asciiString{};
-  auto result = mozilla::intl::LocaleCanonicalizer::CanonicalizeICULevel1(
-      PromiseFlatCString(acceptLangs[0]).get(), asciiString);
-  if (result.isOk()) {
-    mLocale.AssignASCII(asciiString);
+  // Split values on commas.
+  for (const auto& lang :
+       nsCCharSeparatedTokenizer(acceptLang, ',').ToRange()) {
+    mozilla::intl::LocaleCanonicalizer::Vector asciiString{};
+    auto result = mozilla::intl::LocaleCanonicalizer::CanonicalizeICULevel1(
+        PromiseFlatCString(lang).get(), asciiString);
+    if (result.isOk()) {
+      mLocale.AssignASCII(asciiString);
+      break;
+    }
   }
 
   if (mLocale.IsEmpty()) {

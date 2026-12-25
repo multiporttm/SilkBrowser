@@ -7,7 +7,7 @@ import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.view.PointerIcon
 import android.view.Surface
-import androidx.annotation.UiThread
+import androidx.annotation.AnyThread
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
@@ -354,6 +354,10 @@ class ContentDelegateTest : BaseSessionTest() {
     @IgnoreCrash
     @Test
     fun crashContent() {
+        // TODO: bug 1710940
+        assumeThat(sessionRule.env.isIsolatedProcess, equalTo(false))
+        assumeThat(sessionRule.env.isAppZygoteProcess, equalTo(false))
+
         mainSession.loadUri(CONTENT_CRASH_URL)
         mainSession.waitUntilCalled(
             object : ContentDelegate {
@@ -385,6 +389,10 @@ class ContentDelegateTest : BaseSessionTest() {
     @WithDisplay(width = 10, height = 10)
     @Test
     fun crashContent_tapAfterCrash() {
+        // TODO: bug 1710940
+        assumeThat(sessionRule.env.isIsolatedProcess, equalTo(false))
+        assumeThat(sessionRule.env.isAppZygoteProcess, equalTo(false))
+
         mainSession.delegateUntilTestEnd(
             object : ContentDelegate {
                 override fun onCrash(session: GeckoSession) {
@@ -403,7 +411,7 @@ class ContentDelegateTest : BaseSessionTest() {
         mainSession.waitForPageStop()
     }
 
-    @UiThread
+    @AnyThread
     fun killAllContentProcesses() {
         val contentProcessPids = sessionRule.getAllSessionPids()
         for (pid in contentProcessPids) {
@@ -504,7 +512,6 @@ class ContentDelegateTest : BaseSessionTest() {
         )
         display.surfaceDestroyed()
         mainSession.releaseDisplay(display)
-        texture.release()
     }
 
     @WithDisplay(width = 10, height = 10)

@@ -7,11 +7,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SelectableProfileService:
     "resource:///modules/profiles/SelectableProfileService.sys.mjs",
 });
-ChromeUtils.defineLazyGetter(
-  lazy,
-  "l10n",
-  () => new Localization(["browser/tabbrowser.ftl", "branding/brand.ftl"], true)
-);
 
 /**
  * Implements nsIPromptCollection
@@ -20,10 +15,33 @@ ChromeUtils.defineLazyGetter(
  */
 export class PromptCollection {
   confirmRepost(browsingContext) {
-    const [message, resendLabel] = lazy.l10n.formatValuesSync([
-      "tabbrowser-confirm-repost-message",
-      "tabbrowser-confirm-repost-resend-button",
-    ]);
+    let brandName;
+    try {
+      brandName = this.stringBundles.brand.GetStringFromName("brandShortName");
+    } catch (exception) {
+      // That's ok, we'll use a generic version of the prompt
+    }
+
+    let message;
+    let resendLabel;
+    try {
+      if (brandName) {
+        message = this.stringBundles.app.formatStringFromName(
+          "confirmRepostPrompt",
+          [brandName]
+        );
+      } else {
+        // Use a generic version of this prompt.
+        message = this.stringBundles.app.GetStringFromName(
+          "confirmRepostPrompt"
+        );
+      }
+      resendLabel =
+        this.stringBundles.app.GetStringFromName("resendButton.label");
+    } catch (exception) {
+      console.error("Failed to get strings from appstrings.properties");
+      return false;
+    }
 
     let docViewer = browsingContext?.docShell?.docViewer;
     let modalType = docViewer?.isTabModalPromptAllowed
@@ -237,6 +255,8 @@ export class PromptCollection {
 
 const BUNDLES = {
   dom: "chrome://global/locale/dom/dom.properties",
+  app: "chrome://global/locale/appstrings.properties",
+  brand: "chrome://branding/locale/brand.properties",
 };
 
 PromptCollection.prototype.stringBundles = {};

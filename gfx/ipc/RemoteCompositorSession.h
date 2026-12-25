@@ -13,13 +13,13 @@ class nsIWidget;
 namespace mozilla {
 namespace layers {
 
-class APZChild;
+class APZCTreeManagerChild;
 
 class RemoteCompositorSession final : public CompositorSession {
  public:
   RemoteCompositorSession(nsIWidget* aWidget, CompositorBridgeChild* aChild,
                           CompositorWidgetDelegate* aWidgetDelegate,
-                          RefPtr<APZChild>&& aAPZ,
+                          RefPtr<APZCTreeManagerChild>&& aAPZ,
                           const LayersId& aRootLayerTreeId);
   virtual ~RemoteCompositorSession();
 
@@ -33,7 +33,7 @@ class RemoteCompositorSession final : public CompositorSession {
   void NotifySessionLost();
 
  private:
-  RefPtr<APZChild> mAPZ;
+  RefPtr<APZCTreeManagerChild> mAPZ;
   RefPtr<GeckoContentController> mContentController;
 };
 

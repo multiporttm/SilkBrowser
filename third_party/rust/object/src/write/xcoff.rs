@@ -1,5 +1,6 @@
 use core::mem;
 
+use crate::endian::{BigEndian as BE, I16, U16, U32};
 use crate::write::string::*;
 use crate::write::util::*;
 use crate::write::*;
@@ -9,8 +10,8 @@ use crate::xcoff;
 #[derive(Default, Clone, Copy)]
 struct SectionOffsets {
     address: u64,
-    data_offset: u64,
-    reloc_offset: u64,
+    data_offset: usize,
+    reloc_offset: usize,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -18,11 +19,7 @@ struct SymbolOffsets {
     index: usize,
     str_id: Option<StringId>,
     aux_count: u8,
-    n_type: xcoff::SymbolType,
-    n_sclass: xcoff::SymbolClass,
-    x_smtyp: xcoff::CsectAuxSmtyp,
-    x_smclas: xcoff::CsectAuxClass,
-    containing_csect: Option<SymbolId>,
+    storage_class: u8,
 }
 
 impl<'a> Object<'a> {
@@ -56,115 +53,20 @@ impl<'a> Object<'a> {
             ),
             StandardSection::TlsVariables => {
                 // Unsupported section.
-                (&[], &[], SectionKind::Unknown, SectionFlags::None)
+                (&[], &[], SectionKind::TlsVariables, SectionFlags::None)
+            }
+            StandardSection::Common => {
+                // Unsupported section.
+                (&[], &[], SectionKind::Common, SectionFlags::None)
             }
             StandardSection::GnuProperty => {
                 // Unsupported section.
-                (&[], &[], SectionKind::Unknown, SectionFlags::None)
-            }
-            StandardSection::EhFrame => {
-                // Unsupported section.
-                (&[], &[], SectionKind::Unknown, SectionFlags::None)
+                (&[], &[], SectionKind::Note, SectionFlags::None)
             }
         }
     }
 
-    pub(crate) fn xcoff_section_flags(&self, section: &Section<'_>) -> SectionFlags {
-        let s_flags = match section.kind {
-            SectionKind::Text
-            | SectionKind::ReadOnlyData
-            | SectionKind::ReadOnlyString
-            | SectionKind::ReadOnlyDataWithRel => xcoff::STYP_TEXT,
-            SectionKind::Data => xcoff::STYP_DATA,
-            SectionKind::UninitializedData => xcoff::STYP_BSS,
-            SectionKind::Tls => xcoff::STYP_TDATA,
-            SectionKind::UninitializedTls => xcoff::STYP_TBSS,
-            SectionKind::OtherString => xcoff::STYP_INFO,
-            SectionKind::Debug | SectionKind::DebugString => xcoff::STYP_DEBUG,
-            SectionKind::Other | SectionKind::Metadata => xcoff::STYP_REG,
-            SectionKind::Note
-            | SectionKind::Linker
-            | SectionKind::Unknown
-            | SectionKind::TlsVariables => {
-                return SectionFlags::None;
-            }
-        }
-        .into();
-        SectionFlags::Xcoff { s_flags }
-    }
-
-    pub(crate) fn xcoff_symbol_flags(&self, symbol: &Symbol) -> SymbolFlags<SectionId, SymbolId> {
-        let n_sclass = match symbol.kind {
-            SymbolKind::File => xcoff::C_FILE,
-            SymbolKind::Text | SymbolKind::Data | SymbolKind::Tls => {
-                if symbol.is_local() {
-                    xcoff::C_STAT
-                } else if symbol.weak {
-                    xcoff::C_WEAKEXT
-                } else {
-                    xcoff::C_EXT
-                }
-            }
-            SymbolKind::Section | SymbolKind::Label | SymbolKind::Unknown => {
-                return SymbolFlags::None;
-            }
-        };
-        let n_type = if (symbol.scope == SymbolScope::Linkage)
-            && (n_sclass == xcoff::C_EXT
-                || n_sclass == xcoff::C_WEAKEXT
-                || n_sclass == xcoff::C_HIDEXT)
-        {
-            xcoff::SYM_V_HIDDEN.into()
-        } else {
-            xcoff::SymbolType(0)
-        };
-        let (x_smtyp, x_smclas) = if n_sclass == xcoff::C_EXT
-            || n_sclass == xcoff::C_WEAKEXT
-            || n_sclass == xcoff::C_HIDEXT
-        {
-            let section_kind = if let SymbolSection::Section(id) = symbol.section {
-                self.sections[id.0].kind
-            } else {
-                SectionKind::Unknown
-            };
-            match symbol.kind {
-                SymbolKind::Text => (xcoff::XTY_SD, xcoff::XMC_PR),
-                SymbolKind::Data => {
-                    if section_kind == SectionKind::UninitializedData {
-                        (xcoff::XTY_CM, xcoff::XMC_BS)
-                    } else if section_kind == SectionKind::ReadOnlyData {
-                        (xcoff::XTY_SD, xcoff::XMC_RO)
-                    } else {
-                        (xcoff::XTY_SD, xcoff::XMC_RW)
-                    }
-                }
-                SymbolKind::Tls => {
-                    if section_kind == SectionKind::UninitializedTls {
-                        (xcoff::XTY_CM, xcoff::XMC_UL)
-                    } else {
-                        (xcoff::XTY_SD, xcoff::XMC_TL)
-                    }
-                }
-                _ => {
-                    return SymbolFlags::None;
-                }
-            }
-        } else {
-            (xcoff::CsectAuxType(0), xcoff::CsectAuxClass(0))
-        };
-        SymbolFlags::Xcoff {
-            n_type,
-            n_sclass,
-            x_smtyp: x_smtyp.into(),
-            x_smclas,
-            containing_csect: None,
-        }
-    }
-
-    pub(crate) fn xcoff_translate_relocation(
-        &mut self,
-        reloc: &mut RelocationInternal,
-    ) -> Result<()> {
+    pub(crate) fn xcoff_translate_relocation(&mut self, reloc: &mut Relocation) -> Result<()> {
         let (kind, _encoding, size) = if let RelocationFlags::Generic {
             kind,
             encoding,
@@ -189,10 +91,7 @@ impl<'a> Object<'a> {
         Ok(())
     }
 
-    pub(crate) fn xcoff_adjust_addend(
-        &mut self,
-        relocation: &mut RelocationInternal,
-    ) -> Result<bool> {
+    pub(crate) fn xcoff_adjust_addend(&mut self, relocation: &mut Relocation) -> Result<bool> {
         let r_rtype = if let RelocationFlags::Xcoff { r_rtype, .. } = relocation.flags {
             r_rtype
         } else {
@@ -204,7 +103,7 @@ impl<'a> Object<'a> {
         Ok(true)
     }
 
-    pub(crate) fn xcoff_relocation_size(&self, reloc: &RelocationInternal) -> Result<u8> {
+    pub(crate) fn xcoff_relocation_size(&self, reloc: &Relocation) -> Result<u8> {
         let r_rsize = if let RelocationFlags::Xcoff { r_rsize, .. } = reloc.flags {
             r_rsize
         } else {
@@ -221,17 +120,17 @@ impl<'a> Object<'a> {
 
         let (hdr_size, sechdr_size, rel_size, sym_size) = if is_64 {
             (
-                mem::size_of::<xcoff::FileHeader64>() as u64,
-                mem::size_of::<xcoff::SectionHeader64>() as u64,
-                mem::size_of::<xcoff::Rel64>() as u64,
-                mem::size_of::<xcoff::Symbol64>() as u64,
+                mem::size_of::<xcoff::FileHeader64>(),
+                mem::size_of::<xcoff::SectionHeader64>(),
+                mem::size_of::<xcoff::Rel64>(),
+                mem::size_of::<xcoff::Symbol64>(),
             )
         } else {
             (
-                mem::size_of::<xcoff::FileHeader32>() as u64,
-                mem::size_of::<xcoff::SectionHeader32>() as u64,
-                mem::size_of::<xcoff::Rel32>() as u64,
-                mem::size_of::<xcoff::Symbol32>() as u64,
+                mem::size_of::<xcoff::FileHeader32>(),
+                mem::size_of::<xcoff::SectionHeader32>(),
+                mem::size_of::<xcoff::Rel32>(),
+                mem::size_of::<xcoff::Symbol32>(),
             )
         };
 
@@ -244,19 +143,19 @@ impl<'a> Object<'a> {
         // XCOFF file header.
         offset += hdr_size;
         // Section headers.
-        offset += self.sections.len() as u64 * sechdr_size;
+        offset += self.sections.len() * sechdr_size;
 
         // Calculate size of section data.
         let mut section_offsets = vec![SectionOffsets::default(); self.sections.len()];
         for (index, section) in self.sections.iter().enumerate() {
-            let len = section.data.len() as u64;
+            let len = section.data.len();
             let sectype = section.kind;
             // Section address should be 0 for all sections except the .text, .data, and .bss sections.
             if sectype == SectionKind::Data
                 || sectype == SectionKind::Text
                 || sectype == SectionKind::UninitializedData
             {
-                section_offsets[index].address = address;
+                section_offsets[index].address = address as u64;
                 address += len;
                 address = align(address, 4);
             } else {
@@ -274,7 +173,7 @@ impl<'a> Object<'a> {
 
         // Calculate size of relocations.
         for (index, section) in self.sections.iter().enumerate() {
-            let count = section.relocations.len() as u64;
+            let count = section.relocations.len();
             if count != 0 {
                 section_offsets[index].reloc_offset = offset;
                 offset += count * rel_size;
@@ -291,27 +190,32 @@ impl<'a> Object<'a> {
             symbol_offsets[index].index = symtab_count;
             symtab_count += 1;
 
-            let SymbolFlags::Xcoff {
-                n_type,
-                n_sclass,
-                x_smtyp,
-                x_smclas,
-                containing_csect,
-            } = self.symbol_flags(symbol)
-            else {
-                return Err(Error(format!(
-                    "unimplemented symbol `{}` kind {:?}",
-                    symbol.name().unwrap_or(""),
-                    symbol.kind
-                )));
+            let storage_class = if let SymbolFlags::Xcoff { n_sclass, .. } = symbol.flags {
+                n_sclass
+            } else {
+                match symbol.kind {
+                    SymbolKind::File => xcoff::C_FILE,
+                    SymbolKind::Text | SymbolKind::Data | SymbolKind::Tls => {
+                        if symbol.is_local() {
+                            xcoff::C_STAT
+                        } else if symbol.weak {
+                            xcoff::C_WEAKEXT
+                        } else {
+                            xcoff::C_EXT
+                        }
+                    }
+                    SymbolKind::Section | SymbolKind::Label | SymbolKind::Unknown => {
+                        return Err(Error(format!(
+                            "unimplemented symbol `{}` kind {:?}",
+                            symbol.name().unwrap_or(""),
+                            symbol.kind
+                        )));
+                    }
+                }
             };
-            symbol_offsets[index].n_type = n_type;
-            symbol_offsets[index].n_sclass = n_sclass;
-            symbol_offsets[index].x_smtyp = x_smtyp;
-            symbol_offsets[index].x_smclas = x_smclas;
-            symbol_offsets[index].containing_csect = containing_csect;
+            symbol_offsets[index].storage_class = storage_class;
 
-            if n_sclass == xcoff::C_FILE {
+            if storage_class == xcoff::C_FILE {
                 if is_64 && file_str_id.is_none() {
                     file_str_id = Some(strtab.add(b".file"));
                 }
@@ -323,7 +227,7 @@ impl<'a> Object<'a> {
             }
 
             symbol_offsets[index].aux_count = 0;
-            match n_sclass {
+            match storage_class {
                 xcoff::C_FILE => {
                     symbol_offsets[index].aux_count = 1;
                     symtab_count += 1;
@@ -337,49 +241,51 @@ impl<'a> Object<'a> {
             }
         }
         let symtab_offset = offset;
-        let symtab_len = symtab_count as u64 * sym_size;
+        let symtab_len = symtab_count * sym_size;
         offset += symtab_len;
 
         // Calculate size of strtab.
         let strtab_offset = offset;
         let mut strtab_data = Vec::new();
         // First 4 bytes of strtab are the length.
-        let strtab_len = strtab.write(&mut strtab_data, 4)?;
-        offset += strtab_len as u64;
+        strtab.write(4, &mut strtab_data);
+        let strtab_len = strtab_data.len() + 4;
+        offset += strtab_len;
 
         // Start writing.
         buffer
             .reserve(offset)
             .map_err(|_| Error(String::from("Cannot allocate buffer")))?;
-        let buffer = &mut CountingBuffer::new(buffer);
 
         // Write file header.
-        let f_flags = match self.flags {
-            FileFlags::Xcoff { f_flags } => f_flags,
-            _ => xcoff::FileFlags(0),
-        };
         if is_64 {
             let header = xcoff::FileHeader64 {
-                f_magic: xcoff::MAGIC_64.into(),
-                f_nscns: (self.sections.len() as u16).into(),
-                f_timdat: 0.into(),
-                f_symptr: symtab_offset.into(),
-                f_nsyms: (symtab_count as u32).into(),
-                f_opthdr: 0.into(),
-                f_flags: f_flags.into(),
+                f_magic: U16::new(BE, xcoff::MAGIC_64),
+                f_nscns: U16::new(BE, self.sections.len() as u16),
+                f_timdat: U32::new(BE, 0),
+                f_symptr: U64::new(BE, symtab_offset as u64),
+                f_nsyms: U32::new(BE, symtab_count as u32),
+                f_opthdr: U16::new(BE, 0),
+                f_flags: match self.flags {
+                    FileFlags::Xcoff { f_flags } => U16::new(BE, f_flags),
+                    _ => U16::default(),
+                },
             };
-            buffer.write_pod(&header);
+            buffer.write(&header);
         } else {
             let header = xcoff::FileHeader32 {
-                f_magic: xcoff::MAGIC_32.into(),
-                f_nscns: (self.sections.len() as u16).into(),
-                f_timdat: 0.into(),
-                f_symptr: (symtab_offset as u32).into(),
-                f_nsyms: (symtab_count as u32).into(),
-                f_opthdr: 0.into(),
-                f_flags: f_flags.into(),
+                f_magic: U16::new(BE, xcoff::MAGIC_32),
+                f_nscns: U16::new(BE, self.sections.len() as u16),
+                f_timdat: U32::new(BE, 0),
+                f_symptr: U32::new(BE, symtab_offset as u32),
+                f_nsyms: U32::new(BE, symtab_count as u32),
+                f_opthdr: U16::new(BE, 0),
+                f_flags: match self.flags {
+                    FileFlags::Xcoff { f_flags } => U16::new(BE, f_flags),
+                    _ => U16::default(),
+                },
             };
-            buffer.write_pod(&header);
+            buffer.write(&header);
         }
 
         // Write section headers.
@@ -394,47 +300,70 @@ impl<'a> Object<'a> {
                     ))
                 })?
                 .copy_from_slice(&section.name);
-            let SectionFlags::Xcoff { s_flags } = self.section_flags(section) else {
-                return Err(Error(format!(
-                    "unimplemented section `{}` kind {:?}",
-                    section.name().unwrap_or(""),
-                    section.kind
-                )));
+            let flags = if let SectionFlags::Xcoff { s_flags } = section.flags {
+                s_flags
+            } else {
+                match section.kind {
+                    SectionKind::Text
+                    | SectionKind::ReadOnlyData
+                    | SectionKind::ReadOnlyString
+                    | SectionKind::ReadOnlyDataWithRel => xcoff::STYP_TEXT,
+                    SectionKind::Data => xcoff::STYP_DATA,
+                    SectionKind::UninitializedData => xcoff::STYP_BSS,
+                    SectionKind::Tls => xcoff::STYP_TDATA,
+                    SectionKind::UninitializedTls => xcoff::STYP_TBSS,
+                    SectionKind::OtherString => xcoff::STYP_INFO,
+                    SectionKind::Debug | SectionKind::DebugString => xcoff::STYP_DEBUG,
+                    SectionKind::Other | SectionKind::Metadata => 0,
+                    SectionKind::Note
+                    | SectionKind::Linker
+                    | SectionKind::Common
+                    | SectionKind::Unknown
+                    | SectionKind::TlsVariables
+                    | SectionKind::Elf(_) => {
+                        return Err(Error(format!(
+                            "unimplemented section `{}` kind {:?}",
+                            section.name().unwrap_or(""),
+                            section.kind
+                        )));
+                    }
+                }
+                .into()
             };
             if is_64 {
                 let section_header = xcoff::SectionHeader64 {
                     s_name: sectname,
-                    s_paddr: section_offsets[index].address.into(),
+                    s_paddr: U64::new(BE, section_offsets[index].address),
                     // This field has the same value as the s_paddr field.
-                    s_vaddr: section_offsets[index].address.into(),
-                    s_size: (section.data.len() as u64).into(),
-                    s_scnptr: (section_offsets[index].data_offset as u64).into(),
-                    s_relptr: (section_offsets[index].reloc_offset as u64).into(),
-                    s_lnnoptr: 0.into(),
-                    s_nreloc: (section.relocations.len() as u32).into(),
-                    s_nlnno: 0.into(),
-                    s_flags: s_flags.into(),
-                    s_reserve: 0.into(),
+                    s_vaddr: U64::new(BE, section_offsets[index].address),
+                    s_size: U64::new(BE, section.data.len() as u64),
+                    s_scnptr: U64::new(BE, section_offsets[index].data_offset as u64),
+                    s_relptr: U64::new(BE, section_offsets[index].reloc_offset as u64),
+                    s_lnnoptr: U64::new(BE, 0),
+                    s_nreloc: U32::new(BE, section.relocations.len() as u32),
+                    s_nlnno: U32::new(BE, 0),
+                    s_flags: U32::new(BE, flags),
+                    s_reserve: U32::new(BE, 0),
                 };
-                buffer.write_pod(&section_header);
+                buffer.write(&section_header);
             } else {
                 let section_header = xcoff::SectionHeader32 {
                     s_name: sectname,
-                    s_paddr: (section_offsets[index].address as u32).into(),
+                    s_paddr: U32::new(BE, section_offsets[index].address as u32),
                     // This field has the same value as the s_paddr field.
-                    s_vaddr: (section_offsets[index].address as u32).into(),
-                    s_size: (section.data.len() as u32).into(),
-                    s_scnptr: (section_offsets[index].data_offset as u32).into(),
-                    s_relptr: (section_offsets[index].reloc_offset as u32).into(),
-                    s_lnnoptr: 0.into(),
+                    s_vaddr: U32::new(BE, section_offsets[index].address as u32),
+                    s_size: U32::new(BE, section.data.len() as u32),
+                    s_scnptr: U32::new(BE, section_offsets[index].data_offset as u32),
+                    s_relptr: U32::new(BE, section_offsets[index].reloc_offset as u32),
+                    s_lnnoptr: U32::new(BE, 0),
                     // TODO: If more than 65,534 relocation entries are required, the field
                     // value will be 65535, and an STYP_OVRFLO section header will contain
                     // the actual count of relocation entries in the s_paddr field.
-                    s_nreloc: (section.relocations.len() as u16).into(),
-                    s_nlnno: 0.into(),
-                    s_flags: s_flags.into(),
+                    s_nreloc: U16::new(BE, section.relocations.len() as u16),
+                    s_nlnno: U16::new(BE, 0),
+                    s_flags: U32::new(BE, flags),
                 };
-                buffer.write_pod(&section_header);
+                buffer.write(&section_header);
             }
         }
 
@@ -442,8 +371,8 @@ impl<'a> Object<'a> {
         for (index, section) in self.sections.iter().enumerate() {
             let len = section.data.len();
             if len != 0 {
-                buffer.write_align(4);
-                debug_assert_eq!(section_offsets[index].data_offset, buffer.count());
+                write_align(buffer, 4);
+                debug_assert_eq!(section_offsets[index].data_offset, buffer.len());
                 buffer.write_bytes(&section.data);
             }
         }
@@ -451,7 +380,7 @@ impl<'a> Object<'a> {
         // Write relocations.
         for (index, section) in self.sections.iter().enumerate() {
             if !section.relocations.is_empty() {
-                debug_assert_eq!(section_offsets[index].reloc_offset, buffer.count());
+                debug_assert_eq!(section_offsets[index].reloc_offset, buffer.len());
                 for reloc in &section.relocations {
                     let (r_rtype, r_rsize) =
                         if let RelocationFlags::Xcoff { r_rtype, r_rsize } = reloc.flags {
@@ -461,32 +390,35 @@ impl<'a> Object<'a> {
                         };
                     if is_64 {
                         let xcoff_rel = xcoff::Rel64 {
-                            r_vaddr: reloc.offset.into(),
-                            r_symndx: (symbol_offsets[reloc.symbol.0].index as u32).into(),
+                            r_vaddr: U64::new(BE, reloc.offset),
+                            r_symndx: U32::new(BE, symbol_offsets[reloc.symbol.0].index as u32),
                             r_rsize,
                             r_rtype,
                         };
-                        buffer.write_pod(&xcoff_rel);
+                        buffer.write(&xcoff_rel);
                     } else {
                         let xcoff_rel = xcoff::Rel32 {
-                            r_vaddr: (reloc.offset as u32).into(),
-                            r_symndx: (symbol_offsets[reloc.symbol.0].index as u32).into(),
+                            r_vaddr: U32::new(BE, reloc.offset as u32),
+                            r_symndx: U32::new(BE, symbol_offsets[reloc.symbol.0].index as u32),
                             r_rsize,
                             r_rtype,
                         };
-                        buffer.write_pod(&xcoff_rel);
+                        buffer.write(&xcoff_rel);
                     }
                 }
             }
         }
 
         // Write symbols.
-        debug_assert_eq!(symtab_offset, buffer.count());
+        debug_assert_eq!(symtab_offset, buffer.len());
         for (index, symbol) in self.symbols.iter().enumerate() {
-            let n_value = if let SymbolSection::Section(id) = symbol.section {
-                section_offsets[id.0].address + symbol.value
+            let (n_value, section_kind) = if let SymbolSection::Section(id) = symbol.section {
+                (
+                    section_offsets[id.0].address + symbol.value,
+                    self.sections[id.0].kind,
+                )
             } else {
-                symbol.value
+                (symbol.value, SectionKind::Unknown)
             };
             let n_scnum = match symbol.section {
                 SymbolSection::None => {
@@ -495,10 +427,18 @@ impl<'a> Object<'a> {
                 }
                 SymbolSection::Undefined | SymbolSection::Common => xcoff::N_UNDEF,
                 SymbolSection::Absolute => xcoff::N_ABS,
-                SymbolSection::Section(id) => xcoff::SymbolSection(id.0 as i16 + 1),
+                SymbolSection::Section(id) => id.0 as i16 + 1,
             };
-            let n_type = symbol_offsets[index].n_type;
-            let n_sclass = symbol_offsets[index].n_sclass;
+            let n_sclass = symbol_offsets[index].storage_class;
+            let n_type = if (symbol.scope == SymbolScope::Linkage)
+                && (n_sclass == xcoff::C_EXT
+                    || n_sclass == xcoff::C_WEAKEXT
+                    || n_sclass == xcoff::C_HIDEXT)
+            {
+                xcoff::SYM_V_HIDDEN
+            } else {
+                0
+            };
             let n_numaux = symbol_offsets[index].aux_count;
             if is_64 {
                 let str_id = if n_sclass == xcoff::C_FILE {
@@ -507,14 +447,14 @@ impl<'a> Object<'a> {
                     symbol_offsets[index].str_id.unwrap()
                 };
                 let xcoff_sym = xcoff::Symbol64 {
-                    n_value: n_value.into(),
-                    n_offset: strtab.get_offset(str_id).into(),
-                    n_scnum: n_scnum.into(),
-                    n_type: n_type.into(),
+                    n_value: U64::new(BE, n_value),
+                    n_offset: U32::new(BE, strtab.get_offset(str_id) as u32),
+                    n_scnum: I16::new(BE, n_scnum),
+                    n_type: U16::new(BE, n_type),
                     n_sclass,
                     n_numaux,
                 };
-                buffer.write_pod(&xcoff_sym);
+                buffer.write(&xcoff_sym);
             } else {
                 let mut sym_name = [0; 8];
                 if n_sclass == xcoff::C_FILE {
@@ -523,17 +463,17 @@ impl<'a> Object<'a> {
                     sym_name[..symbol.name.len()].copy_from_slice(&symbol.name[..]);
                 } else {
                     let str_offset = strtab.get_offset(symbol_offsets[index].str_id.unwrap());
-                    sym_name[4..8].copy_from_slice(&u32::to_be_bytes(str_offset));
+                    sym_name[4..8].copy_from_slice(&u32::to_be_bytes(str_offset as u32));
                 }
                 let xcoff_sym = xcoff::Symbol32 {
                     n_name: sym_name,
-                    n_value: (n_value as u32).into(),
-                    n_scnum: n_scnum.into(),
-                    n_type: n_type.into(),
+                    n_value: U32::new(BE, n_value as u32),
+                    n_scnum: I16::new(BE, n_scnum),
+                    n_type: U16::new(BE, n_type),
                     n_sclass,
                     n_numaux,
                 };
-                buffer.write_pod(&xcoff_sym);
+                buffer.write(&xcoff_sym);
             }
             // Generate auxiliary entries.
             if n_sclass == xcoff::C_FILE {
@@ -543,7 +483,7 @@ impl<'a> Object<'a> {
                     x_fname[..symbol.name.len()].copy_from_slice(&symbol.name[..]);
                 } else {
                     let str_offset = strtab.get_offset(symbol_offsets[index].str_id.unwrap());
-                    x_fname[4..8].copy_from_slice(&u32::to_be_bytes(str_offset));
+                    x_fname[4..8].copy_from_slice(&u32::to_be_bytes(str_offset as u32));
                 }
                 if is_64 {
                     let file_aux = xcoff::FileAux64 {
@@ -553,7 +493,7 @@ impl<'a> Object<'a> {
                         x_freserve: Default::default(),
                         x_auxtype: xcoff::AUX_FILE,
                     };
-                    buffer.write_pod(&file_aux);
+                    buffer.write(&file_aux);
                 } else {
                     let file_aux = xcoff::FileAux32 {
                         x_fname,
@@ -561,16 +501,50 @@ impl<'a> Object<'a> {
                         x_ftype: xcoff::XFT_FN,
                         x_freserve: Default::default(),
                     };
-                    buffer.write_pod(&file_aux);
+                    buffer.write(&file_aux);
                 }
             } else if n_sclass == xcoff::C_EXT
                 || n_sclass == xcoff::C_WEAKEXT
                 || n_sclass == xcoff::C_HIDEXT
             {
                 debug_assert_eq!(n_numaux, 1);
-                let x_smtyp = symbol_offsets[index].x_smtyp;
-                let x_smclas = symbol_offsets[index].x_smclas;
-                let scnlen = if let Some(containing_csect) = symbol_offsets[index].containing_csect
+                let (x_smtyp, x_smclas) = if let SymbolFlags::Xcoff {
+                    x_smtyp, x_smclas, ..
+                } = symbol.flags
+                {
+                    (x_smtyp, x_smclas)
+                } else {
+                    match symbol.kind {
+                        SymbolKind::Text => (xcoff::XTY_SD, xcoff::XMC_PR),
+                        SymbolKind::Data => {
+                            if section_kind == SectionKind::UninitializedData {
+                                (xcoff::XTY_CM, xcoff::XMC_BS)
+                            } else if section_kind == SectionKind::ReadOnlyData {
+                                (xcoff::XTY_SD, xcoff::XMC_RO)
+                            } else {
+                                (xcoff::XTY_SD, xcoff::XMC_RW)
+                            }
+                        }
+                        SymbolKind::Tls => {
+                            if section_kind == SectionKind::UninitializedTls {
+                                (xcoff::XTY_CM, xcoff::XMC_UL)
+                            } else {
+                                (xcoff::XTY_SD, xcoff::XMC_TL)
+                            }
+                        }
+                        _ => {
+                            return Err(Error(format!(
+                                "unimplemented symbol `{}` kind {:?}",
+                                symbol.name().unwrap_or(""),
+                                symbol.kind
+                            )));
+                        }
+                    }
+                };
+                let scnlen = if let SymbolFlags::Xcoff {
+                    containing_csect: Some(containing_csect),
+                    ..
+                } = symbol.flags
                 {
                     symbol_offsets[containing_csect.0].index as u64
                 } else {
@@ -578,37 +552,37 @@ impl<'a> Object<'a> {
                 };
                 if is_64 {
                     let csect_aux = xcoff::CsectAux64 {
-                        x_scnlen_lo: ((scnlen & 0xFFFFFFFF) as u32).into(),
-                        x_scnlen_hi: (((scnlen >> 32) & 0xFFFFFFFF) as u32).into(),
-                        x_parmhash: 0.into(),
-                        x_snhash: 0.into(),
+                        x_scnlen_lo: U32::new(BE, (scnlen & 0xFFFFFFFF) as u32),
+                        x_scnlen_hi: U32::new(BE, ((scnlen >> 32) & 0xFFFFFFFF) as u32),
+                        x_parmhash: U32::new(BE, 0),
+                        x_snhash: U16::new(BE, 0),
                         x_smtyp,
                         x_smclas,
                         pad: 0,
                         x_auxtype: xcoff::AUX_CSECT,
                     };
-                    buffer.write_pod(&csect_aux);
+                    buffer.write(&csect_aux);
                 } else {
                     let csect_aux = xcoff::CsectAux32 {
-                        x_scnlen: (scnlen as u32).into(),
-                        x_parmhash: 0.into(),
-                        x_snhash: 0.into(),
+                        x_scnlen: U32::new(BE, scnlen as u32),
+                        x_parmhash: U32::new(BE, 0),
+                        x_snhash: U16::new(BE, 0),
                         x_smtyp,
                         x_smclas,
-                        x_stab: 0.into(),
-                        x_snstab: 0.into(),
+                        x_stab: U32::new(BE, 0),
+                        x_snstab: U16::new(BE, 0),
                     };
-                    buffer.write_pod(&csect_aux);
+                    buffer.write(&csect_aux);
                 }
             }
         }
 
         // Write string table.
-        debug_assert_eq!(strtab_offset, buffer.count());
-        buffer.write_bytes(&u32::to_be_bytes(strtab_len));
+        debug_assert_eq!(strtab_offset, buffer.len());
+        buffer.write_bytes(&u32::to_be_bytes(strtab_len as u32));
         buffer.write_bytes(&strtab_data);
 
-        debug_assert_eq!(offset, buffer.count());
+        debug_assert_eq!(offset, buffer.len());
         Ok(())
     }
 }

@@ -74,8 +74,7 @@ add_setup(async function () {
 });
 
 /**
- * Tests that default install permissions can be removed, and that the default
- * for private browsing shares the entry of the default for the normal context.
+ * Tests that default (persistent) private browsing permissions can be removed.
  */
 add_task(async function removeAll() {
   await openPermissionsPane({ leaveOpen: true });
@@ -84,16 +83,11 @@ add_task(async function removeAll() {
   let doc = sitePermissionsDialog.document;
   let richlistbox = doc.getElementById("permissionsBox");
 
+  // First item in the richlistbox contains column headers.
   Assert.equal(
     richlistbox.itemCount,
-    1,
-    "Both defaults should share a single entry."
-  );
-  Assert.equal(
-    PermissionTestUtils.getPermissionObject(pbPrincipal, "install")?.principal
-      .origin,
-    principal.origin,
-    "The permission should be stored without origin attributes."
+    2,
+    "Should have the two default permission entries initially."
   );
 
   info("Adding a new non-default install permission");
@@ -103,7 +97,7 @@ add_task(async function removeAll() {
   await BrowserTestUtils.waitForMutationCondition(
     richlistbox,
     { childList: true },
-    () => richlistbox.itemCount == 2
+    () => richlistbox.itemCount == 3
   );
 
   info("Clicking remove all.");

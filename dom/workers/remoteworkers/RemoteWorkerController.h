@@ -5,7 +5,6 @@
 #ifndef mozilla_dom_RemoteWorkerController_h
 #define mozilla_dom_RemoteWorkerController_h
 
-#include "mozilla/ProcessType.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/UniquePtr.h"
 #include "mozilla/dom/DOMTypes.h"
@@ -131,7 +130,7 @@ class RemoteWorkerController final {
 
   static already_AddRefed<RemoteWorkerController> Create(
       const RemoteWorkerData& aData, RemoteWorkerObserver* aObserver,
-      GeckoChildID aChildID = kInvalidGeckoChildID);
+      base::ProcessId = 0);
 
   void AddWindowID(uint64_t aWindowID);
 

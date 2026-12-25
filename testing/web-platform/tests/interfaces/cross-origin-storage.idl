@@ -21,8 +21,7 @@ dictionary CrossOriginStorageGetFileHandleOptions {
 };
 
 interface mixin NavigatorCrossOriginStorage {
-  [Exposed=(Window,Worker), SameObject, SecureContext]
-  readonly attribute CrossOriginStorageManager crossOriginStorage;
+  [SameObject, SecureContext] readonly attribute CrossOriginStorageManager crossOriginStorage;
 };
 Navigator includes NavigatorCrossOriginStorage;
 WorkerNavigator includes NavigatorCrossOriginStorage;

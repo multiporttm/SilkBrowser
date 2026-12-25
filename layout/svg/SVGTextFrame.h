@@ -229,23 +229,14 @@ class SVGTextFrame final : public SVGDisplayContainerFrame {
    * reference frame per run. Returns an error when some run cannot be drawn
    * with WebRender, in which case nothing has been emitted. With aDryRun the
    * commands are built and then discarded; this is how the blob grouping code
-   * decides whether the item can be active. aToReferenceFrame is this frame's
-   * offset to its reference frame and aDecodeFlags the image decode flags of
-   * the paint.
+   * decides whether the item can be active.
    */
   WebRenderCommandsResult CreateWebRenderCommands(
       wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
       const layers::StackingContextHelper& aSc,
       layers::RenderRootStateManager* aManager,
-      const nsPoint& aToReferenceFrame, uint32_t aDecodeFlags,
-      bool aBackfaceHidden, bool aDryRun);
-  /**
-   * The CreateWebRenderCommands checks that do not paint the text. When they
-   * pass and aUsesColorFonts is false, CreateWebRenderCommands succeeds. Glyphs
-   * from color fonts can still make it fail.
-   */
-  WebRenderCommandsResult CheckWebRenderSupport(
-      const layers::StackingContextHelper& aSc, bool* aUsesColorFonts);
+      nsDisplayListBuilder* aDisplayListBuilder, DisplaySVGText* aItem,
+      bool aDryRun);
   nsIFrame* GetFrameForPoint(const gfxPoint& aPoint) override;
   void ReflowSVG() override;
   SVGBBox GetBBoxContribution(const Matrix& aToBBoxUserspace,
@@ -431,10 +422,9 @@ class SVGTextFrame final : public SVGDisplayContainerFrame {
 
   /**
    * Recomputes mPositions by calling DoGlyphPositioning if this information
-   * is out of date. Returns false if positions are not available (e.g. because
-   * computing them has to wait for the next reflow).
+   * is out of date.
    */
-  bool UpdateGlyphPositioning();
+  void UpdateGlyphPositioning();
 
   /**
    * Populates mPositions with positioning information for each character
@@ -678,15 +668,13 @@ class DisplaySVGText final : public DisplaySVGItem {
     return GetBounds(aBuilder, &snap);
   }
 
-  // Whether the text can be drawn with WebRender primitives. Text that uses
-  // color fonts needs a dry run of CreateWebRenderCommands to answer exactly,
-  // which is skipped when aAllowFalsePositive is set.
+  // Whether the text can be drawn with WebRender primitives (a dry run of
+  // CreateWebRenderCommands).
   bool ShouldBeActive(mozilla::wr::DisplayListBuilder& aBuilder,
                       mozilla::wr::IpcResourceUpdateQueue& aResources,
                       const mozilla::layers::StackingContextHelper& aSc,
                       mozilla::layers::RenderRootStateManager* aManager,
-                      nsDisplayListBuilder* aDisplayListBuilder,
-                      bool aAllowFalsePositive);
+                      nsDisplayListBuilder* aDisplayListBuilder);
 
   WebRenderCommandsResult CreateWebRenderCommands(
       mozilla::wr::DisplayListBuilder& aBuilder,

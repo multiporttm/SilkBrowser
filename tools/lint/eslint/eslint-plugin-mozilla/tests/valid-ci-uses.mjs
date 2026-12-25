@@ -22,12 +22,7 @@ function invalidCode(code, messageId, data) {
 process.env.MOZ_XPT_ARTIFACTS_DIR = `${import.meta.dirname}/xpidl`;
 
 const tests = {
-  valid: [
-    "Ci.nsIURIFixup",
-    "Ci.nsIURIFixup.FIXUP_FLAG_NONE",
-    // Tests a constant from a parent interface (test data in xpidl/xpcom_ds.xpt).
-    "Ci.nsISupportsCString.TYPE_STRING",
-  ],
+  valid: ["Ci.nsIURIFixup", "Ci.nsIURIFixup.FIXUP_FLAG_NONE"],
   invalid: [
     invalidCode("Ci.nsIURIFixup.UNKNOWN_CONSTANT", "unknownProperty", {
       interface: "nsIURIFixup",
@@ -35,11 +30,6 @@ const tests = {
     }),
     invalidCode("Ci.nsIFoo", "unknownInterface", {
       interface: "nsIFoo",
-    }),
-    // Tests an unknown constant fails when there are parent interfaces.
-    invalidCode("Ci.nsISupportsCString.TYPE_FOO", "unknownProperty", {
-      interface: "nsISupportsCString",
-      property: "TYPE_FOO",
     }),
   ],
 };

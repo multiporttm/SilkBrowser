@@ -80,8 +80,8 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
     virtual bool AddBuffer(ipc::ReadOnlySharedMemoryHandle&& aBufferHandle) = 0;
 
     /**
-     * @returns true if the canvas actor exists and either IPC can no longer
-     *          be sent or application shutdown is impending.
+     * @returns true if the reader of the CanvasEventRingBuffer has permanently
+     *          stopped processing, otherwise returns false.
      */
     virtual bool ReaderClosed() = 0;
 
@@ -123,11 +123,11 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
   int64_t CreateCheckpoint();
 
   /**
-   * Wait for the translator's processed event count to reach aCheckpoint.
+   * Waits until the given checkpoint has been read by the translator.
    *
-   * @param aCheckpoint the processed event count to wait for
-   * @returns true if the count was reached, false if the reader closes or
-   *          fails while waiting
+   * @params aCheckpoint the checkpoint to wait for
+   * @returns true if the checkpoint was reached, false if the reader is closed
+   *          or we timeout.
    */
   bool WaitForCheckpoint(int64_t aCheckpoint);
 
@@ -141,7 +141,9 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
 
   void DropFreeBuffers();
 
-  void ClearProcessedExternalResources();
+  void ClearProcessedExternalSurfaces();
+
+  void ClearProcessedExternalImages();
 
   already_AddRefed<layers::CanvasChild> GetCanvasChild() const override {
     return mHelpers->GetCanvasChild();
@@ -154,8 +156,6 @@ class CanvasDrawEventRecorder final : public gfx::DrawEventRecorderPrivate,
 
  private:
   void WriteInternalEvent(EventType aEventType);
-
-  void ClearProcessedExternalImages();
 
   void CheckAndSignalReader();
 

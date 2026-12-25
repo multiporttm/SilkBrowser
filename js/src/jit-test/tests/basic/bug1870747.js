@@ -1,4 +1,4 @@
-// |jit-test| --fast-warmup; --no-threads; --ion-check-range-analysis; --arm-hwcap=armv7,vfp
+// |jit-test| --fast-warmup; --no-threads; --ion-check-range-analysis; --arm-hwcap=vfp
 function foo(x) { return x % -1; }
 
 with ({}) {}

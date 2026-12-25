@@ -937,16 +937,6 @@ bool GetIntrinsicValue(JSContext* cx, Handle<PropertyName*> name,
   return GlobalObject::getIntrinsicValue(cx, cx->global(), name, rval);
 }
 
-bool GetWasmMutableGlobalValue(JSContext* cx, HandleObject environment,
-                               uint32_t slot, Handle<PropertyName*> name,
-                               MutableHandleValue rval) {
-  if (!environment->as<ModuleEnvironmentObject>().getBindingValue(cx, slot,
-                                                                  rval)) {
-    return false;
-  }
-  return CheckUninitializedLexical(cx, name, rval);
-}
-
 static uint32_t NumTraceableArgsForCreateThis(HandleFunction fun,
                                               uint32_t argc) {
   uint32_t numActualArgs = std::max(argc, uint32_t(fun->nargs()));
@@ -1212,18 +1202,12 @@ JSObject* CreateGeneratorFromFrame(JSContext* cx, BaselineFrame* frame) {
 }
 
 JSObject* CreateGenerator(JSContext* cx, HandleFunction callee,
-                          HandleObject environmentChain, HandleValue args) {
-  MOZ_ASSERT(args.isObject() || args.isNull());
-  Rooted<ArgumentsObject*> argsObj(cx);
-  if (args.isObject()) {
-    argsObj = &args.toObject().as<ArgumentsObject>();
-  }
-  return AbstractGeneratorObject::create(cx, callee, environmentChain, argsObj);
-}
-
-JSObject* CreateModuleGenerator(JSContext* cx, Handle<ModuleObject*> module,
-                                HandleObject environmentChain) {
-  return AbstractGeneratorObject::create(cx, module, environmentChain);
+                          HandleScript script, HandleObject environmentChain,
+                          HandleObject args) {
+  Rooted<ArgumentsObject*> argsObj(
+      cx, args ? &args->as<ArgumentsObject>() : nullptr);
+  return AbstractGeneratorObject::create(cx, callee, script, environmentChain,
+                                         argsObj);
 }
 
 bool ResumeGeneratorFromJit(JSContext* cx, HandleObject obj, HandleValue value,
@@ -1238,7 +1222,7 @@ bool ResumeGeneratorFromJit(JSContext* cx, HandleObject obj, HandleValue value,
 bool NormalSuspend(JSContext* cx, HandleObject obj, BaselineFrame* frame,
                    uint32_t frameSize, const jsbytecode* pc) {
   MOZ_ASSERT(JSOp(*pc) == JSOp::InitialYield || JSOp(*pc) == JSOp::Yield ||
-             JSOp(*pc) == JSOp::AwaitThenYield || JSOp(*pc) == JSOp::Await);
+             JSOp(*pc) == JSOp::Await);
 
   // Minus one because we don't want to include the return value.
   uint32_t numSlots = frame->numValueSlots(frameSize) - 1;
@@ -2453,6 +2437,7 @@ static bool TryAddOrSetNativeObjectProperty(JSContext* cx,
 
   *optimized = true;
   uint32_t resultSlot = 0;
+  size_t numDynamic = obj->numDynamicSlots();
   bool res = AddDataPropertyToNativeObjectNoHooks(cx, obj, keyRoot, value,
                                                   &resultSlot);
 
@@ -2462,12 +2447,9 @@ static bool TryAddOrSetNativeObjectProperty(JSContext* cx,
         !Watchtower::watchesPropertyAdd(obj)) {
       TaggedSlotOffset offset = obj->getTaggedSlotOffset(resultSlot);
       uint32_t newCapacity = 0;
-      uint32_t numOldSlots =
-          NativeObject::calculateDynamicSlots(&receiverShapeRoot->asShared());
-      uint32_t numNewSlots =
-          NativeObject::calculateDynamicSlots(obj->sharedShape());
-      if (numNewSlots > numOldSlots) {
-        newCapacity = numNewSlots;
+      if (!(resultSlot < obj->numFixedSlots() ||
+            (resultSlot - obj->numFixedSlots()) < numDynamic)) {
+        newCapacity = obj->numDynamicSlots();
       }
       cache.set(receiverShapeRoot, obj->shape(), keyRoot, offset, newCapacity,
                 shouldPreserveWrapper);
@@ -2804,9 +2786,9 @@ bool DoStringToInt64(JSContext* cx, HandleString str, uint64_t* res) {
   return true;
 }
 
-void PreserveWrapper(JSContext* cx, JSObject* obj) {
+bool PreserveWrapper(JSContext* cx, JSObject* obj) {
   AutoUnsafeCallWithABI unsafe;
-  cx->zone()->preserveWrapper(obj);
+  return cx->zone()->preserveWrapper(obj);
 }
 
 template <EqualityKind Kind>
@@ -3520,7 +3502,7 @@ void WeakMapValueReadBarrier(js::gc::TenuredCell* cell, Zone* mapZone) {
 
     if (!cell->isMarkedBlack()) {
       Zone* cellZone = cell->zone();
-      if (cellZone->needsIncrementalBarrier()) {
+      if (cellZone->needsMarkingBarrier()) {
         gc::PerformIncrementalReadBarrier(cell);
       } else if (!cellZone->isGCPreparing() &&
                  gc::detail::NonBlackCellIsMarkedGray(cell)) {
@@ -3539,13 +3521,6 @@ void WeakMapValueReadBarrier(js::gc::TenuredCell* cell, Zone* mapZone) {
 void AssumeUnreachable(const char* output) {
   MOZ_ReportAssertionFailure(output, __FILE__, __LINE__);
 }
-
-#ifdef JS_GC_ZEAL
-void MaybeSleepForConcurrentMarkingMutatorDelays(JSContext* cx) {
-  AutoUnsafeCallWithABI unsafe;
-  gc::MaybeSleepForConcurrentMarkingMutatorDelays(cx);
-}
-#endif
 
 void Printf0(const char* output) {
   AutoUnsafeCallWithABI unsafe;

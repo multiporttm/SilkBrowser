@@ -2,8 +2,9 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import json
+import os
+import pathlib
 import re
-from pathlib import Path
 from urllib.parse import (
     parse_qs,
     unquote,
@@ -14,7 +15,6 @@ from urllib.parse import (
 
 from cmdline import GECKO_PROFILER_APPS, TRACE_APPS
 from constants.raptor_tests_constants import YOUTUBE_PLAYBACK_MEASURE
-from detect import DETECT_BROWSER_CYCLES
 from logger.logger import RaptorLogger
 from manifestparser import TestManifest
 from support_class_utils import import_support_class
@@ -24,9 +24,9 @@ from utils import (
     transform_subtest,
 )
 
-here = Path(__file__).absolute().parent
-raptor_toml = here / "raptor.toml"
-tests_dir = here / "tests"
+here = os.path.abspath(os.path.dirname(__file__))
+raptor_toml = os.path.join(here, "raptor.toml")
+tests_dir = os.path.join(here, "tests")
 LOG = RaptorLogger(component="raptor-manifest")
 
 LIVE_SITE_TIMEOUT_MULTIPLIER = 1.2
@@ -78,8 +78,8 @@ def filter_app(tests, values, strict=False):
 
 
 def get_browser_test_list(browser_app, run_local):
-    LOG.info(str(raptor_toml))
-    test_manifest = TestManifest([str(raptor_toml)], strict=False)
+    LOG.info(raptor_toml)
+    test_manifest = TestManifest([raptor_toml], strict=False)
     info = {"app": browser_app, "run_local": run_local}
     return test_manifest.active_tests(
         exists=False, disabled=False, filters=[filter_app], **info
@@ -215,9 +215,11 @@ def add_test_url_params(url, extra_params):
 
 
 def write_test_settings_json(args, test_details, oskey):
-    # write the legacy test settings json file (no longer read by the harness)
+    # write test settings json file with test details that the control
+    # server will provide for the web ext
     test_url = transform_platform(test_details["test_url"], oskey)
-    # store the test_url with any {platform} argument replaced
+    # this is needed for raptor browsertime to pick up the replaced
+    # {platform} argument for motionmark tests
     test_details["test_url"] = test_url
 
     test_settings = {
@@ -288,7 +290,7 @@ def write_test_settings_json(args, test_details, oskey):
             "screen_capture"
         )
 
-    # if Gecko profiling is enabled, write profiling settings
+    # if Gecko profiling is enabled, write profiling settings for webext
     if test_details.get("gecko_profile", False):
         threads = ["GeckoMain", "Compositor", "Renderer"]
 
@@ -331,12 +333,12 @@ def write_test_settings_json(args, test_details, oskey):
         else:
             test_settings["raptor-options"]["background_test"] = False
 
-    jsons_dir = Path(tests_dir, "json")
+    jsons_dir = os.path.join(tests_dir, "json")
 
-    if not jsons_dir.exists():
-        jsons_dir.mkdir()
+    if not os.path.exists(jsons_dir):
+        os.mkdir(os.path.join(tests_dir, "json"))
 
-    settings_file = jsons_dir / (test_details["name"] + ".json")
+    settings_file = os.path.join(jsons_dir, test_details["name"] + ".json")
     try:
         with open(settings_file, "w") as out_file:
             json.dump(test_settings, out_file, indent=4, ensure_ascii=False)
@@ -345,12 +347,12 @@ def write_test_settings_json(args, test_details, oskey):
         LOG.info("abort: exception writing test settings json!")
 
 
-def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
+def get_raptor_test_list(args, oskey):
     """
     A test toml (i.e. raptor-firefox-tp6.toml) will have one or more subtests inside,
     each with it's own name ([the-toml-file-test-section]).
 
-    We want the ability to either:
+    We want the ability to eiter:
         - run * all * of the subtests listed inside the test toml; - or -
         - just run a single one of those subtests that are inside the toml
 
@@ -359,7 +361,7 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
     subtest with that name, then the test name provided might be the name of a
     test toml itself (i.e. raptor-firefox-tp6) that contains multiple subtests.
 
-    First look for a single matching subtest name in the list of all available tests,
+    First look for a single matching subtest name in the list of all availble tests,
     and if it's found we will just run that single subtest.
 
     Then look at the list of all available tests - each available test has a manifest
@@ -391,11 +393,12 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
         )
 
     # no matches, so now look for all subtests that come from a test toml
-    # manifest that matches the test name provided on the command line
+    # manifest that matches the test name provided on the commmand line
     if len(tests_to_run) == 0:
         _toml = args.test + ".toml"
         for next_test in available_tests:
-            if Path(next_test["manifest"]).name == _toml:
+            head, tail = os.path.split(next_test["manifest"])
+            if tail == _toml:
                 # subtest comes from matching test toml file name, so add it
                 tests_to_run.append(next_test)
 
@@ -415,7 +418,7 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
             next_test["playback"] = None
 
     # go through each test and set the page-cycles and page-timeout, and some config flags
-    # the page-cycles value in the TOML can be overridden when debug-mode enabled, when
+    # the page-cycles value in the TOML can be overriden when debug-mode enabled, when
     # gecko-profiling enabled, or when --page-cycles cmd line arg was used (that overrides all)
     for next_test in tests_to_run:
         LOG.info(f"configuring settings for test {next_test['name']}")
@@ -435,12 +438,12 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
                 next_test["playback_pageset_manifest"], next_test["name"]
             )
 
-        # Check if either --gecko-profile or --extra-profiler-run is enabled.
+        # Check if either --gecko-profiler or --extra-profiler-run is enabled.
         if args.gecko_profile or (
             args.extra_profiler_run and (args.app in GECKO_PROFILER_APPS + TRACE_APPS)
         ):
             if args.gecko_profile:
-                # This is a --gecko-profile run.
+                # This is a --gecko-profiler run.
                 next_test["gecko_profile"] = True
                 LOG.info("gecko-profiling enabled")
                 max_page_cycles = 3
@@ -517,7 +520,6 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
 
         # if --page-cycles was provided on the command line, use that instead of TOML
         # if just provided in the TOML use that but cap at 3 if gecko-profiling is enabled
-        # (2 in debug mode)
         if args.page_cycles is not None:
             next_test["page_cycles"] = args.page_cycles
             LOG.info(
@@ -538,19 +540,6 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
                 f"setting browser-cycles to {args.browser_cycles} as specified "
                 "on cmd line"
             )
-        elif getattr(args, "detect_mode", None) and (
-            args.cold or next_test.get("cold")
-        ):
-            next_test["browser_cycles"] = int(
-                next_test.get(
-                    "detect_browser_cycles",
-                    max(int(next_test.get("browser_cycles", 1)), DETECT_BROWSER_CYCLES),
-                )
-            )
-            LOG.info(
-                f"setting browser-cycles to {next_test['browser_cycles']} because "
-                "a detect mode is used"
-            )
         elif int(next_test.get("browser_cycles", 1)) > max_browser_cycles:
             next_test["browser_cycles"] = max_browser_cycles
             LOG.info(
@@ -569,16 +558,17 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
 
         # check command line to see if we set cold page load from command line
         if args.cold or next_test.get("cold"):
-            # cold page-load is also enabled by the 'cold' key in the test manifest TOML
+            # for raptor-webext jobs cold page-load is determined by the 'cold' key
+            # in test manifest TOML
             _running_cold = True
         else:
             # if it's a warm load test ignore browser_cycles if set
             next_test["browser_cycles"] = 1
 
         if _running_cold:
-            # when running in cold mode, the browser restarts for every browser-cycle; so set
-            # page-cycles to 1 as we only want 1 single page-load for every browser-cycle
-            # (2 in chimera mode: one cold, one warm)
+            # when running in cold mode, set browser-cycles to the page-cycles value; as we want
+            # the browser to restart between page-cycles; and set page-cycles to 1 as we only
+            # want 1 single page-load for every browser-cycle
             next_test["cold"] = True
             next_test["expected_browser_cycles"] = int(next_test["browser_cycles"])
             if args.chimera:
@@ -610,7 +600,8 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
             # when using live sites we want to turn off playback
             LOG.info("using live sites so turning playback off!")
             next_test["playback"] = None
-            # Only for the legacy raptor-youtube-playback tests, which no longer exist
+            # Only for raptor-youtube-playback tests until they are removed
+            # in favor of the browsertime variant
             if "raptor-youtube-playback" in next_test["name"]:
                 next_test["name"] = next_test["name"] + "-live"
             # allow a slightly higher page timeout due to remote page loads
@@ -627,9 +618,10 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
                 "--browsertime"
             )
 
-        # browsertime doesn't use the 'measure' test toml setting; however validate_test_toml
-        # requires it for pageload tests (and checks alert_on against it), so provide a default
-        # 'measure' setting here; it has no effect on what browsertime actually measures
+        # browsertime doesn't use the 'measure' test toml setting; however just for the sake
+        # of supporting both webext and browsertime, just provide a dummy 'measure' setting
+        # here to prevent having to check in multiple places; it has no effect on what
+        # browsertime actually measures; remove this when eventually we remove webext support
         if (
             args.browsertime
             and next_test.get("measure") is None
@@ -659,7 +651,7 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
 
         if next_test.get("support_class", None) is not None:
             support_class = import_support_class(
-                Path(
+                pathlib.Path(
                     here,
                     "..",
                     "browsertime",
@@ -670,7 +662,7 @@ def get_raptor_test_list(args, oskey):  # noqa: PLR0912, PLR0915
             next_test["support_class"] = support_class()
             next_test["support_class"].setup_test(next_test, args)
 
-    # validate the tests and write out the legacy .json test setting files
+    # write out .json test setting files for the control server to read and send to web ext
     if len(tests_to_run) != 0:
         for test in tests_to_run:
             if validate_test_toml(test):

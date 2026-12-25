@@ -441,9 +441,7 @@ export class AiSffFormReview extends MozLitElement {
         .label=${label}
         .disabled=${this.filling}
         data-l10n-id=${ifDefined(
-          usesGenericLabel
-            ? "ai-smart-form-fill-field-fallback-label"
-            : undefined
+          usesGenericLabel ? "ai-smart-form-fill-field" : undefined
         )}
         @input=${event => this.#handleInput(event, field.id)}
       ></moz-input-text>
@@ -498,14 +496,14 @@ export class AiSffFormReview extends MozLitElement {
           <moz-button
             .disabled=${this.filling}
             size="large"
-            data-l10n-id="ai-smart-form-fill-cancel-review-button"
+            data-l10n-id="ai-smart-form-fill-cancel-review"
             @click=${this.#handleCancel}
           ></moz-button>
           <moz-button
             type="primary"
             .disabled=${this.filling || !this.#reviewedAllFields}
             size="large"
-            data-l10n-id="ai-smart-form-fill-fill-form-button"
+            data-l10n-id="ai-smart-form-fill-fill-form"
             @click=${this.#handleFill}
           ></moz-button>
         </moz-button-group>
@@ -614,7 +612,7 @@ export class AiSffFormReview extends MozLitElement {
                   class="form-review-close"
                   size="large"
                   .disabled=${this.filling}
-                  data-l10n-id="ai-smart-form-fill-close-review-button"
+                  data-l10n-id="ai-smart-form-fill-close-review"
                   @click=${this.#handleClose}
                 ></moz-button>
                 <moz-button
@@ -622,7 +620,7 @@ export class AiSffFormReview extends MozLitElement {
                   type="primary"
                   size="large"
                   .disabled=${this.filling}
-                  data-l10n-id="ai-smart-form-fill-try-again-button"
+                  data-l10n-id="ai-smart-form-fill-try-again"
                   @click=${this.#handleRetry}
                 ></moz-button>
               </moz-button-group>
@@ -633,7 +631,7 @@ export class AiSffFormReview extends MozLitElement {
                   class="form-review-close"
                   type="primary"
                   size="large"
-                  data-l10n-id="ai-smart-form-fill-close-review-button"
+                  data-l10n-id="ai-smart-form-fill-close-review"
                   @click=${this.#handleClose}
                 ></moz-button>
               </moz-button-group>

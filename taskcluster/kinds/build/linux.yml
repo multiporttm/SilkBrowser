@@ -43,61 +43,6 @@ linux64/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
-            - linux64-dump_syms
-            - linux64-sccache
-            - linux64-nasm
-            - linux64-node
-            - linux64-pkgconf
-            - sysroot-x86_64-linux-gnu
-            - sysroot-wasm32-wasi
-            - onnxruntime-x86_64-linux-gnu
-
-linux64-enterprise/opt:
-    description: "Linux64 Enterprise Opt"
-    index:
-        product: firefox
-        job-name: linux64-enterprise-opt
-    attributes:
-        enable-build-signing: true
-        enable-full-crashsymbols: true
-    treeherder:
-        platform: linux64-enterprise/opt
-        symbol: Bent
-        tier:
-            by-project:
-                enterprise-firefox: 1
-                enterprise-firefox-try: 1
-                default: 2
-    worker:
-        max-run-time: 7200
-        env:
-            MOZ_AUTOMATION_PACKAGE_TESTS: "1"
-            # bug 1690154 - enable full symbols on all branches, but only
-            # upload them on the official set. In conjunction with
-            # `enable-full-crashsymbols`.
-            MOZ_ENABLE_FULL_SYMBOLS: "1"
-    mozconfig:
-        variant: opt-enterprise
-    run:
-        using: mozharness
-        actions: [get-secrets, build]
-        config:
-            - builds/releng_base_firefox.py
-            - builds/releng_base_linux_64_builds.py
-        script: "mozharness/scripts/fx_desktop_build.py"
-        secrets: true
-        tooltool-downloads: public
-    run-on-projects: ['mozilla-central', 'enterprise-firefox']
-    use-sccache: true
-    use-python: "3.11"
-    fetches:
-        toolchain:
-            - linux64-clang
-            - linux64-rust
-            - linux64-rust-size
-            - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -140,7 +85,6 @@ linux64-appservices/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -179,7 +123,6 @@ linux64-x11/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -222,7 +165,6 @@ linux64-plain/opt:
             - linux64-nasm
             - linux64-node
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-pkgconf
             - sysroot-x86_64-linux-gnu
@@ -268,7 +210,6 @@ linux64-non-unified/plain:
             - linux64-nasm
             - linux64-node
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-sccache
             - linux64-dump_syms
             - linux64-pkgconf
@@ -286,14 +227,9 @@ linux64-gcc/opt:
         symbol: Bgcc
         tier: 2
     run-on-projects: ['mozilla-central']
-    attributes:
-        skip-verify-test-packaging: true
     worker:
         max-run-time: 7200
         env:
-            # Needed by artifact builds, even if no CI task runs them
-            MOZ_AUTOMATION_PACKAGE_TESTS: "1"
-            MOZ_TEST_PACKAGE_ARCHIVES_COMMON_ONLY: "1"
             PERFHERDER_EXTRA_OPTIONS: gcc
             FORCE_GCC: '1'
     run:
@@ -314,7 +250,6 @@ linux64-gcc/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -323,53 +258,6 @@ linux64-gcc/opt:
             - sysroot-x86_64-linux-gnu
             - sysroot-wasm32-wasi
             - onnxruntime-x86_64-linux-gnu
-
-linux64-gcc-snapshot/debug:
-    description: "Linux64 Debug with gcc-snapshot from Debian"
-    index:
-        product: firefox
-        job-name: linux64-gcc-snapshot-debug
-    treeherder:
-        platform: linux64/debug
-        symbol: Bgcc-snapshot
-        tier: 2
-    run-on-projects: []
-    worker:
-        docker-image: {in-tree: debian13-gcc-snapshot-build}
-        max-run-time: 7200
-        env:
-            PERFHERDER_EXTRA_OPTIONS: gcc-snapshot
-    mozconfig:
-        variant: debug-gcc-snapshot
-    run:
-        using: mozharness
-        actions: [get-secrets, build]
-        config:
-            - builds/releng_base_firefox.py
-            - builds/releng_base_linux_64_builds.py
-        script: "mozharness/scripts/fx_desktop_build.py"
-        secrets: true
-        extra-config:
-            disable_package_metrics: true
-        # gcc-snapshot is installed when the task runs, which
-        # requires root. Caches are not used so that they don't end up owned
-        # by root.
-        job-script: taskcluster/scripts/builder/build-linux-gcc-snapshot.sh
-        run-as-root: true
-        use-caches: false
-    use-sccache: true
-    fetches:
-        toolchain:
-            - linux64-clang
-            - linux64-rust
-            - linux64-cbindgen
-            - linux64-dump_syms
-            - linux64-sccache
-            - linux64-nasm
-            - linux64-node
-            - onnxruntime-x86_64-linux-gnu
-    optimization:
-        skip-unless-expanded: null
 
 linux64-plain-clang-trunk/opt:
     description: "Linux64 Opt Plain with clang trunk"
@@ -405,7 +293,6 @@ linux64-plain-clang-trunk/opt:
             - linux64-nasm
             - linux64-node
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-toolchain-sysroot
             - linux64-pkgconf
@@ -448,7 +335,6 @@ linux64-fuzzing/debug:
         toolchain:
             - linux64-clang
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -496,7 +382,6 @@ linux64-fuzzing-noopt/debug:
         toolchain:
             - linux64-clang
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -548,60 +433,6 @@ linux64/debug:
         toolchain:
             - linux64-clang
             - linux64-cbindgen
-            - linux64-mozmake
-            - linux64-dump_syms
-            - linux64-sccache
-            - linux64-rust
-            - linux64-rust-size
-            - linux64-nasm
-            - linux64-node
-            - linux64-pkgconf
-            - sysroot-x86_64-linux-gnu
-            - sysroot-wasm32-wasi
-            - onnxruntime-x86_64-linux-gnu
-
-linux64-enterprise/debug:
-    description: "Linux64 Enterprise Debug"
-    index:
-        product: firefox
-        job-name: linux64-enterprise-debug
-    attributes:
-        enable-full-crashsymbols: true
-    treeherder:
-        platform: linux64-enterprise/debug
-        symbol: Bent
-        tier:
-            by-project:
-                enterprise-firefox: 1
-                enterprise-firefox-try: 1
-                default: 2
-    worker:
-        max-run-time: 5400
-        env:
-            # bug 1690154 - enable full symbols on all branches, but only
-            # upload them on the official set. In conjunction with
-            # `enable-full-crashsymbols`.
-            MOZ_ENABLE_FULL_SYMBOLS: "1"
-    mozconfig:
-        variant: debug-enterprise
-    run:
-        using: mozharness
-        actions: [get-secrets, build]
-        config:
-            - builds/releng_base_firefox.py
-            - builds/releng_base_linux_64_builds.py
-        script: "mozharness/scripts/fx_desktop_build.py"
-        secrets: true
-        custom-build-variant-cfg: debug
-        tooltool-downloads: public
-    run-on-projects: ['mozilla-central', 'enterprise-firefox']
-    use-sccache: true
-    use-python: "3.11"
-    fetches:
-        toolchain:
-            - linux64-clang
-            - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-rust
@@ -646,7 +477,6 @@ linux64-mold/debug:
             - linux64-clang
             - linux64-mold
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-rust
@@ -695,7 +525,6 @@ linux64-non-unified/debug:
             - linux64-nasm
             - linux64-node
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-sccache
             - linux64-dump_syms
             - linux64-pkgconf
@@ -736,7 +565,6 @@ linux64-plain/debug:
             - linux64-nasm
             - linux64-node
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-pkgconf
             - sysroot-x86_64-linux-gnu
@@ -792,7 +620,55 @@ linux64-devedition/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
+            - linux64-dump_syms
+            - linux64-nasm
+            - linux64-node
+            - linux64-pkgconf
+            - sysroot-x86_64-linux-gnu
+            - sysroot-wasm32-wasi
+            - onnxruntime-x86_64-linux-gnu
+
+linux64-reproduced/opt:
+    description: "Linux64 Reproduced"
+    use-pgo: linux64-shippable/opt
+    shipping-phase: build
+    shipping-product: firefox
+    index:
+        product: firefox
+        job-name: linux64-reproduced-opt
+    treeherder:
+        platform: linux64-shippable/opt
+        symbol: Bpgo(repr)
+    worker-type: b-linux-docker-xlarge-amd
+    worker:
+        max-run-time: 9000
+        env:
+            PERFHERDER_EXTRA_OPTIONS: repr
+            # Must match linux64-shippable/opt: configure options end up in
+            # buildconfig.html inside omni.ja, which diffoscope compares.
+            MOZ_GENERATE_SBOM: "1"
+            SOURCE_DATE_EPOCH: "{build_date}"
+    run:
+        using: mozharness
+        actions: [get-secrets, build]
+        config:
+            - builds/releng_base_firefox.py
+            - builds/releng_base_linux_64_builds.py
+            - taskcluster_nightly.py
+        extra-config:
+            max_build_output_timeout: 3600
+        script: "mozharness/scripts/fx_desktop_build.py"
+        secrets: true
+        tooltool-downloads: public
+    # Original comment: Limited to trunk until bug 1596350 is fixed.
+    # Addendum: Do not run on autoland, Bug 1599197
+    run-on-projects: ['mozilla-central', 'comm-central']
+    fetches:
+        toolchain:
+            - linux64-clang
+            - linux64-rust
+            - linux64-rust-size
+            - linux64-cbindgen
             - linux64-dump_syms
             - linux64-nasm
             - linux64-node
@@ -811,7 +687,7 @@ linux64-asan/opt:
         skip-upload-crashsymbols: true
     treeherder:
         platform: linux64/asan
-        symbol: B
+        symbol: Bo
     worker:
         env:
             PERFHERDER_EXTRA_OPTIONS: "opt asan"
@@ -836,7 +712,6 @@ linux64-asan/opt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -857,7 +732,7 @@ linux64-tsan/opt:
         skip-upload-crashsymbols: true
     treeherder:
         platform: linux64/tsan
-        symbol: B
+        symbol: Bo
     worker:
         env:
             PERFHERDER_EXTRA_OPTIONS: "opt tsan"
@@ -882,7 +757,6 @@ linux64-tsan/opt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -928,7 +802,6 @@ linux64-tsan-fuzzing/opt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -976,7 +849,6 @@ linux64-asan-fuzzing/noopt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -1025,7 +897,6 @@ linux64-asan-fuzzing-afl/opt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -1074,7 +945,6 @@ linux64-fuzzing-afl/debug:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -1123,7 +993,6 @@ linux64-fuzzing-afl-ccov/opt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -1172,7 +1041,6 @@ linux64-asan-fuzzing-nyx/opt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -1222,7 +1090,6 @@ linux64-asan-fuzzing-nyx-ccov/opt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -1271,7 +1138,6 @@ linux64-asan-fuzzing/opt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -1319,7 +1185,6 @@ linux64-asan-fuzzing-ccov/opt:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -1360,7 +1225,6 @@ linux64-fuzzing-ccov/opt:
         toolchain:
             - linux64-clang
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-rust-dev
@@ -1406,7 +1270,6 @@ linux64-asan/debug:
             - linux64-rust-dev
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-llvm-symbolizer
             - linux64-sccache
@@ -1423,7 +1286,6 @@ linux64-shippable/opt:
     description: "Linux64 Shippable"
     use-pgo: true
     attributes:
-        reproducible: true
         shippable: true
         enable-full-crashsymbols: true
     shipping-phase: build
@@ -1465,7 +1327,6 @@ linux64-shippable/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-nasm
             - linux64-node
@@ -1516,7 +1377,6 @@ linux64-nightlyasrelease/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-nasm
             - linux64-node
@@ -1559,7 +1419,6 @@ linux64-noopt/debug:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -1603,7 +1462,6 @@ linux64-rusttests/opt:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -1647,7 +1505,6 @@ linux64-rusttests/debug:
             - linux64-clang
             - linux64-rust
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -1694,7 +1551,6 @@ linux64-ccov/opt:
             - linux64-clang
             - linux64-rust-dev
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -1737,7 +1593,6 @@ linux64-ccov/debug:
             - linux64-clang
             - linux64-rust-dev
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -1779,7 +1634,6 @@ linux64-add-on-devel/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm
@@ -1821,55 +1675,6 @@ linux64-aarch64/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
-            - linux64-dump_syms
-            - linux64-sccache
-            - linux64-node
-            - linux64-pkgconf
-            - sysroot-aarch64-linux-gnu
-            - sysroot-x86_64-linux-gnu
-            - sysroot-wasm32-wasi
-            - onnxruntime-aarch64-linux-gnu
-
-linux64-aarch64-enterprise/opt:
-    description: "Linux AArch64 (a.k.a. ARM64) Enterprise Opt"
-    index:
-        product: firefox
-        job-name: linux64-aarch64-enterprise-opt
-    attributes:
-        enable-build-signing: true
-        enable-full-crashsymbols: true
-    treeherder:
-        platform: linux64-aarch64-enterprise/opt
-        symbol: Bent
-        tier:
-            by-project:
-                enterprise-firefox: 1
-                enterprise-firefox-try: 1
-                default: 2
-    worker:
-        max-run-time: 7200
-    mozconfig:
-        variant: opt-enterprise
-        platform: linux64-aarch64
-    run:
-        using: mozharness
-        actions: [get-secrets, build]
-        config:
-            - builds/releng_base_firefox.py
-            - builds/releng_base_linux_64_builds.py
-        script: "mozharness/scripts/fx_desktop_build.py"
-        secrets: true
-        tooltool-downloads: public
-    run-on-projects: ['mozilla-central', 'enterprise-firefox']
-    use-sccache: true
-    fetches:
-        toolchain:
-            - linux64-clang
-            - linux64-rust
-            - linux64-rust-size
-            - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-node
@@ -1915,55 +1720,6 @@ linux64-aarch64/debug:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
-            - linux64-dump_syms
-            - linux64-sccache
-            - linux64-node
-            - linux64-pkgconf
-            - sysroot-aarch64-linux-gnu
-            - sysroot-x86_64-linux-gnu
-            - sysroot-wasm32-wasi
-            - onnxruntime-aarch64-linux-gnu
-
-linux64-aarch64-enterprise/debug:
-    description: "Linux AArch64 (a.k.a. ARM64) Enterprise Debug"
-    index:
-        product: firefox
-        job-name: linux64-aarch64-enterprise-debug
-    attributes:
-        enable-full-crashsymbols: true
-    treeherder:
-        platform: linux64-aarch64-enterprise/debug
-        symbol: Bent
-        tier:
-            by-project:
-                enterprise-firefox: 1
-                enterprise-firefox-try: 1
-                default: 2
-    worker:
-        max-run-time: 7200
-    mozconfig:
-        variant: debug-enterprise
-        platform: linux64-aarch64
-    run:
-        using: mozharness
-        actions: [get-secrets, build]
-        config:
-            - builds/releng_base_firefox.py
-            - builds/releng_base_linux_64_builds.py
-        script: "mozharness/scripts/fx_desktop_build.py"
-        custom-build-variant-cfg: debug
-        secrets: true
-        tooltool-downloads: public
-    run-on-projects: ['mozilla-central', 'enterprise-firefox']
-    use-sccache: true
-    fetches:
-        toolchain:
-            - linux64-clang
-            - linux64-rust
-            - linux64-rust-size
-            - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-node
@@ -1981,7 +1737,6 @@ linux64-aarch64-shippable/opt:
         job-name: linux64-aarch64-opt
         type: shippable
     attributes:
-        reproducible: true
         shippable: true
         enable-full-crashsymbols: true
         skip-verify-test-packaging: true
@@ -2020,7 +1775,6 @@ linux64-aarch64-shippable/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-node
             - linux64-pkgconf
@@ -2078,7 +1832,6 @@ linux64-aarch64-devedition/opt:
             - linux64-rust
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-node
             - linux64-pkgconf

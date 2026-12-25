@@ -5,23 +5,27 @@
 from setuptools import setup
 
 PACKAGE_NAME = "manifestparser"
-PACKAGE_VERSION = "3.0.0"
+PACKAGE_VERSION = "2.4.0"
 
 DEPS = [
-    "mozinfo >= 2.0.0",
     "mozlog >= 6.0",
     "toml >= 0.10.2",
-    "tomli >= 1.1.0; python_version < '3.11'",
     "tomlkit >= 0.12.3",
 ]
 setup(
     name=PACKAGE_NAME,
     version=PACKAGE_VERSION,
     description="Library to create and manage test manifests",
-    long_description="see https://source.firefox.dev/docs/mozbase/index.html",
+    long_description="see https://firefox-source-docs.mozilla.org/mozbase/index.html",
     classifiers=[
         "Programming Language :: Python",
         "Programming Language :: Python :: 3 :: Only",
+        "Programming Language :: Python :: 3.8",
+        "Programming Language :: Python :: 3.9",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
     ],
     # Get strings from http://pypi.python.org/pypi?%3Aaction=list_classifiers
     keywords="mozilla manifests",
@@ -36,5 +40,5 @@ setup(
       [console_scripts]
       manifestparser = manifestparser.cli:main
       """,
-    python_requires=">=3.9",
+    python_requires=">=3.8",
 )

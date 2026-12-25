@@ -59,7 +59,8 @@ class ProfileBuffer final {
   void AddJITInfoForRange(uint64_t aRangeStart, ProfilerThreadId aThreadId,
                           JSContext* aContext, JITFrameInfo& aJITFrameInfo,
                           mozilla::ProgressLogger aProgressLogger,
-                          JSSourceInterner* aJSSourceInterner = nullptr) const;
+                          const nsTHashMap<SourceId, IndexIntoSourceTable>*
+                              aSourceIdToIndexMap = nullptr) const;
 
   // Stream JSON for samples in the buffer to aWriter, using the supplied
   // UniqueStacks object.
@@ -100,12 +101,11 @@ class ProfileBuffer final {
                             double aSinceTime,
                             mozilla::ProgressLogger aProgressLogger) const;
 
-  // Stream the table of the JavaScript sources that aJSSourceInterner gave an
-  // index to, in the order of their index.
-  void StreamSourceTableToJSON(
+  // Stream JavaScript source table to JSON and return mapping from sourceId
+  // to index into source table.
+  nsTHashMap<SourceId, IndexIntoSourceTable> StreamSourceTableToJSON(
       SpliceableJSONWriter& aWriter,
-      const nsTArray<mozilla::JSSourceEntry>& aJSSourceEntries,
-      const JSSourceInterner& aJSSourceInterner) const;
+      const nsTArray<mozilla::JSSourceEntry>& aJSSourceEntries) const;
 
   // Find (via |aLastSample|) the most recent sample for the thread denoted by
   // |aThreadId| and clone it, patching in the current time as appropriate.

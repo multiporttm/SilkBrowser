@@ -39,7 +39,7 @@ struct RtpTransportConfig {
   // Time window used for calculating how send packets are paced.
   TimeDelta default_pacing_time_window = PacerConfig::kDefaultTimeInterval;
 
-  TaskQueueBase* const network_thread;
+  TaskQueueBase* const worker_thread;
 };
 }  // namespace webrtc
 

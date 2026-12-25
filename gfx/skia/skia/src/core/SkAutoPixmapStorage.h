@@ -10,7 +10,7 @@
 
 #include "include/core/SkPixmap.h"
 #include "include/core/SkRefCnt.h"
-#include "include/private/SkTemplates.h"
+#include "include/private/base/SkMalloc.h"
 
 #include <cstddef>
 
@@ -70,21 +70,26 @@ public:
     // We wrap these so we can clear our internal storage
 
     void reset() {
-        fStorage.reset();
+        this->freeStorage();
         this->INHERITED::reset();
     }
     void reset(const SkImageInfo& info, const void* addr, size_t rb) {
-        fStorage.reset();
+        this->freeStorage();
         this->INHERITED::reset(info, addr, rb);
     }
 
     [[nodiscard]] bool reset(const SkMask& mask) {
-        fStorage.reset();
+        this->freeStorage();
         return this->INHERITED::reset(mask);
     }
 
 private:
-    skia_private::UniqueVoidPtr fStorage;
+    void*   fStorage;
+
+    void freeStorage() {
+        sk_free(fStorage);
+        fStorage = nullptr;
+    }
 
     using INHERITED = SkPixmap;
 };

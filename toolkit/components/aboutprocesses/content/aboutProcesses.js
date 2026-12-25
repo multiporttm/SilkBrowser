@@ -263,8 +263,6 @@ class TabAttribution {
           // Discarded or never loaded. Not !outerWindowID, which stays unset
           // for a moment after a reload re-inserts the browser.
           discarded: !browser.isConnected,
-          // Parent-process tabs (e.g. about:config) can't be unloaded.
-          unloadable: browser.isRemoteBrowser,
         });
       }
     }
@@ -322,7 +320,6 @@ class TabAttribution {
       let totalRamSize = 0;
       let slopeCpuOneCore = 0;
       let hasUsageData = false;
-      let processWeights = new Map();
       if (weights) {
         for (let [pid, weight] of weights) {
           let totalWeight = weightsByPid.get(pid);
@@ -330,7 +327,6 @@ class TabAttribution {
             continue;
           }
           hasUsageData = true;
-          processWeights.set(pid, { weight, totalWeight });
           let share = weight / totalWeight;
           totalRamSize += (ramByPid.get(pid) ?? 0) * share;
           let slopeCpu = cpuByPid.get(pid);
@@ -349,13 +345,9 @@ class TabAttribution {
         siteKey,
         siteLabel: getSiteLabel(tab.uri, siteKey),
         discarded: tab.discarded,
-        unloadable: tab.unloadable,
         // False for discarded/never-loaded tabs and ones whose process
         // isn't in `counters` at all -- shown as "—", not a misleading 0.
         hasUsageData,
-        // pid -> this tab's frame weight in the process and the process's
-        // total, to tell a measurement from a share (see sumTabCounters).
-        processWeights,
         totalRamSize,
         slopeCpuOfTotal:
           slopeCpuOneCore == null ? null : slopeCpuOneCore / this._cpuCount,
@@ -1952,39 +1944,18 @@ class ProcessesController {
 const TAB_CPU_ROUNDS_TO_ZERO_THRESHOLD = 0.00005;
 
 // slopeCpuOfTotal is summable across tabs (see TabAttribution.getTabCounters),
-// and null if any tab's is still null. The sum is `estimated` unless these
-// tabs hold all the frame weight of every process they use; only then do
-// their shares add back up to a measurement.
+// and null if any tab's is still null.
 function sumTabCounters(tabCounters) {
   let totalRamSize = 0;
   let slopeCpuOfTotal = 0;
-  let hasUsageData = false;
-  let weightByPid = new Map();
-  let totalWeightByPid = new Map();
   for (let tabData of tabCounters) {
     totalRamSize += tabData.totalRamSize;
-    hasUsageData ||= tabData.hasUsageData;
-    for (let [pid, { weight, totalWeight }] of tabData.processWeights) {
-      weightByPid.set(pid, (weightByPid.get(pid) ?? 0) + weight);
-      totalWeightByPid.set(pid, totalWeight);
-    }
     slopeCpuOfTotal =
       tabData.slopeCpuOfTotal == null || slopeCpuOfTotal == null
         ? null
         : slopeCpuOfTotal + tabData.slopeCpuOfTotal;
   }
-  let estimated = [...weightByPid].some(
-    ([pid, weight]) => weight < totalWeightByPid.get(pid)
-  );
-  return { totalRamSize, slopeCpuOfTotal, hasUsageData, estimated };
-}
-
-function getTabFaviconBackground(tab) {
-  let image = tab.getAttribute("image");
-  if (!image && !tab.hasAttribute("busy")) {
-    image = "chrome://global/skin/icons/defaultFavicon.svg";
-  }
-  return image ? `url('${image}')` : "";
+  return { totalRamSize, slopeCpuOfTotal };
 }
 
 // "—" for tabs with no process to attribute usage from, "…" for CPU not yet
@@ -1997,28 +1968,18 @@ function fillNoDataCell(cell, className, text = "—") {
   cell.textContent = text;
 }
 
-// Both take a tab's counters or a sumTabCounters() result.
-function fillTabMemoryCell(
-  cell,
-  { totalRamSize, hasUsageData = true, estimated = false }
-) {
+function fillTabMemoryCell(cell, totalRamSize, hasUsageData = true) {
   if (!hasUsageData) {
     fillNoDataCell(cell, "memory");
     return;
   }
   let formatted = formatMemory(totalRamSize);
-  let isGb = formatted.unit == "GB";
-  let fluentName = isGb
-    ? "about-processes-tab-memory-gb"
-    : "about-processes-total-memory-size-no-change";
-  if (estimated) {
-    fluentName = isGb
-      ? "about-processes-tab-memory-gb-estimated"
-      : "about-processes-tab-memory-mb-estimated";
-  }
   fillCell(cell, {
     classes: ["memory"],
-    fluentName,
+    fluentName:
+      formatted.unit == "GB"
+        ? "about-processes-tab-memory-gb"
+        : "about-processes-total-memory-size-no-change",
     fluentArgs: {
       total: formatted.amount,
       totalUnit: gLocalizedUnits.memory[formatted.unit],
@@ -2026,10 +1987,7 @@ function fillTabMemoryCell(
   });
 }
 
-function fillTabCpuCell(
-  cell,
-  { slopeCpuOfTotal, hasUsageData = true, estimated = false }
-) {
+function fillTabCpuCell(cell, slopeCpuOfTotal, hasUsageData = true) {
   if (!hasUsageData) {
     fillNoDataCell(cell, "cpu");
     return;
@@ -2038,9 +1996,7 @@ function fillTabCpuCell(
     fillNoDataCell(cell, "cpu", "…");
     return;
   }
-  let fluentName = estimated
-    ? "about-processes-tab-cpu-estimated"
-    : "about-processes-tab-cpu2";
+  let fluentName = "about-processes-tab-cpu2";
   let fluentArgs = { percent: slopeCpuOfTotal };
   if (slopeCpuOfTotal == 0) {
     fluentName = "about-processes-tab-cpu-fully-idle";
@@ -2060,9 +2016,6 @@ function fillTabCpuCell(
 class ProcessesTabView extends RowSet {
   #nextRowId = 0;
   #searching = false;
-  get #hostTabbrowser() {
-    return window.browsingContext.topChromeWindow.gBrowser;
-  }
 
   // groups drives the rows; tabCounters is only for the flat totals-bar sum.
   // During a search, rows outside group.shownTabs are hidden, not removed, so
@@ -2081,7 +2034,6 @@ class ProcessesTabView extends RowSet {
         for (let tabData of group.tabs) {
           let row = this._getOrCreateTabRow(tabData);
           row.classList.remove("child-row", "collapsed");
-          row.headerRow = null;
           setShown(row, shownTabs.has(tabData));
         }
         continue;
@@ -2100,7 +2052,6 @@ class ProcessesTabView extends RowSet {
       for (let tabData of group.tabs) {
         let row = this._getOrCreateTabRow(tabData);
         row.classList.add("child-row");
-        row.headerRow = headerRow;
         setShown(row, shownTabs.has(tabData));
       }
       this._updateHeaderRow(headerRow, group);
@@ -2205,7 +2156,6 @@ class ProcessesTabView extends RowSet {
     for (let tabData of row.group.tabs) {
       this.getRow(tabData.tab).classList.toggle("collapsed", !shownExpanded);
     }
-    this.updateHeaderActive(row);
   }
 
   getShownChildRows(row) {
@@ -2238,16 +2188,12 @@ class ProcessesTabView extends RowSet {
         : "about-processes-unload-site",
       { site: group.siteLabel }
     );
-    row.unloadButton.hidden =
-      !allDiscarded &&
-      !tabs.some(tabData => !tabData.discarded && tabData.unloadable);
     let [, nameCell, memoryCell, cpuCell] = row.children;
     nameCell.className = "name";
     // The group's first tab stands in for the site; a real element rather than
     // td.favicon's background, which leaves no room for the caret.
-    row.favicon.style.backgroundImage = getTabFaviconBackground(
-      group.tabs[0].tab
-    );
+    let image = group.tabs[0].tab.getAttribute("image");
+    row.favicon.style.backgroundImage = image ? `url('${image}')` : "";
     row.label.textContent = group.siteLabel;
     document.l10n.setAttributes(
       row.tabCount,
@@ -2255,9 +2201,10 @@ class ProcessesTabView extends RowSet {
       { count: tabs.length }
     );
     // A fully-discarded group has nothing to sum, which reads as "—", not "0B".
-    let counters = sumTabCounters(tabs);
-    fillTabMemoryCell(memoryCell, counters);
-    fillTabCpuCell(cpuCell, counters);
+    let hasUsageData = tabs.some(tabData => tabData.hasUsageData);
+    let { totalRamSize, slopeCpuOfTotal } = sumTabCounters(tabs);
+    fillTabMemoryCell(memoryCell, totalRamSize, hasUsageData);
+    fillTabCpuCell(cpuCell, slopeCpuOfTotal, hasUsageData);
   }
 
   _updateTotals(tabCounters) {
@@ -2267,9 +2214,10 @@ class ProcessesTabView extends RowSet {
     document.l10n.setAttributes(countCell, "about-processes-tab-count", {
       count: tabCounters.length,
     });
-    let counters = sumTabCounters(tabCounters);
-    fillTabMemoryCell(memoryCell, counters);
-    fillTabCpuCell(cpuCell, counters);
+    let { totalRamSize, slopeCpuOfTotal } = sumTabCounters(tabCounters);
+    let hasUsageData = tabCounters.some(tabData => tabData.hasUsageData);
+    fillTabMemoryCell(memoryCell, totalRamSize, hasUsageData);
+    fillTabCpuCell(cpuCell, slopeCpuOfTotal, hasUsageData);
   }
 
   // Unlike ProcessesView.discardUpdate(), appends new rows immediately (no
@@ -2311,60 +2259,6 @@ class ProcessesTabView extends RowSet {
     return row;
   }
 
-  // [selected] is checkbox selection; this marks the selected tab of the
-  // window showing this view.
-  updateRowActive(row) {
-    this.#markActive(row, row.tabData.tab == this.#hostTabbrowser.selectedTab);
-  }
-
-  // A collapsed group's header stands in for its active tab.
-  updateHeaderActive(row) {
-    this.#markActive(
-      row,
-      row.caret.getAttribute("aria-expanded") == "false" &&
-        this.getShownChildRows(row).some(childRow =>
-          childRow.hasAttribute("active-tab")
-        )
-    );
-  }
-
-  updateActiveTab(tabs) {
-    for (let tab of tabs) {
-      let row = this.getRow(tab);
-      if (!row) {
-        continue;
-      }
-      this.updateRowActive(row);
-      if (row.headerRow) {
-        this.updateHeaderActive(row.headerRow);
-      }
-    }
-  }
-
-  #markActive(row, isActive) {
-    row.toggleAttribute("active-tab", isActive);
-    if (isActive) {
-      row.setAttribute("aria-current", "true");
-    } else {
-      row.removeAttribute("aria-current");
-    }
-  }
-
-  // Redraws the icons showing this tab between polls.
-  updateFavicon(tab) {
-    let row = this.getRow(tab);
-    if (!row) {
-      return;
-    }
-    let image = getTabFaviconBackground(tab);
-    row.children[1].style.backgroundImage = image;
-    for (let headerRow of this._rowsById.values()) {
-      if (headerRow.group?.tabs[0].tab == tab) {
-        headerRow.favicon.style.backgroundImage = image;
-      }
-    }
-  }
-
   setRowSelected(row, isSelected) {
     row.toggleAttribute("selected", isSelected);
     row.checkbox.checked = isSelected;
@@ -2374,12 +2268,10 @@ class ProcessesTabView extends RowSet {
     row.tabData = tabData;
     row.classList.remove("departed");
     row.inert = false;
-    this.updateRowActive(row);
 
     if (tabData.discarded) {
       row.classList.remove("killing");
     }
-    row.unloadButton.hidden = !tabData.discarded && !tabData.unloadable;
     this._updateUnloadButton(
       row,
       !!tabData.discarded,
@@ -2391,11 +2283,13 @@ class ProcessesTabView extends RowSet {
     let [, nameCell, memoryCell, cpuCell] = row.children;
     nameCell.className = "name favicon";
     row.nameLink.textContent = tabData.title || tabData.uri?.spec || "";
-    nameCell.style.backgroundImage = getTabFaviconBackground(tabData.tab);
+    // Rows are reused across polls, so a stale image needs clearing, not
+    // just skipping, when the current tab has none.
+    let image = tabData.tab.getAttribute("image");
+    nameCell.style.backgroundImage = image ? `url('${image}')` : "";
 
-    let counters = sumTabCounters([tabData]);
-    fillTabMemoryCell(memoryCell, counters);
-    fillTabCpuCell(cpuCell, counters);
+    fillTabMemoryCell(memoryCell, tabData.totalRamSize, tabData.hasUsageData);
+    fillTabCpuCell(cpuCell, tabData.slopeCpuOfTotal, tabData.hasUsageData);
   }
 }
 
@@ -2437,14 +2331,14 @@ class ProcessesTabController {
     // clarifying that, since the visible header text stays the same.
     document.l10n.setAttributes(
       document.getElementById("column-cpu-total"),
-      "about-processes-column-cpu-total-tab2"
+      "about-processes-column-cpu-total-tab"
     );
 
     // Shortened here rather than renaming the shared "Memory" string, to
     // reclaim width in this narrower view without changing the default one.
     document.l10n.setAttributes(
       document.getElementById("column-memory-resident"),
-      "about-processes-column-memory-resident-tab2"
+      "about-processes-column-memory-resident-tab"
     );
 
     this._selectAllCheckbox = document.getElementById("select-all-checkbox");
@@ -2565,82 +2459,6 @@ class ProcessesTabController {
     // Match the real initial sort (memory, descending) with a visible
     // indicator -- otherwise the first click on Memory looks like a no-op.
     this._setSortIndicator("column-memory-resident", false);
-
-    this._initTabListeners();
-  }
-
-  // Keeps what the rows show of each tab current between polls.
-  // Services.wm, not EveryWindow, which is browser/-owned.
-  _initTabListeners() {
-    let disposed = false;
-    // A selected tab is never unloaded, so a just-selected unloaded tab's row
-    // is re-read to drop its dimmed look and reload button. Otherwise only the
-    // marker moves.
-    let onTabSelect = event => {
-      // Removing this view's own tab selects another one before unload.
-      if (
-        document.hidden ||
-        !this._lastTabCounters ||
-        !window.browsingContext.embedderElement
-      ) {
-        return;
-      }
-      let tab = event.target;
-      if (this._view.getRow(tab)?.tabData.discarded) {
-        this._rerender();
-      } else {
-        this._view.updateActiveTab([event.detail.previousTab, tab]);
-      }
-    };
-    let onTabAttrModified = event => {
-      if (
-        event.detail.changed.some(attr => attr == "busy" || attr == "image")
-      ) {
-        this._view.updateFavicon(event.target);
-      }
-    };
-    let addListeners = win => {
-      win.addEventListener("TabSelect", onTabSelect);
-      win.addEventListener("TabAttrModified", onTabAttrModified);
-    };
-    let removeListeners = win => {
-      win.removeEventListener("TabSelect", onTabSelect);
-      win.removeEventListener("TabAttrModified", onTabAttrModified);
-    };
-    for (let win of Services.wm.getEnumerator("navigator:browser")) {
-      addListeners(win);
-    }
-    let listener = {
-      onOpenWindow(appWindow) {
-        let win = appWindow.docShell.domWindow;
-        win.addEventListener(
-          "load",
-          () => {
-            if (
-              !disposed &&
-              win.document.documentElement.getAttribute("windowtype") ==
-                "navigator:browser"
-            ) {
-              addListeners(win);
-            }
-          },
-          { once: true }
-        );
-      },
-      onCloseWindow() {},
-    };
-    Services.wm.addListener(listener);
-    window.addEventListener(
-      "unload",
-      () => {
-        disposed = true;
-        Services.wm.removeListener(listener);
-        for (let win of Services.wm.getEnumerator("navigator:browser")) {
-          removeListeners(win);
-        }
-      },
-      { once: true }
-    );
   }
 
   _setSortIndicator(columnId, ascending) {
@@ -2746,8 +2564,8 @@ class ProcessesTabController {
       return;
     }
 
-    this._bulkUnloadButton.hidden = !selectedTabData.some(
-      tabData => !tabData.discarded && tabData.unloadable
+    this._bulkUnloadButton.hidden = selectedTabData.every(
+      tabData => tabData.discarded
     );
 
     let [, countCell, memoryCell, cpuCell] = document.querySelector(
@@ -2758,9 +2576,10 @@ class ProcessesTabController {
       "about-processes-bulk-selected-count",
       { count: selectedCount }
     );
-    let counters = sumTabCounters(selectedTabData);
-    fillTabMemoryCell(memoryCell, counters);
-    fillTabCpuCell(cpuCell, counters);
+    let { totalRamSize, slopeCpuOfTotal } = sumTabCounters(selectedTabData);
+    let hasUsageData = selectedTabData.some(tabData => tabData.hasUsageData);
+    fillTabMemoryCell(memoryCell, totalRamSize, hasUsageData);
+    fillTabCpuCell(cpuCell, slopeCpuOfTotal, hasUsageData);
   }
 
   // Tab actions are per-tabbrowser, so cross-window selections must be grouped.
@@ -2790,9 +2609,7 @@ class ProcessesTabController {
   async _unloadOrReloadSelectedTabs(reload) {
     let eligible = this._getSelectedTabData();
     if (!reload) {
-      eligible = eligible.filter(
-        tabData => !tabData.discarded && tabData.unloadable
-      );
+      eligible = eligible.filter(tabData => !tabData.discarded);
     }
     if (eligible.length) {
       this._recordTabAction(eligible, reload ? "reload" : "unload", "bulk_bar");
@@ -2868,10 +2685,7 @@ class ProcessesTabController {
     let eligible = this._view
       .getShownChildRows(row)
       .map(childRow => childRow.tabData)
-      .filter(
-        tabData =>
-          !!tabData.discarded == reload && (reload || tabData.unloadable)
-      );
+      .filter(tabData => !!tabData.discarded == reload);
     if (eligible.length) {
       this._recordTabAction(
         eligible,

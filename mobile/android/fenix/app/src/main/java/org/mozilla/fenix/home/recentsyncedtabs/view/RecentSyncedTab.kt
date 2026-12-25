@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,7 +65,6 @@ private const val THUMBNAIL_SIZE = 108
  * @param backgroundColor The background [Color] of the item.
  * @param buttonBackgroundColor The background [Color] of the item's button.
  * @param buttonTextColor The [Color] of the button's text.
- * @param isPerDeviceSyncCopyEnabled Whether the button uses the per-device Sync copy.
  * @param onRecentSyncedTabClick Invoked when the user clicks on the recent synced tab.
  * @param onSeeAllSyncedTabsButtonClick Invoked when user clicks on the "See all" button in the synced tab card.
  * @param onRemoveSyncedTab Invoked when user clicks on the "Remove" dropdown menu option.
@@ -78,7 +76,6 @@ fun RecentSyncedTab(
     backgroundColor: Color = WallpaperTheme.cardBackgroundColor,
     buttonBackgroundColor: Color = ButtonDefaults.buttonColors().containerColor,
     buttonTextColor: Color = ButtonDefaults.buttonColors().contentColor,
-    isPerDeviceSyncCopyEnabled: Boolean = false,
     onRecentSyncedTabClick: (RecentSyncedTab) -> Unit,
     onSeeAllSyncedTabsButtonClick: () -> Unit,
     onRemoveSyncedTab: (RecentSyncedTab) -> Unit,
@@ -98,9 +95,6 @@ fun RecentSyncedTab(
                     onLongClick = { isDropdownExpanded = true },
                 ),
         backgroundColor = backgroundColor,
-        shape = MaterialTheme.shapes.small,
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = null,
     ) {
         Column(modifier = Modifier.padding(FirefoxTheme.layout.space.static200)) {
             Row(modifier = Modifier.height(IntrinsicSize.Min)) {
@@ -129,7 +123,7 @@ fun RecentSyncedTab(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static200))
+                Spacer(modifier = Modifier.width(16.dp))
 
                 Column(
                     verticalArrangement = Arrangement.SpaceBetween,
@@ -162,7 +156,7 @@ fun RecentSyncedTab(
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static100))
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         if (tab == null) {
                             TextLinePlaceHolder()
@@ -179,18 +173,12 @@ fun RecentSyncedTab(
                 }
             }
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static400))
+            Spacer(modifier = Modifier.height(32.dp))
 
             FilledButton(
                 text =
                     if (tab != null) {
-                        stringResource(
-                            if (isPerDeviceSyncCopyEnabled) {
-                                R.string.recent_tabs_view_open_tabs_from_other_devices
-                            } else {
-                                R.string.recent_tabs_see_all_synced_tabs_button_text
-                            }
-                        )
+                        stringResource(R.string.recent_tabs_see_all_synced_tabs_button_text)
                     } else {
                         ""
                     },
@@ -231,7 +219,7 @@ private fun RecentTabTitlePlaceholder() {
     Column {
         TextLinePlaceHolder()
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+        Spacer(modifier = Modifier.height(8.dp))
 
         TextLinePlaceHolder()
     }

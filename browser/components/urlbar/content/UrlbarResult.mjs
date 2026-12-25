@@ -22,7 +22,7 @@ const { XPCOMUtils } =
 
 const lazy = XPCOMUtils?.declareLazy({
   JsonSchemaValidator:
-    "moz-src:///toolkit/components/utils/JsonSchemaValidator.sys.mjs",
+    "resource://gre/modules/components-utils/JsonSchemaValidator.sys.mjs",
   UrlbarUtils: "moz-src:///browser/components/urlbar/UrlbarUtils.sys.mjs",
 });
 
@@ -74,7 +74,6 @@ export class UrlbarResult {
    * @param {string} [params.richSuggestionIconVariation]
    * @param {{id: string, args?: L10nArgs}} [params.rowLabel]
    * @param {boolean} [params.showFeedbackMenu]
-   * @param {boolean} [params.showUrlOnHover]
    * @param {number} [params.suggestedIndex]
    * @param {Payload} [params.payload]
    * @param {Highlights} [params.highlights]
@@ -103,7 +102,6 @@ export class UrlbarResult {
     richSuggestionIconVariation,
     rowLabel,
     showFeedbackMenu = false,
-    showUrlOnHover = false,
     suggestedIndex,
     payload,
     highlights = null,
@@ -156,7 +154,6 @@ export class UrlbarResult {
     this.#resultSpan = resultSpan;
     this.#rowLabel = rowLabel;
     this.#showFeedbackMenu = showFeedbackMenu;
-    this.#showUrlOnHover = showUrlOnHover;
     this.#suggestedIndex = suggestedIndex;
 
     if (this.#type == UrlbarShared.RESULT_TYPE.TIP) {
@@ -393,7 +390,7 @@ export class UrlbarResult {
    * The group label to show above the result's row, as a `{ id, args }` l10n
    * object, overriding the label the view picks.
    *
-   * @type {{ id: string, args?: L10nArgs }}
+   * @type {object}
    */
   get rowLabel() {
     return this.#rowLabel;
@@ -406,16 +403,6 @@ export class UrlbarResult {
    */
   get showFeedbackMenu() {
     return this.#showFeedbackMenu;
-  }
-
-  /**
-   * Whether the view hides the result's URL until its row is hovered or
-   * selected.
-   *
-   * @type {boolean}
-   */
-  get showUrlOnHover() {
-    return this.#showUrlOnHover;
   }
 
   /**
@@ -617,11 +604,7 @@ export class UrlbarResult {
    */
   toString() {
     if (this.payload.url) {
-      return (
-        (this.payload.title ?? this.payload.titleL10n?.id) +
-        " - " +
-        this.payload.url.substr(0, 100)
-      );
+      return this.payload.title + " - " + this.payload.url.substr(0, 100);
     }
     if (this.payload.keyword) {
       return this.payload.keyword + " - " + this.payload.query;
@@ -664,7 +647,6 @@ export class UrlbarResult {
       richSuggestionIconVariation: this.#richSuggestionIconVariation,
       rowLabel: this.#rowLabel,
       showFeedbackMenu: this.#showFeedbackMenu,
-      showUrlOnHover: this.#showUrlOnHover,
       suggestedIndex: this.#suggestedIndex,
       testForceNewContent: this.#testForceNewContent,
       payload: this.#payload,
@@ -730,7 +712,6 @@ export class UrlbarResult {
   #richSuggestionIconVariation;
   #rowLabel;
   #showFeedbackMenu;
-  #showUrlOnHover;
   #suggestedIndex;
   #payload;
   #highlights;

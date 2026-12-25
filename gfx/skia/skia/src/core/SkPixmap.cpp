@@ -11,20 +11,19 @@
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkColorType.h"
 #include "include/core/SkUnPreMultiply.h"
-#include "include/private/SkFloatingPoint.h"
-#include "include/private/SkTPin.h"
+#include "include/private/base/SkFloatingPoint.h"
+#include "include/private/base/SkTPin.h"
+#include "src/base/SkHalf.h"
+#include "src/base/SkVx.h"
 #include "src/core/SkColorData.h"
 #include "src/core/SkColorPriv.h"
 #include "src/core/SkConvertPixels.h"
-#include "src/core/SkHalf.h"
 #include "src/core/SkImageInfoPriv.h"
 #include "src/core/SkMask.h"
 #include "src/core/SkReadPixelsRec.h"
 #include "src/core/SkSwizzlePriv.h"
-#include "src/core/SkVx.h"
 #include "src/opts/SkMemset_opts.h"
 
-#include <array>
 #include <cstdint>
 #include <cstring>
 #include <iterator>
@@ -112,7 +111,6 @@ float SkPixmap::getAlphaf(int x, int y) const {
         case kR16G16_float_SkColorType:
         case kRGB_565_SkColorType:
         case kRGB_888x_SkColorType:
-        case kBGR_888x_SkColorType:
         case kRGB_101010x_SkColorType:
         case kBGR_101010x_SkColorType:
         case kBGR_101010x_XR_SkColorType:
@@ -250,15 +248,11 @@ SkColor SkPixmap::getColor(int x, int y) const {
         }
         case kRGB_888x_SkColorType: {
             uint32_t value = *this->addr32(x, y);
-            return toColor(SkSwizzle_RGBA_to_PMColor(value | 0xff000000));
+            return SkSwizzle_RB(value | 0xff000000);
         }
         case kBGRA_8888_SkColorType: {
             uint32_t value = *this->addr32(x, y);
             return toColor(SkSwizzle_BGRA_to_PMColor(value));
-        }
-        case kBGR_888x_SkColorType: {
-            uint32_t value = *this->addr32(x, y);
-            return toColor(SkSwizzle_BGRA_to_PMColor(value | 0xff000000));
         }
         case kRGBA_8888_SkColorType: {
             uint32_t value = *this->addr32(x, y);
@@ -455,15 +449,11 @@ SkColor4f SkPixmap::getColor4f(int x, int y) const {
             return SkColor4f{r, g, 0.0, 1.0};
         }
         case kRGB_888x_SkColorType: {
-            SkPMColor c = SkSwizzle_RGBA_to_PMColor(*this->addr32(x, y) | 0xff000000);
-            return SkColor4f::FromColor(toColor(c));
+            SkColor c = SkSwizzle_RB(*this->addr32(x, y) | 0xff000000);
+            return SkColor4f::FromColor(c);
         }
         case kBGRA_8888_SkColorType: {
             SkPMColor c = SkSwizzle_BGRA_to_PMColor(*this->addr32(x, y));
-            return SkColor4f::FromColor(toColor(c));
-        }
-        case kBGR_888x_SkColorType: {
-            SkPMColor c = SkSwizzle_BGRA_to_PMColor(*this->addr32(x, y) | 0xff000000);
             return SkColor4f::FromColor(toColor(c));
         }
         case kRGBA_8888_SkColorType: {
@@ -515,13 +505,10 @@ SkColor4f SkPixmap::getColor4f(int x, int y) const {
         case kBGRA_1010102_SkColorType: {
             uint32_t value = *this->addr32(x, y);
             // Convert 10-bit color values to floats
-            float r = ((value >>  0) & 0x3ff) * (1 / 1023.0f),
+            float b = ((value >>  0) & 0x3ff) * (1 / 1023.0f),
                   g = ((value >> 10) & 0x3ff) * (1 / 1023.0f),
-                  b = ((value >> 20) & 0x3ff) * (1 / 1023.0f),
+                  r = ((value >> 20) & 0x3ff) * (1 / 1023.0f),
                   a = ((value >> 30) & 0x3  ) * (1 / 3.0f   );
-            if (this->colorType() == kBGRA_1010102_SkColorType) {
-                std::swap(r, b);
-            }
             if (a != 0 && needsUnpremul) {
                 r = SkTPin(r / a, 0.0f, 1.0f);
                 g = SkTPin(g / a, 0.0f, 1.0f);
@@ -637,7 +624,6 @@ bool SkPixmap::computeIsOpaque() const {
         case kR16G16_unorm_SkColorType:
         case kR16G16_float_SkColorType:
         case kRGB_888x_SkColorType:
-        case kBGR_888x_SkColorType:
         case kRGB_101010x_SkColorType:
         case kBGR_101010x_SkColorType:
         case kRGB_F16F16F16x_SkColorType:
@@ -765,16 +751,10 @@ bool SkPixmap::erase(const SkColor4f& color, const SkIRect* subset) const {
         return false;
     }
 
-    const SkIRect thisBounds = this->bounds();
-    SkIRect clip = thisBounds;
+    SkIRect clip = this->bounds();
     if (subset && !clip.intersect(*subset)) {
         return false;   // is this check really needed (i.e. to return false in this case?)
     }
-    SkASSERT_RELEASE(!clip.isEmpty());
-    SkASSERTF_RELEASE(thisBounds.contains(clip),
-                      "clip bounds: [%d, %d, %d, %d], this bounds: [%d, %d, %d, %d]",
-                      clip.fLeft, clip.fTop, clip.fRight, clip.fBottom,
-                      thisBounds.fLeft, thisBounds.fTop, thisBounds.fRight, thisBounds.fBottom);
 
     // Erase is meant to simulate drawing in kSRC mode -- which means we have to convert out
     // unpremul input into premul (which we always do when we draw).
@@ -800,23 +780,23 @@ bool SkPixmap::erase(const SkColor4f& color, const SkIRect* subset) const {
         }
     } else {
         using MemSet = void(*)(void*, uint64_t c, int count);
-        static constexpr auto procs = std::to_array<MemSet>({
-            MemSet([](void* addr, uint64_t c, int count) {
+        const MemSet procs[] = {
+            [](void* addr, uint64_t c, int count) {
                 SkASSERT(c == (uint8_t)c);
                 SK_OPTS_NS::memsetT((uint8_t*)addr, (uint8_t)c, count);
-            }),
-            MemSet([](void* addr, uint64_t c, int count) {
+            },
+            [](void* addr, uint64_t c, int count) {
                 SkASSERT(c == (uint16_t)c);
                 SK_OPTS_NS::memsetT((uint16_t*)addr, (uint16_t)c, count);
-            }),
-            MemSet([](void* addr, uint64_t c, int count) {
+            },
+            [](void* addr, uint64_t c, int count) {
                 SkASSERT(c == (uint32_t)c);
                 SK_OPTS_NS::memsetT((uint32_t*)addr, (uint32_t)c, count);
-            }),
-            MemSet([](void* addr, uint64_t c, int count) {
+            },
+            [](void* addr, uint64_t c, int count) {
                 SK_OPTS_NS::memsetT((uint64_t*)addr, c, count);
-            }),
-        });
+            },
+        };
 
         unsigned shift = SkColorTypeShiftPerPixel(this->colorType());
         SkASSERT(shift < std::size(procs));

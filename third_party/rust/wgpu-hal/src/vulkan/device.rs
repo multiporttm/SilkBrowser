@@ -330,7 +330,6 @@ impl super::Device {
             format: desc.format,
             copy_size: desc.copy_extent(),
             identity,
-            present_transition: super::PresentTransition::PresentSrc,
         }
     }
 
@@ -479,56 +478,31 @@ impl super::Device {
         })
     }
 
-    /// Create a [`super::Texture`] backed by a D3D11 texture or D3D12 resource shared via an NT
-    /// handle.
-    ///
-    /// `handle_type` selects how `handle` is interpreted: `D3D11_TEXTURE` for an `ID3D11Texture2D`
-    /// shared handle, or `D3D12_RESOURCE` for an `ID3D12Resource` shared handle.
-    ///
     /// # Safety
     ///
-    /// - The texture must be imported on the same physical device that owns the shared resource.
-    /// - `handle` must be a valid shared NT handle whose resource matches `desc` and `handle_type`.
+    /// - Vulkan (with VK_KHR_external_memory_win32)
+    /// - The `d3d11_shared_handle` must be valid and respecting `desc`
+    /// - `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT` flag is used because we need to hold a reference to the handle
     #[cfg(windows)]
-    pub unsafe fn texture_from_shared_handle(
+    pub unsafe fn texture_from_d3d11_shared_handle(
         &self,
-        handle: windows::Win32::Foundation::HANDLE,
-        handle_type: vk::ExternalMemoryHandleTypeFlags,
+        d3d11_shared_handle: windows::Win32::Foundation::HANDLE,
         desc: &crate::TextureDescriptor,
     ) -> Result<super::Texture, crate::DeviceError> {
-        let ext = self
+        if !self
             .shared
-            .extension_fns
-            .external_memory_win32
-            .as_ref()
-            .ok_or_else(|| {
-                log::error!("Vulkan driver does not support VK_KHR_external_memory_win32");
-                crate::DeviceError::Unexpected
-            })?;
-
-        // A handle from outside Vulkan can only be imported as one of the memory types that
-        // `vkGetMemoryWin32HandlePropertiesKHR` reports. That call does not accept opaque handles.
-        let mut handle_memory_type_bits = u32::MAX;
-        if !handle_type.intersects(
-            vk::ExternalMemoryHandleTypeFlags::OPAQUE_WIN32
-                | vk::ExternalMemoryHandleTypeFlags::OPAQUE_WIN32_KMT,
-        ) {
-            let mut properties = vk::MemoryWin32HandlePropertiesKHR::default();
-            unsafe {
-                ext.get_memory_win32_handle_properties(handle_type, handle.0 as _, &mut properties)
-            }
-            .map_err(super::map_host_oom_err)?;
-            handle_memory_type_bits = properties.memory_type_bits;
+            .enabled_extensions
+            .contains(&ash::khr::external_memory_win32::NAME)
+        {
+            log::error!("Vulkan driver does not support VK_KHR_external_memory_win32");
+            return Err(crate::DeviceError::Unexpected);
         }
 
-        let mut external_memory_image_info =
-            vk::ExternalMemoryImageCreateInfo::default().handle_types(handle_type);
+        let mut external_memory_image_info = vk::ExternalMemoryImageCreateInfo::default()
+            .handle_types(vk::ExternalMemoryHandleTypeFlags::D3D11_TEXTURE);
 
         let image =
             self.create_image_without_memory(desc, Some(&mut external_memory_image_info))?;
-        let raw_image = scopeguard::guard(image.raw, |raw| unsafe {
-            self.shared.raw.destroy_image(raw, None)
-        });
 
         // Some external memory types require dedicated allocation
         // https://docs.vulkan.org/guide/latest/extensions/external.html#_importing_memory
@@ -536,20 +510,20 @@ impl super::Device {
             vk::MemoryDedicatedAllocateInfo::default().image(image.raw);
 
         let mut import_memory_info = vk::ImportMemoryWin32HandleInfoKHR::default()
-            .handle_type(handle_type)
-            .handle(handle.0 as _);
+            .handle_type(vk::ExternalMemoryHandleTypeFlags::D3D11_TEXTURE)
+            .handle(d3d11_shared_handle.0 as _);
         // TODO: We should use `push_next` instead, but currently ash does not provide this method for the `ImportMemoryWin32HandleInfoKHR` type.
         #[allow(clippy::unnecessary_mut_passed)]
         {
             import_memory_info.p_next = <*const _>::cast(&mut dedicated_allocate_info);
         }
 
-        let Some(mem_type_index) = self.find_memory_type_index(
-            image.requirements.memory_type_bits & handle_memory_type_bits,
-            vk::MemoryPropertyFlags::DEVICE_LOCAL,
-        ) else {
-            return Err(crate::DeviceError::Unexpected);
-        };
+        let mem_type_index = self
+            .find_memory_type_index(
+                image.requirements.memory_type_bits,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            )
+            .ok_or(crate::DeviceError::Unexpected)?;
 
         let memory_allocate_info = vk::MemoryAllocateInfo::default()
             .allocation_size(image.requirements.size)
@@ -557,18 +531,13 @@ impl super::Device {
             .push_next(&mut import_memory_info);
         let memory = unsafe { self.shared.raw.allocate_memory(&memory_allocate_info, None) }
             .map_err(super::map_host_device_oom_err)?;
-        let memory = scopeguard::guard(memory, |memory| unsafe {
-            self.shared.raw.free_memory(memory, None)
-        });
 
-        unsafe { self.shared.raw.bind_image_memory(*raw_image, *memory, 0) }
+        unsafe { self.shared.raw.bind_image_memory(image.raw, memory, 0) }
             .map_err(super::map_host_device_oom_err)?;
 
-        let memory = scopeguard::ScopeGuard::into_inner(memory);
-        let raw_image = scopeguard::ScopeGuard::into_inner(raw_image);
         Ok(unsafe {
             self.texture_from_raw(
-                raw_image,
+                image.raw,
                 desc,
                 None,
                 super::TextureMemory::Dedicated(memory),
@@ -777,17 +746,7 @@ impl super::Device {
                     entry_point: stage.entry_point.to_owned(),
                     shader_stage: naga_stage,
                 };
-                let polyfill_zero_init = matches!(
-                    naga_stage,
-                    naga::ShaderStage::Task | naga::ShaderStage::Mesh
-                ) && self
-                    .shared
-                    .workarounds
-                    .contains(super::Workarounds::POLYFILL_MESH_TASK_WORKGROUP_ZERO_INIT)
-                    && self.naga_options.zero_initialize_workgroup_memory
-                        == naga::back::spv::ZeroInitializeWorkgroupMemoryMode::Native;
-                let needs_temp_options = polyfill_zero_init
-                    || !runtime_checks.bounds_checks
+                let needs_temp_options = !runtime_checks.bounds_checks
                     || !runtime_checks.force_loop_bounding
                     || !runtime_checks.ray_query_initialization_tracking
                     || !binding_map.is_empty()
@@ -828,9 +787,6 @@ impl super::Device {
                     if !stage.zero_initialize_workgroup_memory {
                         temp_options.zero_initialize_workgroup_memory =
                             naga::back::spv::ZeroInitializeWorkgroupMemoryMode::None;
-                    } else if polyfill_zero_init {
-                        temp_options.zero_initialize_workgroup_memory =
-                            naga::back::spv::ZeroInitializeWorkgroupMemoryMode::Polyfill;
                     }
                     if !runtime_checks.task_shader_dispatch_tracking {
                         temp_options.task_dispatch_limits = None;
@@ -1059,19 +1015,9 @@ impl crate::Device for super::Device {
         &self,
         desc: &crate::BufferDescriptor,
     ) -> Result<(super::Buffer, wgt::BufferAddress), crate::DeviceError> {
-        let mut usage = conv::map_buffer_usage(desc.usage);
-        if desc.usage.contains(wgt::BufferUses::INDIRECT)
-            && self
-                .shared
-                .features
-                .contains(wgt::Features::EXPERIMENTAL_RAY_TRACING_PIPELINES_INDIRECT)
-        {
-            // `vkCmdTraceRaysIndirectKHR` takes the address of the indirect buffer.
-            usage |= vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS;
-        }
         let vk_info = vk::BufferCreateInfo::default()
             .size(desc.size)
-            .usage(usage)
+            .usage(conv::map_buffer_usage(desc.usage))
             .sharing_mode(vk::SharingMode::EXCLUSIVE);
 
         let raw = unsafe {
@@ -2762,9 +2708,12 @@ impl crate::Device for super::Device {
         self.counters.fences.add(1);
 
         Ok(if self.shared.private_caps.timeline_semaphores {
-            let raw = self
-                .shared
-                .new_timeline_semaphore("wgpu-hal device fence")?;
+            let mut sem_type_info =
+                vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
+            let vk_info = vk::SemaphoreCreateInfo::default().push_next(&mut sem_type_info);
+            let raw = unsafe { self.shared.raw.create_semaphore(&vk_info, None) }
+                .map_err(super::map_host_device_oom_err)?;
+
             super::Fence::TimelineSemaphore(raw)
         } else {
             super::Fence::FencePool(RwLock::new(super::FencePool {
@@ -3198,8 +3147,7 @@ impl crate::Device for super::Device {
                 | (u32::from(instance.mask) << 24),
             shader_binding_table_record_offset_and_flags: (instance
                 .pipeline_intersection_data_offset
-                & MAX_U24)
-                | (conv::map_acceleration_structure_instance_flags(&instance.flags).as_raw() << 24),
+                & MAX_U24),
             acceleration_structure_reference: instance.blas_address,
         };
         to_extend.extend_from_slice(bytemuck::bytes_of(&temp))
@@ -3255,51 +3203,6 @@ impl super::DeviceShared {
         }
     }
 
-    /// Creates a timeline semaphore with an initial value of 0.
-    pub(super) fn new_timeline_semaphore(
-        &self,
-        name: &str,
-    ) -> Result<vk::Semaphore, crate::DeviceError> {
-        let mut type_info =
-            vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
-        let info = vk::SemaphoreCreateInfo::default().push_next(&mut type_info);
-        let semaphore = unsafe { self.raw.create_semaphore(&info, None) }
-            .map_err(super::map_host_device_oom_err)?;
-        unsafe { self.set_object_name(semaphore, name) };
-        Ok(semaphore)
-    }
-
-    /// Imports a shared D3D11/D3D12 fence (an `ID3D11Fence`/`ID3D12Fence` NT handle) into an
-    /// existing timeline `semaphore`, so the same monotonic counter is visible to both APIs.
-    ///
-    /// # Safety
-    ///
-    /// - `handle` must be a valid shared NT handle to an `ID3D11Fence`/`ID3D12Fence`.
-    /// - `semaphore` must be a timeline semaphore with no pending operations.
-    #[cfg(windows)]
-    pub(super) unsafe fn import_timeline_semaphore_d3d12_fence(
-        &self,
-        semaphore: vk::Semaphore,
-        handle: windows::Win32::Foundation::HANDLE,
-    ) -> Result<(), crate::DeviceError> {
-        let ext = self
-            .extension_fns
-            .external_semaphore_win32
-            .as_ref()
-            .ok_or_else(|| {
-                log::error!("Vulkan driver does not support VK_KHR_external_semaphore_win32");
-                crate::DeviceError::Unexpected
-            })?;
-
-        let import_info = vk::ImportSemaphoreWin32HandleInfoKHR::default()
-            .semaphore(semaphore)
-            .handle_type(vk::ExternalSemaphoreHandleTypeFlags::D3D12_FENCE)
-            .handle(handle.0 as _);
-
-        unsafe { ext.import_semaphore_win32_handle(&import_info) }
-            .map_err(super::map_host_device_oom_err)?;
-        Ok(())
-    }
     pub(super) fn wait_for_fence(
         &self,
         fence: &super::Fence,

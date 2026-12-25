@@ -90,7 +90,7 @@ add_task(async function stalePreSavedName() {
     set: [["browser.urlbar.placeholderName", "engine2"]],
   });
   // The preloaded page may have read the pref before it changed.
-  BrowserTestUtils.removePreloadedBrowser(gBrowser);
+  NewTabPagePreloading.removePreloadedBrowser(window);
   let tab = await NewtabSearchbarTestUtils.openNewTabPage();
 
   await assertPlaceholder(tab.linkedBrowser, {

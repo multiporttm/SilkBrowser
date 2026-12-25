@@ -18,6 +18,8 @@
 --ion-gvn=on
 --ion-inlining=off
 --ion-inlining=on
+--ion-instruction-reordering=off
+--ion-instruction-reordering=on
 --ion-licm=off
 --ion-licm=on
 --ion-limit-script-size=off
@@ -87,7 +89,7 @@
 # arm specific, no-ops on other platforms.
 --arm-sim-icache-checks
 --arm-asm-nop-fill=1
---arm-hwcap=armv7,vfp
+--arm-hwcap=vfp
 
 # Profiling, code coverage, and debugging
 # --dump-bytecode option implies --code-coverage

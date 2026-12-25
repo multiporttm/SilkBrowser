@@ -10,7 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -48,6 +48,7 @@ import kotlin.math.min
 import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.home.sports.SportCardErrorState
 import org.mozilla.fenix.home.sports.SportsCardImpressionSource
@@ -73,13 +74,11 @@ private var sessionSportsPagerCardKey: String? = null
  * Pairs a [SportsCardType] with its rendering composable so the pager can identify which card is settled on each page
  * without a parallel list that could drift from [pages]. [key] is a stable identity for the card, used to restore the
  * user's position across widget rebuilds and to detect when the remembered card no longer exists (e.g. a round
- * transition); match-backed cards key on their set of match ids, promo/error cards on their [type]. [label] is the
- * competition name of match-backed cards, or null for promo/error cards.
+ * transition); match-backed cards key on their set of match ids, promo/error cards on their [type].
  */
 data class SportsPage(
     val type: SportsCardType,
     val key: String,
-    val label: String? = null,
     val content: @Composable (pageNumber: Int, pageCount: Int) -> Unit,
 )
 
@@ -94,8 +93,7 @@ data class SportsPage(
  * @param pages Pages to display, paired with their [SportsCardType] so the pager can emit card-typed telemetry without
  *   a parallel structure. Order determines swipe order. Each [SportsPage.content] is invoked with `(pageNumber,
  *   pageCount)` where `pageNumber` is 1-based.
- * @param header Header displayed above the pages, which stays in place while swiping (e.g. [SportsWidgetHeader]). It
- *   receives the current [SportsPage], or null when there are no pages.
+ * @param header Header displayed above the pages, which stays in place while swiping (e.g. [SportsWidgetHeader]).
  * @param modifier [Modifier] to apply to the outer container.
  * @param onCardShown Invoked once per pages-list mount for the initially-visible card
  *   ([SportsCardImpressionSource.IMPRESSION]) and once per subsequent settle on a different page
@@ -106,7 +104,7 @@ data class SportsPage(
 @Composable
 fun SportsCardPager(
     pages: List<SportsPage>,
-    header: @Composable (currentPage: SportsPage?) -> Unit,
+    header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onCardShown: (SportsCardType, SportsCardImpressionSource) -> Unit = { _, _ -> },
     initialPage: Int = 0,
@@ -138,11 +136,9 @@ fun SportsCardPager(
     )
     val showIndicator = pages.size > 1
 
-    SportsCard(
-        header = { header(pages.getOrNull(pagerState.currentPage)) },
-        modifier = modifier.semantics { isTraversalGroup = true },
-        contentPadding = PaddingValues(top = FirefoxTheme.layout.space.static150),
-    ) {
+    Column(modifier = modifier.sportsCardPagerContainer(showIndicator = showIndicator)) {
+        header()
+
         Box(
             modifier =
                 Modifier.fillMaxWidth()
@@ -165,10 +161,7 @@ fun SportsCardPager(
                 pagerState = pagerState,
                 activeColor = MaterialTheme.colorScheme.onSurface,
                 inactiveColor = MaterialTheme.colorScheme.surfaceTint,
-                modifier =
-                    Modifier.align(Alignment.CenterHorizontally)
-                        .padding(bottom = FirefoxTheme.layout.space.static200)
-                        .clearAndSetSemantics {},
+                modifier = Modifier.align(Alignment.CenterHorizontally).clearAndSetSemantics {},
             )
         }
     }
@@ -353,6 +346,17 @@ private fun edgeDotScale(distance: Float): Float =
     }
 
 @Composable
+private fun Modifier.sportsCardPagerContainer(showIndicator: Boolean): Modifier =
+    this.semantics { isTraversalGroup = true }
+        .background(color = MaterialTheme.colorScheme.surfaceBright, shape = MaterialTheme.shapes.large)
+        .padding(
+            start = FirefoxTheme.layout.space.static100,
+            end = FirefoxTheme.layout.space.static100,
+            top = FirefoxTheme.layout.space.static100,
+        )
+        .thenConditional(Modifier.padding(bottom = FirefoxTheme.layout.space.static200)) { showIndicator }
+
+@Composable
 private fun SportsCardPagerContent(
     pagerState: PagerState,
     pages: List<SportsPage>,
@@ -360,11 +364,9 @@ private fun SportsCardPagerContent(
     HorizontalPager(
         state = pagerState,
         verticalAlignment = Alignment.Top,
-        modifier = Modifier.fillMaxWidth().clipToBounds(),
+        modifier = Modifier.fillMaxWidth().padding(top = FirefoxTheme.layout.space.static200).clipToBounds(),
     ) { page ->
-        Box(modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.static200)) {
-            pages[page].content(page + 1, pages.size)
-        }
+        pages[page].content(page + 1, pages.size)
     }
 }
 
@@ -393,13 +395,13 @@ private fun SportsCardPagerPreview() {
                                 errorState = null,
                                 modifier = Modifier.fillMaxWidth(),
                                 onRefresh = {},
-                                onMatchClicked = {},
+                                onMatchClicked = { _, _, _ -> },
                                 pageNumber = pageNumber,
                                 pageCount = pageCount,
                             )
                         }
                     },
-                header = { _ -> SportsCardPagerPreviewHeader() },
+                header = { SportsCardPagerPreviewHeader() },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -430,7 +432,7 @@ private fun SportsCardPagerErrorPreview(
                             )
                         }
                     ),
-                header = { _ -> SportsCardPagerPreviewHeader() },
+                header = { SportsCardPagerPreviewHeader() },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -442,7 +444,8 @@ private fun SportsCardPagerPreviewHeader() {
     SportsWidgetHeader(
         teamName = "Moz ABC",
         drawableResId = iconsR.drawable.mozac_ic_soccer_ball_24,
-        onMatchesAndResults = {},
+        onResults = {},
+        onStandings = {},
         onWallpapers = {},
         onShare = {},
         onRemove = {},

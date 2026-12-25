@@ -1017,16 +1017,11 @@ bool TexUnpackSurface::BlitSd(
       if (allowFallback) {
         return false;
       }
-
-      // Maybe the resource isn't valid anymore? Clear it:
-      {
-        const auto scopedClearState = ScopedPrepForResourceClear{*webgl};
-        gl->fClearColor(0.2, 0.0, 0.2, 1.0);
-        gl->fClear(LOCAL_GL_COLOR_BUFFER_BIT);
-        const auto& cur = webgl->mColorClearValue;
-        gl->fClearColor(cur[0], cur[1], cur[2], cur[3]);
-      }
-
+      // Maybe the resource isn't valid anymore?
+      gl->fClearColor(0.2, 0.0, 0.2, 1.0);
+      gl->fClear(LOCAL_GL_COLOR_BUFFER_BIT);
+      const auto& cur = webgl->mColorClearValue;
+      gl->fClearColor(cur[0], cur[1], cur[2], cur[3]);
       webgl->GenerateWarning(
           "Fast Tex(Sub)Image upload failed without recourse, clearing to "
           "[0.2, 0.0, 0.2, 1.0]. Please file a bug!");
@@ -1112,7 +1107,7 @@ bool TexUnpackSurface::TexOrSubImage(bool isSubImage, bool needsRespec,
           webgl, mDesc.imageTarget, level, {xOffset, yOffset, zOffset},
           dui->internalFormat, dstPI, true, false, false, false);
       if (RefPtr<gfx::SourceSurface> data =
-              gfx::CanvasManagerParent::TryResolveCanvasSurface(
+              gfx::CanvasManagerParent::GetCanvasSurface(
                   webgl->GetContentId(), managerId, canvasId, surfaceId,
                   allowBlit ? &exportSd : nullptr)) {
         if (exportSd && !SDIsRGBBuffer(*exportSd) &&

@@ -57,23 +57,12 @@ class GeneralPattern;
 }  // namespace gfx
 }  // namespace mozilla
 
+bool NS_SVGNewGetBBoxEnabled();
+
 namespace mozilla {
 
 enum class SVGHitTestFlag { Fill, Stroke };
 using SVGHitTestFlags = EnumSet<SVGHitTestFlag>;
-
-struct SVGAnimatedLengthRect {
-  SVGAnimatedLengthRect(const SVGAnimatedLength* aX,
-                        const SVGAnimatedLength* aY,
-                        const SVGAnimatedLength* aWidth,
-                        const SVGAnimatedLength* aHeight)
-      : mX(aX), mY(aY), mWidth(aWidth), mHeight(aHeight) {}
-
-  const SVGAnimatedLength* mX;
-  const SVGAnimatedLength* mY;
-  const SVGAnimatedLength* mWidth;
-  const SVGAnimatedLength* mHeight;
-};
 
 /**
  * Sometimes we need to distinguish between an empty box and a box
@@ -362,19 +351,19 @@ class SVGUtils final {
    * using four SVGAnimatedLength values into a user unit rectangle in user
    * space.
    *
-   * @param aRect a struct containing pointers to 4 SVGAnimatedLength objects
-   * with the x, y, width and height values
+   * @param aXYWH pointer to 4 consecutive SVGAnimatedLength objects containing
+   * the x, y, width and height values in that order
    * @param aBBox the bounding box of the object the rect is relative to;
    * may be null if aUnits is not SVG_UNIT_TYPE_OBJECTBOUNDINGBOX
    * @param aFrame the object in which to interpret user-space units;
    * may be null if aUnits is SVG_UNIT_TYPE_OBJECTBOUNDINGBOX
    */
   static gfxRect GetRelativeRect(uint16_t aUnits,
-                                 const SVGAnimatedLengthRect& aRect,
+                                 const SVGAnimatedLength* aXYWH,
                                  const gfxRect& aBBox, nsIFrame* aFrame);
 
   static gfxRect GetRelativeRect(uint16_t aUnits,
-                                 const SVGAnimatedLengthRect& aRect,
+                                 const SVGAnimatedLength* aXYWH,
                                  const gfxRect& aBBox,
                                  const SVGElement* aElement,
                                  const dom::UserSpaceMetrics& aMetrics);
@@ -528,16 +517,6 @@ class SVGUtils final {
   struct MaskUsage;
   static MaskUsage DetermineMaskUsage(const nsIFrame* aFrame,
                                       bool aHandleOpacity);
-
-  // Try to compute a clip rect to bound the contents of the mask item
-  // that will be built for |aMaskedFrame|, whose offset to its reference
-  // frame is aToReferenceFrame. If we're not able to compute one, return an
-  // empty Maybe. aFirstFrameToReferenceFrame is the offset of the first
-  // continuation (or IB split sibling) to its reference frame.
-  // The returned clip rect, if there is one, is relative to |aMaskedFrame|.
-  static Maybe<nsRect> ComputeClipForMaskItem(
-      nsIFrame* aMaskedFrame, const nsPoint& aToReferenceFrame,
-      const MaskUsage& aMaskUsage, const nsPoint& aFirstFrameToReferenceFrame);
 
   struct MOZ_STACK_CLASS MaskUsage {
     friend MaskUsage SVGUtils::DetermineMaskUsage(const nsIFrame* aFrame,

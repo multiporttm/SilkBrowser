@@ -10,7 +10,6 @@
 
 #include "include/core/SkSize.h"
 #include "include/core/SkTypes.h"
-#include "src/partition_alloc/raw_ptr_exclusion.h"
 #include "src/sksl/SkSLContext.h"  // IWYU pragma: keep
 #include "src/sksl/SkSLErrorReporter.h"
 #include "src/sksl/SkSLPosition.h"
@@ -42,33 +41,19 @@ constexpr int SK_LOCALINVOCATIONID_BUILTIN =      27;
 constexpr int SK_GLOBALINVOCATIONID_BUILTIN =     28;
 constexpr int SK_LOCALINVOCATIONINDEX_BUILTIN =   29;
 
-// Subgroup builtins (compute only). These require ShaderCaps::fSubgroupSupport. As with the other
-// builtins, the values are the SPIR-V BuiltIn enums, which the SPIR-V backend emits directly.
-constexpr int SK_SUBGROUPSIZE_BUILTIN = 36;
-constexpr int SK_SUBGROUPID_BUILTIN = 40;
-constexpr int SK_SUBGROUPINVOCATIONID_BUILTIN = 41;
-
 namespace SkSL {
 
 class Inliner;
-class ModuleLoader;
 struct Module;
 enum class ModuleType : int8_t;
 class Pool;
-class ProgramUsage;
 struct ProgramConfig;
+class ProgramUsage;
 enum class ProgramKind : int8_t;
-class ProgramElement;
-class SymbolTable;
 struct Program;
+class ProgramElement;
 struct ProgramSettings;
-
-// Returns true for the subgroup builtins, which require ShaderCaps::fSubgroupSupport. Code
-// generators report an error when a program references one of these without that support.
-constexpr bool IsSubgroupBuiltin(int builtin) {
-    return builtin == SK_SUBGROUPSIZE_BUILTIN || builtin == SK_SUBGROUPID_BUILTIN ||
-           builtin == SK_SUBGROUPINVOCATIONID_BUILTIN;
-}
+class SymbolTable;
 
 /**
  * Main compiler entry point. The compiler parses the SkSL text directly into a tree of IRNodes,
@@ -173,7 +158,6 @@ public:
     bool optimizeModuleBeforeMinifying(ProgramKind kind, Module& module, bool shrinkSymbols);
 
     const Module* moduleForProgramKind(ProgramKind kind);
-    const Module* moduleForProgramKind(ProgramKind kind, ModuleLoader& moduleLoader);
 
     /** Run the inliner on a program which was compiled earlier (with inlining turned off). */
     void runInliner(Program& program);
@@ -188,8 +172,7 @@ private:
         }
 
     private:
-        // RAW_PTR_EXCLUSION: Performance: +2% on sksl_*.
-        RAW_PTR_EXCLUSION Compiler& fCompiler;
+        Compiler& fCompiler;
     };
 
     /** Updates ProgramSettings to eliminate contradictions and to honor the ProgramKind. */

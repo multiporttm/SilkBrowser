@@ -14,7 +14,6 @@
 #include "nsWrapperCache.h"
 
 namespace mozilla {
-class ErrorResult;
 namespace dom {
 struct GPUTextureDescriptor;
 struct GPUTextureViewDescriptor;
@@ -55,7 +54,7 @@ class Texture final : public nsWrapperCache,
 
  public:
   already_AddRefed<TextureView> CreateView(
-      const dom::GPUTextureViewDescriptor& aDesc, ErrorResult& aRv);
+      const dom::GPUTextureViewDescriptor& aDesc);
   void Destroy();
 
   uint32_t Width() const { return mSize.width; }

@@ -27,7 +27,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ReaderMode: "moz-src:///toolkit/components/reader/ReaderMode.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
-  SelectionUtils: "resource://gre/modules/SelectionUtils.sys.mjs",
   SidebarManager:
     "moz-src:///browser/components/sidebar/SidebarManager.sys.mjs",
 });
@@ -192,15 +191,6 @@ const CALLOUT_CARET = {
   cap: 14.1043,
 };
 const CALLOUT_CARET_ROOM = 16;
-
-/**
- * Web progress only holds weak references to its listeners, so this keeps the
- * sidebar auto-submit progress listener alive as long as its browser, until
- * the listener removes itself.
- *
- * @type {WeakMap<Browser, object>}
- */
-const gSidebarAutoSubmitListeners = new WeakMap();
 
 function calloutCardRadius(callout) {
   const body = callout.querySelector(".panel-subview-body");
@@ -701,8 +691,19 @@ export const GenAI = {
     const searchActionButton = panel.querySelector("#search-action-button");
 
     // Matches the context menu's "Search <engine> for <selection>" label.
-    const truncateSelection = selection =>
-      lazy.SelectionUtils.truncateForDisplay(selection, 15);
+    const truncateSelection = selection => {
+      const collapsed = selection.replace(/\s+/g, " ").trim();
+      if (collapsed.length <= 15) {
+        return collapsed;
+      }
+      let truncLength = 15;
+      const truncChar = collapsed[15].charCodeAt(0);
+      // Handle surrogate pairs.
+      if (truncChar >= 0xdc00 && truncChar <= 0xdfff) {
+        truncLength++;
+      }
+      return collapsed.substring(0, truncLength) + Services.locale.ellipsis;
+    };
 
     // Returns the engine the action searches with, or null if the action ends
     // up hidden, so callers can tell whether the menu has anything to offer.
@@ -786,7 +787,11 @@ export const GenAI = {
     });
 
     copyActionButton.addEventListener("click", async () => {
-      const generation = ++copyGeneration;
+      lazy.ClipboardHelper.copyString(
+        panel.selectionData.selection,
+        panel.selectionData.browser.browsingContext.currentWindowContext
+      );
+
       Glean.selectionMenu.actionClick.record({
         action: "copy",
         selection: panel.selectionData.selection.length,
@@ -794,24 +799,7 @@ export const GenAI = {
       });
       panel.markInteracted();
 
-      const { windowGlobal, browser, selection } = panel.selectionData;
-      let copied = false;
-      if (windowGlobal?.isCurrentGlobal) {
-        copied = await windowGlobal
-          .getActor("GenAI")
-          .sendQuery("CopySelection")
-          .catch(() => false);
-      }
-      if (!copied) {
-        lazy.ClipboardHelper.copyString(
-          selection,
-          browser.browsingContext.currentWindowContext
-        );
-      }
-      if (generation != copyGeneration) {
-        return;
-      }
-
+      const generation = ++copyGeneration;
       document.l10n.setAttributes(
         copyConfirmationText,
         "genai-shortcut-copy-confirmation"
@@ -872,7 +860,7 @@ export const GenAI = {
     const isCalloutOpen = () =>
       !!calloutPanel && calloutPanel.state != "closed";
     const calloutTarget = () =>
-      [searchActionButton, copyActionButton, aiActionButton].find(
+      [searchActionButton, aiActionButton, copyActionButton].find(
         button => !button.hidden
       ) ?? moreActionsButton;
 
@@ -1408,16 +1396,12 @@ export const GenAI = {
       });
     };
 
-    // With the Highlight to Search gate off, the ask popup shows on mouseover
-    // only in the first two times
+    // ask popup shows on mouseover only in the first two times
     const hasMouseoverOnPopup = () => {
       const mouseoverCounter = lazy.shortcutMouseoverCount;
       const maxMouseoverCount = 2;
 
-      if (
-        lazy.highlightToSearchFeatureGate ||
-        mouseoverCounter >= maxMouseoverCount
-      ) {
+      if (mouseoverCounter >= maxMouseoverCount || isCalloutOpen()) {
         return;
       }
 
@@ -1588,7 +1572,6 @@ export const GenAI = {
           const fitsBelow =
             screenYBase + menuHeight <= browser.screenY + viewportHeight;
           const fitsAbove = selectionTop - menuHeight >= browser.screenY;
-          browser.constrainPopup(shortcutPanel);
           shortcutPanel.openPopupAtScreenRect(
             fitsBelow ? "after_start" : "before_start",
             screenX,
@@ -1597,6 +1580,7 @@ export const GenAI = {
             0,
             false
           );
+          keepPanelInBrowser(shortcutPanel, browser);
           break;
         }
 
@@ -2281,11 +2265,11 @@ export const GenAI = {
 
     if (lazy.chatSidebar) {
       const injector = {
-        async onStateChange(_wp, _req, flags, status) {
+        async onStateChange(_wp, _req, flags) {
           const stopDoc =
             flags & Ci.nsIWebProgressListener.STATE_STOP &&
             flags & Ci.nsIWebProgressListener.STATE_IS_DOCUMENT;
-          if (!stopDoc || !Components.isSuccessCode(status)) {
+          if (!stopDoc) {
             return;
           }
 
@@ -2294,8 +2278,9 @@ export const GenAI = {
             return;
           }
 
-          browser.webProgress.removeProgressListener(injector);
-          gSidebarAutoSubmitListeners.delete(browser);
+          try {
+            browser.webProgress?.removeProgressListener(injector);
+          } catch {}
           await sendAutoSubmit(browser, prompt);
         },
         QueryInterface: ChromeUtils.generateQI([
@@ -2304,12 +2289,7 @@ export const GenAI = {
         ]),
       };
 
-      const previousInjector = gSidebarAutoSubmitListeners.get(browser);
-      if (previousInjector) {
-        browser.webProgress.removeProgressListener(previousInjector);
-      }
-      gSidebarAutoSubmitListeners.set(browser, injector);
-      browser.webProgress.addProgressListener(
+      browser.webProgress?.addProgressListener(
         injector,
         Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT
       );
@@ -2639,6 +2619,31 @@ function updateIgnoredSites() {
     .split(",")
     .map(site => site.trim().toLowerCase())
     .filter(site => site);
+}
+
+/**
+ * Once the panel is showing, move it back into the page area if its width put
+ * it over a sidebar or past the window edge.
+ *
+ * @param {XULPopupElement} panel
+ * @param {MozBrowser} browser
+ */
+function keepPanelInBrowser(panel, browser) {
+  const abort = new AbortController();
+  panel.addEventListener(
+    "popupshown",
+    () => {
+      const outer = panel.getOuterScreenRect();
+      const left = browser.screenX;
+      const right = left + browser.getBoundingClientRect().width;
+      const x = Math.max(left, Math.min(outer.x, right - outer.width));
+      if (x != outer.x) {
+        panel.moveTo(x, outer.y);
+      }
+    },
+    { once: true, signal: abort.signal }
+  );
+  panel.addEventListener("popuphidden", () => abort.abort(), { once: true });
 }
 
 /**

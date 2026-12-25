@@ -814,9 +814,7 @@ mozilla-rules:
 acorn-detekt-rules:
   active: true
   HardcodedPaddingUsage:
-    active: false
-  HardcodedSpacingUsage:
-    active: false
+    active: true
   AcornThemeUsage:
     active: false
   MaterialButtonUsage:

@@ -1,12 +1,8 @@
 /**
- * Test for LoginHelperDOM.isInferredLoginForm.
+ * Test for LoginHelper.isInferredLoginForm.
  */
 
 "use strict";
-
-const { LoginHelperDOM } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/passwordmgr/shared/LoginHelperDOM.sys.mjs"
-);
 
 const attributeTestData = [
   {
@@ -96,7 +92,7 @@ for (let testcase of TESTCASES) {
         for (let value of subtest.testValues) {
           testcase.update(document, value);
           const ele = document.querySelector("form");
-          const ret = LoginHelperDOM.isInferredLoginForm(ele);
+          const ret = LoginHelper.isInferredLoginForm(ele);
           Assert.strictEqual(
             ret,
             subtest.expectation,

@@ -9,12 +9,11 @@ import os
 import socket
 import sys
 import webbrowser
-from pathlib import Path
 
 from mozlog import commandline, get_proxy_logger
 from mozlog.commandline import add_logging_group
 
-here = str(Path(__file__).absolute().parent)
+here = os.path.abspath(os.path.dirname(__file__))
 LOG = get_proxy_logger("profiler")
 
 from http.server import SimpleHTTPRequestHandler
@@ -36,7 +35,7 @@ class ViewGeckoProfile:
 
     def __init__(self, gecko_profile_data_path):
         self.gecko_profile_data_path = gecko_profile_data_path
-        self.gecko_profile_dir = str(Path(gecko_profile_data_path).parent)
+        self.gecko_profile_dir = os.path.dirname(gecko_profile_data_path)
         self.profiler_url = "https://profiler.firefox.com/from-url/"
         self.httpd = None
         self.host = "127.0.0.1"
@@ -61,9 +60,7 @@ class ViewGeckoProfile:
 
     def encode_url(self):
         # Encode url i.e.: https://profiler.firefox.com/from-url/http...
-        file_url = (
-            f"http://{self.host}:{self.port}/{Path(self.gecko_profile_data_path).name}"
-        )
+        file_url = f"http://{self.host}:{self.port}/{os.path.basename(self.gecko_profile_data_path)}"
 
         self.profiler_url = self.profiler_url + quote(file_url, safe="")
         LOG.info("Temporarily serving the profile from: %s" % file_url)
@@ -93,7 +90,7 @@ def create_parser(mach_interface=False):
 def verify_options(parser, args):
     ctx = vars(args)
 
-    if not Path(args.profile_zip).is_file():
+    if not os.path.isfile(args.profile_zip):
         parser.error("{profile_zip} does not exist!".format(**ctx))
 
 

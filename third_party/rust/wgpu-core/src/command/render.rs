@@ -670,9 +670,8 @@ struct State<'scope, 'snatch_guard, 'cmd_enc> {
 impl<'scope, 'snatch_guard, 'cmd_enc> State<'scope, 'snatch_guard, 'cmd_enc> {
     fn is_ready(&self, family: DrawCommandFamily) -> Result<(), DrawError> {
         if let Some(pipeline) = self.pipeline.as_ref() {
-            self.pass
-                .binder
-                .check_compatibility(pipeline.as_ref(), &pipeline.late_sized_buffer_groups)?;
+            self.pass.binder.check_compatibility(pipeline.as_ref())?;
+            self.pass.binder.check_late_buffer_bindings()?;
 
             if self.blend_constant == OptionalState::Required {
                 return Err(DrawError::MissingBlendConstant);
@@ -2803,7 +2802,11 @@ fn set_pipeline(
     }
 
     // Rebind resource
-    pass::change_pipeline_layout::<RenderPassErrorInner>(&mut state.pass, pipeline.layout()?)?;
+    pass::change_pipeline_layout::<RenderPassErrorInner>(
+        &mut state.pass,
+        pipeline.layout()?,
+        &pipeline.late_sized_buffer_groups,
+    )?;
 
     // Update vertex buffer limits.
     state.vertex.update_limits(&pipeline.vertex_steps);
@@ -3126,13 +3129,6 @@ fn draw_indexed(
         .vertex
         .limits
         .validate_instance_limit(first_instance, instance_count)?;
-    if base_vertex != 0 {
-        state
-            .pass
-            .base
-            .device
-            .require_downlevel_flags(wgt::DownlevelFlags::BASE_VERTEX)?;
-    }
 
     unsafe {
         if instance_count > 0 && index_count > 0 {
@@ -3249,21 +3245,6 @@ fn multi_draw_indirect(
         }
     };
 
-    let validate_indirect = state.pass.base.device.indirect_validation.is_some()
-        && family != DrawCommandFamily::DrawMeshTasks;
-    state.pass.scope.buffers.merge_single(
-        &indirect_buffer,
-        if validate_indirect {
-            wgt::BufferUses::STORAGE_READ_ONLY
-        } else {
-            wgt::BufferUses::INDIRECT
-        },
-    )?;
-
-    if count == 0 {
-        return Ok(());
-    }
-
     state.pass.base.buffer_memory_init_actions.extend(
         indirect_buffer.initialization_status.read().create_action(
             &indirect_buffer,
@@ -3292,7 +3273,15 @@ fn multi_draw_indirect(
         }
     }
 
-    if validate_indirect {
+    if state.pass.base.device.indirect_validation.is_some()
+        && family != DrawCommandFamily::DrawMeshTasks
+    {
+        state
+            .pass
+            .scope
+            .buffers
+            .merge_single(&indirect_buffer, wgt::BufferUses::STORAGE_READ_ONLY)?;
+
         struct DrawData {
             buffer_index: usize,
             offset: u64,
@@ -3382,6 +3371,12 @@ fn multi_draw_indirect(
 
         draw_ctx.draw(current_draw_data);
     } else {
+        state
+            .pass
+            .scope
+            .buffers
+            .merge_single(&indirect_buffer, wgt::BufferUses::INDIRECT)?;
+
         draw(
             state.pass.base.raw_encoder,
             family,

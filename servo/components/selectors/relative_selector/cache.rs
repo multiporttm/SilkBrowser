@@ -16,7 +16,7 @@ use crate::FxHashMap;
 /// TODO(dshin): Second case is not yet handled. That is tracked in Bug 1845291.
 use std::hash::Hash;
 
-use crate::parser::{RelativeSelector, RelativeSelectorAnchorMatchesFeaturelessHost, SelectorKey};
+use crate::parser::{RelativeSelector, SelectorKey};
 use crate::{SelectorImpl, tree::OpaqueElement};
 
 /// Match data for a given element and a selector.
@@ -39,19 +39,16 @@ impl RelativeSelectorCachedMatch {
 struct Key {
     element: OpaqueElement,
     selector: SelectorKey,
-    featureless: RelativeSelectorAnchorMatchesFeaturelessHost,
 }
 
 impl Key {
     pub fn new<Impl: SelectorImpl>(
         element: OpaqueElement,
         selector: &RelativeSelector<Impl>,
-        featureless: RelativeSelectorAnchorMatchesFeaturelessHost,
     ) -> Self {
         Key {
             element,
             selector: SelectorKey::new(&selector.selector),
-            featureless,
         }
     }
 }
@@ -68,11 +65,9 @@ impl RelativeSelectorCache {
         &mut self,
         anchor: OpaqueElement,
         selector: &RelativeSelector<Impl>,
-        featureless: RelativeSelectorAnchorMatchesFeaturelessHost,
         matched: RelativeSelectorCachedMatch,
     ) {
-        self.cache
-            .insert(Key::new(anchor, selector, featureless), matched);
+        self.cache.insert(Key::new(anchor, selector), matched);
     }
 
     /// Check if we have a cache entry for the element.
@@ -80,10 +75,7 @@ impl RelativeSelectorCache {
         &mut self,
         element: OpaqueElement,
         selector: &RelativeSelector<Impl>,
-        featureless: RelativeSelectorAnchorMatchesFeaturelessHost,
     ) -> Option<RelativeSelectorCachedMatch> {
-        self.cache
-            .get(&Key::new(element, selector, featureless))
-            .copied()
+        self.cache.get(&Key::new(element, selector)).copied()
     }
 }

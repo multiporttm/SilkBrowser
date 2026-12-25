@@ -132,9 +132,13 @@ export class AboutNewTabChild extends RemotePageChild {
         // destroyed
       }
     } else if (event.type == "pageshow" || event.type == "visibilitychange") {
-      const visible = this.document.visibilityState == "visible";
-      this.document.imageAnimationState = visible;
-      if (visible) {
+      if (this.document.visibilityState != "visible") {
+        this.contentWindow.windowUtils.imageAnimationMode =
+          Ci.imgIContainer.kDontAnimMode;
+      } else {
+        this.contentWindow.windowUtils.imageAnimationMode =
+          Ci.imgIContainer.kNormalAnimMode;
+
         // Don't show the notification in non-permanent private windows
         // since it is expected to have very little opt-in here.
         let contentWindowPrivate = PrivateBrowsingUtils.isContentWindowPrivate(

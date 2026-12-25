@@ -13,7 +13,7 @@ from marionette_harness import MarionetteTestCase
 
 class TestExecuteAsyncContent(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestExecuteAsyncContent, self).setUp()
         self.marionette.timeout.script = 1
 
     def tearDown(self):
@@ -204,7 +204,7 @@ arguments[0](4);
 
 class TestExecuteAsyncChrome(TestExecuteAsyncContent):
     def setUp(self):
-        super().setUp()
+        super(TestExecuteAsyncChrome, self).setUp()
         self.marionette.set_context("chrome")
 
     def test_execute_async_unload(self):

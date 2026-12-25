@@ -92,7 +92,6 @@ class LayerManager;
 namespace dom {
 class Document;
 class Element;
-class PaintTimingInfo;
 class PerformanceMainThread;
 enum class PrefersColorSchemeOverride : uint8_t;
 }  // namespace dom
@@ -257,8 +256,6 @@ class nsPresContext : public nsISupports,
 #endif  // #ifdef DEBUG
     return mDocument;
   }
-
-  bool IsInPrivateBrowsing() const;
 
   inline mozilla::ServoStyleSet* StyleSet() const;
 
@@ -965,14 +962,6 @@ class nsPresContext : public nsISupports,
       const mozilla::TimeStamp& aTimeStamp = mozilla::TimeStamp());
   void NotifyRevokingDidPaint(TransactionId aTransactionId);
 
-  // Lets the paint-timed performance entries of this subtree that were painted
-  // in aTransactionId, or an earlier transaction, be queued.
-  // aPresentationTime is null when it is unknown. An invalid aTransactionId
-  // covers everything painted so far.
-  void NotifyPaintTimingPresentedForSubtree(
-      TransactionId aTransactionId,
-      const mozilla::TimeStamp& aPresentationTime);
-
   // Tells the parent to stop painting the previous document of this browser.
   // Deferred for an inbound view transition, see Document::Reveal.
   void SendReadyToReplaceRetainedPaint();
@@ -1092,7 +1081,6 @@ class nsPresContext : public nsISupports,
   bool HadNonBlankPaint() const { return mHadNonBlankPaint; }
   bool HadFirstContentfulPaint() const { return mHadFirstContentfulPaint; }
   bool HasStoppedGeneratingLCP() const;
-  bool ShouldNotifyContentfulPaint() const;
   void NotifyNonBlankPaint();
   void NotifyContentfulPaint();
   void NotifyPaintStatusReset();
@@ -1193,8 +1181,8 @@ class nsPresContext : public nsISupports,
     }
   }
 
-  mozilla::dom::PaintTimingInfo* GetPaintTimingInfo() const {
-    return mPaintTimingInfo;
+  mozilla::TimeStamp GetMarkPaintTimingStart() const {
+    return mMarkPaintTimingStart;
   }
 
   // Are we using normalized ruby-positioning metrics? This will fetch and
@@ -1292,7 +1280,7 @@ class nsPresContext : public nsISupports,
   AutoTArray<TransactionInvalidations, 4> mTransactions;
 
   // text performance metrics
-  RefPtr<gfxTextPerfMetrics> mTextPerf;
+  mozilla::UniquePtr<gfxTextPerfMetrics> mTextPerf;
 
   mozilla::UniquePtr<gfxMissingFontRecorder> mMissingFonts;
 
@@ -1339,8 +1327,7 @@ class nsPresContext : public nsISupports,
   mozilla::TimeStamp mReflowStartTime;
 
   // Defined in https://w3c.github.io/paint-timing/#mark-paint-timing step 2.
-  // Replaced on every contentful paint inside a refresh tick.
-  RefPtr<mozilla::dom::PaintTimingInfo> mPaintTimingInfo;
+  mozilla::TimeStamp mMarkPaintTimingStart;
 
   Maybe<TransactionId> mFirstContentfulPaintTransactionId;
 

@@ -42,17 +42,16 @@ namespace {
 
 // Protocol names that we tolerate, but do not generate.
 // We always generate offers with "UDP/TLS/RTP/SAVPF" when using DTLS-SRTP,
-// but we tolerate "RTP/SAVPF" and "RTP/SAVP" and the "UDP/TLS" and "TCP/DTLS"
+// but we tolerate "RTP/SAVPF" and "RTP/SAVP" and the "UDP/TLS" and "TCP/TLS"
 // prefixes in offers we receive, for compatibility.
 // RFC4585
 const char kMediaProtocolSavp[] = "RTP/SAVP";
 const char kMediaProtocolAvp[] = "RTP/AVP";
 
-// RFC5764
+const char kMediaProtocolTcpTlsSavpf[] = "TCP/TLS/RTP/SAVPF";
+const char kMediaProtocolUdpTlsSavpf[] = "UDP/TLS/RTP/SAVPF";
+const char kMediaProtocolTcpTlsSavp[] = "TCP/TLS/RTP/SAVP";
 const char kMediaProtocolUdpTlsSavp[] = "UDP/TLS/RTP/SAVP";
-// RFC7850
-const char kMediaProtocolTcpDtlsSavpf[] = "TCP/DTLS/RTP/SAVPF";
-const char kMediaProtocolTcpDtlsSavp[] = "TCP/DTLS/RTP/SAVP";
 
 }  // namespace
 
@@ -92,9 +91,10 @@ bool IsRtpProtocol(absl::string_view protocol) {
 bool IsDtlsRtp(absl::string_view protocol) {
   // Most-likely values first.
   return protocol == kMediaProtocolDtlsSavpf ||
-         protocol == kMediaProtocolTcpDtlsSavpf ||
+         protocol == kMediaProtocolTcpTlsSavpf ||
+         protocol == kMediaProtocolUdpTlsSavpf ||
          protocol == kMediaProtocolUdpTlsSavp ||
-         protocol == kMediaProtocolTcpDtlsSavp;
+         protocol == kMediaProtocolTcpTlsSavp;
 }
 
 bool IsPlainRtp(absl::string_view protocol) {

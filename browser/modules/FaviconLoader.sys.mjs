@@ -9,9 +9,6 @@ import {
   TYPE_SVG,
   TYPE_ICO,
   TRUSTED_FAVICON_SCHEMES,
-  MAX_ICON_SIZE,
-  MAX_ICO_IMAGE_SIZE,
-  areValidFaviconSizes,
   blobAsDataURL,
 } from "moz-src:///toolkit/modules/FaviconUtils.sys.mjs";
 
@@ -55,6 +52,7 @@ const FAVICON_LARGE_ICON_MIN_WIDTH = 96;
 const PREFERRED_WIDTH = 16;
 
 const MAX_FAVICON_EXPIRATION = 7 * 24 * 60 * 60 * 1000;
+const MAX_ICON_SIZE = 2048;
 
 async function decodeImage({
   url,
@@ -64,85 +62,58 @@ async function decodeImage({
   desiredWidth,
   desiredHeight,
 }) {
-  let decoder;
   let image;
   try {
-    try {
-      decoder = new ImageDecoder({
-        type,
-        data,
-        desiredWidth,
-        desiredHeight,
-        transfer: transfer ? [data] : undefined,
-      });
+    let decoder = new ImageDecoder({
+      type,
+      data,
+      desiredWidth,
+      desiredHeight,
+      transfer: transfer ? [data] : undefined,
+    });
 
-      let result = await decoder.decode({ completeFramesOnly: true });
-      image = result.image;
-    } catch {
-      throw Components.Exception(
-        `Favicon at "${url}" could not be decoded.`,
-        Cr.NS_ERROR_FAILURE
-      );
-    }
-
-    if (
-      image.displayWidth > MAX_ICON_SIZE ||
-      image.displayHeight > MAX_ICON_SIZE
-    ) {
-      throw Components.Exception(
-        `Favicon at "${url}" is too large.`,
-        Cr.NS_ERROR_FAILURE
-      );
-    }
-
-    let imageBuffer = new ArrayBuffer(image.allocationSize());
-    await image.copyTo(imageBuffer);
-    return {
-      blob: new Blob([imageBuffer]),
-      format: image.format,
-      displayWidth: image.displayWidth,
-      displayHeight: image.displayHeight,
-    };
-  } finally {
-    image?.close();
-    decoder?.close();
+    let result = await decoder.decode({ completeFramesOnly: true });
+    image = result.image;
+  } catch {
+    throw Components.Exception(
+      `Favicon at "${url}" could not be decoded.`,
+      Cr.NS_ERROR_FAILURE
+    );
   }
+
+  if (
+    image.displayWidth > MAX_ICON_SIZE ||
+    image.displayHeight > MAX_ICON_SIZE
+  ) {
+    throw Components.Exception(
+      `Favicon at "${url}" is too large.`,
+      Cr.NS_ERROR_FAILURE
+    );
+  }
+
+  let imageBuffer = new ArrayBuffer(image.allocationSize());
+  await image.copyTo(imageBuffer);
+  return {
+    blob: new Blob([imageBuffer]),
+    format: image.format,
+    displayWidth: image.displayWidth,
+    displayHeight: image.displayHeight,
+  };
 }
 
 // Convert image data bytes to an array of blobs with associated format/size info.
 async function convertImage(url, type, data) {
-  let icoImageSizes = [];
   if (type == TYPE_ICO) {
-    let decoder;
     try {
-      decoder = new ImageDecoder({
+      let decoder = new ImageDecoder({
         type,
         data,
       });
       await decoder.tracks.ready;
-      // Deduplicate the sizes, an ICO may contain the same size at different color
-      // depths. Images too large in both dimensions are downscaled, the others
-      // fail the check below, because the decoder ignores a desired size larger
-      // than the intrinsic size.
-      icoImageSizes = Array.from(
-        new Map(
-          decoder.tracks[0].getSizes().map(size => {
-            if (
-              size.width > MAX_ICO_IMAGE_SIZE &&
-              size.height > MAX_ICO_IMAGE_SIZE
-            ) {
-              size = { width: MAX_ICO_IMAGE_SIZE, height: MAX_ICO_IMAGE_SIZE };
-            }
-            return [`${size.width}x${size.height}`, size];
-          })
-        ).values()
-      );
-      if (
-        icoImageSizes.length > 1 &&
-        areValidFaviconSizes(icoImageSizes, MAX_ICO_IMAGE_SIZE)
-      ) {
-        return await Promise.all(
-          icoImageSizes.map(({ width, height }) =>
+      let sizes = decoder.tracks[0].getSizes();
+      if (sizes.length > 1) {
+        return Promise.all(
+          sizes.map(({ width, height }) =>
             decodeImage({
               url,
               type,
@@ -156,27 +127,14 @@ async function convertImage(url, type, data) {
           )
         );
       }
-    } catch {
-      // Fall back to decoding a single image below.
-    } finally {
-      decoder?.close();
-    }
+    } catch {}
   }
 
-  // Downscale a single ICO image, but never upscale it.
-  let fallbackDesiredSize = icoImageSizes.some(
-    ({ width, height }) =>
-      width >= MAX_ICO_IMAGE_SIZE && height >= MAX_ICO_IMAGE_SIZE
-  )
-    ? MAX_ICO_IMAGE_SIZE
-    : undefined;
   let image = await decodeImage({
     url,
     type,
     transfer: true,
     data,
-    desiredWidth: fallbackDesiredSize,
-    desiredHeight: fallbackDesiredSize,
   });
   return [image];
 }
@@ -197,18 +155,11 @@ class FaviconLoad {
         Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_INHERITS_SEC_CONTEXT;
     }
 
-    const loadingPrincipal =
-      iconInfo.overrideLoadingPrincipal ?? iconInfo.node.nodePrincipal;
-    // LoadInfo requires a loading node to have the loading principal.
-    const loadingNode = iconInfo.overrideLoadingPrincipal
-      ? null
-      : iconInfo.node;
-
     this.channel = Services.io.newChannelFromURI(
       iconInfo.iconUri,
-      loadingNode,
-      loadingPrincipal,
-      loadingPrincipal,
+      iconInfo.node,
+      iconInfo.node.nodePrincipal,
+      iconInfo.node.nodePrincipal,
       securityFlags |
         Ci.nsILoadInfo.SEC_ALLOW_CHROME |
         Ci.nsILoadInfo.SEC_DISALLOW_SCRIPT,
@@ -352,12 +303,26 @@ class FaviconLoad {
     // By default we don't store icons added after the `pageshow` event as they
     // may be used to show a badge, indicate a service status, or other form
     // of icon animations.
+    let canStoreIcon = this.icon.beforePageShow;
     // We make an exception for root icons, as they are unlikely to be used
     // as status indicators, and in general they are always usable.
-    // `Cache-Control: no-store` is intentionally ignored, as sites often serve
-    // their regular icons with it.
-    let canStoreIcon =
-      this.icon.beforePageShow || this.icon.iconUri.filePath == "/favicon.ico";
+    if (this.icon.iconUri.filePath == "/favicon.ico") {
+      canStoreIcon = true;
+    } else {
+      // Do not store non-root icons if `Cache-Control: no-store` header is set.
+      try {
+        if (
+          this.channel instanceof Ci.nsIHttpChannel &&
+          this.channel.isNoStoreResponse()
+        ) {
+          canStoreIcon = false;
+        }
+      } catch (ex) {
+        if (ex.result != Cr.NS_ERROR_NOT_AVAILABLE) {
+          throw ex;
+        }
+      }
+    }
 
     // Attempt to get an expiration time from the cache.  If this fails, we'll
     // use this default.
@@ -598,39 +563,6 @@ class IconLoader {
     this.actor = actor;
   }
 
-  /**
-   * Sends a TRUSTED_FAVICON_SCHEMES URL to the parent after checking that the
-   * node's principal may load it.
-   *
-   * @param {nsIURI} iconURI
-   * @param {object} iconInfo
-   */
-  #setIconForTrustedSchemeURL(
-    iconURI,
-    { node, beforePageShow, isRichIcon, isTabIcon }
-  ) {
-    // We need to do a manual security check because the channel won't do
-    // it for us.
-    try {
-      Services.scriptSecurityManager.checkLoadURIWithPrincipal(
-        node.nodePrincipal,
-        iconURI,
-        Services.scriptSecurityManager.ALLOW_CHROME
-      );
-    } catch (ex) {
-      return;
-    }
-    this.actor.sendAsyncMessage("Link:SetIcon", {
-      originalURL: iconURI.spec,
-      expiration: undefined,
-      iconURL: iconURI.spec,
-      canStoreIcon: beforePageShow && iconURI.schemeIs("data"),
-      beforePageShow,
-      isRichIcon,
-      isTabIcon,
-    });
-  }
-
   async load(iconInfo) {
     if (this._loader) {
       // If we're already loading this icon, just let it finish.
@@ -641,7 +573,27 @@ class IconLoader {
     }
 
     if (TRUSTED_FAVICON_SCHEMES.includes(iconInfo.iconUri.scheme)) {
-      this.#setIconForTrustedSchemeURL(iconInfo.iconUri, iconInfo);
+      // We need to do a manual security check because the channel won't do
+      // it for us.
+      try {
+        Services.scriptSecurityManager.checkLoadURIWithPrincipal(
+          iconInfo.node.nodePrincipal,
+          iconInfo.iconUri,
+          Services.scriptSecurityManager.ALLOW_CHROME
+        );
+      } catch (ex) {
+        return;
+      }
+      this.actor.sendAsyncMessage("Link:SetIcon", {
+        originalURL: iconInfo.iconUri.spec,
+        expiration: undefined,
+        iconURL: iconInfo.iconUri.spec,
+        canStoreIcon:
+          iconInfo.beforePageShow && iconInfo.iconUri.schemeIs("data"),
+        beforePageShow: iconInfo.beforePageShow,
+        isRichIcon: iconInfo.isRichIcon,
+        isTabIcon: iconInfo.isTabIcon,
+      });
       return;
     }
 
@@ -679,12 +631,6 @@ class IconLoader {
           isRichIcon: iconInfo.isRichIcon,
           isTabIcon: iconInfo.isTabIcon,
         });
-        if (
-          iconInfo.fallbackIconURI &&
-          TRUSTED_FAVICON_SCHEMES.includes(iconInfo.fallbackIconURI.scheme)
-        ) {
-          this.#setIconForTrustedSchemeURL(iconInfo.fallbackIconURI, iconInfo);
-        }
       }
     } finally {
       this._loader = null;
@@ -768,20 +714,10 @@ export class FaviconLoader {
     return false;
   }
 
-  /**
-   * @param {nsIURI} pageUri
-   * @param {object} [options]
-   * @param {nsIURI} [options.fallbackIconURI] A URL using one of
-   *   TRUSTED_FAVICON_SCHEMES, used if the load fails without being aborted.
-   * @param {nsIPrincipal} [options.overrideLoadingPrincipal] Principal to use
-   *   for the favicon channel. Supplying it omits the loading node.
-   */
-  addDefaultIcon(pageUri, { fallbackIconURI, overrideLoadingPrincipal } = {}) {
+  addDefaultIcon(pageUri) {
     // Currently ImageDocuments will just load the default favicon, see bug
     // 403651 for discussion.
     this.iconInfos.push({
-      fallbackIconURI,
-      overrideLoadingPrincipal,
       iconUri: pageUri.mutate().setPathQueryRef("/favicon.ico").finalize(),
       width: -1,
       isRichIcon: false,

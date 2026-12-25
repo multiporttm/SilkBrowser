@@ -50,10 +50,8 @@ if (parent) {
     }
   };
 
-  window.addEventListener("storage", e => {
-    if (window.opener || !e.newValue?.startsWith("opener")) {
-      return;
-    }
+  window.addEventListener("storage", () => {
+    let fromOpener = localStorage.foo.startsWith("opener");
 
     let status;
     try {
@@ -63,7 +61,7 @@ if (parent) {
       status = false;
     }
 
-    parent.postMessage({type: "storage", status }, "*");
+    parent.postMessage({type: "test", status: status && fromOpener }, "*");
   });
 }
 

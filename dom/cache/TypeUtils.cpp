@@ -5,9 +5,9 @@
 #include "mozilla/dom/cache/TypeUtils.h"
 
 #include <algorithm>
+#include <memory>
 
 #include "mozilla/StaticPrefs_extensions.h"
-#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/dom/CacheBinding.h"
 #include "mozilla/dom/CacheStorageBinding.h"
 #include "mozilla/dom/FetchTypes.h"
@@ -18,7 +18,6 @@
 #include "mozilla/dom/cache/CacheTypes.h"
 #include "mozilla/dom/cache/ReadStream.h"
 #include "mozilla/ipc/BackgroundChild.h"
-#include "mozilla/ipc/BackgroundUtils.h"
 #include "mozilla/ipc/IPCStreamUtils.h"
 #include "mozilla/ipc/InputStreamUtils.h"
 #include "mozilla/ipc/PBackgroundChild.h"
@@ -161,15 +160,10 @@ void TypeUtils::ToCacheRequest(CacheRequest& aOut, const InternalRequest& aIn,
 
   aOut.integrity() = aIn.GetIntegrity();
   aOut.loadingEmbedderPolicy() = aIn.GetEmbedderPolicy();
-  if (nsIPrincipal* principal = aIn.GetPrincipal()) {
-    mozilla::ipc::PrincipalInfo principalInfo;
-    nsresult rv =
-        mozilla::ipc::PrincipalToPrincipalInfo(principal, &principalInfo);
-    if (NS_WARN_IF(NS_FAILED(rv))) {
-      aRv.Throw(rv);
-      return;
-    }
-    aOut.principalInfo() = Some(std::move(principalInfo));
+  const mozilla::UniquePtr<mozilla::ipc::PrincipalInfo>& principalInfo =
+      aIn.GetPrincipalInfo();
+  if (principalInfo) {
+    aOut.principalInfo() = Some(*(principalInfo.get()));
   }
 
   if (aBodyAction == IgnoreBody) {
@@ -207,15 +201,8 @@ void TypeUtils::ToCacheResponseWithoutBody(CacheResponse& aOut,
   aOut.headers() = ToHeadersEntryList(headers);
   aOut.headersGuard() = headers->Guard();
   aOut.securityInfo() = aIn.GetChannelInfo().SecurityInfo();
-  if (nsIPrincipal* principal = aIn.GetPrincipal()) {
-    mozilla::ipc::PrincipalInfo principalInfo;
-    nsresult rv =
-        mozilla::ipc::PrincipalToPrincipalInfo(principal, &principalInfo);
-    if (NS_WARN_IF(NS_FAILED(rv))) {
-      aRv.Throw(rv);
-      return;
-    }
-    aOut.principalInfo() = Some(std::move(principalInfo));
+  if (aIn.GetPrincipalInfo()) {
+    aOut.principalInfo() = Some(*aIn.GetPrincipalInfo());
   } else {
     aOut.principalInfo() = Nothing();
   }
@@ -284,8 +271,8 @@ already_AddRefed<Response> TypeUtils::ToResponse(const CacheResponse& aIn) {
     return r.forget();
   }
 
-  SafeRefPtr<InternalResponse> ir = MakeSafeRefPtr<InternalResponse>(
-      aIn.status(), aIn.statusText(), aIn.credentials());
+  SafeRefPtr<InternalResponse> ir =
+      MakeSafeRefPtr<InternalResponse>(aIn.status(), aIn.statusText());
   ir->SetURLList(aIn.urlList());
 
   RefPtr<InternalHeaders> internalHeaders =
@@ -301,11 +288,9 @@ already_AddRefed<Response> TypeUtils::ToResponse(const CacheResponse& aIn) {
 
   ir->InitChannelInfo(aIn.securityInfo());
   if (aIn.principalInfo().isSome()) {
-    auto principalOrErr =
-        mozilla::ipc::PrincipalInfoToPrincipal(aIn.principalInfo().ref());
-    if (principalOrErr.isOk()) {
-      ir->SetPrincipal(principalOrErr.inspect());
-    }
+    auto info = std::make_unique<mozilla::ipc::PrincipalInfo>(
+        aIn.principalInfo().ref());
+    ir->SetPrincipalInfo(std::move(info));
   }
 
   nsCOMPtr<nsIInputStream> stream = ReadStream::Create(aIn.body());
@@ -396,7 +381,6 @@ already_AddRefed<InternalHeaders> TypeUtils::ToInternalHeaders(
 
 bool TypeUtils::URLHasValidScheme(nsIURI* aUrl) {
   return net::SchemeIsHttpOrHttps(aUrl) ||
-         (StaticPrefs::network_ai_scheme_enabled() && aUrl->SchemeIs("ai")) ||
          (StaticPrefs::extensions_backgroundServiceWorker_enabled_AtStartup() &&
           aUrl->SchemeIs("moz-extension"));
 }

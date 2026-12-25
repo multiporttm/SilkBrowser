@@ -76,12 +76,10 @@ use crate::values::specified::position::PositionTryFallbacksItem;
 use crate::values::specified::position::PositionTryFallbacksTryTactic;
 use crate::values::{AtomIdent, Parser, SourceLocation, computed};
 use crate::{Atom, LocalName, Namespace, ShrinkIfNeeded, WeakAtom};
-use arrayvec::ArrayVec;
 use dom::{DocumentState, ElementState};
 #[cfg(feature = "gecko")]
 use malloc_size_of::MallocUnconditionalShallowSizeOf;
 use malloc_size_of::{MallocShallowSizeOf, MallocSizeOf, MallocSizeOfOps};
-use selectors::OpaqueElement;
 use selectors::attr::{CaseSensitivity, NamespaceConstraint};
 use selectors::bloom::BloomFilter;
 use selectors::matching::{
@@ -90,8 +88,8 @@ use selectors::matching::{
 };
 use selectors::matching::{MatchingForInvalidation, VisitedHandlingMode};
 use selectors::parser::{
-    AncestorHashes, Combinator, Component, MatchesFeaturelessHost, ScopeMatchesFeaturelessHost,
-    Selector, SelectorIter, SelectorList,
+    AncestorHashes, Combinator, Component, MatchesFeaturelessHost, Selector, SelectorIter,
+    SelectorList,
 };
 use selectors::visitor::{SelectorListKind, SelectorVisitor};
 use servo_arc::{Arc, ArcBorrow, ThinArc};
@@ -2982,82 +2980,27 @@ impl ScopeConditionReference {
 }
 
 /// All potential sscope root candidates.
-#[derive(Clone, Debug)]
 pub struct ScopeRootCandidates {
     /// List of scope root candidates.
-    pub candidates: SmallVec<[ScopeRootCandidate; 1]>,
+    pub candidates: Vec<ScopeRootCandidate>,
     /// Is the scope condition matching these candidates trivial? See `ScopeBoundsWithHashes::is_trivial`.
     pub is_trivial: bool,
 }
 
 impl Default for ScopeRootCandidates {
     fn default() -> Self {
-        Self::empty(true)
+        Self {
+            candidates: vec![],
+            is_trivial: true,
+        }
     }
 }
 
 impl ScopeRootCandidates {
     fn empty(is_trivial: bool) -> Self {
         Self {
-            candidates: SmallVec::new(),
+            candidates: vec![],
             is_trivial,
-        }
-    }
-}
-
-/// The scope root candidates of the element being matched, so that the rules and nested scopes
-/// sharing a scope condition don't each walk up the element's ancestors again.
-#[derive(Debug, Default)]
-pub struct ScopeRootCache {
-    /// The element that the entries are for. The rules of an element are matched with a context
-    /// of its own, but DevTools' querySelectorAll() with @scope matches all the elements with one
-    /// context, so the entries are dropped when the element changes.
-    element: Option<OpaqueElement>,
-    /// Most elements only look up a few conditions, which this holds without allocating.
-    entries: ArrayVec<(ScopeRootCacheKey, ScopeRootCandidates), 4>,
-    /// The conditions that don't fit in `entries`.
-    more_entries: FxHashMap<ScopeRootCacheKey, ScopeRootCandidates>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-struct ScopeRootCacheKey {
-    /// The address of the condition. The cascade data of each origin has conditions of its own,
-    /// which are all matched without a shadow host, so their ids aren't enough to tell them
-    /// apart.
-    condition: *const ScopeConditionReference,
-    /// The shadow host whose rules are matched, which tells apart the shadow trees that share
-    /// their cascade data, and which decides the implicit scope roots.
-    host: Option<OpaqueElement>,
-}
-
-impl ScopeRootCache {
-    fn get(&self, element: OpaqueElement, key: &ScopeRootCacheKey) -> Option<ScopeRootCandidates> {
-        if self.element != Some(element) {
-            return None;
-        }
-        let candidates = match self.entries.iter().find(|(k, _)| k == key) {
-            Some((_, candidates)) => candidates,
-            None => self.more_entries.get(key)?,
-        };
-        Some(candidates.clone())
-    }
-
-    fn insert(
-        &mut self,
-        element: OpaqueElement,
-        key: ScopeRootCacheKey,
-        candidates: ScopeRootCandidates,
-    ) {
-        if self.element != Some(element) {
-            self.element = Some(element);
-            self.entries.clear();
-            self.more_entries.clear();
-        }
-        debug_assert!(self.entries.iter().all(|(k, _)| *k != key));
-        if let Err(error) = self.entries.try_push((key, candidates)) {
-            let (key, candidates) = error.element();
-            let previous = self.more_entries.insert(key, candidates);
-            debug_assert!(previous.is_none());
         }
     }
 }
@@ -3159,6 +3102,7 @@ pub fn scope_root_candidates<E>(
     scope_conditions: &[ScopeConditionReference],
     id: ScopeConditionId,
     element: &E,
+    override_matches_shadow_host_for_part: bool,
     scope_subject_map: &ScopeSubjectMap,
     context: &mut MatchingContext<SelectorImpl>,
 ) -> ScopeRootCandidates
@@ -3166,51 +3110,14 @@ where
     E: TElement,
 {
     let condition_ref = &scope_conditions[id.0 as usize];
-    let Some(bounds) = condition_ref.condition.as_ref() else {
-        return ScopeRootCandidates::default();
+    let bounds = match condition_ref.condition {
+        None => return ScopeRootCandidates::default(),
+        Some(ref c) => c,
     };
     if id.0 <= condition_ref.parent.0 {
         debug_assert!(false, "@scope bookkeeping is corrupt.");
         return ScopeRootCandidates::default();
     }
-    let opaque_element = element.opaque();
-    let key = ScopeRootCacheKey {
-        condition: condition_ref,
-        host: context.current_host,
-    };
-    if let Some(candidates) = context
-        .extra_data
-        .scope_root_cache
-        .get(opaque_element, &key)
-    {
-        return candidates;
-    }
-    let candidates = compute_scope_root_candidates(
-        scope_conditions,
-        condition_ref,
-        bounds,
-        element,
-        scope_subject_map,
-        context,
-    );
-    context
-        .extra_data
-        .scope_root_cache
-        .insert(opaque_element, key, candidates.clone());
-    candidates
-}
-
-fn compute_scope_root_candidates<E>(
-    scope_conditions: &[ScopeConditionReference],
-    condition_ref: &ScopeConditionReference,
-    bounds: &ScopeBoundsWithHashes,
-    element: &E,
-    scope_subject_map: &ScopeSubjectMap,
-    context: &mut MatchingContext<SelectorImpl>,
-) -> ScopeRootCandidates
-where
-    E: TElement,
-{
     // Make sure the parent scopes ara evaluated first. This runs a bit counter to normal
     // selector matching where rightmost selectors match first. However, this avoids having
     // to traverse through descendants (i.e. Avoids tree traversal vs linear traversal).
@@ -3218,6 +3125,7 @@ where
         scope_conditions,
         condition_ref.parent,
         element,
+        override_matches_shadow_host_for_part,
         scope_subject_map,
         context,
     );
@@ -3267,33 +3175,45 @@ where
             },
         }
     };
-    // For `::part` or element-backed pseudos, we need to be able to reach the outer tree. Parts
-    // without the corresponding `exportparts` attribute will be rejected at the selector matching
-    // time.
-    let matches_shadow_host = matches_shadow_host
-        || element.has_part_attr()
-        || element
-            .implemented_pseudo_element()
-            .is_some_and(|p| p.is_element_backed());
-    let outer_roots = outer_result.candidates.iter().map(|c| Some(c.root));
-    let mut candidates = SmallVec::new();
-    // The outermost scope has no outer scope roots to stop at.
-    for ceiling in outer_roots.chain(is_outermost_scope.then_some(None)) {
+    // For `::part`, we need to be able to reach the outer tree. Parts without the corresponding
+    // `exportparts` attribute will be rejected at the selector matching time.
+    let matches_shadow_host = override_matches_shadow_host_for_part || matches_shadow_host;
+
+    let potential_scope_roots = if is_outermost_scope {
         collect_scope_roots(
             *element,
-            ceiling,
+            None,
             context,
             &root_target,
             matches_shadow_host,
             scope_subject_map,
-            &mut candidates,
-        );
+        )
+    } else {
+        let mut result = vec![];
+        for activation in outer_result.candidates {
+            let mut this_result = collect_scope_roots(
+                *element,
+                Some(activation.root),
+                context,
+                &root_target,
+                matches_shadow_host,
+                scope_subject_map,
+            );
+            result.append(&mut this_result);
+        }
+        result
+    };
+
+    if potential_scope_roots.is_empty() {
+        return ScopeRootCandidates::empty(is_trivial);
     }
 
-    if let Some(end) = bounds.end.as_ref() {
+    let candidates = if let Some(end) = bounds.end.as_ref() {
+        let mut result = vec![];
         // If any scope-end selector matches, we're not in scope.
-        candidates.retain(|scope_root| {
-            end.selectors
+        for scope_root in potential_scope_roots {
+            if end
+                .selectors
                 .slice()
                 .iter()
                 .zip(end.hashes.iter())
@@ -3314,8 +3234,14 @@ where
                         matches_shadow_host,
                     )
                 })
-        });
-    }
+            {
+                result.push(scope_root);
+            }
+        }
+        result
+    } else {
+        potential_scope_roots
+    };
 
     ScopeRootCandidates {
         candidates,
@@ -3575,12 +3501,12 @@ static IMPLICIT_SCOPE: LazyLock<SelectorList<SelectorImpl>> = LazyLock::new(|| {
 });
 
 fn scope_start_matches_shadow_host(start: &SelectorList<SelectorImpl>) -> bool {
-    // TODO(emilio): Should we carry a MatchesFeaturelessHost rather than a flag around?
+    // TODO(emilio): Should we carry a MatchesFeaturelessHost rather than a bool around?
     // Pre-existing behavior with multiple selectors matches this tho.
-    start.slice().iter().any(|s| {
-        s.matches_featureless_host(ScopeMatchesFeaturelessHost::Yes)
-            .may_match()
-    })
+    start
+        .slice()
+        .iter()
+        .any(|s| s.matches_featureless_host(true).may_match())
 }
 
 /// Replace any occurrence of parent selector in the given selector with a implicit scope selector.
@@ -3924,10 +3850,14 @@ impl CascadeData {
             .cascade_input_flags
             .insert(ComputedValueFlags::CONSIDERED_NONTRIVIAL_SCOPED_STYLE);
 
+        // Whether the scope root matches a shadow host mostly olny depends on scope-intrinsic
+        // parameters (i.e. bounds/implicit scope) - except for the use of `::parts`, where
+        // matching crosses the shadow boundary.
         let result = scope_root_candidates(
             &self.scope_conditions,
             rule.scope_condition_id,
             &element,
+            rule.selector.is_part(),
             &self.scope_subject_map,
             context,
         );
@@ -4174,11 +4104,10 @@ impl CascadeData {
                 vec.try_reserve(1)?;
                 vec.push(rule);
             } else {
-                let scope_matches_shadow_host = (containing_rule_state
+                let scope_matches_shadow_host = containing_rule_state
                     .containing_scope_rule_state
                     .matches_shadow_host
-                    == ScopeMatchesShadowHost::Yes)
-                    .into();
+                    == ScopeMatchesShadowHost::Yes;
                 let matches_featureless_host_only = match rule
                     .selector
                     .matches_featureless_host(scope_matches_shadow_host)
@@ -4388,23 +4317,37 @@ impl CascadeData {
                 },
             }
 
-            let children = || {
-                EffectiveRulesIterator::<&CustomMediaMap>::children(
-                    rule,
-                    device,
-                    quirks_mode,
-                    &self.custom_media,
-                    guard,
-                )
-            };
             if handled {
-                debug_assert!(children().is_some_and(|rules| rules.is_empty()));
+                // Assert that there are no children, and that the rule is
+                // effective.
+                if cfg!(debug_assertions) {
+                    let mut effective = false;
+                    let children = EffectiveRulesIterator::<&CustomMediaMap>::children(
+                        rule,
+                        device,
+                        quirks_mode,
+                        &self.custom_media,
+                        guard,
+                        &mut effective,
+                    );
+                    debug_assert!(children.is_empty());
+                    debug_assert!(effective);
+                }
                 continue;
             }
 
-            let Some(children) = children() else {
+            let mut effective = false;
+            let children = EffectiveRulesIterator::<&CustomMediaMap>::children(
+                rule,
+                device,
+                quirks_mode,
+                &self.custom_media,
+                guard,
+                &mut effective,
+            );
+            if !effective {
                 continue;
-            };
+            }
 
             fn maybe_register_layer(data: &mut CascadeData, layer: &LayerName) -> LayerId {
                 // TODO: Measure what's more common / expensive, if
@@ -4881,20 +4824,22 @@ impl CascadeData {
         // results do not.
         for condition_id in 1..self.scope_conditions.len() {
             let condition = &self.scope_conditions[condition_id];
-            if condition.is_trivial {
+            let matches = if condition.is_trivial {
                 // Just ignore this condition - for style sharing candidates, guaranteed
                 // the same match result.
                 continue;
-            }
-            let matches = !scope_root_candidates(
-                &self.scope_conditions,
-                ScopeConditionId(condition_id as u16),
-                element,
-                &self.scope_subject_map,
-                matching_context,
-            )
-            .candidates
-            .is_empty();
+            } else {
+                let result = scope_root_candidates(
+                    &self.scope_conditions,
+                    ScopeConditionId(condition_id as u16),
+                    element,
+                    // This should be ok since we aren't sharing styles across shadow boundaries.
+                    false,
+                    &self.scope_subject_map,
+                    matching_context,
+                );
+                !result.candidates.is_empty()
+            };
             result.scopes_matched.push(matches);
         }
     }

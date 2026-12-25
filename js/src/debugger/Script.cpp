@@ -1133,7 +1133,6 @@ static bool BytecodeIsEffectful(JSScript* script, size_t offset) {
     case JSOp::DynamicImport:
     case JSOp::InitialYield:
     case JSOp::Yield:
-    case JSOp::AwaitThenYield:
     case JSOp::Await:
     case JSOp::CanSkipAwait:
     case JSOp::AddDisposable:
@@ -1222,7 +1221,6 @@ static bool BytecodeIsEffectful(JSScript* script, size_t offset) {
     case JSOp::NewArray:
     case JSOp::NewInit:
     case JSOp::NewObject:
-    case JSOp::CloneObject:
     case JSOp::InitElem:
     case JSOp::InitHiddenElem:
     case JSOp::InitLockedElem:

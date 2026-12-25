@@ -80,10 +80,9 @@ add_task(async function test_zoom_api() {
     };
 
     let checkZoom = async (tabId, newValue, oldValue = null) => {
-      // The zoom can be applied asynchronously (e.g. after a navigation), so
-      // wait for the zoom change event before reading the zoom.
+      let awaitEvent;
       if (oldValue != null && !lastZoomEvent[tabId]) {
-        await new Promise(resolve => {
+        awaitEvent = new Promise(resolve => {
           promiseZoomEvents[tabId] = resolve;
         });
       }
@@ -91,6 +90,7 @@ add_task(async function test_zoom_api() {
       let [apiZoom, realZoom] = await Promise.all([
         browser.tabs.getZoom(tabId),
         msg("get-zoom", tabId),
+        awaitEvent,
       ]);
 
       browser.test.assertEq(
@@ -296,7 +296,7 @@ add_task(async function test_zoom_api() {
         }
       );
     } else if (msg == "enlarge") {
-      FullZoom.enlarge(gBrowser.selectedBrowser);
+      FullZoom.enlarge();
     } else if (msg == "site-specific") {
       if (args[0] == null) {
         SpecialPowers.clearUserPref(SITE_SPECIFIC_PREF);

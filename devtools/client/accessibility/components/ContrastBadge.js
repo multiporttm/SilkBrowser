@@ -43,14 +43,11 @@ class ContrastBadge extends PureComponent {
       return null;
     }
 
-    const { value, attributes } = L10N.getMessage(
-      "accessibility-badge-contrast"
-    );
     return Badge({
       score,
-      label: value,
-      ariaLabel: attributes["aria-label"],
-      tooltip: attributes.title,
+      label: L10N.getStr("accessibility.badge.contrast"),
+      ariaLabel: L10N.getStr("accessibility.badge.contrast.warning"),
+      tooltip: L10N.getStr("accessibility.badge.contrast.tooltip"),
     });
   }
 }

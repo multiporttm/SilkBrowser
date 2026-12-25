@@ -22,10 +22,6 @@ class nsIURI;
 namespace mozilla {
 class WritingMode;
 
-namespace intl {
-struct FluentArg;
-}
-
 namespace a11y {
 
 class AccAttributes;
@@ -403,13 +399,6 @@ class Accessible {
   virtual uint64_t State() = 0;
 
   /**
-   * Return the states which are not implicitly derived from other states,
-   * focus or ancestors. For a RemoteAccessible, this is the cached state, which
-   * excludes kRemoteCalculatedStates.
-   */
-  virtual uint64_t ExplicitState() const = 0;
-
-  /**
    * Return the start offset of the embedded object within the parent
    * HyperTextAccessibleBase.
    */
@@ -534,16 +523,17 @@ class Accessible {
 
   /**
    * Return action name at given index.
-   * Any literal name returned here must also be added to kActionL10nIds in
-   * accessible/basetypes/Accessible.cpp, with a matching message in
-   * dom/locales/en-US/dom/accessible.ftl.
    */
   virtual void ActionNameAt(uint8_t aIndex, nsAString& aName) = 0;
 
   /**
    * Default to localized action name.
    */
-  void ActionDescriptionAt(uint8_t aIndex, nsAString& aDescription);
+  void ActionDescriptionAt(uint8_t aIndex, nsAString& aDescription) {
+    nsAutoString name;
+    ActionNameAt(aIndex, name);
+    TranslateString(name, aDescription);
+  }
 
   /**
    * Invoke the accessible action.
@@ -826,13 +816,10 @@ class Accessible {
 #endif
 
   /**
-   * Return the localized string for the given Fluent message identifier in
-   * dom/accessible.ftl.
+   * Return the localized string for the given key.
    */
-  static void TranslateString(const nsACString& aL10nId, nsAString& aStringOut);
-  static void TranslateString(const nsACString& aL10nId,
-                              const nsTArray<intl::FluentArg>& aArgs,
-                              nsAString& aStringOut);
+  static void TranslateString(const nsString& aKey, nsAString& aStringOut,
+                              const nsTArray<nsString>& aParams = {});
 
   /*
    * Return calculated group level based on accessible hierarchy.

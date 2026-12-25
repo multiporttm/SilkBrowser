@@ -12,7 +12,6 @@
 
 #include <vector>
 
-#include "CFTypeRefPtr.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/Mutex.h"
 #include "mozilla/Sprintf.h"
@@ -103,7 +102,7 @@ class Gamepad {
     axes.Clear();
     mHandle = GamepadHandle{};
   }
-  bool init(IOHIDDeviceRef device, bool defaultRemapper);
+  void init(IOHIDDeviceRef device, bool defaultRemapper);
   void ReportChanged(uint8_t* report, CFIndex report_length);
 
   size_t numButtons() { return buttons.Length(); }
@@ -129,20 +128,16 @@ class Gamepad {
   UniquePtr<GamepadInputReportContext> mInputReportContext;
 };
 
-bool Gamepad::init(IOHIDDeviceRef aDevice, bool aDefaultRemapper) {
+void Gamepad::init(IOHIDDeviceRef aDevice, bool aDefaultRemapper) {
   clear();
-
-  auto elements = CFTypeRefPtr<CFArrayRef>::WrapUnderCreateRule(
-      IOHIDDeviceCopyMatchingElements(aDevice, nullptr, kIOHIDOptionsTypeNone));
-  if (!elements) {
-    return false;
-  }
-
   mDevice = aDevice;
-  CFIndex n = CFArrayGetCount(elements.get());
+
+  CFArrayRef elements =
+      IOHIDDeviceCopyMatchingElements(aDevice, nullptr, kIOHIDOptionsTypeNone);
+  CFIndex n = CFArrayGetCount(elements);
   for (CFIndex i = 0; i < n; i++) {
     IOHIDElementRef element =
-        (IOHIDElementRef)CFArrayGetValueAtIndex(elements.get(), i);
+        (IOHIDElementRef)CFArrayGetValueAtIndex(elements, i);
     uint32_t usagePage = IOHIDElementGetUsagePage(element);
     uint32_t usage = IOHIDElementGetUsage(element);
 
@@ -197,8 +192,6 @@ bool Gamepad::init(IOHIDDeviceRef aDevice, bool aDefaultRemapper) {
       // TODO: handle other usage pages
     }
   }
-
-  return true;
 }
 
 // This service is created and destroyed in Background thread while
@@ -347,16 +340,14 @@ void DarwinGamepadService::DeviceAdded(IOHIDDeviceRef device) {
   RefPtr<GamepadRemapper> remapper =
       GetGamepadRemapper(vendorId, productId, defaultRemapper);
   MOZ_ASSERT(remapper);
-  if (!mGamepads[slot].init(device, defaultRemapper)) {
-    return;
-  }
+  mGamepads[slot].init(device, defaultRemapper);
 
   remapper->SetAxisCount(mGamepads[slot].numAxes());
   remapper->SetButtonCount(mGamepads[slot].numButtons());
 
   GamepadHandle handle = service->AddGamepad(
-      buffer, remapper->GetMappingType(), remapper->GetButtonCount(),
-      remapper->GetAxisCount(),
+      buffer, remapper->GetMappingType(), mozilla::dom::GamepadHand::_empty,
+      remapper->GetButtonCount(), remapper->GetAxisCount(),
       0,  // TODO: Bug 680289, implement gamepad haptics for cocoa.
       remapper->GetLightIndicatorCount(), remapper->GetTouchEventCount());
 

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* global UpdateUtils, gApplicationUpdateService, gSubDialog, appUpdater, gAppUpdater:writable */
+/* global UpdateUtils, BackgroundUpdate, gApplicationUpdateService, gSubDialog, UpdateListener, appUpdater, gAppUpdater:writable */
 
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
@@ -10,12 +10,6 @@ import { SettingGroupManager } from "chrome://browser/content/preferences/config
 const { AppConstants } = ChromeUtils.importESModule(
   "resource://gre/modules/AppConstants.sys.mjs"
 );
-
-const lazy = {};
-ChromeUtils.defineESModuleGetters(lazy, {
-  BackgroundUpdate: "resource://gre/modules/BackgroundUpdate.sys.mjs",
-  UpdateListener: "resource://gre/modules/UpdateListener.sys.mjs",
-});
 
 const AUTO_UPDATE_CHANGED_TOPIC =
   UpdateUtils.PER_INSTALLATION_PREFS["app.update.auto"].observerTopic;
@@ -121,7 +115,7 @@ const UpdatesHelpers = {
     if (rv != 1) {
       await aus.stopDownload();
       await um.cleanupActiveUpdates();
-      lazy.UpdateListener.clearPendingAndActiveNotifications();
+      UpdateListener.clearPendingAndActiveNotifications();
     }
   },
 
@@ -436,7 +430,7 @@ Preferences.addSetting(
     setup() {
       if (UpdatesHelpers.showBackgroundUpdate) {
         this._transitionPerformed =
-          lazy.BackgroundUpdate.ensureExperimentToRolloutTransitionPerformed();
+          BackgroundUpdate.ensureExperimentToRolloutTransitionPerformed();
       }
       Services.obs.addObserver(
         this.emitChange,
@@ -491,7 +485,7 @@ Preferences.addSetting({
   // The newsletter is Mozilla's, so other products don't offer it.
   visible: () =>
     !Services.prefs.getBoolPref("silk.lookPicker", false) &&
-    NEWSLETTER_LOCALES.has(Services.locale.appLocale),
+    NEWSLETTER_LOCALES.has(Services.locale.appLocaleAsBCP47),
 });
 
 SettingGroupManager.registerGroups({

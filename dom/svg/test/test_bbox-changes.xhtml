@@ -28,6 +28,10 @@ https://bugzilla.mozilla.org/show_bug.cgi?id=1159053
 
 SimpleTest.waitForExplicitFinish();
 
+function init_and_run() {
+  SpecialPowers.pushPrefEnv({"set": [["svg.new-getBBox.enabled", true]]}, run);
+}
+
 function checkBBox(id, options, x, y, width, height, msg) {
   var bbox = document.getElementById(id).getBBox(options);
   is(bbox.x, x, id + ".getBBox().x" + msg);
@@ -65,7 +69,7 @@ function run() {
   SimpleTest.finish();
 }
 
-window.addEventListener("load", run);
+window.addEventListener("load", init_and_run);
 
 //]]></script>
 </pre>

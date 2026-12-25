@@ -57,7 +57,6 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
-import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.browser.state.selector.findTabOrCustomTab
 import mozilla.components.browser.state.state.SessionState
 import mozilla.components.browser.state.store.BrowserStore
@@ -69,7 +68,6 @@ import mozilla.components.lib.state.ext.observeAsComposableState
 import mozilla.components.lib.state.helpers.StoreProvider.Companion.fragmentStore
 import mozilla.components.support.base.feature.ViewBoundFeatureWrapper
 import mozilla.components.support.base.log.logger.Logger
-import mozilla.components.support.ktx.kotlin.toSnakeCase
 import mozilla.components.support.ktx.kotlinx.coroutines.flow.ifAnyChanged
 import org.mozilla.fenix.BuildConfig
 import org.mozilla.fenix.GleanMetrics.Vpn
@@ -231,7 +229,7 @@ class TrustPanelFragment : BottomSheetDialogFragment() {
                                 bottom = FirefoxTheme.layout.space.static200,
                             )
                         } else {
-                            Modifier.padding(top = FirefoxTheme.layout.space.static100, bottom = 5.dp)
+                            Modifier.padding(top = 8.dp, bottom = 5.dp)
                         }
                         .fillMaxWidth(0.1f),
                 onRequestDismiss = ::dismiss,
@@ -344,7 +342,7 @@ class TrustPanelFragment : BottomSheetDialogFragment() {
                 }
 
                 LaunchedEffect(Unit) {
-                    store.dispatch(TrustPanelAction.RequestQwac)
+                    store.dispatch(TrustPanelAction.RequestQWAC)
                 }
 
                 AnimatedContent(
@@ -392,7 +390,7 @@ class TrustPanelFragment : BottomSheetDialogFragment() {
                                     store.dispatch(TrustPanelAction.Navigate.SecurityCertificate)
                                 },
                                 onViewQWACClick = {
-                                    store.dispatch(TrustPanelAction.Navigate.Qwac)
+                                    store.dispatch(TrustPanelAction.Navigate.QWAC)
                                 },
                                 onSecureConnectionClick = {
                                     routeState = Route.CertificateDetailsPanel
@@ -495,7 +493,7 @@ class TrustPanelFragment : BottomSheetDialogFragment() {
         ipProtectionMenuState: IPProtectionMenuState,
         components: Components,
     ) {
-        recordIPProtectionTelemetry(ipProtectionMenuState)
+        recordIPProtectionTelemetry(ipProtectionMenuState.status)
 
         when (ipProtectionMenuState.status) {
             IPProtectionStatus.AuthRequired,
@@ -513,15 +511,10 @@ class TrustPanelFragment : BottomSheetDialogFragment() {
         }
     }
 
-    @OptIn(ExperimentalAndroidComponentsApi::class) // currentAuthProvider
-    private fun recordIPProtectionTelemetry(state: IPProtectionMenuState) {
-        val status = state.status
-        val authProvider = state.currentAuthProvider.name.toSnakeCase()
+    private fun recordIPProtectionTelemetry(status: IPProtectionStatus) {
         when (status) {
-            IPProtectionStatus.Disabled ->
-                Vpn.trustPanelTurnedOn.record(Vpn.TrustPanelTurnedOnExtra(authProvider = authProvider))
-            IPProtectionStatus.Enabled ->
-                Vpn.trustPanelTurnedOff.record(Vpn.TrustPanelTurnedOffExtra(authProvider = authProvider))
+            IPProtectionStatus.Disabled -> Vpn.trustPanelTurnedOn.record()
+            IPProtectionStatus.Enabled -> Vpn.trustPanelTurnedOff.record()
             IPProtectionStatus.AuthRequired -> Vpn.trustPanelTryItTapped.record()
 
             IPProtectionStatus.Unavailable,

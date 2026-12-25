@@ -5,7 +5,6 @@
 package org.mozilla.fenix.snackbar
 
 import android.content.Context
-import androidx.annotation.StringRes
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavController
 import com.google.android.material.snackbar.BaseTransientBottomBar.LENGTH_INDEFINITE
@@ -150,7 +149,7 @@ class SnackbarBinding(
                     is SnackbarState.DeletingBrowserDataInProgress -> {
                         snackbarDelegate.show(
                             text = R.string.deleting_browsing_data_in_progress,
-                            duration = LENGTH_INDEFINITE,
+                            duration = Snackbar.LENGTH_INDEFINITE,
                         )
 
                         appStore.dispatch(SnackbarAction.SnackbarShown)
@@ -168,7 +167,7 @@ class SnackbarBinding(
 
                         snackbarDelegate.show(
                             text = R.string.translation_in_progress_snackbar,
-                            duration = LENGTH_INDEFINITE,
+                            duration = Snackbar.LENGTH_INDEFINITE,
                         )
 
                         appStore.dispatch(SnackbarAction.SnackbarShown)
@@ -388,7 +387,7 @@ class SnackbarBinding(
                         appStore.dispatch(SnackbarAction.SnackbarShown)
                     }
 
-                    is SnackbarState.UrlCopiedToClipboard -> {
+                    is SnackbarState.URLCopiedToClipboard -> {
                         snackbarDelegate.show(
                             text = context.getString(R.string.browser_toolbar_url_copied_to_clipboard_snackbar)
                         )
@@ -397,8 +396,7 @@ class SnackbarBinding(
 
                     is SnackbarState.None -> Unit
 
-                    is SnackbarState.IPProtectionShowActionSettingsSnackbar ->
-                        showActionSettingsSnackbar(state.titleResId, state.arguments)
+                    is SnackbarState.IPProtectionShowActionSettingsSnackbar -> showActionSettingsSnackbar(state.title)
 
                     is SnackbarState.IPProtectionShowSnackbar -> showIPProtectionSnackBar(state.title)
                 }
@@ -472,11 +470,10 @@ class SnackbarBinding(
      * The state could be consumed by [IPProtectionSnackbarBinding] as well (e.g. three dot menu or trust panel opened),
      * in which case, to avoid showing snackbar twice, we only show it here if the view is active.
      */
-    @Suppress("SpreadOperator") // getString(... *arguments..)
-    private fun showActionSettingsSnackbar(@StringRes titleResId: Int, arguments: List<Any>) {
+    private fun showActionSettingsSnackbar(title: String) {
         if (viewHasFocus()) {
             snackbarDelegate.show(
-                text = context.getString(titleResId, *arguments.toTypedArray()),
+                text = title,
                 duration = context.components.settings.getSnackbarTimeout(hasAction = true).value.toInt(),
                 action = context.getString(R.string.ip_protection_open_settings_snackbar_action),
             ) {

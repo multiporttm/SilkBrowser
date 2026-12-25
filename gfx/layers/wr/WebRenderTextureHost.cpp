@@ -156,6 +156,10 @@ void WebRenderTextureHost::PrepareForUse() {
   }
 }
 
+gfx::SurfaceFormat WebRenderTextureHost::GetReadFormat() const {
+  return mWrappedTextureHost->GetReadFormat();
+}
+
 bool WebRenderTextureHost::NeedsDeferredDeletion() const {
   return mWrappedTextureHost->NeedsDeferredDeletion();
 }

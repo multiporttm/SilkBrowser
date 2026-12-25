@@ -16,41 +16,21 @@ def b64url(data):
 
 
 def extract_client_key(sig_key_header):
-    # Parses structured header: sig=hwk;kty="...";...
+    # Parses structured header: sig=hwk;crv="Ed25519";kty="OKP";x="..."
     if not sig_key_header:
         return {"kty": "OKP", "crv": "Ed25519", "x": "dummy_client_key"}
 
     header_str = sig_key_header.decode("utf-8") if isinstance(
         sig_key_header, bytes) else sig_key_header
-    params = {}
-    for match in re.finditer(r'([a-zA-Z0-9_-]+)="([^"]*)"', header_str):
-        params[match.group(1)] = match.group(2)
+    kty_match = re.search(r'kty="?([^";,\s]+)"?', header_str)
+    crv_match = re.search(r'crv="?([^";,\s]+)"?', header_str)
+    x_match = re.search(r'x="?([^";,\s]+)"?', header_str)
 
-    kty = params.get("kty", "OKP")
-    if kty == "RSA":
-        jwk = {"kty": "RSA", "n": params.get("n", ""), "e": params.get("e", "")}
-    elif kty == "EC":
-        jwk = {
-            "kty": "EC",
-            "crv": params.get("crv", "P-256"),
-            "x": params.get("x", ""),
-            "y": params.get("y", ""),
-        }
-    elif kty == "AKP":
-        jwk = {
-            "kty": "AKP",
-            "alg": params.get("alg", ""),
-            "pub": params.get("pub", ""),
-        }
-    else:
-        jwk = {
-            "kty": kty,
-            "crv": params.get("crv", "Ed25519"),
-            "x": params.get("x", "dummy_client_key"),
-        }
-    if "alg" in params:
-        jwk["alg"] = params["alg"]
-    return jwk
+    return {
+        "kty": kty_match.group(1) if kty_match else "OKP",
+        "crv": crv_match.group(1) if crv_match else "Ed25519",
+        "x": x_match.group(1) if x_match else "dummy_client_key"
+    }
 
 
 def main(request, response):
@@ -81,9 +61,9 @@ def main(request, response):
         sig_key_header = request.headers.get(b"Signature-Key")
         client_jwk = extract_client_key(sig_key_header)
 
-        # The issuer identifier carries no port, whichever port this request
-        # happened to arrive on.
-        issuer = f"https://{request.url_parts.hostname}"
+        host = request.url_parts.hostname
+        port = request.url_parts.port
+        issuer = f"https://{host}:{port}" if port else f"https://{host}"
 
         email = "john_doe@idp.example"
         try:

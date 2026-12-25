@@ -9,7 +9,7 @@ from marionette_harness import MarionetteTestCase
 
 class TestExecuteIsolationContent(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestExecuteIsolationContent, self).setUp()
         self.content = True
 
     def test_execute_async_isolate(self):
@@ -39,6 +39,6 @@ class TestExecuteIsolationContent(MarionetteTestCase):
 
 class TestExecuteIsolationChrome(TestExecuteIsolationContent):
     def setUp(self):
-        super().setUp()
+        super(TestExecuteIsolationChrome, self).setUp()
         self.marionette.set_context("chrome")
         self.content = False

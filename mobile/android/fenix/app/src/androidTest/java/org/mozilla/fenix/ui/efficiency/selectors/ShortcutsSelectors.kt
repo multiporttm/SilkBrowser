@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.ui.efficiency.selectors
 
-import org.mozilla.fenix.shortcut.AddToHomeScreenDialogTestTags
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
 import org.mozilla.fenix.ui.efficiency.helpers.SelectorContainer
 import org.mozilla.fenix.ui.efficiency.helpers.SelectorGroup
@@ -17,8 +16,8 @@ object ShortcutsSelectors : SelectorContainer {
 
     val SHORTCUTS_DIALOG_ADD_BUTTON =
         Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_COMPOSE_TAG,
-            value = AddToHomeScreenDialogTestTags.ADD_BUTTON,
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RES_ID,
+            value = "add_button",
             description = "Shortcuts dialog add button",
             groups = setOf(Group.SHORTCUTS_DIALOG),
         )

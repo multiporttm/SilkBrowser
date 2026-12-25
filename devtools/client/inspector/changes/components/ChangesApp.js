@@ -53,9 +53,9 @@ class ChangesApp extends PureComponent {
           e.stopPropagation();
           this.props.onCopyAllChanges();
         },
-        title: getStr("changes-copy-all-changes-button-title"),
+        title: getStr("changes.contextmenu.copyAllChangesDescription"),
       },
-      getStr("changes-copy-all-changes-button")
+      getStr("changes.contextmenu.copyAllChanges")
     );
 
     return dom.div({ className: "changes__toolbar" }, button);
@@ -69,9 +69,9 @@ class ChangesApp extends PureComponent {
           e.stopPropagation();
           this.props.onCopyRule(ruleId);
         },
-        title: getStr("changes-copy-rule-button-title"),
+        title: getStr("changes.contextmenu.copyRuleDescription"),
       },
-      getStr("changes-copy-rule-button")
+      getStr("changes.contextmenu.copyRule")
     );
   }
 
@@ -203,15 +203,15 @@ class ChangesApp extends PureComponent {
         className: "inspector-badge",
         title: href,
       },
-      getStr("changes-iframe-label")
+      getStr("changes.iframeLabel")
     );
   }
 
   renderEmptyState() {
     return dom.div(
       { className: "devtools-sidepanel-no-result" },
-      dom.p({}, getStr("changes-no-changes")),
-      dom.p({}, getStr("changes-no-changes-description"))
+      dom.p({}, getStr("changes.noChanges")),
+      dom.p({}, getStr("changes.noChangesDescription"))
     );
   }
 

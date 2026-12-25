@@ -10,7 +10,6 @@
 #include "mozilla/Attributes.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/Maybe.h"
-#include "mozilla/intl/FluentArg.h"
 #include "nsCOMPtr.h"
 #include "nsILoadInfo.h"
 #include "nsIURI.h"
@@ -27,16 +26,14 @@ class Document;
 
 /* =============== Logging =================== */
 
-void CSP_LogLocalizedStr(const nsACString& aL10nId,
-                         const nsTArray<mozilla::intl::FluentArg>& aArgs,
+void CSP_LogLocalizedStr(const char* aName, const nsTArray<nsString>& aParams,
                          const nsACString& aSourceName,
                          const nsAString& aSourceLine, uint32_t aLineNumber,
                          uint32_t aColumnNumber, uint32_t aFlags,
                          const nsACString& aCategory, uint64_t aInnerWindowID,
                          bool aFromPrivateWindow);
 
-void CSP_GetLocalizedStr(const nsACString& aL10nId,
-                         const nsTArray<mozilla::intl::FluentArg>& aArgs,
+void CSP_GetLocalizedStr(const char* aName, const nsTArray<nsString>& aParams,
                          nsAString& outResult);
 
 void CSP_LogStrMessage(const nsAString& aMsg);
@@ -111,17 +108,17 @@ inline const char* CSP_CSPDirectiveToString(CSPDirective aDir) {
 
 CSPDirective CSP_StringToCSPDirective(const nsAString& aDir);
 
-#define FOR_EACH_CSP_KEYWORD(MACRO)                     \
-  MACRO(CSP_SELF, "'self'")                             \
-  MACRO(CSP_UNSAFE_INLINE, "'unsafe-inline'")           \
-  MACRO(CSP_UNSAFE_EVAL, "'unsafe-eval'")               \
-  MACRO(CSP_UNSAFE_HASHES, "'unsafe-hashes'")           \
-  MACRO(CSP_NONE, "'none'")                             \
-  MACRO(CSP_REPORT_SAMPLE, "'report-sample'")           \
-  MACRO(CSP_STRICT_DYNAMIC, "'strict-dynamic'")         \
-  MACRO(CSP_STRICT_DYNAMIC_URL, "'strict-dynamic-url'") \
-  MACRO(CSP_WASM_UNSAFE_EVAL, "'wasm-unsafe-eval'")     \
-  MACRO(CSP_ALLOW_DUPLICATES, "'allow-duplicates'")     \
+#define FOR_EACH_CSP_KEYWORD(MACRO)                 \
+  MACRO(CSP_SELF, "'self'")                         \
+  MACRO(CSP_UNSAFE_INLINE, "'unsafe-inline'")       \
+  MACRO(CSP_UNSAFE_EVAL, "'unsafe-eval'")           \
+  MACRO(CSP_UNSAFE_HASHES, "'unsafe-hashes'")       \
+  MACRO(CSP_NONE, "'none'")                         \
+  MACRO(CSP_NONCE, "'nonce-")                       \
+  MACRO(CSP_REPORT_SAMPLE, "'report-sample'")       \
+  MACRO(CSP_STRICT_DYNAMIC, "'strict-dynamic'")     \
+  MACRO(CSP_WASM_UNSAFE_EVAL, "'wasm-unsafe-eval'") \
+  MACRO(CSP_ALLOW_DUPLICATES, "'allow-duplicates'") \
   MACRO(CSP_TRUSTED_TYPES_EVAL, "'trusted-types-eval'")
 
 enum CSPKeyword {
@@ -131,7 +128,12 @@ enum CSPKeyword {
 
   // CSP_LAST_KEYWORD_VALUE always needs to be the last element in the enum
   // because we use it to calculate the size for the char* array.
-  CSP_LAST_KEYWORD_VALUE
+  CSP_LAST_KEYWORD_VALUE,
+
+  // Putting CSP_HASH after the delimitor, because CSP_HASH is not a valid
+  // keyword (hash uses e.g. sha256, sha512) but we use CSP_HASH internally
+  // to identify allowed hashes in ::allows.
+  CSP_HASH
 };
 
 // The keywords, in UTF-8 form.
@@ -230,6 +232,7 @@ class nsCSPBaseSrc {
 
   virtual bool permits(nsIURI* aUri, bool aWasRedirected, bool aReportOnly,
                        bool aUpgradeInsecure) const;
+  virtual bool allows(enum CSPKeyword aKeyword) const;
   virtual bool visit(nsCSPSrcVisitor* aVisitor) const = 0;
   virtual void toString(nsAString& outStr) const = 0;
 
@@ -302,9 +305,7 @@ class nsCSPHostSrc : public nsCSPBaseSrc {
   nsString mScheme;
   nsString mHost;
   nsString mPort;
-  // Preserve the original spelling for serialization.
   nsString mPath;
-  nsString mDecodedPath;
   mutable bool mGeneratedFromSelfKeyword;
   mutable bool mIsUniqueOrigin;
   mutable bool mWithinFrameAncstorsDir;
@@ -317,6 +318,7 @@ class nsCSPKeywordSrc : public nsCSPBaseSrc {
   explicit nsCSPKeywordSrc(CSPKeyword aKeyword);
   virtual ~nsCSPKeywordSrc();
 
+  bool allows(enum CSPKeyword aKeyword) const override;
   bool visit(nsCSPSrcVisitor* aVisitor) const override;
   void toString(nsAString& outStr) const override;
 
@@ -344,6 +346,9 @@ class nsCSPNonceSrc : public nsCSPBaseSrc {
   explicit nsCSPNonceSrc(const nsAString& aNonce);
   virtual ~nsCSPNonceSrc();
 
+  // Nonce matching happens in nsCSPDirective::allowsByNonce(), rather than in
+  // allows().
+  bool allows(enum CSPKeyword aKeyword) const override { return false; }
   bool visit(nsCSPSrcVisitor* aVisitor) const override;
   void toString(nsAString& outStr) const override;
 
@@ -410,6 +415,9 @@ class nsCSPHashSrc final : public nsCSPHashSrcBase {
   nsCSPHashSrc(const nsAString& aAlgorithm, const nsAString& aHash)
       : nsCSPHashSrcBase(aAlgorithm, aHash) {}
 
+  // Hash matching happens in nsCSPDirective::allowsByHash(), rather than in
+  // allows().
+  bool allows(enum CSPKeyword aKeyword) const override { return false; }
   bool visit(nsCSPSrcVisitor* aVisitor) const override;
 
   bool isHash() const final { return true; }
@@ -428,6 +436,7 @@ class nsCSPUrlHashSrc final : public nsCSPHashSrcBase {
   nsCSPUrlHashSrc(const nsAString& aAlgorithm, const nsAString& aHash)
       : nsCSPHashSrcBase(aAlgorithm, aHash) {}
 
+  bool allows(enum CSPKeyword aKeyword) const override { return false; }
   bool visit(nsCSPSrcVisitor* aVisitor) const override;
 
   bool isUrlHash() const final { return true; }
@@ -548,15 +557,9 @@ class nsCSPDirective {
   explicit nsCSPDirective(CSPDirective aDirective);
   virtual ~nsCSPDirective();
 
-  // aOriginalURIIfRedirect is the URI the request started out with if it was
-  // redirected, null otherwise.
-  //
-  // TODO: Go back to a "was redirected" flag once url hashes match the URL
-  // string a request was made with, which doesn't change on redirects. See
-  // bug 2087026.
   virtual bool permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo,
-                       nsIURI* aUri, nsIURI* aOriginalURIIfRedirect,
-                       bool aReportOnly, bool aUpgradeInsecure) const;
+                       nsIURI* aUri, bool aWasRedirected, bool aReportOnly,
+                       bool aUpgradeInsecure) const;
   virtual bool allows(enum CSPKeyword aKeyword) const;
   // Whether a nonce-source expression allows an element with the nonce aNonce.
   bool allowsByNonce(const nsAString& aNonce) const;
@@ -686,7 +689,7 @@ class nsBlockAllMixedContentDirective : public nsCSPDirective {
   ~nsBlockAllMixedContentDirective();
 
   bool permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo, nsIURI* aUri,
-               nsIURI* aOriginalURIIfRedirect, bool aReportOnly,
+               bool aWasRedirected, bool aReportOnly,
                bool aUpgradeInsecure) const override {
     return false;
   }
@@ -741,7 +744,7 @@ class nsUpgradeInsecureDirective : public nsCSPDirective {
   ~nsUpgradeInsecureDirective();
 
   bool permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo, nsIURI* aUri,
-               nsIURI* aOriginalURIIfRedirect, bool aReportOnly,
+               bool aWasRedirected, bool aReportOnly,
                bool aUpgradeInsecure) const override {
     return false;
   }
@@ -767,8 +770,8 @@ class nsCSPPolicy {
   virtual ~nsCSPPolicy();
 
   bool permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo, nsIURI* aUri,
-               nsIURI* aOriginalURIIfRedirect, bool aSpecific,
-               bool aUpgradeInsecure, nsAString& outViolatedDirective,
+               bool aWasRedirected, bool aSpecific, bool aUpgradeInsecure,
+               nsAString& outViolatedDirective,
                nsAString& outViolatedDirectiveString) const;
   bool allows(CSPDirective aDirective, enum CSPKeyword aKeyword) const;
   bool allowsByNonce(CSPDirective aDirective, const nsAString& aNonce) const;

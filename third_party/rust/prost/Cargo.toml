@@ -11,9 +11,9 @@
 
 [package]
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.71.1"
 name = "prost"
-version = "0.14.6"
+version = "0.13.5"
 authors = [
     "Dan Burkert <dan@danburkert.com>",
     "Lucio Franco <luciofranco14@gmail.com>",
@@ -43,6 +43,7 @@ default = [
 ]
 derive = ["dep:prost-derive"]
 no-recursion-limit = []
+prost-derive = ["derive"]
 std = []
 
 [lib]
@@ -60,15 +61,15 @@ version = "1"
 default-features = false
 
 [dependencies.prost-derive]
-version = "0.14.6"
+version = "0.13.5"
 optional = true
 
 [dev-dependencies.criterion]
-version = "0.8"
+version = "0.5"
 default-features = false
 
 [dev-dependencies.proptest]
 version = "1"
 
 [dev-dependencies.rand]
-version = "0.10"
+version = "0.9"

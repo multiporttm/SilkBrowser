@@ -10,8 +10,7 @@
 
 #include "include/core/SkSpan.h"
 #include "include/core/SkTypes.h"
-#include "include/private/SkTArray.h"
-#include "src/partition_alloc/raw_ptr.h"
+#include "include/private/base/SkTArray.h"
 #include "src/sksl/SkSLIntrinsicList.h"
 #include "src/sksl/SkSLModule.h"
 #include "src/sksl/ir/SkSLIRNode.h"
@@ -27,10 +26,10 @@ namespace SkSL {
 class Context;
 class ExpressionArray;
 class FunctionDefinition;
+struct Modifiers;
 class Position;
 class Type;
 class Variable;
-struct Modifiers;
 
 /**
  * A function declaration (not a definition -- does not contain a body).
@@ -156,10 +155,10 @@ public:
                              const Type** outReturnType) const;
 
 private:
-    raw_ptr<const FunctionDefinition, DanglingUntriaged> fDefinition;
-    raw_ptr<FunctionDeclaration, DanglingUntriaged> fNextOverload = nullptr;
+    const FunctionDefinition* fDefinition;
+    FunctionDeclaration* fNextOverload = nullptr;
     skia_private::TArray<Variable*> fParameters;
-    raw_ptr<const Type, DanglingUntriaged> fReturnType = nullptr;
+    const Type* fReturnType = nullptr;
     ModifierFlags fModifierFlags;
     mutable IntrinsicKind fIntrinsicKind = kNotIntrinsic;
     ModuleType fModuleType = ModuleType::unknown;

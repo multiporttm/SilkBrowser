@@ -4,18 +4,17 @@
 
 package mozilla.components.feature.listentopage.playback
 
-import android.app.ActivityManager
 import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
+import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.PluralsRes
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.core.app.ServiceCompat
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -29,7 +28,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import mozilla.components.feature.listentopage.ListenAction
+import mozilla.components.feature.listentopage.PlaybackSpeed
 import mozilla.components.feature.listentopage.R
 import mozilla.components.feature.listentopage.facts.ListenToPageFacts
 import mozilla.components.feature.listentopage.facts.emitMediaControlFact
@@ -37,8 +36,6 @@ import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.ui.icons.R as iconsR
 
 /**
- * Public abstract class that apps subclass. Subclass supplies the store and must be declared in the app's manifest.
- *
  * Owns the [ListenPlayer] that reads an article out loud.
  *
  * The service owns the player, and no caller does, because the audio has to keep playing when the app is not on screen.
@@ -48,18 +45,7 @@ import mozilla.components.ui.icons.R as iconsR
  * through the session. That is why [ListenPlaybackController] is the only way in: driving the player directly loses
  * both the notification and the background audio, and it fails silently.
  */
-class ListenMediaSessionService : MediaSessionService() {
-
-    companion object {
-        /**
-         * Receives what the user asked for through the notification, such as a new speed, for the app to act on.
-         *
-         * Set by the app when it builds its store. It is read on every request rather than when the service is created,
-         * so a service started before it was set picks it up. Until then, requests are dropped. It outlives the
-         * service, and only goes away with the process.
-         */
-        @Volatile var onAction: ((ListenAction) -> Unit)? = null
-    }
+internal class ListenMediaSessionService : MediaSessionService() {
 
     private val logger = Logger("ListenMediaSessionService")
 
@@ -74,14 +60,7 @@ class ListenMediaSessionService : MediaSessionService() {
 
         val player = ListenPlayer(this)
         listenPlayer = player
-        val session =
-            listenMediaSession(
-                context = this,
-                player = player.exoPlayer,
-                onAction = {
-                    onAction?.invoke(it) ?: logger.warn("User action $it was triggered when onAction was null")
-                },
-            )
+        val session = listenMediaSession(this, player.exoPlayer)
         sessionPlayer = session.player as SessionPlayer
         mediaSession = session
         player.exoPlayer.addListener(
@@ -128,40 +107,9 @@ class ListenMediaSessionService : MediaSessionService() {
 
     @OptIn(UnstableApi::class)
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val isExcludedFromRecents =
-            rootIntent != null && (rootIntent.flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS) != 0
-        // Keep reading if a browser task remains open, i.e. the removed task was not the browser task
-        val shouldKeepReading = isPlaybackOngoing && (isExcludedFromRecents || isBrowserTaskOpen())
-        if (!shouldKeepReading) {
+        if (!(rootIntent.isExcludedFromRecents() && isPlaybackOngoing)) {
             endPlayback()
         }
-    }
-
-    private fun isBrowserTaskOpen(): Boolean {
-        val browserActivities = browserActivities()
-        return browserActivities.isNotEmpty() &&
-            getSystemService(ActivityManager::class.java).appTasks.any {
-                val baseActivity =
-                    try {
-                        it.taskInfo?.baseActivity
-                    } catch (_: IllegalArgumentException) {
-                        // The task was removed after the list was read
-                        null
-                    }
-                baseActivity in browserActivities
-            }
-    }
-
-    /** The launcher entry and, when it is an alias, the activity it targets. A task can report either one. */
-    private fun browserActivities(): Set<ComponentName> {
-        val launcher = packageManager.getLaunchIntentForPackage(packageName)?.component ?: return emptySet()
-        val targetActivity =
-            try {
-                packageManager.getActivityInfo(launcher, 0).targetActivity
-            } catch (_: PackageManager.NameNotFoundException) {
-                null
-            }
-        return setOfNotNull(launcher, targetActivity?.let { ComponentName(launcher.packageName, it) })
     }
 
     /**
@@ -227,7 +175,7 @@ class ListenMediaSessionService : MediaSessionService() {
 
 /** The session the notification, the lock screen and [ListenPlaybackController] reach [player] through */
 @OptIn(UnstableApi::class)
-internal fun listenMediaSession(context: Context, player: Player, onAction: (ListenAction) -> Unit): MediaSession {
+internal fun listenMediaSession(context: Context, player: Player): MediaSession {
     var session: MediaSession? = null
     val sessionPlayer =
         SessionPlayer(player) { positionMs ->
@@ -239,7 +187,7 @@ internal fun listenMediaSession(context: Context, player: Player, onAction: (Lis
 
     return MediaSession.Builder(context, sessionPlayer)
         .setMediaButtonPreferences(notificationControls(context.resources, PlaybackSpeed.Default))
-        .setCallback(ListenSessionCallback(sessionPlayer, context.packageName, onAction))
+        .setCallback(ListenSessionCallback(sessionPlayer, context.packageName))
         .build()
         .also { session = it }
 }
@@ -253,7 +201,6 @@ internal fun listenMediaSession(context: Context, player: Player, onAction: (Lis
 internal class ListenSessionCallback(
     private val sessionPlayer: SessionPlayer,
     private val ownPackage: String,
-    private val onAction: (ListenAction) -> Unit,
 ) : MediaSession.Callback {
 
     @OptIn(UnstableApi::class)
@@ -262,27 +209,17 @@ internal class ListenSessionCallback(
         controller: MediaSession.ControllerInfo,
     ): MediaSession.ConnectionResult {
         val granted = MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller).build()
-        val sessionCommands = granted.availableSessionCommands.buildUpon()
-
-        // Prevent command STOP to be sent from the notification, which puts player into the Idle state (Bug 2084728)
-        val playerCommands =
-            if (session.isMediaNotificationController(controller)) {
-                granted.availablePlayerCommands.buildUpon().remove(Player.COMMAND_STOP).build()
-            } else {
-                granted.availablePlayerCommands
-            }
-
-        sessionCommands.add(SessionCommand(ACTION_CYCLE_SPEED, Bundle.EMPTY))
+        val commands = granted.availableSessionCommands.buildUpon()
+        commands.add(SessionCommand(ACTION_CYCLE_SPEED, Bundle.EMPTY))
         if (controller.packageName == ownPackage) {
-            sessionCommands.add(SessionCommand(COMMAND_SET_SESSION_ACTIVITY, Bundle.EMPTY))
-            sessionCommands.add(SessionCommand(COMMAND_SET_ARTICLE_DURATION, Bundle.EMPTY))
-            sessionCommands.add(SessionCommand(COMMAND_STOP_AND_BUFFER_AT, Bundle.EMPTY))
-            sessionCommands.add(SessionCommand(COMMAND_FINISH_AT, Bundle.EMPTY))
+            commands.add(SessionCommand(COMMAND_SET_SESSION_ACTIVITY, Bundle.EMPTY))
+            commands.add(SessionCommand(COMMAND_SET_ARTICLE_DURATION, Bundle.EMPTY))
+            commands.add(SessionCommand(COMMAND_STOP_AND_BUFFER_AT, Bundle.EMPTY))
+            commands.add(SessionCommand(COMMAND_FINISH_AT, Bundle.EMPTY))
         }
 
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-            .setAvailableSessionCommands(sessionCommands.build())
-            .setAvailablePlayerCommands(playerCommands)
+            .setAvailableSessionCommands(commands.build())
             .build()
     }
 
@@ -296,7 +233,8 @@ internal class ListenSessionCallback(
         when (customCommand.customAction) {
             ACTION_CYCLE_SPEED -> {
                 val speed = session.player.nextSpeed()
-                onAction(ListenAction.User.Controls.PlaybackSpeedSelected(speed, ListenAction.UiSource.Notification))
+                session.player.setPlaybackSpeed(speed.multiplier)
+                emitMediaControlFact(ListenToPageFacts.Items.SPEED_SELECTED, speed.multiplier.toString())
             }
             COMMAND_SET_SESSION_ACTIVITY -> session.setSessionActivity(args.sessionActivity())
             COMMAND_SET_ARTICLE_DURATION -> sessionPlayer.setArticleDuration(args.getLong(KEY_DURATION_MS))
@@ -383,6 +321,35 @@ private fun speedControl(resources: Resources, speed: PlaybackSpeed): CommandBut
         .setDisplayName(resources.getString(speed.contentDescription))
         .build()
 
+/** What a screen reader says for this step. */
+@get:StringRes
+internal val PlaybackSpeed.contentDescription: Int
+    get() =
+        when (this) {
+            PlaybackSpeed.X0_25 -> R.string.mozac_feature_listentopage_notification_playback_speed_0_25
+            PlaybackSpeed.X0_5 -> R.string.mozac_feature_listentopage_notification_playback_speed_0_5
+            PlaybackSpeed.X0_75 -> R.string.mozac_feature_listentopage_notification_playback_speed_0_75
+            PlaybackSpeed.X1 -> R.string.mozac_feature_listentopage_notification_playback_speed_1
+            PlaybackSpeed.X1_25 -> R.string.mozac_feature_listentopage_notification_playback_speed_1_25
+            PlaybackSpeed.X1_5 -> R.string.mozac_feature_listentopage_notification_playback_speed_1_5
+            PlaybackSpeed.X1_75 -> R.string.mozac_feature_listentopage_notification_playback_speed_1_75
+            PlaybackSpeed.X2 -> R.string.mozac_feature_listentopage_notification_playback_speed_2
+        }
+
+@get:DrawableRes
+internal val PlaybackSpeed.icon: Int
+    get() =
+        when (this) {
+            PlaybackSpeed.X0_25 -> iconsR.drawable.mozac_ic_playback_speed_0_2x_24
+            PlaybackSpeed.X0_5 -> iconsR.drawable.mozac_ic_playback_speed_0_5x_24
+            PlaybackSpeed.X0_75 -> iconsR.drawable.mozac_ic_playback_speed_0_7x_24
+            PlaybackSpeed.X1 -> iconsR.drawable.mozac_ic_playback_speed_1x_24
+            PlaybackSpeed.X1_25 -> iconsR.drawable.mozac_ic_playback_speed_1_2x_24
+            PlaybackSpeed.X1_5 -> iconsR.drawable.mozac_ic_playback_speed_1_5x_24
+            PlaybackSpeed.X1_75 -> iconsR.drawable.mozac_ic_playback_speed_1_7x_24
+            PlaybackSpeed.X2 -> iconsR.drawable.mozac_ic_playback_speed_2x_24
+        }
+
 private fun secondsLabel(resources: Resources, @PluralsRes label: Int, incrementMs: Long): String {
     val seconds = (incrementMs / MS_PER_SECOND).toInt()
 
@@ -399,3 +366,6 @@ internal const val LISTEN_NOTIFICATION_ID = 1001
 @OptIn(UnstableApi::class)
 internal fun Intent.isNotificationDismissal(): Boolean =
     getBooleanExtra(MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)
+
+internal fun Intent?.isExcludedFromRecents(): Boolean =
+    this != null && (flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS) != 0

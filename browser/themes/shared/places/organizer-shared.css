@@ -8,8 +8,8 @@
 
 #contentView,
 #placesList {
-  min-width: var(--size-layout-xsmall);
-  min-height: var(--size-layout-xsmall);
+  min-width: 100px;
+  min-height: 100px;
 }
 
 #placesView,
@@ -86,8 +86,8 @@
 
 #placesMenu > menu::after {
   display: flex;
-  width: var(--icon-size-xsmall);
-  height: var(--icon-size-xsmall);
+  width: 12px;
+  height: 12px;
   margin-inline-start: 2px;
   content: url("chrome://global/skin/icons/arrow-down-12.svg");
   -moz-context-properties: fill;

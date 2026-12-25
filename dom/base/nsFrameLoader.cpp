@@ -49,9 +49,7 @@
 #include "mozilla/dom/FrameCrashedEvent.h"
 #include "mozilla/dom/FrameLoaderBinding.h"
 #include "mozilla/dom/HTMLBodyElement.h"
-#include "mozilla/dom/HTMLEmbedElement.h"
 #include "mozilla/dom/HTMLIFrameElement.h"
-#include "mozilla/dom/HTMLObjectElement.h"
 #include "mozilla/dom/InProcessChild.h"
 #include "mozilla/dom/MozFrameLoaderOwnerBinding.h"
 #include "mozilla/dom/PBackgroundSessionStorageCache.h"
@@ -487,33 +485,6 @@ void nsFrameLoader::LoadFrame(bool aOriginalSrc,
     return;
   }
 
-  if (mOwnerContent->OwnerDoc()->IsStaticDocument()) {
-    return;
-  }
-
-  nsCOMPtr<nsIURI> uri;
-  nsCOMPtr<nsIPrincipal> principal;
-  nsCOMPtr<nsIPolicyContainer> policyContainer;
-  nsresult rv = ResolveFrameSrc(getter_AddRefs(uri), getter_AddRefs(principal),
-                                getter_AddRefs(policyContainer));
-  if (NS_SUCCEEDED(rv)) {
-    if (!uri) {
-      return;
-    }
-    rv = LoadURI(uri, principal, policyContainer, aOriginalSrc,
-                 aShouldCheckForRecursion);
-  }
-
-  if (NS_FAILED(rv)) {
-    FireErrorEvent();
-  }
-}
-
-nsresult nsFrameLoader::ResolveFrameSrc(nsIURI** aURI,
-                                        nsIPrincipal** aTriggeringPrincipal,
-                                        nsIPolicyContainer** aPolicyContainer) {
-  *aURI = nullptr;
-
   nsAutoString src;
   nsCOMPtr<nsIPrincipal> principal;
   nsCOMPtr<nsIPolicyContainer> policyContainer;
@@ -535,7 +506,7 @@ nsresult nsFrameLoader::ResolveFrameSrc(nsIURI** aURI,
       // starting a load if no 'src' attribute is given (or it's empty).
       if (mOwnerContent->IsXULElement() &&
           mOwnerContent->GetBoolAttr(nsGkAtoms::nodefaultsrc)) {
-        return NS_OK;
+        return;
       }
       src.AssignLiteral("about:blank");
       principal = mOwnerContent->NodePrincipal();
@@ -543,12 +514,17 @@ nsresult nsFrameLoader::ResolveFrameSrc(nsIURI** aURI,
     }
   }
 
+  Document* doc = mOwnerContent->OwnerDoc();
+  if (doc->IsStaticDocument()) {
+    return;
+  }
+
   // If we are being loaded by a lazy loaded iframe, use its base URI first
   // instead of the current base URI.
   auto* lazyBaseURI = GetLazyLoadFrameResumptionState().mBaseURI.get();
   nsIURI* baseURI = lazyBaseURI ? lazyBaseURI : mOwnerContent->GetBaseURI();
 
-  auto encoding = mOwnerContent->OwnerDoc()->GetDocumentCharacterSet();
+  auto encoding = doc->GetDocumentCharacterSet();
 
   nsCOMPtr<nsIURI> uri;
   nsresult rv = NS_NewURI(getter_AddRefs(uri), src, encoding, baseURI);
@@ -558,14 +534,14 @@ nsresult nsFrameLoader::ResolveFrameSrc(nsIURI** aURI,
     rv = NS_NewURI(getter_AddRefs(uri), u"about:blank"_ns, encoding, baseURI);
   }
 
-  if (NS_FAILED(rv)) {
-    return rv;
+  if (NS_SUCCEEDED(rv)) {
+    rv = LoadURI(uri, principal, policyContainer, aOriginalSrc,
+                 aShouldCheckForRecursion);
   }
 
-  uri.forget(aURI);
-  principal.forget(aTriggeringPrincipal);
-  policyContainer.forget(aPolicyContainer);
-  return NS_OK;
+  if (NS_FAILED(rv)) {
+    FireErrorEvent();
+  }
 }
 
 void nsFrameLoader::ConfigRemoteProcess(const RemoteType& aRemoteType,
@@ -3134,15 +3110,6 @@ void nsFrameLoader::AttributeChanged(mozilla::dom::Element* aElement,
     return;
   }
 
-  // A frame loader in the BFCache still observes its owner element, but it
-  // mustn't update the owner's primary state.
-  if (RefPtr<nsFrameLoaderOwner> owner = do_QueryObject(mOwnerContent)) {
-    RefPtr<nsFrameLoader> currentFrameLoader = owner->GetFrameLoader();
-    if (currentFrameLoader != this) {
-      return;
-    }
-  }
-
   // Note: This logic duplicates a lot of logic in
   // MaybeCreateDocshell.  We should fix that.
 
@@ -3811,29 +3778,6 @@ void nsFrameLoader::MaybeNotifyCrashed(BrowsingContext* aBrowsingContext,
                                     nullptr);
 }
 
-already_AddRefed<nsIURI> nsFrameLoader::GetCreationURI() {
-  if (mOpenWindowInfo) {
-    return do_AddRef(mOpenWindowInfo->CreationURI());
-  }
-  if (mURIToLoad) {
-    return do_AddRef(mURIToLoad);
-  }
-
-  nsCOMPtr<nsIURI> uri;
-  if (auto* object = HTMLObjectElement::FromNode(*mOwnerContent)) {
-    uri = object->GetSrcURI();
-  } else if (auto* embed = HTMLEmbedElement::FromNode(*mOwnerContent)) {
-    uri = embed->GetSrcURI();
-  } else if (mOwnerContent->IsHTMLElement(nsGkAtoms::iframe)) {
-    // Lazy iframes attach before LoadFrame resolves their source.
-    nsCOMPtr<nsIPrincipal> principal;
-    nsCOMPtr<nsIPolicyContainer> policyContainer;
-    (void)ResolveFrameSrc(getter_AddRefs(uri), getter_AddRefs(principal),
-                          getter_AddRefs(policyContainer));
-  }
-  return uri.forget();
-}
-
 bool nsFrameLoader::EnsureBrowsingContextAttached() {
   nsresult rv;
 
@@ -3904,8 +3848,7 @@ bool nsFrameLoader::EnsureBrowsingContextAttached() {
   NS_ENSURE_SUCCESS(rv, false);
 
   // Finish attaching.
-  nsCOMPtr<nsIURI> creationURI = GetCreationURI();
-  mPendingBrowsingContext->EnsureAttached(creationURI);
+  mPendingBrowsingContext->EnsureAttached();
   return true;
 }
 

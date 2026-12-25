@@ -69,6 +69,8 @@ inline bool WindowSizeSanityCheck(int32_t aWidth, int32_t aHeight) {
   return true;
 }
 
+inline DebugFlags NewDebugFlags(uint32_t aFlags) { return {aFlags}; }
+
 inline Maybe<wr::ImageFormat> SurfaceFormatToImageFormat(
     gfx::SurfaceFormat aFormat) {
   switch (aFormat) {
@@ -102,45 +104,48 @@ inline OpacityType ToOpacityType(gfx::SurfaceFormat aFormat) {
                                 : OpacityType::HasAlphaChannel;
 }
 
-inline Maybe<gfx::SurfaceFormat> ImageFormatToSurfaceFormat(
-    ImageFormat aFormat) {
+inline gfx::SurfaceFormat ImageFormatToSurfaceFormat(ImageFormat aFormat) {
   switch (aFormat) {
     case ImageFormat::RGBA8:
-      return Some(gfx::SurfaceFormat::R8G8B8A8);
+      return gfx::SurfaceFormat::R8G8B8A8;
     case ImageFormat::BGRA8:
-      return Some(gfx::SurfaceFormat::B8G8R8A8);
+      return gfx::SurfaceFormat::B8G8R8A8;
     case ImageFormat::R8:
-      return Some(gfx::SurfaceFormat::A8);
+      return gfx::SurfaceFormat::A8;
     case ImageFormat::R16:
-      return Some(gfx::SurfaceFormat::A16);
+      return gfx::SurfaceFormat::A16;
     case ImageFormat::RG8:
-      return Some(gfx::SurfaceFormat::R8G8);
+      return gfx::SurfaceFormat::R8G8;
     case ImageFormat::RG16:
-      return Some(gfx::SurfaceFormat::R16G16);
+      return gfx::SurfaceFormat::R16G16;
     default:
-      return Nothing();
+      return gfx::SurfaceFormat::UNKNOWN;
   }
 }
 
 struct ImageDescriptor : public WrImageDescriptor {
   ImageDescriptor() = delete;
   ImageDescriptor(const gfx::IntSize& aSize, ImageFormat aFormat,
-                  OpacityType aOpacityType) {
+                  OpacityType aOpacityType,
+                  bool aPreferCompositorSurface = false) {
     format = aFormat;
     width = aSize.width;
     height = aSize.height;
     stride = 0;
     opacity = aOpacityType;
+    prefer_compositor_surface = aPreferCompositorSurface;
     is_drm_source = false;
   }
 
   ImageDescriptor(const gfx::IntSize& aSize, int32_t aByteStride,
-                  ImageFormat aFormat, OpacityType aOpacityType) {
+                  ImageFormat aFormat, OpacityType aOpacityType,
+                  bool aPreferCompositorSurface = false) {
     format = aFormat;
     width = aSize.width;
     height = aSize.height;
     stride = aByteStride;
     opacity = aOpacityType;
+    prefer_compositor_surface = aPreferCompositorSurface;
     is_drm_source = false;
   }
 };
@@ -173,10 +178,24 @@ inline uint64_t AsUint64(const FontKey& aId) {
          static_cast<uint64_t>(aId.mHandle);
 }
 
+inline FontKey AsFontKey(const uint64_t& aId) {
+  FontKey fontKey;
+  fontKey.mNamespace.mHandle = aId >> 32;
+  fontKey.mHandle = aId;
+  return fontKey;
+}
+
 // Whenever possible, use wr::FontInstanceKey instead of manipulating uint64_t.
 inline uint64_t AsUint64(const FontInstanceKey& aId) {
   return (static_cast<uint64_t>(aId.mNamespace.mHandle) << 32) +
          static_cast<uint64_t>(aId.mHandle);
+}
+
+inline FontInstanceKey AsFontInstanceKey(const uint64_t& aId) {
+  FontInstanceKey instanceKey;
+  instanceKey.mNamespace.mHandle = aId >> 32;
+  instanceKey.mHandle = aId;
+  return instanceKey;
 }
 
 // Whenever possible, use wr::PipelineId instead of manipulating uint64_t.
@@ -342,6 +361,21 @@ static inline wr::LayoutRect ToLayoutRect(
   return ToLayoutRect(IntRectToRect(rect));
 }
 
+static inline wr::LayoutRect IntersectLayoutRect(const wr::LayoutRect& aRect,
+                                                 const wr::LayoutRect& aOther) {
+  wr::LayoutRect r;
+  r.min.x = std::max(aRect.min.x, aOther.min.x);
+  r.min.y = std::max(aRect.min.y, aOther.min.y);
+  r.max.x = std::min(aRect.max.x, aOther.max.x);
+  r.max.y = std::min(aRect.max.y, aOther.max.y);
+
+  if (r.max.x < r.min.x || r.max.y < r.min.y) {
+    r.max.x = r.min.x;
+    r.max.y = r.min.y;
+  }
+  return r;
+}
+
 static inline wr::LayoutSize ToLayoutSize(
     const mozilla::LayoutDeviceSize& size) {
   wr::LayoutSize ls;
@@ -504,6 +538,21 @@ static inline wr::LayoutSideOffsets ToBorderWidths(const gfx::Margin& aMargin) {
 }
 
 wr::RepeatMode ToRepeatMode(StyleBorderImageRepeatKeyword);
+
+static inline wr::ComplexClipRegion SimpleRadii(const wr::LayoutRect& aRect,
+                                                float aRadii) {
+  wr::ComplexClipRegion ret;
+  wr::LayoutSize radii{aRadii, aRadii};
+  ret.rect = aRect;
+  ret.radii = EmptyBorderRadius();
+  ret.radii.top_left = radii;
+  ret.radii.top_right = radii;
+  ret.radii.bottom_left = radii;
+  ret.radii.bottom_right = radii;
+  ret.inset = EmptyLayoutSideOffsets();
+  ret.mode = wr::ClipMode::Clip;
+  return ret;
+}
 
 static inline wr::ComplexClipRegion ToComplexClipRegion(
     const gfx::RoundedRect& rect) {

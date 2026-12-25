@@ -4,11 +4,9 @@
 
 package org.mozilla.fenix.helpers
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
 import android.location.LocationManager
-import android.location.provider.ProviderProperties
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
@@ -37,9 +35,6 @@ class MockLocationUpdatesRule : ExternalResource() {
         (appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager)
     }
 
-    // No public API to change this device setting from a test.
-    // Inlined constants; the values match the Criteria constants that releases before API 31 take.
-    @SuppressLint("DiscouragedApi", "InlinedApi")
     override fun before() {
         Log.i(TAG, "MockLocationUpdatesRule: Trying to enable the mock location setting on the device")
         /* ADB command to enable the mock location setting on the device.
@@ -65,8 +60,8 @@ class MockLocationUpdatesRule : ExternalResource() {
                 true,
                 true,
                 true,
-                ProviderProperties.POWER_USAGE_HIGH,
-                ProviderProperties.ACCURACY_COARSE,
+                3,
+                2,
             )
         } catch (ex: Exception) {
             // unstable

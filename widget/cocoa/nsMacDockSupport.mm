@@ -530,8 +530,9 @@ nsresult nsMacDockSupport::EnsureAppIsPinnedToDock(
   NS_OBJC_END_TRY_BLOCK_RETURN(NS_ERROR_FAILURE);
 }
 
-nsresult nsMacDockSupport::LaunchAppBundle(nsIFile* aAppBundle,
-                                           const nsTArray<nsString>& aArgs) {
+nsresult nsMacDockSupport::LaunchAppBundle(
+    nsIFile* aAppBundle, const nsTArray<nsString>& aArgs,
+    nsIAppBundleLaunchOptions* aLaunchOptions) {
   NS_OBJC_BEGIN_TRY_BLOCK_RETURN;
 
   nsString bundlePath;
@@ -550,7 +551,13 @@ nsresult nsMacDockSupport::LaunchAppBundle(nsIFile* aAppBundle,
   [config setArguments:arguments];
   [config setCreatesNewApplicationInstance:YES];
   [config setEnvironment:[[NSProcessInfo processInfo] environment]];
-  [config setAddsToRecentItems:NO];
+
+  if (aLaunchOptions) {
+    bool val = false;
+    if (NS_SUCCEEDED(aLaunchOptions->GetAddsToRecentItems(&val))) {
+      [config setAddsToRecentItems:val];
+    }
+  }
 
   [[NSWorkspace sharedWorkspace]
       openApplicationAtURL:[NSURL fileURLWithPath:launchPath]

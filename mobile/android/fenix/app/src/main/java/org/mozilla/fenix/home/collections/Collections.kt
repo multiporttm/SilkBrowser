@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -15,12 +16,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
-import mozilla.components.compose.base.menu.MenuItem
-import mozilla.components.compose.base.text.Text
+import androidx.compose.ui.unit.dp
 import mozilla.components.feature.tab.collections.Tab
 import mozilla.components.feature.tab.collections.TabCollection
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.MenuItem
 import org.mozilla.fenix.home.fake.FakeHomepagePreview
 import org.mozilla.fenix.home.sessioncontrol.CollectionInteractor
 import org.mozilla.fenix.theme.FirefoxTheme
@@ -31,6 +33,7 @@ import org.mozilla.fenix.theme.FirefoxTheme
  * @param modifier for the UI.
  * @param collections List of [TabCollection] to display.
  * @param expandedCollections List of ids corresponding to [TabCollection]s which are currently expanded.
+ * @param showAddTabToCollection Whether to show the "Add tab" menu item in the collections menu.
  * @param interactor Interactor for interactions with the UI.
  */
 @Composable
@@ -38,11 +41,12 @@ fun Collections(
     modifier: Modifier = Modifier,
     collections: List<TabCollection>,
     expandedCollections: Set<Long> = emptySet(),
+    showAddTabToCollection: Boolean,
     interactor: CollectionInteractor,
 ) {
     Column(modifier = modifier) {
         for (collection in collections) {
-            Spacer(Modifier.height(FirefoxTheme.layout.space.static150))
+            Spacer(Modifier.height(12.dp))
 
             Collection(
                 collection = collection,
@@ -50,7 +54,10 @@ fun Collections(
                 menuItems =
                     getMenuItems(
                         collection = collection,
+                        showAddTabs = showAddTabToCollection,
                         onOpenTabsTapped = interactor::onCollectionOpenTabsTapped,
+                        onRenameCollectionTapped = interactor::onRenameCollectionTapped,
+                        onAddTabTapped = interactor::onCollectionAddTabTapped,
                         onDeleteCollectionTapped = interactor::onDeleteCollectionTapped,
                     ),
                 onToggleCollectionExpanded = interactor::onToggleCollectionExpanded,
@@ -85,21 +92,47 @@ fun Collections(
  *
  * @param collection [TabCollection] for which the menu will be shown. Might serve as an argument for the callbacks for
  *   when the user interacts with certain menu options.
+ * @param showAddTabs Whether to show the option to add a currently open tab to the [collection].
  * @param onOpenTabsTapped Invoked when the user chooses to open the tabs from [collection].
+ * @param onRenameCollectionTapped Invoked when the user chooses to rename the [collection].
+ * @param onAddTabTapped Invoked when the user chooses to add tabs to [collection].
  * @param onDeleteCollectionTapped Invoked when the user chooses to delete [collection].
  */
+@Composable
 private fun getMenuItems(
     collection: TabCollection,
+    showAddTabs: Boolean,
     onOpenTabsTapped: (TabCollection) -> Unit,
+    onRenameCollectionTapped: (TabCollection) -> Unit,
+    onAddTabTapped: (TabCollection) -> Unit,
     onDeleteCollectionTapped: (TabCollection) -> Unit,
 ): List<MenuItem> {
-    return listOf(
-        MenuItem.TextItem(text = Text.Resource(R.string.collection_open_tabs)) {
+    return listOfNotNull(
+        MenuItem(
+            title = stringResource(R.string.collection_open_tabs),
+            color = MaterialTheme.colorScheme.onSurface,
+        ) {
             onOpenTabsTapped(collection)
         },
-        MenuItem.TextItem(
-            text = Text.Resource(R.string.collection_delete),
-            level = MenuItem.FixedItem.Level.Critical,
+        MenuItem(
+            title = stringResource(R.string.collection_rename),
+            color = MaterialTheme.colorScheme.onSurface,
+        ) {
+            onRenameCollectionTapped(collection)
+        },
+        if (showAddTabs) {
+            MenuItem(
+                title = stringResource(R.string.add_tab),
+                color = MaterialTheme.colorScheme.onSurface,
+            ) {
+                onAddTabTapped(collection)
+            }
+        } else {
+            null
+        },
+        MenuItem(
+            title = stringResource(R.string.collection_delete),
+            color = MaterialTheme.colorScheme.error,
         ) {
             onDeleteCollectionTapped(collection)
         },
@@ -114,7 +147,7 @@ private fun CollectionsPreview() {
     FirefoxTheme {
         Surface {
             Collections(
-                modifier = Modifier.padding(FirefoxTheme.layout.space.static100),
+                modifier = Modifier.padding(8.dp),
                 collections =
                     listOf(
                         FakeHomepagePreview.collection(
@@ -133,9 +166,14 @@ private fun CollectionsPreview() {
                                 )
                         ),
                     ),
+                showAddTabToCollection = true,
                 expandedCollections = expandedCollections.value,
                 interactor =
                     object : CollectionInteractor {
+                        override fun onCollectionAddTabTapped(collection: TabCollection) {
+                            /* no op */
+                        }
+
                         override fun onCollectionOpenTabClicked(tab: Tab) {
                             /* no op */
                         }
@@ -159,6 +197,10 @@ private fun CollectionsPreview() {
                             /* no op */
                         }
 
+                        override fun onRenameCollectionTapped(collection: TabCollection) {
+                            /* no op */
+                        }
+
                         override fun onToggleCollectionExpanded(
                             collection: TabCollection,
                             expand: Boolean,
@@ -169,6 +211,10 @@ private fun CollectionsPreview() {
                                 } else {
                                     setOf()
                                 }
+                        }
+
+                        override fun onAddTabsToCollectionTapped() {
+                            /* no op */
                         }
                     },
             )

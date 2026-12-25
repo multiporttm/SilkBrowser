@@ -77,8 +77,8 @@ class ChannelWin : public Channel, public MessageLoopForIO::IOHandler {
   bool TransferHandles(Message& msg) MOZ_REQUIRES(SendMutex());
 
   // MessageLoop::IOHandler implementation.
-  void OnIOCompleted(MessageLoopForIO::IOContext* context,
-                     DWORD bytes_transfered, DWORD error) override;
+  virtual void OnIOCompleted(MessageLoopForIO::IOContext* context,
+                             DWORD bytes_transfered, DWORD error);
 
  private:
   Mode mode_ MOZ_GUARDED_BY(chan_cap_);

@@ -61,7 +61,7 @@ void DirectMediaTrackListener::IncreaseDisabled(DisabledTrackMode aMode) {
        "mode {}. Current counts are: freeze={}, black={}",
        fmt::ptr(this),
        aMode == DisabledTrackMode::SILENCE_FREEZE ? "freeze" : "black",
-       mDisabledFreezeCount.load(), mDisabledBlackCount.load()));
+       int32_t(mDisabledFreezeCount), int32_t(mDisabledBlackCount)));
 }
 
 void DirectMediaTrackListener::DecreaseDisabled(DisabledTrackMode aMode) {
@@ -80,7 +80,7 @@ void DirectMediaTrackListener::DecreaseDisabled(DisabledTrackMode aMode) {
        "mode {}. Current counts are: freeze={}, black={}",
        fmt::ptr(this),
        aMode == DisabledTrackMode::SILENCE_FREEZE ? "freeze" : "black",
-       mDisabledFreezeCount.load(), mDisabledBlackCount.load()));
+       int32_t(mDisabledFreezeCount), int32_t(mDisabledBlackCount)));
 }
 
 }  // namespace mozilla

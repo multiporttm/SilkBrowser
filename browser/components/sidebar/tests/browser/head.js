@@ -243,7 +243,7 @@ function isActiveElement(el) {
  * Wait until Style and Layout information have been calculated and the paint
  * has occurred.
  *
- * @see https://source.firefox.dev/docs/performance/bestpractices.html
+ * @see https://firefox-source-docs.mozilla.org/performance/bestpractices.html
  */
 async function waitForRepaint() {
   await SidebarController.waitUntilStable();
@@ -278,15 +278,11 @@ function cleanUpExtraTabs() {
   }
 }
 
-async function showHistorySidebar(
-  win = window,
-  { waitForPendingHistory = true } = {}
-) {
-  await win.SidebarController.promiseInitialized;
-  if (win.SidebarController.currentID !== "viewHistorySidebar") {
-    await SidebarTestUtils.showPanel(win, "viewHistorySidebar");
+async function showHistorySidebar({ waitForPendingHistory = true } = {}) {
+  if (SidebarController.currentID !== "viewHistorySidebar") {
+    await SidebarTestUtils.showPanel(window, "viewHistorySidebar");
   }
-  const { contentDocument, contentWindow } = win.SidebarController.browser;
+  const { contentDocument, contentWindow } = SidebarController.browser;
   const component = contentDocument.querySelector("sidebar-history");
   if (waitForPendingHistory) {
     await TestUtils.waitForCondition(

@@ -31,9 +31,7 @@ add_task(async function testSearchTabsShortcutWithMultipleTabs() {
     });
     await UrlbarTestUtils.promiseSearchComplete(window);
 
-    let heuristic = await UrlbarTestUtils.getDetailsOfResultAt(window, 0);
-    ok(heuristic.heuristic, "The first result is the heuristic.");
-    let result = await UrlbarTestUtils.getDetailsOfResultAt(window, 1);
+    let result = await UrlbarTestUtils.getDetailsOfResultAt(window, 0);
     is(result.url, "about:mozilla", "The matching tab is returned.");
     is(
       result.type,

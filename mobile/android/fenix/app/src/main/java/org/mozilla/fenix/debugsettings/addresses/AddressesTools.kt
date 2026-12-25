@@ -26,17 +26,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mozilla.components.compose.base.button.FilledButton
-import mozilla.components.compose.base.list.RadioButtonListItem
-import mozilla.components.compose.base.list.SwitchListItem
-import mozilla.components.compose.base.list.TextListItem
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.concept.storage.Address
 import mozilla.components.concept.storage.CreditCardsAddressesStorage
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.RadioButtonListItem
+import org.mozilla.fenix.compose.list.SwitchListItem
+import org.mozilla.fenix.compose.list.TextListItem
 import org.mozilla.fenix.theme.FirefoxTheme
 
 /** Addresses UI for the debug drawer that displays various addresses related tools. */
@@ -100,23 +101,20 @@ private fun AddressesContent(
     onDeleteAddressClick: (Address) -> Unit,
     onDeleteAllAddressesClick: () -> Unit,
 ) {
-    Column(
-        modifier =
-            Modifier.padding(all = FirefoxTheme.layout.space.static200).verticalScroll(state = rememberScrollState())
-    ) {
+    Column(modifier = Modifier.padding(all = 16.dp).verticalScroll(state = rememberScrollState())) {
         Text(
             text = stringResource(R.string.debug_drawer_addresses_title),
             style = FirefoxTheme.typography.headline5,
         )
 
-        Spacer(Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(Modifier.height(16.dp))
 
         DebugRegionsToEnableSection(
             debugRegionStates = debugRegionStates,
             onRegionToggled = onRegionToggled,
         )
 
-        Spacer(Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(Modifier.height(16.dp))
 
         AddressesManagementSection(
             addresses = addresses,
@@ -177,7 +175,7 @@ private fun AddressesManagementSection(
             }
         }
 
-        Spacer(Modifier.height(FirefoxTheme.layout.space.static100))
+        Spacer(Modifier.height(8.dp))
 
         FilledButton(
             text = stringResource(R.string.debug_drawer_add_new_address),
@@ -191,7 +189,7 @@ private fun AddressesManagementSection(
             onClick = onDeleteAllAddressesClick,
         )
 
-        Spacer(Modifier.height(FirefoxTheme.layout.space.static100))
+        Spacer(Modifier.height(8.dp))
 
         Column {
             addresses.forEach { address ->

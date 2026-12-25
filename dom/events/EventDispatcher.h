@@ -16,7 +16,6 @@
 // Microsoft's API Name hackery sucks
 #    undef CreateEvent
 
-class nsAtom;
 class nsIContent;
 class nsPresContext;
 
@@ -109,9 +108,6 @@ class MOZ_STACK_CLASS EventChainVisitor {
    *       use this.
    */
   nsCOMPtr<nsISupports> mItemData;
-
-  // nsContentUtils::GetEventType(mEvent).
-  RefPtr<nsAtom> mTypeAtom;
 };
 
 class MOZ_STACK_CLASS EventChainPreVisitor final : public EventChainVisitor {
@@ -130,7 +126,6 @@ class MOZ_STACK_CLASS EventChainPreVisitor final : public EventChainVisitor {
         mWantsWillHandleEvent(false),
         mMayHaveListenerManager(true),
         mWantsPreHandleEvent(false),
-        mWantsPostHandleEvent(false),
         mRootOfClosedTree(false),
         mItemInShadowTree(false),
         mParentIsSlotInClosedTree(false),
@@ -153,7 +148,6 @@ class MOZ_STACK_CLASS EventChainPreVisitor final : public EventChainVisitor {
     mWantsWillHandleEvent = false;
     mMayHaveListenerManager = true;
     mWantsPreHandleEvent = false;
-    mWantsPostHandleEvent = false;
     mRootOfClosedTree = false;
     mItemInShadowTree = false;
     mParentIsSlotInClosedTree = false;
@@ -230,12 +224,6 @@ class MOZ_STACK_CLASS EventChainPreVisitor final : public EventChainVisitor {
    * false;
    */
   bool mWantsPreHandleEvent;
-
-  /**
-   * Whether or not EventTarget::PostHandleEvent will be called. Default is
-   * false;
-   */
-  bool mWantsPostHandleEvent;
 
   /**
    * True if the current target is either closed ShadowRoot or root of
@@ -331,9 +319,7 @@ class MOZ_STACK_CLASS EventChainPostVisitor final
   explicit EventChainPostVisitor(EventChainVisitor& aOther)
       : EventChainVisitor(aOther.mPresContext, aOther.mEvent,
                           MOZ_KnownLive(aOther.mDOMEvent),
-                          aOther.mEventStatus) {
-    mTypeAtom = aOther.mTypeAtom;
-  }
+                          aOther.mEventStatus) {}
 };
 
 /**

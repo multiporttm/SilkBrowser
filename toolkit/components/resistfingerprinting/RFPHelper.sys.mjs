@@ -193,7 +193,7 @@ class _RFPHelper {
 
   _shouldPromptForLanguagePref() {
     return (
-      Services.locale.appLocale.substr(0, 2) !== "en" &&
+      Services.locale.appLocaleAsBCP47.substr(0, 2) !== "en" &&
       Services.prefs.getIntPref(kPrefSpoofEnglish) === 0
     );
   }
@@ -620,13 +620,9 @@ class _RFPHelper {
       }
     });
     // Observe resizing of each browser's parent (gets rid of RPC from content
-    // windows). Lazy browsers' parents aren't in the document yet, so go
-    // through the tabs rather than querying the document.
-    for (let tab of aWindow.gBrowser.tabs) {
-      let browserStack = tab.linkedBrowser?.parentElement;
-      if (browserStack) {
-        resizeObserver.observe(browserStack);
-      }
+    // windows).
+    for (let bs of aWindow.document.querySelectorAll(".browserStack")) {
+      resizeObserver.observe(bs);
     }
     this._resizeObservers.set(aWindow, resizeObserver);
     // Rounding the content viewport.

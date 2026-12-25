@@ -10,10 +10,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
-  let logger = console.createInstance({
-    logModule: "LoginRelatedRealms",
-    maxLogLevelPref: "signon.loglevel",
-  });
+  let logger = lazy.LoginHelper.createLogger("LoginRelatedRealms");
   return logger;
 });
 

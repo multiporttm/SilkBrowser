@@ -3,9 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #[cfg(feature = "stateful")]
-use ads_client::ads_store::AdsStore;
-#[cfg(feature = "stateful")]
-use ads_client::bytesize::ByteSize;
+use ads_client::ads_store::builder::AdsStoreBuilder;
 #[cfg(feature = "stateful")]
 use std::path::Path;
 
@@ -30,26 +28,27 @@ fn clear_test_dbs(test_db_locations: &[&'static str]) {
 #[test]
 #[ignore = "integration test: run manually with -- --ignored"]
 fn test_bad_path_opens_memory_db() {
-    clear_test_dbs(&["good_path_adsstore.db"]);
+    clear_test_dbs(&["good_path.db"]);
 
-    let good_path = AdsStore::new("good_path_adsstore.db", ByteSize::mib(1))
+    let good_path = AdsStoreBuilder::new("good_path.db")
+        .build()
         .expect("Should be able to build a bad path");
     assert!(
         !good_path.is_memory().unwrap(),
         "A valid path should result in a file-based sqlite database"
     );
 
-    let bad_path = AdsStore::new("this/is/a/test/bad/path", ByteSize::mib(1))
+    let bad_path = AdsStoreBuilder::new("this/is/a/test/bad/path")
+        .build()
         .expect("Should be able to build a bad path");
     assert!(
         bad_path.is_memory().unwrap(),
         "Invalid path should result in a memory-based sqlite database"
     );
 
-    let memory =
-        AdsStore::new(":memory:", ByteSize::mib(1)).expect("Should be able to build a memory db");
+    let empty_path = AdsStoreBuilder::new("").build();
     assert!(
-        memory.is_memory().unwrap(),
-        "`:memory:` should result in a memory-based sqlite database"
+        empty_path.is_err(),
+        "An empty string for a path should result in an error"
     );
 }

@@ -12,9 +12,7 @@ origin:
 
   # Upstream have abandoned this library.
   url: "https://chromium.googlesource.com/webm/libvpx/+/c5aaf923d80e9f71e0c93d7d99dc1e2f83d7acbf/third_party/libmkv/"
-  license: "BSD-3-Clause"
-
-  license-file: LICENSE
+  license: "BSD-3-Clause-Clear"
 
   release: "c5aaf923d80e9f71e0c93d7d99dc1e2f83d7acbf"
 

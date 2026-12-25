@@ -7,7 +7,6 @@
 #  include <objbase.h>
 #endif
 
-#include "AllocationPolicy.h"
 #include "ImageContainer.h"
 #include "PDMFactory.h"
 #include "RemoteAudioDecoder.h"
@@ -15,11 +14,9 @@
 #include "RemoteMediaDataEncoderParent.h"
 #include "RemoteVideoDecoder.h"
 #include "VideoUtils.h"  // for MediaThreadType
-#include "mozilla/Atomics.h"
 #include "mozilla/RDDParent.h"
 #include "mozilla/RemoteDecodeUtils.h"
 #include "mozilla/SyncRunnable.h"
-#include "mozilla/TaskQueue.h"
 #include "mozilla/gfx/GPUParent.h"
 #include "mozilla/ipc/Endpoint.h"
 #include "mozilla/ipc/UtilityProcessChild.h"
@@ -196,35 +193,9 @@ bool RemoteMediaManagerParent::CreateVideoBridgeToOtherProcess(
   return true;
 }
 
-class RemoteMediaManagerParent::CheckDecodeSupportPolicy final
-    : public AllocPolicy {
- public:
-  RefPtr<Promise> Alloc() override {
-    return mPolicy->Alloc()->Then(
-        GetCurrentSerialEventTarget(), __func__,
-        [self = RefPtr{this}](RefPtr<Token> aToken) {
-          if (self->mDestroyed) {
-            return Promise::CreateAndReject(true, __func__);
-          }
-          return Promise::CreateAndResolve(std::move(aToken), __func__);
-        },
-        [](bool) { return Promise::CreateAndReject(true, __func__); });
-  }
-
-  void Destroy() { mDestroyed = true; }
-
- private:
-  ~CheckDecodeSupportPolicy() override = default;
-
-  const RefPtr<AllocPolicy> mPolicy = MakeRefPtr<AllocPolicyImpl>(1);
-  Atomic<bool> mDestroyed{false};
-};
-
 RemoteMediaManagerParent::RemoteMediaManagerParent(
     nsISerialEventTarget* aThread, dom::ContentParentId aContentId)
-    : mThread(aThread),
-      mContentId(aContentId),
-      mCheckDecodeSupportPolicy(MakeRefPtr<CheckDecodeSupportPolicy>()) {
+    : mThread(aThread), mContentId(aContentId) {
   MOZ_COUNT_CTOR(RemoteMediaManagerParent);
   auto& registrar =
       XRE_IsGPUProcess() ? GPUParent::GetSingleton()->AsyncShutdownService()
@@ -248,7 +219,6 @@ void RemoteMediaManagerParent::ActorDestroy(
     mozilla::ipc::IProtocol::ActorDestroyReason aWhy) {
   LAYERTREE_LOG("Remote media manager for content {} destroyed, reason {}",
                 mContentId, fmt::enums::format_as(aWhy));
-  mCheckDecodeSupportPolicy->Destroy();
   mThread = nullptr;
 }
 
@@ -328,23 +298,19 @@ void RemoteMediaManagerParent::Open(
   LAYERTREE_LOG("Remote media manager bound, content {}", mContentId);
 }
 
-void RemoteMediaManagerParent::ReadbackToShmem(
-    const SurfaceDescriptorGPUVideo& aSD, Image::BuildSdbFlags aFlags,
-    SurfaceDescriptor* aResult) {
+mozilla::ipc::IPCResult RemoteMediaManagerParent::RecvReadback(
+    const SurfaceDescriptorGPUVideo& aSD, SurfaceDescriptor* aResult) {
   const SurfaceDescriptorRemoteDecoder& sd = aSD;
   RefPtr<Image> image = mImageMap[sd.handle()];
-  // Only a PlanarYCbCrImage reads back as YCbCr; anything else would be
-  // converted to RGB.
-  if (!image || (!(aFlags & Image::BuildSdbFlags::RgbOnly) &&
-                 !image->AsPlanarYCbCrImage())) {
+  if (!image) {
     *aResult = null_t();
-    return;
+    return IPC_OK();
   }
 
   // Read directly into the shmem to avoid extra copies, if possible.
   SurfaceDescriptorBuffer sdb;
   nsresult rv = image->BuildSurfaceDescriptorBuffer(
-      sdb, aFlags, [&](uint32_t aBufferSize) {
+      sdb, Image::BuildSdbFlags::RgbOnly, [&](uint32_t aBufferSize) {
         Shmem buffer;
         if (!AllocShmem(aBufferSize, &buffer)) {
           return MemoryOrShmem();
@@ -354,24 +320,13 @@ void RemoteMediaManagerParent::ReadbackToShmem(
 
   if (NS_SUCCEEDED(rv)) {
     *aResult = std::move(sdb);
-    return;
+    return IPC_OK();
   }
 
   if (sdb.data().type() == MemoryOrShmem::TShmem) {
     DeallocShmem(sdb.data().get_Shmem());
   }
   *aResult = null_t();
-}
-
-mozilla::ipc::IPCResult RemoteMediaManagerParent::RecvReadback(
-    const SurfaceDescriptorGPUVideo& aSD, SurfaceDescriptor* aResult) {
-  ReadbackToShmem(aSD, Image::BuildSdbFlags::RgbOnly, aResult);
-  return IPC_OK();
-}
-
-mozilla::ipc::IPCResult RemoteMediaManagerParent::RecvReadbackYCbCr(
-    const SurfaceDescriptorGPUVideo& aSD, SurfaceDescriptor* aResult) {
-  ReadbackToShmem(aSD, Image::BuildSdbFlags::Default, aResult);
   return IPC_OK();
 }
 
@@ -398,69 +353,11 @@ mozilla::ipc::IPCResult RemoteMediaManagerParent::RecvOnSetCurrent(
   return IPC_OK();
 }
 
-mozilla::ipc::IPCResult RemoteMediaManagerParent::RecvCheckVideoDecodeSupport(
-    const VideoDecoderInfoIPDL& aInfo,
-    const CreateDecoderParams::OptionSet& aOptions,
-    CheckVideoDecodeSupportResolver&& aResolver) {
-  MOZ_ASSERT(OnManagerThread());
-  // Hold this until the reply, as RemoteDecoderParent does, so that the process
-  // does not shut down the manager thread before.
-  RemoteVideoDecoderParent::GetTextureFactoryIdentifier()->Then(
-      GetCurrentSerialEventTarget(), __func__,
-      [self = RefPtr{this}, info = aInfo, options = aOptions,
-       resolver = std::move(aResolver)](
-          RemoteVideoDecoderParent::TextureFactoryIdentifierPromise::
-              ResolveOrRejectValue&& aValue) {
-        RefPtr<KnowsCompositorVideo> knowsCompositor;
-        if (aValue.IsResolve() && aValue.ResolveValue()) {
-          knowsCompositor = KnowsCompositorVideo::TryCreateForIdentifier(
-              *aValue.ResolveValue());
-        }
-        // As in RemoteVideoDecoderParent::CreateDecoder(), decoders in the GPU
-        // process must share their frames with the compositor.
-        if (aValue.IsReject() || (!knowsCompositor && XRE_IsGPUProcess())) {
-          resolver(media::DecodeSupportSet{});
-          return;
-        }
-        RefPtr<PDMFactory> factory = &self->EnsurePDMFactory();
-        // Creating a decoder or querying the platform may block, so keep it off
-        // the manager thread.
-        RefPtr<TaskQueue> taskQueue = TaskQueue::Create(
-            GetMediaThreadPool(MediaThreadType::PLATFORM_DECODER),
-            "RemoteMediaManagerParent::CheckVideoDecodeSupport");
-        InvokeAsync(taskQueue, __func__,
-                    [self, factory, info, options, knowsCompositor]() {
-                      auto imageContainer = MakeRefPtr<layers::ImageContainer>(
-                          layers::ImageUsageType::RemoteVideoDecoder,
-                          layers::ImageContainer::SYNCHRONOUS);
-                      CreateDecoderParams params{
-                          info.videoInfo(),
-                          knowsCompositor.get(),
-                          imageContainer.get(),
-                          CreateDecoderParams::VideoFrameRate(info.framerate()),
-                          options,
-                          CreateDecoderParams::WrapperSet({/* No wrapper */}),
-                          TrackInfo::kVideoTrack};
-                      return factory->CheckDecodeSupport(
-                          params, self->mCheckDecodeSupportPolicy);
-                    })
-            ->Then(
-                GetCurrentSerialEventTarget(), __func__,
-                [self, resolver](PlatformDecoderModule::SupportsDecoderPromise::
-                                     ResolveOrRejectValue&& aValue) {
-                  resolver(aValue.IsResolve() ? aValue.ResolveValue()
-                                              : media::DecodeSupportSet{});
-                });
-      });
-  return IPC_OK();
-}
-
 already_AddRefed<Image> RemoteMediaManagerParent::TransferToImage(
     const SurfaceDescriptorGPUVideo& aSD, const IntSize& aSize,
-    const ColorDepth& aColorDepth,
-    const Maybe<ChromaSubsampling>& aChromaSubsampling,
-    YUVColorSpace aYUVColorSpace, ColorSpace2 aColorPrimaries,
-    TransferFunction aTransferFunction, ColorRange aColorRange) {
+    const ColorDepth& aColorDepth, YUVColorSpace aYUVColorSpace,
+    ColorSpace2 aColorPrimaries, TransferFunction aTransferFunction,
+    ColorRange aColorRange) {
   MOZ_ASSERT(OnManagerThread());
   const SurfaceDescriptorRemoteDecoder& sd = aSD;
   const auto i = mImageMap.find(sd.handle());

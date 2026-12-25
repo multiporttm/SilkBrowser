@@ -22,7 +22,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import mozilla.components.browser.state.selector.findTabOrCustomTab
 import mozilla.components.support.ktx.android.content.doesDeviceHaveHinge
 import mozilla.components.support.ktx.android.content.pixelSizeFor
 import mozilla.components.support.utils.ext.getParcelableArrayCompat
@@ -30,7 +29,6 @@ import mozilla.components.support.utils.ext.getParcelableCompat
 import org.mozilla.focus.GleanMetrics.OpenWith.ListItemTappedExtra
 import org.mozilla.focus.GleanMetrics.OpenWith.listItemTapped
 import org.mozilla.focus.R
-import org.mozilla.focus.ext.components
 import org.mozilla.focus.ext.isTablet
 import org.mozilla.focus.open.AppAdapter.OnAppSelectedListener
 
@@ -110,16 +108,7 @@ class OpenWithFragment : AppCompatDialogFragment(), OnAppSelectedListener {
     }
 
     override fun onAppSelected(app: AppAdapter.App) {
-        val url =
-            requireArguments().getString(ARGUMENT_TAB_ID)?.let {
-                requireContext().components.store.state.findTabOrCustomTab(it)?.content?.url
-            }
-        if (url == null) {
-            dismiss()
-            return
-        }
-
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+        val intent = Intent(Intent.ACTION_VIEW, requireArguments().getString(ARGUMENT_URL)?.toUri())
         intent.setClassName(app.packageName, app.activityName)
         startActivity(intent)
 
@@ -131,18 +120,18 @@ class OpenWithFragment : AppCompatDialogFragment(), OnAppSelectedListener {
     companion object {
         const val FRAGMENT_TAG = "open_with"
         private const val ARGUMENT_KEY_APPS = "apps"
-        private const val ARGUMENT_TAB_ID = "tab_id"
+        private const val ARGUMENT_URL = "url"
         private const val ARGUMENT_STORE = "store"
 
         /** Creates a new instance of [AppCompatDialogFragment]. */
         fun newInstance(
             apps: Array<ActivityInfo?>?,
-            tabId: String,
+            url: String?,
             store: ActivityInfo?,
         ): OpenWithFragment {
             val arguments = Bundle()
             arguments.putParcelableArray(ARGUMENT_KEY_APPS, apps)
-            arguments.putString(ARGUMENT_TAB_ID, tabId)
+            arguments.putString(ARGUMENT_URL, url)
             arguments.putParcelable(ARGUMENT_STORE, store)
             val fragment = OpenWithFragment()
             fragment.arguments = arguments

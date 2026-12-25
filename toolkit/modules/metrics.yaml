@@ -3,7 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 # Adding a new metric? We have docs for that!
-# https://source.firefox.dev/docs/toolkit/components/glean/user/new_definitions_file.html
+# https://firefox-source-docs.mozilla.org/toolkit/components/glean/user/new_definitions_file.html
 
 ---
 $schema: moz://mozilla.org/schemas/glean/metrics/2-0-0
@@ -38,6 +38,23 @@ first_startup:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1749345
     data_reviews:
       - https://bugzilla.mozilla.org/show_bug.cgi?id=1749345
+    data_sensitivity:
+      - technical
+    notification_emails:
+      - mconley@mozilla.com
+    expires: never
+    send_in_pings:
+      - first-startup
+
+  normandy_init_time:
+    type: quantity
+    unit: milliseconds
+    description: >
+      Number of milliseconds until Normandy.init resolved in FirstStartup.
+    bugs:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1841138
+    data_reviews:
+      - https://bugzilla.mozilla.org/show_bug.cgi?id=1841138
     data_sensitivity:
       - technical
     notification_emails:

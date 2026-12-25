@@ -38,6 +38,8 @@ class GPUVideoTextureData : public TextureData {
 
   void OnSetCurrent();
 
+  GPUVideoTextureData* AsGPUVideoTextureData() override { return this; }
+
  protected:
   RefPtr<IGPUVideoSurfaceManager> mManager;
   SurfaceDescriptorGPUVideo mSD;

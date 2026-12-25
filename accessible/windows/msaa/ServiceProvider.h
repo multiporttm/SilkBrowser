@@ -21,8 +21,9 @@ class ServiceProvider final : public IServiceProvider {
   DECL_IUNKNOWN
 
   // IServiceProvider
-  HRESULT STDMETHODCALLTYPE QueryService(REFGUID aGuidService, REFIID aIID,
-                                         void** aInstancePtr) override;
+  virtual HRESULT STDMETHODCALLTYPE QueryService(REFGUID aGuidService,
+                                                 REFIID aIID,
+                                                 void** aInstancePtr);
 
  private:
   RefPtr<MsaaAccessible> mMsaa;

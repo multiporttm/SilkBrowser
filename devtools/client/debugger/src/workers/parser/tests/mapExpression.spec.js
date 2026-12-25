@@ -5,7 +5,6 @@
 import mapExpression from "../mapExpression";
 import { format } from "prettier";
 import cases from "jest-in-case";
-import { runInNewContext } from "vm";
 
 function test({
   expression,
@@ -13,18 +12,10 @@ function test({
   bindings,
   mappings,
   shouldMapBindings,
-  wrapAwaitResult = true,
   expectedMapped,
   parseExpression = true,
 }) {
-  const res = mapExpression(
-    expression,
-    mappings,
-    bindings,
-    shouldMapBindings,
-    true,
-    wrapAwaitResult
-  );
+  const res = mapExpression(expression, mappings, bindings, shouldMapBindings);
 
   if (parseExpression) {
     expect(
@@ -36,11 +27,7 @@ function test({
     expect(res.expression).toEqual(newExpression);
   }
 
-  expect(res.mapped).toEqual(
-    wrapAwaitResult && expectedMapped.await && parseExpression
-      ? { ...expectedMapped, awaitResultWrapped: true }
-      : expectedMapped
-  );
+  expect(res.mapped).toEqual(expectedMapped);
 }
 
 function formatAwait(body) {
@@ -48,95 +35,11 @@ function formatAwait(body) {
 }
 
 describe("mapExpression", () => {
-  it("does not assimilate a result wrapper through Object.prototype.then", async () => {
-    const { expression } = mapExpression(
-      "await 0; Promise.resolve(2)",
-      null,
-      null,
-      false,
-      true,
-      true
-    );
-    const result = await runInNewContext(`
-      Object.prototype.then = resolve => resolve("assimilated");
-      ${expression}
-    `);
-    expect(Object.getPrototypeOf(result)).toBeNull();
-    await expect(result.devtoolsWrappedAwaitResultValue).resolves.toBe(2);
-  });
-
   cases("mapExpressions", test, [
-    {
-      name: "await followed by a non-expression statement",
-      expression: "await 0; if (true) {}",
-      newExpression: formatAwait("await 0; if (true) {}"),
-      expectedMapped: {
-        await: true,
-        bindings: false,
-        originalExpression: false,
-      },
-    },
-    {
-      name: "await fallback without a result wrapper",
-      expression: "await 0; return 42",
-      newExpression: formatAwait("await 0; return 42"),
-      parseExpression: false,
-      expectedMapped: {
-        await: true,
-        bindings: false,
-        originalExpression: false,
-      },
-    },
-    {
-      name: "await (legacy server preserves promise adoption)",
-      expression: "await 0; Promise.resolve(2)",
-      newExpression: formatAwait("await 0; return Promise.resolve(2);"),
-      wrapAwaitResult: false,
-      expectedMapped: {
-        await: true,
-        bindings: false,
-        originalExpression: false,
-      },
-    },
-    {
-      name: "await (legacy server strips trailing await)",
-      expression: "await a()",
-      newExpression: formatAwait("return a();"),
-      wrapAwaitResult: false,
-      expectedMapped: {
-        await: true,
-        bindings: false,
-        originalExpression: false,
-      },
-    },
     {
       name: "await",
       expression: "await a()",
-      newExpression: formatAwait(`
-        return {
-          __proto__: null,
-          devtoolsWrappedAwaitResultValue: await a()
-        };
-      `),
-      bindings: [],
-      mappings: {},
-      shouldMapBindings: true,
-      expectedMapped: {
-        await: true,
-        bindings: false,
-        originalExpression: false,
-      },
-    },
-    {
-      name: "await (result is a promise, bug 1918327)",
-      expression: "await 1; fetch(url)",
-      newExpression: formatAwait(`
-        await 1;
-        return {
-          __proto__: null,
-          devtoolsWrappedAwaitResultValue: fetch(url),
-        };
-      `),
+      newExpression: formatAwait("return a()"),
       bindings: [],
       mappings: {},
       shouldMapBindings: true,
@@ -152,10 +55,7 @@ describe("mapExpression", () => {
       newExpression: `let x;
         (async () => {
           x = await a();
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: x + x,
-          };
+          return x + x;
         })();`,
       bindings: [],
       mappings: {},
@@ -185,10 +85,7 @@ describe("mapExpression", () => {
       newExpression: `let x;
         (async () => {
           x = await a();
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: await b(x),
-          };
+          return b(x);
         })();`,
       bindings: [],
       mappings: {},
@@ -204,10 +101,7 @@ describe("mapExpression", () => {
       expression: "let x = await sleep(100, 2)",
       newExpression: `let x;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: (x = await sleep(100, 2)),
-          };
+          return (x = await sleep(100, 2));
         })();`,
       bindings: [],
       mappings: {},
@@ -223,10 +117,7 @@ describe("mapExpression", () => {
       expression: "const { a, c: y } = await b()",
       newExpression: `let a, y;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({ a, c: y } = await b()),
-          };
+          return ({ a, c: y } = await b());
         })();`,
       bindings: [],
       mappings: {},
@@ -242,10 +133,7 @@ describe("mapExpression", () => {
       expression: "const [a, y] = await b();",
       newExpression: `let a, y;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ([a, y] = await b()),
-          };
+          return ([a, y] = await b());
         })();`,
       bindings: [],
       mappings: {},
@@ -261,10 +149,7 @@ describe("mapExpression", () => {
       expression: "const [{ a }] = await b();",
       newExpression: `let a;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ([{ a }] = await b()),
-          };
+          return ([{ a }] = await b());
         })();`,
       bindings: [],
       mappings: {},
@@ -281,10 +166,7 @@ describe("mapExpression", () => {
       newExpression: `let a, y, x;
         (async () => {
           ({ a, c: y } = await b());
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({ x } = await y()),
-          };
+          return ({ x } = await y());
         })();`,
       bindings: [],
       mappings: {},
@@ -300,10 +182,7 @@ describe("mapExpression", () => {
       expression: "const { a, c: y } = await b();",
       newExpression: `let a, y;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({ a, c: y } = await b()),
-          };
+          return ({ a, c: y } = await b());
         })();`,
       bindings: ["a", "y"],
       mappings: {},
@@ -319,10 +198,7 @@ describe("mapExpression", () => {
       expression: "const [a, y] = await b();",
       newExpression: `let a, y;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ([a, y] = await b()),
-          };
+          return ([a, y] = await b());
         })();`,
       bindings: ["a", "y"],
       mappings: {},
@@ -338,10 +214,7 @@ describe("mapExpression", () => {
       expression: "const [{ a }] = await b();",
       newExpression: `let a;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ([{ a }] = await b()),
-          };
+          return ([{ a }] = await b());
         })();`,
       bindings: ["a"],
       mappings: {},
@@ -357,10 +230,7 @@ describe("mapExpression", () => {
       expression: "const { c, a = 5 } = await b();",
       newExpression: `let c, a;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({ c, a = 5 } = await b()),
-          };
+          return ({ c, a = 5 } = await b());
         })();`,
       bindings: ["a", "y"],
       mappings: {},
@@ -376,10 +246,7 @@ describe("mapExpression", () => {
       expression: "const [a, y = 10] = await b();",
       newExpression: `let a, y;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ([a, y = 10] = await b()),
-          };
+          return ([a, y = 10] = await b());
         })();`,
       bindings: ["a", "y"],
       mappings: {},
@@ -395,10 +262,7 @@ describe("mapExpression", () => {
       expression: "const [{ c = 5 }, a = 5] = await b();",
       newExpression: `let c, a;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ([{ c = 5 }, a = 5] = await b()),
-          };
+          return ([{ c = 5 }, a = 5] = await b());
         })();`,
       bindings: ["a"],
       mappings: {},
@@ -414,13 +278,10 @@ describe("mapExpression", () => {
       expression: "const { a, c: { y } } = await b();",
       newExpression: `let a, y;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({
-              a,
-              c: { y },
-            } = await b()),
-          };
+          return ({
+            a,
+            c: { y },
+          } = await b());
         })();`,
       bindings: ["a", "y"],
       mappings: {},
@@ -436,10 +297,7 @@ describe("mapExpression", () => {
       expression: "const { a, c: { y = 5 } = {} } = await b();",
       newExpression: `let a, y;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({ a, c: { y = 5 } = {} } = await b()),
-          };
+          return ({ a, c: { y = 5 } = {} } = await b());
         })();`,
       bindings: [],
       mappings: {},
@@ -456,17 +314,14 @@ describe("mapExpression", () => {
         "const { a, c: { y: { z = 10, b } = { b: 5 } } } = await b();",
       newExpression: `let a, z, b;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({
-              a,
-              c: {
-                y: { z = 10, b } = {
-                  b: 5,
-                },
+          return ({
+            a,
+            c: {
+              y: { z = 10, b } = {
+                b: 5,
               },
-            } = await b()),
-          };
+            },
+          } = await b());
         })();`,
       bindings: [],
       mappings: {},
@@ -496,9 +351,7 @@ describe("mapExpression", () => {
       expression: "let a = await 123;",
       newExpression: `let a;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: a = await 123 };
+          return a = await 123;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -512,9 +365,7 @@ describe("mapExpression", () => {
       expression: "var a = await 123;",
       newExpression: `var a;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: a = await 123 };
+          return a = await 123;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -528,9 +379,7 @@ describe("mapExpression", () => {
       expression: "const a = await 123;",
       newExpression: `let a;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: a = await 123 };
+          return a = await 123;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -547,9 +396,7 @@ describe("mapExpression", () => {
           a = 1;
           c = 3;
           b = await 123;
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: a + b + c };
+          return a + b + c;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -563,9 +410,7 @@ describe("mapExpression", () => {
       expression: "let {a, b, c} = await x;",
       newExpression: `let a, b, c;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({a, b, c} = await x) };
+          return ({a, b, c} = await x);
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -579,9 +424,7 @@ describe("mapExpression", () => {
       expression: "let {a, ...rest} = await x;",
       newExpression: `let a, rest;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({a, ...rest} = await x) };
+          return ({a, ...rest} = await x);
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -595,9 +438,7 @@ describe("mapExpression", () => {
       expression: "let {a: hello, b, c: world, d: $ = 4} = await x;",
       newExpression: `let hello, b, world, $;
         (async () => {
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: ({a: hello, b, c: world, d: $ = 4} = await x) };
+          return ({a: hello, b, c: world, d: $ = 4} = await x);
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -614,9 +455,7 @@ describe("mapExpression", () => {
       newExpression: `let hello, z, bill, e, f;
         (async () => {
           ({ a: hello, c: { y: { z = 10, b: bill, d: [e, f = 20] }}} = await x);
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: z };
+          return z;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -631,9 +470,7 @@ describe("mapExpression", () => {
       newExpression: `let a, b, c;
         (async () => {
           [a, b, c] = await x;
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: c };
+          return c;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -648,9 +485,7 @@ describe("mapExpression", () => {
       newExpression: `let a, b, c;
         (async () => {
           [a, b = 1, c = 2] = await x;
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: c };
+          return c;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -665,9 +500,7 @@ describe("mapExpression", () => {
       newExpression: `let a, b, c, rest;
         (async () => {
           [a, b = 1, c = 2, ...rest] = await x;
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: rest };
+          return rest;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -682,9 +515,7 @@ describe("mapExpression", () => {
       newExpression: `let a, b, c, d, e;
         (async () => {
           [a, b = 1, [c = 2, [d = 3, e = 4]]] = await x;
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: c };
+          return c;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -701,9 +532,7 @@ describe("mapExpression", () => {
       newExpression: `var rainbowLog;
         (async () => {
           ({rainbowLog} = await import("./cool-module.js"));
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: rainbowLog("dynamic") };
+          return rainbowLog("dynamic");
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -717,9 +546,7 @@ describe("mapExpression", () => {
       expression: "await x; true ?? false",
       newExpression: `(async () => {
           await x;
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: true ?? false };
+          return true ?? false;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -733,9 +560,7 @@ describe("mapExpression", () => {
       expression: "await x; x?.y?.z",
       newExpression: `(async () => {
           await x;
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: x?.y?.z };
+          return x?.y?.z;
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -774,9 +599,7 @@ describe("mapExpression", () => {
       newExpression: `var b;
         (async () => {
           for (let i=0;i<2;i++) {}
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: (b = await 1) };
+          return (b = await 1);
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -792,9 +615,7 @@ describe("mapExpression", () => {
       newExpression: `var b;
         (async () => {
           for (let i in {}) {}
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: (b = await 1) };
+          return (b = await 1);
         })()`,
       shouldMapBindings: false,
       expectedMapped: {
@@ -810,9 +631,7 @@ describe("mapExpression", () => {
       newExpression: `var b;
         (async () => {
           for (let i of []) {}
-          return {
-            __proto__: null,
-            devtoolsWrappedAwaitResultValue: (b = await 1) };
+          return (b = await 1);
         })()`,
       shouldMapBindings: false,
       expectedMapped: {

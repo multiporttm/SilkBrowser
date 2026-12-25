@@ -99,8 +99,7 @@ class FullscreenRequest : public FullscreenChange {
 
   dom::Element* Element() const { return mElement; }
 
-  // Reject the fullscreen request with the given reason, a Fluent message
-  // identifier in FluentResourceFile::DOM.
+  // Reject the fullscreen request with the given reason.
   // It will dispatch the fullscreenerror event.
   void Reject(const char* aReason) {
     Document()->AddPendingFullscreenEvent(
@@ -108,8 +107,8 @@ class FullscreenRequest : public FullscreenChange {
                                                  mElement));
     MayRejectPromise("Fullscreen request denied");
     nsContentUtils::ReportToConsole(nsIScriptError::warningFlag, "DOM"_ns,
-                                    Document(), dom::FluentResourceFile::DOM,
-                                    nsDependentCString(aReason));
+                                    Document(), PropertiesFile::DOM_PROPERTIES,
+                                    aReason);
   }
 
   void SetShouldDispatchKeyboardLockEvent(bool aValue) {

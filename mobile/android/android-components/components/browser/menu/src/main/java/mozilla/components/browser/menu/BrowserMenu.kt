@@ -4,7 +4,6 @@
 
 package mozilla.components.browser.menu
 
-import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Build
 import android.view.Gravity
@@ -50,7 +49,7 @@ open class BrowserMenu internal constructor(internal val adapter: BrowserMenuAda
      * @param endOfMenuAlwaysVisible when is set to true makes sure the bottom of the menu is always visible otherwise,
      *   the top of the menu is always visible.
      */
-    @SuppressLint("InflateParams")
+    @Suppress("InflateParams")
     open fun show(
         anchor: View,
         orientation: Orientation = DOWN,

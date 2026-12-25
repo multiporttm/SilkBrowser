@@ -4,7 +4,6 @@
 
 package org.mozilla.samples.browser
 
-import android.annotation.SuppressLint
 import android.app.Application
 import java.util.Calendar
 import java.util.TimeZone
@@ -17,7 +16,7 @@ import kotlinx.coroutines.launch
 import mozilla.components.browser.state.action.SystemAction
 import mozilla.components.browser.storage.sync.GlobalPlacesDependencyProvider
 import mozilla.components.feature.addons.update.GlobalAddonDependencyProvider
-import mozilla.components.lib.fetch.httpurlconnection.HttpUrlConnectionClient
+import mozilla.components.lib.fetch.httpurlconnection.HttpURLConnectionClient
 import mozilla.components.service.glean.net.ConceptFetchHttpUploader
 import mozilla.components.support.base.facts.Facts
 import mozilla.components.support.base.facts.processor.LogFactProcessor
@@ -53,7 +52,7 @@ class SampleApplication : Application() {
     val applicationScope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     // Sample-only code with no injectable clock seam and no time-dependent behavior to test.
-    @SuppressLint("NoSystemCurrentTimeMillis")
+    @Suppress("NoSystemCurrentTimeMillis")
     override fun onCreate() {
         super.onCreate()
 
@@ -68,7 +67,7 @@ class SampleApplication : Application() {
             return
         }
 
-        val httpClient = ConceptFetchHttpUploader(lazy { HttpUrlConnectionClient() })
+        val httpClient = ConceptFetchHttpUploader(lazy { HttpURLConnectionClient() })
         val config = Configuration(httpClient = httpClient)
         // IMPORTANT: the following lines initialize the Glean SDK but disable upload
         // of pings. If, for testing purposes, upload is required to be on, change the
@@ -116,6 +115,7 @@ class SampleApplication : Application() {
                 onUpdatePermissionRequest = components.addonUpdater::onUpdatePermissionRequest,
                 onExtensionsLoaded = { extensions ->
                     components.addonUpdater.registerForFutureUpdates(extensions)
+                    components.supportedAddonsChecker.registerForChecks()
                 },
             )
         } catch (e: UnsupportedOperationException) {

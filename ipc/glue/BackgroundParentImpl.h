@@ -47,12 +47,12 @@ class BackgroundParentImpl : public PBackgroundParent {
   already_AddRefed<PBackgroundSDBConnectionParent>
   AllocPBackgroundSDBConnectionParent(
       const PersistenceType& aPersistenceType,
-      Tainted<PrincipalInfo>& aPrincipalInfo) override;
+      const PrincipalInfo& aPrincipalInfo) override;
 
   mozilla::ipc::IPCResult RecvPBackgroundSDBConnectionConstructor(
       PBackgroundSDBConnectionParent* aActor,
       const PersistenceType& aPersistenceType,
-      Tainted<PrincipalInfo>&& aPrincipalInfo) override;
+      const PrincipalInfo& aPrincipalInfo) override;
 
   PBackgroundLSObserverParent* AllocPBackgroundLSObserverParent(
       const uint64_t& aObserverId) override;
@@ -120,7 +120,7 @@ class BackgroundParentImpl : public PBackgroundParent {
       PBackgroundSessionStorageServiceParent* aActor) override;
 
   mozilla::ipc::IPCResult RecvCreateFileSystemManagerParent(
-      Tainted<PrincipalInfo>&& aPrincipalInfo,
+      const PrincipalInfo& aPrincipalInfo,
       Endpoint<mozilla::dom::PFileSystemManagerParent>&& aParentEndpoint,
       CreateFileSystemManagerParentResolver&& aResolver) override;
 
@@ -220,7 +220,7 @@ class BackgroundParentImpl : public PBackgroundParent {
 
   already_AddRefed<dom::cache::PCacheStorageParent> AllocPCacheStorageParent(
       const dom::cache::Namespace& aNamespace,
-      Tainted<PrincipalInfo>& aPrincipalInfo) override;
+      const PrincipalInfo& aPrincipalInfo) override;
 
   already_AddRefed<PUDPSocketParent> AllocPUDPSocketParent(
       nsIPrincipal* aPrincipal, const nsACString& aFilter) override;
@@ -291,7 +291,7 @@ class BackgroundParentImpl : public PBackgroundParent {
   mozilla::ipc::IPCResult RecvCreateBoundStorageKeyParent(
       Endpoint<::mozilla::dom::cache::PBoundStorageKeyParent>&& aEndpoint,
       const Namespace& aNamespace,
-      Tainted<PrincipalInfo>&& aPrincipalInfo) override;
+      const PrincipalInfo& aPrincipalInfo) override;
 
   mozilla::ipc::IPCResult RecvCreateMIDIPort(
       Endpoint<PMIDIPortParent>&& aEndpoint, const MIDIPortInfo& aPortInfo,

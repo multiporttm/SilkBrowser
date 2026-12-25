@@ -979,9 +979,10 @@ WMFVideoMFTManager::Output(int64_t aStreamOffset, RefPtr<MediaData>& aOutData) {
               "target ({}).",
               pts.ToMicroseconds(), duration.ToMicroseconds(),
               mSeekTargetThreshold->ToMicroseconds());
-          // Report the frame so that the caller still sees an output for it.
-          aOutData = new NullData(aStreamOffset, pts, duration);
-          return S_OK;
+          // It is necessary to clear the pointer to release the previous output
+          // buffer.
+          sample = nullptr;
+          continue;
         }
         mSeekTargetThreshold.reset();
       }

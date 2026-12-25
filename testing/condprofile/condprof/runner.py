@@ -3,21 +3,20 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 """Script that launches profiles creation."""
 
-import asyncio
 import os
 import shutil
-from pathlib import Path
+import asyncio
 
 import mozversion
 
+from condprof.creator import ProfileCreator
+from condprof.desktop import DesktopEnv
 from condprof.android import AndroidEnv
 from condprof.changelog import Changelog
-from condprof.client import ProfileNotFoundError, read_changelog
-from condprof.creator import ProfileCreator
-from condprof.customization import find_customization, get_customizations
-from condprof.desktop import DesktopEnv
 from condprof.scenarii import scenarii
-from condprof.util import extract_from_dmg, get_current_platform, logger
+from condprof.util import logger, get_current_platform, extract_from_dmg
+from condprof.customization import get_customizations, find_customization
+from condprof.client import read_changelog, ProfileNotFoundError
 
 
 class Runner:
@@ -50,9 +49,9 @@ class Runner:
         #   adb install -r target.apk
         #   and get the installed app name
         if firefox is not None and firefox.endswith("dmg"):
-            target = str(Path(firefox).parent / "firefox.app")
+            target = os.path.join(os.path.dirname(firefox), "firefox.app")
             extract_from_dmg(firefox, target)
-            firefox = str(Path(target, "Contents", "MacOS", "firefox"))
+            firefox = os.path.join(target, "Contents", "MacOS", "firefox")
         self.firefox = firefox
         self.android = self.firefox is not None and self.firefox.startswith(
             "org.mozilla"
@@ -65,43 +64,45 @@ class Runner:
         # early checks to avoid extra work
         if self.customization != "all":
             if find_customization(self.customization) is None:
-                raise OSError(f"Cannot find customization {self.customization!r}")
+                raise IOError("Cannot find customization %r" % self.customization)
 
         if self.scenario != "all" and self.scenario not in scenarii:
-            raise OSError(f"Cannot find scenario {self.scenario!r}")
+            raise IOError("Cannot find scenario %r" % self.scenario)
 
         if not self.android and self.firefox is not None:
             logger.info("Verifying Desktop Firefox binary")
             # we want to verify we do have a firefox binary
             # XXX so lame
-            if not Path(self.firefox).exists():
+            if not os.path.exists(self.firefox):
                 if "MOZ_FETCHES_DIR" in os.environ:
-                    target = str(Path(os.environ["MOZ_FETCHES_DIR"], self.firefox))
-                    if Path(target).exists():
+                    target = os.path.join(os.environ["MOZ_FETCHES_DIR"], self.firefox)
+                    if os.path.exists(target):
                         self.firefox = target
 
-            if not Path(self.firefox).exists():
-                raise OSError(f"Cannot find {self.firefox}")
+            if not os.path.exists(self.firefox):
+                raise IOError("Cannot find %s" % self.firefox)
 
             mozversion.get_version(self.firefox)
 
         logger.info(os.environ)
         if self.archive:
-            self.archive = os.path.abspath(self.archive)  # noqa: PTH100
-            logger.info(f"Archives directory is {self.archive}")
-            Path(self.archive).mkdir(parents=True, exist_ok=True)
+            self.archive = os.path.abspath(self.archive)
+            logger.info("Archives directory is %s" % self.archive)
+            if not os.path.exists(self.archive):
+                os.makedirs(self.archive, exist_ok=True)
 
-        if (
-            shutil.which(self.geckodriver) is None
-            and not Path(self.geckodriver).exists()
+        if shutil.which(self.geckodriver) is None and not os.path.exists(
+            self.geckodriver
         ):
-            raise OSError(f"Cannot find {self.geckodriver}")
+            raise IOError("Cannot find %s" % self.geckodriver)
 
         if not self.skip_logs:
             try:
                 if self.android:
-                    app = self.firefox.split("org.mozilla.")[-1]
-                    plat = f"{self.device_name}-{app}"
+                    plat = "%s-%s" % (
+                        self.device_name,
+                        self.firefox.split("org.mozilla.")[-1],
+                    )
                 else:
                     plat = get_current_platform()
                 self.changelog = read_changelog(plat)
@@ -123,7 +124,7 @@ class Runner:
         )
 
     def display_error(self, scenario, customization):
-        logger.error(f"{scenario} x {customization} failed.", exc_info=True)
+        logger.error("%s x %s failed." % (scenario, customization), exc_info=True)
         # TODO: this might avoid the exceptions that slip through in automation
         # if self.strict:
         #     raise
@@ -165,7 +166,7 @@ class Runner:
                     self.display_error(scenario, self.customization)
             else:
                 for customization in get_customizations():
-                    logger.info(f"Customization {customization}")
+                    logger.info("Customization %s" % customization)
                     try:
                         res.append(await self.one_run(scenario, customization))
                     except Exception:
@@ -178,7 +179,7 @@ class Runner:
         self.changelog.save(self.archive)
 
 
-def run(  # noqa: PLR0913
+def run(
     archive,
     firefox=None,
     scenario="all",
@@ -200,7 +201,7 @@ def run(  # noqa: PLR0913
 
     try:
         failures, results = loop.run_until_complete(runner.run_all())
-        logger.info(f"Saving changelog in {archive}")
+        logger.info("Saving changelog in %s" % archive)
         runner.save()
         if failures > 0:
             raise Exception("At least one scenario failed")

@@ -79,7 +79,7 @@ class ComputedTimingPath extends TimingPath {
 
     const toPathStringFunc = createSummaryGraphPathStringFunction(
       endTime,
-      state.absoluteValues.playbackRate
+      state.playbackRate
     );
     const helper = new SummaryGraphHelper(
       state,

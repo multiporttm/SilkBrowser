@@ -6,6 +6,7 @@
 
 import json
 import os
+import pathlib
 import re
 import shutil
 import subprocess
@@ -13,7 +14,6 @@ import sys
 import tempfile
 import traceback
 from abc import ABCMeta, abstractmethod
-from pathlib import Path
 
 import mozinfo
 import mozproxy.utils as mpu
@@ -22,13 +22,13 @@ from mozprofile import create_profile
 from mozproxy import get_playback
 
 # need this so raptor imports work both from /raptor and via mach
-here = Path(__file__).absolute().parent
+here = os.path.abspath(os.path.dirname(__file__))
 paths = [here]
 
 for path in paths:
-    if not path.exists():
+    if not os.path.exists(path):
         raise OSError(f"{path} does not exist. ")
-    sys.path.insert(0, str(path))
+    sys.path.insert(0, path)
 
 from addon_utils import is_local_path, is_url, resolve_amo_addon
 from chrome_trace import ChromeTrace
@@ -67,9 +67,10 @@ POST_DELAY_DEFAULT = 30000
 
 
 class Perftest(metaclass=ABCMeta):
-    """Abstract base class for perftests that execute via browsertime."""
+    """Abstract base class for perftests that execute via a subharness,
+    either Raptor or browsertime."""
 
-    def __init__(  # noqa: PLR0913
+    def __init__(
         self,
         app,
         binary,
@@ -104,8 +105,6 @@ class Perftest(metaclass=ABCMeta):
         conditioned_profile=None,
         test_bytecode_cache=False,
         chimera=False,
-        detect_mode=None,
-        base_binary=None,
         extra_prefs={},
         environment={},
         project="mozilla-central",
@@ -113,7 +112,6 @@ class Perftest(metaclass=ABCMeta):
         python=None,
         fission=True,
         extra_summary_methods=[],
-        perfherder_extra_options=[],
         benchmark_repository=None,
         benchmark_revision=None,
         benchmark_branch=None,
@@ -164,14 +162,11 @@ class Perftest(metaclass=ABCMeta):
             "conditioned_profile": conditioned_profile,
             "test_bytecode_cache": test_bytecode_cache,
             "chimera": chimera,
-            "detect_mode": detect_mode,
-            "base_binary": base_binary,
             "extra_prefs": extra_prefs,
             "environment": environment,
             "project": project,
             "verbose": verbose,
             "extra_summary_methods": extra_summary_methods,
-            "perfherder_extra_options": perfherder_extra_options,
             "benchmark_repository": benchmark_repository,
             "benchmark_revision": benchmark_revision,
             "benchmark_branch": benchmark_branch,
@@ -210,7 +205,7 @@ class Perftest(metaclass=ABCMeta):
         self.browser_name = None
         self.browser_version = None
 
-        self.raptor_venv = str(Path.cwd() / "raptor-venv")
+        self.raptor_venv = os.path.join(os.getcwd(), "raptor-venv")
         self.installerpath = installerpath
         self.playback = None
         self.benchmark = None
@@ -287,7 +282,7 @@ class Perftest(metaclass=ABCMeta):
     @property
     def conditioned_profile_copy(self):
         """Returns a copy of the original conditioned profile that was created."""
-        condprof_copy = str(Path(self._get_temp_dir(), "profile"))
+        condprof_copy = os.path.join(self._get_temp_dir(), "profile")
         shutil.copytree(
             self.conditioned_profile_dir,
             condprof_copy,
@@ -300,7 +295,7 @@ class Perftest(metaclass=ABCMeta):
         # Late import so python-test doesn't import it
         import asyncio
 
-        # The following import patches an issue with invalid
+        # The following import patchs an issue with invalid
         # content-type, see bug 1655869
         from condprof import patch  # noqa
         from condprof.runner import Runner
@@ -358,8 +353,8 @@ class Perftest(metaclass=ABCMeta):
         return self.conditioned_profile_copy
 
     def get_conditioned_profile(self, binary=None):
-        """Downloads (artifact:) or builds a platform-specific conditioned
-        profile; returns a temporary copy of self.conditioned_profile_dir"""
+        """Downloads a platform-specific conditioned profile, using the
+        condprofile client API; returns a self.conditioned_profile_dir"""
         # Late import: condprof pulls in arsenic and aiohttp, which runs
         # without a conditioned profile never use.
         from condprof.client import ProfileNotFoundError, get_profile
@@ -422,10 +417,10 @@ class Perftest(metaclass=ABCMeta):
             raise
 
         # now get the full directory path to our fetched conditioned profile
-        self.conditioned_profile_dir = str(
-            Path(temp_download_dir, cond_prof_target_dir)
+        self.conditioned_profile_dir = os.path.join(
+            temp_download_dir, cond_prof_target_dir
         )
-        if not Path(cond_prof_target_dir).exists():
+        if not os.path.exists(cond_prof_target_dir):
             LOG.critical(
                 f"Can't find target_dir {cond_prof_target_dir}, from get_profile()"
                 f"temp_download_dir {temp_download_dir}, platform {platform}, scenario {profile_scenario}"
@@ -450,11 +445,11 @@ class Perftest(metaclass=ABCMeta):
             self.profile = None
             return
         # Merge extra profile data from testing/profiles
-        with open(Path(self.profile_data_dir, "profiles.json")) as fh:
+        with open(os.path.join(self.profile_data_dir, "profiles.json")) as fh:
             base_profiles = json.load(fh)["raptor"]
 
         for profile in base_profiles:
-            path = str(Path(self.profile_data_dir, profile))
+            path = os.path.join(self.profile_data_dir, profile)
             LOG.info(f"Merging profile: {path}")
             self.profile.merge(path)
 
@@ -463,7 +458,7 @@ class Perftest(metaclass=ABCMeta):
 
         self.install_extra_extensions()
 
-        # share the profile dir with the config
+        # share the profile dir with the config and the control server
         self.config["local_profile_dir"] = self.profile.profile
         LOG.info(f"Local browser profile: {self.profile.profile}")
 
@@ -513,28 +508,26 @@ class Perftest(metaclass=ABCMeta):
     @property
     def profile_data_dir(self):
         if "MOZ_DEVELOPER_REPO_DIR" in os.environ:
-            return str(
-                Path(os.environ["MOZ_DEVELOPER_REPO_DIR"], "testing", "profiles")
+            return os.path.join(
+                os.environ["MOZ_DEVELOPER_REPO_DIR"], "testing", "profiles"
             )
         if build:
-            return str(Path(build.topsrcdir, "testing", "profiles"))
-        return str(here / "profile_data")
+            return os.path.join(build.topsrcdir, "testing", "profiles")
+        return os.path.join(here, "profile_data")
 
     @property
     def artifact_dir(self):
-        artifact_dir = str(Path.cwd())
+        artifact_dir = os.getcwd()
         if self.config.get("run_local", False):
             if "MOZ_DEVELOPER_REPO_DIR" in os.environ:
-                artifact_dir = str(
-                    Path(
-                        os.environ["MOZ_DEVELOPER_REPO_DIR"],
-                        "testing",
-                        "mozharness",
-                        "build",
-                    )
+                artifact_dir = os.path.join(
+                    os.environ["MOZ_DEVELOPER_REPO_DIR"],
+                    "testing",
+                    "mozharness",
+                    "build",
                 )
             else:
-                artifact_dir = str(here)
+                artifact_dir = here
         elif os.getenv("MOZ_UPLOAD_DIR"):
             artifact_dir = os.getenv("MOZ_UPLOAD_DIR")
         return artifact_dir
@@ -543,7 +536,7 @@ class Perftest(metaclass=ABCMeta):
     def run_test_setup(self, test):
         LOG.info(f"starting test: {test['name']}")
 
-        # if 'alert_on' was provided in the test manifest, add to our config for results/output
+        # if 'alert_on' was provided in the test INI, add to our config for results/output
         self.config["subtest_alert_on"] = test.get("alert_on")
 
         if test.get("playback") is not None and self.playback is None:
@@ -626,9 +619,9 @@ class Perftest(metaclass=ABCMeta):
     def process_results(self, tests):
         # when running locally output results in build/raptor.json; when running
         # in production output to a local.json to be turned into tc job artifact
-        raptor_json_path = str(Path(self.artifact_dir, "raptor.json"))
+        raptor_json_path = os.path.join(self.artifact_dir, "raptor.json")
         if not self.config.get("run_local", False):
-            raptor_json_path = str(Path.cwd() / "local.json")
+            raptor_json_path = os.path.join(os.getcwd(), "local.json")
 
         self.config["raptor_json_path"] = raptor_json_path
         self.config["artifact_dir"] = self.artifact_dir
@@ -653,7 +646,8 @@ class Perftest(metaclass=ABCMeta):
                 self.chrome_trace.clean()
 
         # Simpleperf profiling symbolication. This is currently only enabled for CI runs
-        # because SimpleperfProfile only looks for Samply and symbols under MOZ_AUTOMATION.
+        # as the dependencies for this symbolication (Samply) are
+        # not available locally yet. See Bug 2028955.
         if self.config.get("simpleperf") and self.simpleperf_profiler:
             self.simpleperf_profiler.symbolicate()
             self.simpleperf_profiler.clean()
@@ -670,14 +664,14 @@ class Perftest(metaclass=ABCMeta):
 
     def clean_up_mitmproxy(self):
         if not self.run_local or self.config["clean"]:
-            mitmproxy_dir = Path("~/.mitmproxy").expanduser().resolve()
+            mitmproxy_dir = pathlib.Path("~/.mitmproxy").expanduser().resolve()
             if mitmproxy_dir.exists():
                 shutil.rmtree(mitmproxy_dir, ignore_errors=True)
 
     def clean_up(self):
         # Cleanup all of our temporary directories
         for dir_to_rm in self._dirs_to_remove:
-            if not Path(dir_to_rm).exists():
+            if not os.path.exists(dir_to_rm):
                 continue
             LOG.info(f"Removing temporary directory: {dir_to_rm}")
             shutil.rmtree(dir_to_rm, ignore_errors=True)
@@ -690,9 +684,9 @@ class Perftest(metaclass=ABCMeta):
             and self.results_handler
             and self.results_handler.result_dir()
         ):
-            artifact_dir = Path(self.artifact_dir)
+            artifact_dir = pathlib.Path(self.artifact_dir)
             for filetype in ("*.png", "*.jpg"):
-                # Limit the number of images uploaded to the last 5 in path order
+                # Limit the number of images uploaded to the last (newest) 5
                 for file in sorted(artifact_dir.rglob(filetype))[:-5]:
                     try:
                         file.unlink()
@@ -707,7 +701,7 @@ class Perftest(metaclass=ABCMeta):
     def delete_proxy_settings_from_profile(self):
         # Must delete the proxy settings from the profile if running
         # the test with a host different from localhost.
-        userjspath = Path(self.profile.profile, "user.js")
+        userjspath = os.path.join(self.profile.profile, "user.js")
         with open(userjspath) as userjsfile:
             prefs = userjsfile.readlines()
         prefs = [pref for pref in prefs if "network.proxy" not in pref]
@@ -717,12 +711,12 @@ class Perftest(metaclass=ABCMeta):
     def start_playback(self, test):
         # creating the playback tool
         manifests_subdir = test.get("playback_manifests_dir", "playback")
-        playback_dir = here / "tooltool-manifests" / manifests_subdir
+        playback_dir = os.path.join(here, "tooltool-manifests", manifests_subdir)
 
         playback_manifest = test.get("playback_pageset_manifest")
         playback_manifests = playback_manifest.split(",")
         playback_files = [
-            str(playback_dir / manifest) for manifest in playback_manifests
+            os.path.join(playback_dir, manifest) for manifest in playback_manifests
         ]
 
         self.config.update({
@@ -843,8 +837,10 @@ class PerftestAndroid(Perftest):
     def get_browser_meta(self):
         """Returns the browser name and version in a tuple (name, version).
 
-        For Firefox apps, uses mozversion on the installerpath attribute. For
-        Chrome apps, reads versionName from `dumpsys package` on the device.
+        Uses mozversion as the primary method to get this meta data and for
+        android this is the only method which exists to get this data. With android,
+        we use the installerpath attribute to determine this and this only works
+        with Firefox browsers.
         """
         browser_name = None
         browser_version = None
@@ -933,7 +929,7 @@ class PerftestAndroid(Perftest):
 
         if self.config["app"] in FIREFOX_ANDROID_APPS:
             # Merge in the Android profile.
-            path = str(Path(self.profile_data_dir, "raptor-android"))
+            path = os.path.join(self.profile_data_dir, "raptor-android")
             LOG.info(f"Merging profile: {path}")
             self.profile.merge(path)
 
@@ -997,8 +993,8 @@ class PerftestDesktop(Perftest):
 
     def desktop_chrome_args(self, test):
         """Returns cmd line options required to run pageload tests on Desktop Chrome
-        and Chromium as Release (CaR). Also add the cmd line options to use the playback
-        server and ignore security certificate errors if the test uses playback.
+        and Chromium as Release (CaR). Also add the cmd line options to turn on the
+        proxy and ignore security certificate errors if using host localhost, 127.0.0.1.
         """
         chrome_args = ["--use-mock-keychain", "--no-default-browser-check"]
 
@@ -1044,7 +1040,7 @@ class PerftestDesktop(Perftest):
 
                     for plist_file in ("version.plist", "Info.plist"):
                         try:
-                            binary_path = Path(self.config["binary"])
+                            binary_path = pathlib.Path(self.config["binary"])
                             plist_path = binary_path.parent.parent.joinpath(plist_file)
                             with plist_path.open("rb") as plist_file_content:
                                 plist = plistlib.load(plist_file_content)

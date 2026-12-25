@@ -60,12 +60,12 @@ def split_job_flags(make_flags):
             except ValueError:
                 pass
 
-        if flag in ("-j", "--jobs"):
+        if flag == "-j":
             num_jobs = 0
             expect_job_count = True
-        elif flag.startswith(("-j", "--jobs=")):
+        elif flag.startswith("-j"):
             try:
-                num_jobs = int(flag.removeprefix("--jobs=").removeprefix("-j"))
+                num_jobs = int(flag[2:])
             except ValueError:
                 pass
         else:
@@ -297,7 +297,7 @@ class MozbuildObject(ProcessExecutionMixin):
         dep_file = "%s.in" % backend_file
         return self.build_out_of_date(backend_file, dep_file)
 
-    def ensure_backend_current(self, append_env=None):
+    def ensure_backend_current(self):
         backends = self.substs.get("BUILD_BACKENDS", [])
         if not any(
             self.backend_out_of_date(
@@ -316,7 +316,6 @@ class MozbuildObject(ProcessExecutionMixin):
             [self.substs["PYTHON3"], mozpath.join(self.topobjdir, "config.status")],
             cwd=self.topobjdir,
             pass_thru=True,
-            append_env=append_env,
         )
 
     @property
@@ -732,11 +731,18 @@ class MozbuildObject(ProcessExecutionMixin):
             )
 
     def _ensure_objdir_exists(self):
-        os.makedirs(self.statedir, exist_ok=True)
+        if os.path.isdir(self.statedir):
+            return
+
+        os.makedirs(self.statedir)
 
     def _ensure_state_subdir_exists(self, subdir):
         path = os.path.join(self.statedir, subdir)
-        os.makedirs(path, exist_ok=True)
+
+        if os.path.isdir(path):
+            return
+
+        os.makedirs(path)
 
     def _get_state_filename(self, filename, subdir=None):
         path = self.statedir
@@ -830,7 +836,7 @@ class MozbuildObject(ProcessExecutionMixin):
 
         return num_jobs
 
-    def _run_make(  # noqa: PLR0913
+    def _run_make(
         self,
         directory=None,
         filename=None,
@@ -876,9 +882,8 @@ class MozbuildObject(ProcessExecutionMixin):
         _, extra_flags = split_job_flags(self.mozconfig["make_flags"])
         args.extend(extra_flags)
 
-        if "MAKEFLAGS" not in (append_env or {}):
-            num_jobs = self.resolve_num_jobs(num_jobs, job_size)
-            args.append(f"-j{num_jobs}")
+        num_jobs = self.resolve_num_jobs(num_jobs, job_size)
+        args.append("-j%d" % num_jobs)
 
         if ignore_errors:
             args.append("-k")
@@ -1287,7 +1292,4 @@ class ExecutionSummary(dict):
         return self._summary_format.format(**self)
 
     def __getattr__(self, key):
-        try:
-            return self[key]
-        except KeyError:
-            raise AttributeError(key) from None
+        return self[key]

@@ -386,7 +386,7 @@ static void TileSurface(DataSourceSurface* aSource, DataSourceSurface* aTarget,
 
 static already_AddRefed<DataSourceSurface> GetDataSurfaceInRect(
     SourceSurface* aSurface, const IntRect& aSurfaceRect,
-    const IntRect& aDestRect, EdgeMode aEdgeMode) {
+    const IntRect& aDestRect, ConvolveMatrixEdgeMode aEdgeMode) {
   MOZ_ASSERT(aSurface ? aSurfaceRect.Size() == aSurface->GetSize()
                       : aSurfaceRect.IsEmpty());
 
@@ -720,7 +720,8 @@ SurfaceFormat FilterNodeSoftware::DesiredFormat(SurfaceFormat aCurrentFormat,
 already_AddRefed<DataSourceSurface>
 FilterNodeSoftware::GetInputDataSourceSurface(
     uint32_t aInputEnumIndex, const IntRect& aRect, FormatHint aFormatHint,
-    EdgeMode aEdgeMode, const IntRect* aTransparencyPaddedSourceRect) {
+    ConvolveMatrixEdgeMode aEdgeMode,
+    const IntRect* aTransparencyPaddedSourceRect) {
   if (aRect.Overflows()) {
     return nullptr;
   }
@@ -1677,8 +1678,8 @@ already_AddRefed<DataSourceSurface> FilterNodeTileSoftware::Render(
 
   IntPoint startIndex = TileIndex(mSourceRect, aRect.TopLeft());
   IntPoint endIndex = TileIndex(mSourceRect, aRect.BottomRight());
-  for (int64_t ix = startIndex.x; ix <= endIndex.x; ix++) {
-    for (int64_t iy = startIndex.y; iy <= endIndex.y; iy++) {
+  for (int32_t ix = startIndex.x; ix <= endIndex.x; ix++) {
+    for (int32_t iy = startIndex.y; iy <= endIndex.y; iy++) {
       auto sourceToDestOffset = PointTyped<UnknownUnits, int64_t>(
           ix * mSourceRect.Width(), iy * mSourceRect.Height());
       auto destRect64 = IntRectToInt64Rect(aRect).Intersect(
@@ -1957,8 +1958,8 @@ bool FilterNodeTableTransferSoftware::FillLookupTableImpl(
     uint32_t k = (i * (tvLength - 1)) / 255;
     Float v1 = aTableValues[k];
     Float v2 = aTableValues[std::min(k + 1, tvLength - 1)];
-    int32_t val = NS_lround(255 * (v1 + (i / 255.0f - k / float(tvLength - 1)) *
-                                            (tvLength - 1) * (v2 - v1)));
+    int32_t val = int32_t(255 * (v1 + (i / 255.0f - k / float(tvLength - 1)) *
+                                          (tvLength - 1) * (v2 - v1)));
     aTable[i] = std::clamp(val, 0, 255);
   }
   return true;
@@ -2267,7 +2268,7 @@ void FilterNodeConvolveMatrixSoftware::SetAttribute(
 void FilterNodeConvolveMatrixSoftware::SetAttribute(uint32_t aIndex,
                                                     uint32_t aEdgeMode) {
   MOZ_ASSERT(aIndex == ATT_CONVOLVE_MATRIX_EDGE_MODE);
-  mEdgeMode = static_cast<EdgeMode>(aEdgeMode);
+  mEdgeMode = static_cast<ConvolveMatrixEdgeMode>(aEdgeMode);
   Invalidate();
 }
 
@@ -3013,18 +3014,13 @@ already_AddRefed<DataSourceSurface> FilterNodeBlurXYSoftware::Render(
   IntSize d =
       GaussianBlur::CalculateBlurRadius(Point(sigmaXY.width, sigmaXY.height));
 
-  const IntRect* transparencyPaddedSourceRect =
-      (mEdgeMode == EDGE_MODE_NONE) ? nullptr : &mRenderRect;
-
   if (d.width == 0 && d.height == 0) {
-    return GetInputDataSourceSurface(IN_GAUSSIAN_BLUR_IN, aRect, CAN_HANDLE_A8,
-                                     mEdgeMode, transparencyPaddedSourceRect);
+    return GetInputDataSourceSurface(IN_GAUSSIAN_BLUR_IN, aRect);
   }
 
   IntRect srcRect = InflatedSourceOrDestRect(aRect);
   RefPtr<DataSourceSurface> input =
-      GetInputDataSourceSurface(IN_GAUSSIAN_BLUR_IN, srcRect, CAN_HANDLE_A8,
-                                mEdgeMode, transparencyPaddedSourceRect);
+      GetInputDataSourceSurface(IN_GAUSSIAN_BLUR_IN, srcRect);
   if (!input) {
     return nullptr;
   }
@@ -3069,12 +3065,9 @@ IntRect FilterNodeBlurXYSoftware::InflatedSourceOrDestRect(
 }
 
 IntRect FilterNodeBlurXYSoftware::GetOutputRectInRect(const IntRect& aRect) {
-  if (mEdgeMode == EDGE_MODE_NONE) {
-    IntRect srcRequest = InflatedSourceOrDestRect(aRect);
-    IntRect srcOutput = GetInputRectInRect(IN_GAUSSIAN_BLUR_IN, srcRequest);
-    return InflatedSourceOrDestRect(srcOutput).Intersect(aRect);
-  }
-  return mRenderRect.Intersect(aRect);
+  IntRect srcRequest = InflatedSourceOrDestRect(aRect);
+  IntRect srcOutput = GetInputRectInRect(IN_GAUSSIAN_BLUR_IN, srcRequest);
+  return InflatedSourceOrDestRect(srcOutput).Intersect(aRect);
 }
 
 FilterNodeGaussianBlurSoftware::FilterNodeGaussianBlurSoftware()
@@ -3093,20 +3086,6 @@ void FilterNodeGaussianBlurSoftware::SetAttribute(uint32_t aIndex,
     default:
       MOZ_CRASH("GFX: FilterNodeGaussianBlurSoftware::SetAttribute");
   }
-  Invalidate();
-}
-
-void FilterNodeGaussianBlurSoftware::SetAttribute(uint32_t aIndex,
-                                                  const IntRect& aRenderRect) {
-  MOZ_ASSERT(aIndex == ATT_GAUSSIAN_BLUR_RENDER_RECT);
-  mRenderRect = aRenderRect;
-  Invalidate();
-}
-
-void FilterNodeGaussianBlurSoftware::SetAttribute(uint32_t aIndex,
-                                                  uint32_t aEdgeMode) {
-  MOZ_ASSERT(aIndex == ATT_GAUSSIAN_BLUR_EDGE_MODE);
-  mEdgeMode = static_cast<EdgeMode>(aEdgeMode);
   Invalidate();
 }
 
@@ -3129,21 +3108,11 @@ void FilterNodeDirectionalBlurSoftware::SetAttribute(uint32_t aIndex,
   Invalidate();
 }
 
-void FilterNodeDirectionalBlurSoftware::SetAttribute(
-    uint32_t aIndex, const IntRect& aRenderRect) {
-  MOZ_ASSERT(aIndex == ATT_DIRECTIONAL_BLUR_RENDER_RECT);
-  mRenderRect = aRenderRect;
-  Invalidate();
-}
-
 void FilterNodeDirectionalBlurSoftware::SetAttribute(uint32_t aIndex,
-                                                     uint32_t aValue) {
+                                                     uint32_t aBlurDirection) {
   switch (aIndex) {
     case ATT_DIRECTIONAL_BLUR_DIRECTION:
-      mBlurDirection = static_cast<BlurDirection>(aValue);
-      break;
-    case ATT_DIRECTIONAL_BLUR_EDGE_MODE:
-      mEdgeMode = static_cast<EdgeMode>(aValue);
+      mBlurDirection = (BlurDirection)aBlurDirection;
       break;
     default:
       MOZ_CRASH("GFX: FilterNodeDirectionalBlurSoftware::SetAttribute");

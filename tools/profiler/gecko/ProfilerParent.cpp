@@ -98,7 +98,7 @@ class ProfileBufferGlobalController final {
   const base::ProcessId mParentProcessId = base::GetCurrentProcId();
 
   struct ParentChunkManagerAndPendingUpdate {
-    Maybe<uint32_t> mChunkManagerSession;
+    ProfileBufferControlledChunkManager* mChunkManager = nullptr;
     ProfileBufferControlledChunkManager::Update mPendingUpdate;
   };
 
@@ -277,10 +277,10 @@ ProfileBufferGlobalController::ProfileBufferGlobalController(
 
   // This is the local chunk manager for this parent process, so updates can be
   // handled here.
-  Maybe<uint32_t> parentChunkManagerSession =
-      profiler_get_controlled_chunk_manager_session();
+  ProfileBufferControlledChunkManager* parentChunkManager =
+      profiler_get_controlled_chunk_manager();
 
-  if (NS_WARN_IF(parentChunkManagerSession.isNothing())) {
+  if (NS_WARN_IF(!parentChunkManager)) {
     Log([](Json::Value& aRoot) {
       aRoot[Json::StaticString{"controllerCreationFailureReason"}] =
           "No parent chunk manager";
@@ -291,12 +291,11 @@ ProfileBufferGlobalController::ProfileBufferGlobalController(
   {
     auto lockedParentChunkManagerAndPendingUpdate =
         sParentChunkManagerAndPendingUpdate.Lock();
-    lockedParentChunkManagerAndPendingUpdate->mChunkManagerSession =
-        parentChunkManagerSession;
+    lockedParentChunkManagerAndPendingUpdate->mChunkManager =
+        parentChunkManager;
   }
 
-  profiler_set_controlled_chunk_manager_update_callback(
-      *parentChunkManagerSession,
+  parentChunkManager->SetUpdateCallback(
       [this](ProfileBufferControlledChunkManager::Update&& aUpdate) {
         MOZ_ASSERT(!aUpdate.IsNotUpdate(),
                    "Update callback should never be given a non-update");
@@ -307,8 +306,7 @@ ProfileBufferGlobalController::ProfileBufferGlobalController(
           // We cannot keep the chunk manager, and there's no point handling
           // updates anymore. Do some cleanup now, to free resources before
           // we're destroyed.
-          lockedParentChunkManagerAndPendingUpdate->mChunkManagerSession =
-              Nothing();
+          lockedParentChunkManagerAndPendingUpdate->mChunkManager = nullptr;
           lockedParentChunkManagerAndPendingUpdate->mPendingUpdate.Clear();
           mUnreleasedTotalBytes = 0;
           mUnreleasedBytesByPid.Clear();
@@ -316,8 +314,7 @@ ProfileBufferGlobalController::ProfileBufferGlobalController(
           mReleasedChunksByTime.Clear();
           return;
         }
-        if (lockedParentChunkManagerAndPendingUpdate->mChunkManagerSession
-                .isNothing()) {
+        if (!lockedParentChunkManagerAndPendingUpdate->mChunkManager) {
           // No chunk manager, ignore updates.
           return;
         }
@@ -336,19 +333,18 @@ ProfileBufferGlobalController ::~ProfileBufferGlobalController() {
   MOZ_RELEASE_ASSERT(NS_IsMainThread());
   // Extract the parent chunk manager (if still set).
   // This means any update after this will be ignored.
-  Maybe<uint32_t> parentChunkManagerSession = []() {
+  ProfileBufferControlledChunkManager* parentChunkManager = []() {
     auto lockedParentChunkManagerAndPendingUpdate =
         sParentChunkManagerAndPendingUpdate.Lock();
     lockedParentChunkManagerAndPendingUpdate->mPendingUpdate.Clear();
-    return lockedParentChunkManagerAndPendingUpdate->mChunkManagerSession
-        .take();
+    return std::exchange(
+        lockedParentChunkManagerAndPendingUpdate->mChunkManager, nullptr);
   }();
-  if (parentChunkManagerSession) {
-    // We had not received a final update yet, so the session may still be
-    // running. Reset the callback in the chunk manager, this will immediately
+  if (parentChunkManager) {
+    // We had not received a final update yet, so the chunk manager is still
+    // valid. Reset the callback in the chunk manager, this will immediately
     // invoke the callback with the final empty update; see handling above.
-    profiler_set_controlled_chunk_manager_update_callback(
-        *parentChunkManagerSession, {});
+    parentChunkManager->SetUpdateCallback({});
   }
 }
 
@@ -365,13 +361,12 @@ void ProfileBufferGlobalController::HandleChildChunkManagerUpdate(
   // Chunks to destroy are collected while holding the lock and destroyed below,
   // after releasing it.
   nsTArray<ChunkToDestroy> toDestroy;
-  Maybe<uint32_t> parentChunkManagerSession;
+  ProfileBufferControlledChunkManager* parentChunkManager = nullptr;
 
   {
     auto lockedParentChunkManagerAndPendingUpdate =
         sParentChunkManagerAndPendingUpdate.Lock();
-    if (lockedParentChunkManagerAndPendingUpdate->mChunkManagerSession
-            .isNothing()) {
+    if (!lockedParentChunkManagerAndPendingUpdate->mChunkManager) {
       // No chunk manager, ignore updates.
       return;
     }
@@ -404,8 +399,8 @@ void ProfileBufferGlobalController::HandleChildChunkManagerUpdate(
       return;
     }
 
-    parentChunkManagerSession =
-        lockedParentChunkManagerAndPendingUpdate->mChunkManagerSession;
+    parentChunkManager =
+        lockedParentChunkManagerAndPendingUpdate->mChunkManager;
 
     // Non-final update in child process.
 
@@ -428,19 +423,20 @@ void ProfileBufferGlobalController::HandleChildChunkManagerUpdate(
 
   // Now that sParentChunkManagerAndPendingUpdate is released, perform the
   // actual chunk destructions. Doing this under the lock would close a
-  // lock-order-inversion cycle: profiler_destroy_controlled_chunks_at_or_before
-  // takes gPSMutex, under which the parent chunk manager update callback can
-  // take sParentChunkManagerAndPendingUpdate. And
+  // lock-order-inversion cycle: DestroyChunksAtOrBefore re-enters the parent
+  // chunk manager and takes the profiler buffer lock, and
   // SendDestroyReleasedChunksAtOrBefore sends an IPC message and takes the
-  // channel lock, which can be held elsewhere while a profiler marker is
-  // recorded, which takes the buffer lock under which the parent chunk manager
-  // update callback takes sParentChunkManagerAndPendingUpdate.
-  Maybe<TimeStamp> latestParentTimeStamp;
+  // channel lock; both of those locks can be held elsewhere while a profiler
+  // marker is recorded, which takes the buffer lock under which the parent
+  // chunk manager update callback takes sParentChunkManagerAndPendingUpdate.
+  //
+  // parentChunkManager stays valid even though it was captured under the lock:
+  // it is only cleared/destroyed on the main thread (~ProfileBufferGlobal
+  // controller and the final-update callback), and this runs on the main thread
+  // without spinning the event loop between the release above and this loop.
   for (const ChunkToDestroy& chunk : toDestroy) {
     if (chunk.mProcessId == mParentProcessId) {
-      if (!latestParentTimeStamp || chunk.mTimeStamp > *latestParentTimeStamp) {
-        latestParentTimeStamp = Some(chunk.mTimeStamp);
-      }
+      parentChunkManager->DestroyChunksAtOrBefore(chunk.mTimeStamp);
     } else {
       ProfilerParentTracker::ForChild(
           chunk.mProcessId,
@@ -449,11 +445,6 @@ void ProfileBufferGlobalController::HandleChildChunkManagerUpdate(
                 timestamp);
           });
     }
-  }
-  if (latestParentTimeStamp) {
-    MOZ_ASSERT(parentChunkManagerSession.isSome());
-    profiler_destroy_controlled_chunks_at_or_before(*parentChunkManagerSession,
-                                                    *latestParentTimeStamp);
   }
 }
 

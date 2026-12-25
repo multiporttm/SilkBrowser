@@ -6,7 +6,6 @@ package org.mozilla.fenix.ui.efficiency.selectors
 
 import org.mozilla.fenix.R
 import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
-import org.mozilla.fenix.settings.search.SearchEngineShortcutsTestTag
 import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessProfiles
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
 import org.mozilla.fenix.ui.efficiency.helpers.SelectorContainer
@@ -37,13 +36,5 @@ object SettingsSearchManageShortcutsSelectors : SelectorContainer {
             strategy = SelectorStrategy.COMPOSE_BY_TEXT,
             value = engineName,
             description = "Search engine shortcut row: $engineName",
-        )
-
-    @Suppress("FunctionName")
-    fun SEARCH_ENGINE_SHORTCUT_CHECKBOX(engineName: String = "") =
-        Selector(
-            strategy = SelectorStrategy.COMPOSE_BY_TAG,
-            value = SearchEngineShortcutsTestTag.checkbox(engineName),
-            description = "Search engine shortcut checkbox: $engineName",
         )
 }

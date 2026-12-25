@@ -16,7 +16,6 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.RadioGroup
-import android.widget.TextView
 import androidx.activity.compose.LocalActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
@@ -406,6 +406,7 @@ class HistoryFragment :
         }
 
     @Suppress("LongMethod", "CognitiveComplexMethod")
+    @OptIn(ExperimentalLayoutApi::class) // for WindowInsets.isImeVisible
     private fun handleShowingSearchUX() {
         if (searchLayout == null) {
             searchLayout =
@@ -730,13 +731,6 @@ class HistoryFragment :
             MaterialAlertDialogBuilder(requireContext())
                 .apply {
                     val layout = getLayoutInflater().inflate(R.layout.delete_history_time_range_dialog, null)
-
-                    if (requireComponents.settings.syncPerDeviceEnabled) {
-                        layout.findViewById<TextView>(R.id.title).setText(R.string.delete_history_prompt_title_2)
-                        layout.findViewById<TextView>(R.id.body).text =
-                            getString(R.string.delete_history_prompt_body_3, getString(R.string.app_name))
-                    }
-
                     val radioGroup = layout.findViewById<RadioGroup>(R.id.radio_group)
                     radioGroup.check(R.id.last_hour_button)
                     setView(layout)

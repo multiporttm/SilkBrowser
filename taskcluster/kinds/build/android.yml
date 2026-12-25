@@ -57,7 +57,6 @@ task-defaults:
             - linux64-jdk
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-nasm
             - linux64-node
@@ -180,7 +179,6 @@ android-arm-shippable/opt:
     description: "Android Arm Shippable"
     use-pgo: android-arm-shippable/opt
     attributes:
-        reproducible: true
         enable-full-crashsymbols: true
         shippable: true
     shipping-phase: build
@@ -198,6 +196,35 @@ android-arm-shippable/opt:
         env:
             TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android/releng.manifest"
             MOZ_AUTOMATION_PACKAGE_TESTS: "1"
+            MOZ_GENERATE_SBOM: "1"
+            SOURCE_DATE_EPOCH: "{build_date}"
+    run:
+        actions: [get-secrets, build, multi-l10n]
+        config: [taskcluster_nightly.py]
+        custom-build-variant-cfg: arm
+    fetches:
+        toolchain:
+            - linux64-clang
+            - linux64-rust-android
+            - android-gradle-dependencies
+
+android-arm-reproduced/opt:
+    description: "Android Arm Reproduced"
+    use-pgo: android-arm-shippable/opt
+    shipping-phase: build
+    use-gradle-cache: false
+    shipping-product: firefox-android
+    index:
+        job-name: android-arm-reproduced-opt
+    treeherder:
+        platform: android-5-0-armv7-shippable/opt
+        symbol: Bpgo(repr)
+    run-on-projects: ['mozilla-central', 'comm-central']
+    worker-type: b-linux-docker-xlarge-amd
+    worker:
+        env:
+            TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android/releng.manifest"
+            PERFHERDER_EXTRA_OPTIONS: repr
             MOZ_GENERATE_SBOM: "1"
             SOURCE_DATE_EPOCH: "{build_date}"
     run:
@@ -388,7 +415,6 @@ android-aarch64-shippable/opt:
     description: "Android AArch64 Shippable"
     use-pgo: android-aarch64-shippable/opt
     attributes:
-        reproducible: true
         enable-full-crashsymbols: true
         shippable: true
     shipping-phase: build
@@ -406,6 +432,35 @@ android-aarch64-shippable/opt:
         env:
             TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android/releng.manifest"
             MOZ_AUTOMATION_PACKAGE_TESTS: "1"
+            MOZ_GENERATE_SBOM: "1"
+            SOURCE_DATE_EPOCH: "{build_date}"
+    run:
+        actions: [get-secrets, build, multi-l10n]
+        config: [taskcluster_nightly.py]
+        custom-build-variant-cfg: aarch64
+    fetches:
+        toolchain:
+            - linux64-clang
+            - linux64-rust-android
+            - android-gradle-dependencies
+
+android-aarch64-reproduced/opt:
+    description: "Android AArch64 Reproduced"
+    use-pgo: android-aarch64-shippable/opt
+    shipping-phase: build
+    use-gradle-cache: false
+    shipping-product: firefox-android
+    index:
+        job-name: android-aarch64-reproduced-opt
+    treeherder:
+        platform: android-5-0-aarch64-shippable/opt
+        symbol: Bpgo(repr)
+    run-on-projects: ['mozilla-central', 'comm-central']
+    worker-type: b-linux-docker-xlarge-amd
+    worker:
+        env:
+            TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android/releng.manifest"
+            PERFHERDER_EXTRA_OPTIONS: repr
             MOZ_GENERATE_SBOM: "1"
             SOURCE_DATE_EPOCH: "{build_date}"
     run:
@@ -625,7 +680,6 @@ android-x86_64-shippable/opt:
     description: "Android x86-64 Shippable"
     use-pgo: true
     attributes:
-        reproducible: true
         enable-full-crashsymbols: true
         shippable: true
     shipping-phase: build
@@ -643,6 +697,35 @@ android-x86_64-shippable/opt:
         env:
             TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android-x86/releng.manifest"
             MOZ_AUTOMATION_PACKAGE_TESTS: "1"
+            MOZ_GENERATE_SBOM: "1"
+            SOURCE_DATE_EPOCH: "{build_date}"
+    run:
+        actions: [get-secrets, build, multi-l10n]
+        config: [taskcluster_nightly.py]
+        custom-build-variant-cfg: x86_64
+    fetches:
+        toolchain:
+            - linux64-clang
+            - linux64-rust-android
+            - android-gradle-dependencies
+
+android-x86_64-reproduced/opt:
+    description: "Android x86-64 Reproduced"
+    use-pgo: android-x86_64-shippable/opt
+    shipping-phase: build
+    use-gradle-cache: false
+    shipping-product: firefox-android
+    index:
+        job-name: android-x86_64-reproduced-opt
+    treeherder:
+        platform: android-5-0-x86_64-shippable/opt
+        symbol: Bpgo(repr)
+    run-on-projects: ['mozilla-central', 'comm-central']
+    worker-type: b-linux-docker-xlarge-amd
+    worker:
+        env:
+            TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android-x86/releng.manifest"
+            PERFHERDER_EXTRA_OPTIONS: repr
             MOZ_GENERATE_SBOM: "1"
             SOURCE_DATE_EPOCH: "{build_date}"
     run:
@@ -749,9 +832,37 @@ android-x86_64-appservices/debug:
 
 # Nightly-as-release builds compile the nightly source with a release
 # milestone (--as-milestone=release).
-# This will allow performance tests to measure the release
+# This will allow performance tests measure the release
 # configuration, similar to the nightly as release variant on Desktop
 # platforms
+android-arm-nightlyasrelease/opt:
+    description: "Android Arm Nightly-As-Release"
+    use-pgo: android-arm-shippable/opt
+    attributes:
+        enable-full-crashsymbols: true
+    index:
+        job-name: android-arm-nightlyasrelease-opt
+    treeherder:
+        platform: android-5-0-armv7-nightlyasrelease/opt
+        symbol: Bpgo(Bnar)
+    run-on-projects: []
+    worker-type: b-linux-docker-xlarge-amd
+    worker:
+        env:
+            TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android/releng.manifest"
+            PERFHERDER_EXTRA_OPTIONS: nightly-as-release
+    mozconfig:
+        variant: nightly-as-release
+    run:
+        actions: [get-secrets, build]
+        config: [taskcluster_nightly.py]
+        custom-build-variant-cfg: arm
+    fetches:
+        toolchain:
+            - linux64-clang
+            - linux64-rust-android
+            - android-gradle-dependencies
+
 android-aarch64-nightlyasrelease/opt:
     description: "Android AArch64 Nightly-As-Release"
     use-pgo: android-aarch64-nightlyasrelease/opt
@@ -780,6 +891,34 @@ android-aarch64-nightlyasrelease/opt:
             # for the browsertime task. A multi-locale build puts them in
             # en-US/. The android-hw harness needs top-level packages.
             multi_locale: false
+    fetches:
+        toolchain:
+            - linux64-clang
+            - linux64-rust-android
+            - android-gradle-dependencies
+
+android-x86_64-nightlyasrelease/opt:
+    description: "Android x86-64 Nightly-As-Release"
+    use-pgo: android-x86_64-shippable/opt
+    attributes:
+        enable-full-crashsymbols: true
+    index:
+        job-name: android-x86_64-nightlyasrelease-opt
+    treeherder:
+        platform: android-5-0-x86_64-nightlyasrelease/opt
+        symbol: Bpgo(Bnar)
+    run-on-projects: []
+    worker-type: b-linux-docker-xlarge-amd
+    worker:
+        env:
+            TOOLTOOL_MANIFEST: "mobile/android/config/tooltool-manifests/android-x86/releng.manifest"
+            PERFHERDER_EXTRA_OPTIONS: nightly-as-release
+    mozconfig:
+        variant: nightly-as-release
+    run:
+        actions: [get-secrets, build]
+        config: [taskcluster_nightly.py]
+        custom-build-variant-cfg: x86_64
     fetches:
         toolchain:
             - linux64-clang

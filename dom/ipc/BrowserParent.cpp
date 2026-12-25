@@ -1031,7 +1031,7 @@ void BrowserParent::ResumeLoad(uint64_t aPendingSwitchID) {
 }
 
 void BrowserParent::InitRendering() {
-  if (!CanSend() || mIsDestroyed) [[unlikely]] {
+  if (!CanSend()) {
     return;
   }
   if (mRemoteLayerTreeOwner.IsInitialized()) {
@@ -2030,14 +2030,14 @@ mozilla::ipc::IPCResult BrowserParent::RecvSynthesizeNativeTouchPoint(
   return IPC_OK();
 }
 
-mozilla::ipc::IPCResult BrowserParent::RecvSynthesizeNativeTouchpadPinch(
+mozilla::ipc::IPCResult BrowserParent::RecvSynthesizeNativeTouchPadPinch(
     const TouchpadGesturePhase& aEventPhase, const float& aScale,
     const LayoutDeviceIntPoint& aPoint, const int32_t& aModifierFlags) {
   NS_ENSURE_TRUE(xpc::IsInAutomation(), IPC_FAIL(this, "Unexpected event"));
 
   nsCOMPtr<nsIWidget> widget = GetWidget();
   if (widget) {
-    widget->SynthesizeNativeTouchpadPinch(aEventPhase, aScale, aPoint,
+    widget->SynthesizeNativeTouchPadPinch(aEventPhase, aScale, aPoint,
                                           aModifierFlags);
   }
   return IPC_OK();
@@ -2080,20 +2080,6 @@ mozilla::ipc::IPCResult BrowserParent::RecvSynthesizeNativeTouchpadDoubleTap(
   nsCOMPtr<nsIWidget> widget = GetWidget();
   if (widget) {
     widget->SynthesizeNativeTouchpadDoubleTap(aPoint, aModifierFlags);
-  }
-  return IPC_OK();
-}
-
-mozilla::ipc::IPCResult
-BrowserParent::RecvSynthesizeNativeTouchpadPressureStage(
-    const LayoutDeviceIntPoint& aPoint, const int32_t& aStage,
-    const Maybe<uint64_t>& aCallbackId) {
-  NS_ENSURE_TRUE(xpc::IsInAutomation(), IPC_FAIL(this, "Unexpected event"));
-
-  nsCOMPtr<nsISynthesizedEventCallback> callback =
-      SynthesizedEventCallback::MaybeCreate(this, aCallbackId);
-  if (nsCOMPtr<nsIWidget> widget = GetWidget()) {
-    widget->SynthesizeNativeTouchpadPressureStage(aPoint, aStage, callback);
   }
   return IPC_OK();
 }
@@ -2511,7 +2497,7 @@ mozilla::ipc::IPCResult BrowserParent::RecvNotifyIMEFocus(
   return IPC_OK();
 }
 
-mozilla::ipc::IPCResult BrowserParent::RecvNotifyIMEContentChange(
+mozilla::ipc::IPCResult BrowserParent::RecvNotifyIMETextChange(
     const ContentCache& aContentCache,
     const IMENotification& aIMENotification) {
   nsCOMPtr<nsIWidget> widget = GetTextInputHandlingWidget();
@@ -2522,7 +2508,7 @@ mozilla::ipc::IPCResult BrowserParent::RecvNotifyIMEContentChange(
     return IPC_FAIL(this, "Invalid content cache data");
   }
   mContentCache.AssignContent(aContentCache, widget, &aIMENotification);
-  mContentCache.MaybeNotifyIME(*widget, aIMENotification);
+  mContentCache.MaybeNotifyIME(widget, aIMENotification);
   return IPC_OK();
 }
 
@@ -2537,7 +2523,22 @@ mozilla::ipc::IPCResult BrowserParent::RecvNotifyIMECompositionUpdate(
     return IPC_FAIL(this, "Invalid content cache data");
   }
   mContentCache.AssignContent(aContentCache, widget, &aIMENotification);
-  mContentCache.MaybeNotifyIME(*widget, aIMENotification);
+  mContentCache.MaybeNotifyIME(widget, aIMENotification);
+  return IPC_OK();
+}
+
+mozilla::ipc::IPCResult BrowserParent::RecvNotifyIMESelection(
+    const ContentCache& aContentCache,
+    const IMENotification& aIMENotification) {
+  nsCOMPtr<nsIWidget> widget = GetTextInputHandlingWidget();
+  if (!widget || !IMEStateManager::DoesBrowserParentHaveIMEFocus(this)) {
+    return IPC_OK();
+  }
+  if (NS_WARN_IF(!aContentCache.IsValid())) {
+    return IPC_FAIL(this, "Invalid content cache data");
+  }
+  mContentCache.AssignContent(aContentCache, widget, &aIMENotification);
+  mContentCache.MaybeNotifyIME(widget, aIMENotification);
   return IPC_OK();
 }
 
@@ -2563,6 +2564,21 @@ mozilla::ipc::IPCResult BrowserParent::RecvNotifyIMEMouseButtonEvent(
   }
   nsresult rv = IMEStateManager::NotifyIME(aIMENotification, widget, this);
   *aConsumedByIME = rv == NS_SUCCESS_EVENT_CONSUMED;
+  return IPC_OK();
+}
+
+mozilla::ipc::IPCResult BrowserParent::RecvNotifyIMEPositionChange(
+    const ContentCache& aContentCache,
+    const IMENotification& aIMENotification) {
+  nsCOMPtr<nsIWidget> widget = GetTextInputHandlingWidget();
+  if (!widget || !IMEStateManager::DoesBrowserParentHaveIMEFocus(this)) {
+    return IPC_OK();
+  }
+  if (NS_WARN_IF(!aContentCache.IsValid())) {
+    return IPC_FAIL(this, "Invalid content cache data");
+  }
+  mContentCache.AssignContent(aContentCache, widget, &aIMENotification);
+  mContentCache.MaybeNotifyIME(widget, aIMENotification);
   return IPC_OK();
 }
 
@@ -3019,7 +3035,7 @@ mozilla::ipc::IPCResult BrowserParent::RecvOnProgressChange(
   // BrowserParent.
   // FIXME: In the future, consider merging in progress change information from
   // oop subframes.
-  if (mIsDestroyed || !GetBrowsingContext()->IsTopContent() ||
+  if (!GetBrowsingContext()->IsTopContent() ||
       !GetBrowsingContext()->GetWebProgress()) {
     return IPC_OK();
   }
@@ -3092,10 +3108,6 @@ mozilla::ipc::IPCResult BrowserParent::RecvOnLocationChange(
 
 mozilla::ipc::IPCResult BrowserParent::RecvOnStatusChange(
     const nsString& aMessage) {
-  if (mIsDestroyed) {
-    return IPC_OK();
-  }
-
   // NOTE: As nsBrowserStatusFilter discarded which BrowsingContext the status
   // change was delivered to, we always deliver to the root BrowsingContext.
   if (auto* listener = GetBrowsingContext()->Top()->GetWebProgress()) {
@@ -3129,7 +3141,7 @@ mozilla::ipc::IPCResult BrowserParent::RecvNotifyContentBlockingEvent(
     const Maybe<CanvasFingerprintingEvent>& aCanvasFingerprintingEvent) {
   RefPtr<BrowsingContext> bc = GetBrowsingContext();
 
-  if (mIsDestroyed || !bc || bc->IsDiscarded()) {
+  if (!bc || bc->IsDiscarded()) {
     return IPC_OK();
   }
 
@@ -3184,12 +3196,6 @@ bool BrowserParent::ReceiveProgressListenerData(
   *aBrowsingContext = nullptr;
   *aRequest = nullptr;
 
-  if (mIsDestroyed) {
-    MOZ_LOG(gBCWebProgressLog, LogLevel::Warning,
-            ("WebProgress Ignored: BrowserParent is destroyed"));
-    return false;
-  }
-
   // Look up the BrowsingContext which this notification was fired for.
   if (aWebProgressData.browsingContext().IsNullOrDiscarded()) {
     MOZ_LOG(gBCWebProgressLog, LogLevel::Warning,
@@ -3215,11 +3221,6 @@ bool BrowserParent::ReceiveProgressListenerData(
   // The current process for this BrowsingContext may have changed since the
   // notification was fired. Don't fire events for it anymore, as ownership of
   // the BrowsingContext has been moved elsewhere.
-  if (!browsingContext->IsOwnedByProcess(Manager()->ChildID())) {
-    MOZ_LOG(gBCWebProgressLog, LogLevel::Warning,
-            ("WebProgress Ignored: BrowsingContext owned by another process"));
-    return false;
-  }
   if (RefPtr<WindowGlobalParent> current =
           browsingContext->GetCurrentWindowGlobal();
       current && current->GetBrowserParent() != this) {
@@ -3976,15 +3977,6 @@ nsresult BrowserParent::HandleEvent(Event* aEvent) {
   aEvent->GetType(eventType);
   if (eventType.EqualsLiteral("MozUpdateWindowPos") ||
       eventType.EqualsLiteral("fullscreenchange")) {
-    if (eventType.EqualsLiteral("fullscreenchange") &&
-        aEvent->GetComposedTarget() ==
-            static_cast<EventTarget*>(mFrameElement)) {
-      // The child resizes its document ahead of a fullscreen change (see
-      // nsDOMWindowUtils::HandleFullscreenRequests), guessing the size it will
-      // get. Send our dimensions even if they did not change, so that a wrong
-      // guess gets corrected.
-      mUpdatedDimensions = false;
-    }
     // Events that signify the window moving are used to update the position
     // and notify the BrowserChild.
     return UpdatePosition();

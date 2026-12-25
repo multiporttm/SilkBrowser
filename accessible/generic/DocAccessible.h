@@ -676,12 +676,8 @@ class DocAccessible : public HyperTextAccessible,
   void PutChildrenBack(nsTArray<RefPtr<LocalAccessible>>* aChildren,
                        uint32_t aStartIdx);
 
-  /**
-   * Moves aChild to aIdxInParent of aNewParent. aIsARIAOwned should be true if
-   * aNewParent takes aChild as its aria-owned child.
-   */
   bool MoveChild(LocalAccessible* aChild, LocalAccessible* aNewParent,
-                 int32_t aIdxInParent, bool aIsARIAOwned = false);
+                 int32_t aIdxInParent);
 
   /**
    * Create accessible tree.
@@ -691,8 +687,7 @@ class DocAccessible : public HyperTextAccessible,
    *                      subtree if any
    */
   void CacheChildrenInSubtree(LocalAccessible* aRoot,
-                              LocalAccessible** aFocusedAcc = nullptr,
-                              uint32_t* aSubtreeflags = nullptr);
+                              LocalAccessible** aFocusedAcc = nullptr);
   void CreateSubtree(LocalAccessible* aRoot);
 
   /**

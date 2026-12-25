@@ -330,7 +330,7 @@ def unpack_msix(input_msix, output, log=None, verbose=False):
     return mozpath.normpath(mozpath.join(output, relpath))
 
 
-def repackage_msix(  # noqa: PLR0912, PLR0913, PLR0915
+def repackage_msix(
     dir_or_package,
     topsrcdir,
     channel=None,
@@ -411,7 +411,7 @@ def repackage_msix(  # noqa: PLR0912, PLR0913, PLR0915
 
     first = next(values)
     if not displayname:
-        displayname = f"Mozilla {first}"
+        displayname = first
 
         # Release (official) and Beta share branding.  Differentiate Beta a little bit.
         if channel == "beta":

@@ -249,8 +249,7 @@ already_AddRefed<AudioData> AudioData::Constructor(const GlobalObject& aGlobal,
   const auto& data = aInit.mData;
   if (data.IsArrayBuffer()) {
     transferBuffer.emplace(aGlobal.Context(), data.GetAsArrayBuffer().Obj());
-    if (!aInit.mTransfer.IsEmpty() &&
-        aInit.mTransfer[0].Obj() == transferBuffer->get()) {
+    if (transferSet.Contains(*transferBuffer)) {
       transferLen = JS::GetArrayBufferByteLength(*transferBuffer);
     }
   } else if (data.IsArrayBufferView()) {
@@ -261,12 +260,7 @@ already_AddRefed<AudioData> AudioData::Constructor(const GlobalObject& aGlobal,
     transferBuffer.emplace(aGlobal.Context(),
                            JS_GetArrayBufferViewBuffer(
                                aGlobal.Context(), *transferView, &isShared));
-    if (!*transferBuffer) {
-      aRv.NoteJSContextException(aGlobal.Context());
-      return nullptr;
-    }
-    if (!aInit.mTransfer.IsEmpty() &&
-        aInit.mTransfer[0].Obj() == transferBuffer->get()) {
+    if (transferSet.Contains(*transferBuffer)) {
       transferOffset = JS_GetArrayBufferViewByteOffset(*transferView);
       transferLen = JS_GetArrayBufferViewByteLength(*transferView);
     }
@@ -296,7 +290,6 @@ already_AddRefed<AudioData> AudioData::Constructor(const GlobalObject& aGlobal,
     aRv.Throw(NS_ERROR_OUT_OF_MEMORY);
     return nullptr;
   }
-  RefPtr<AudioDataResource> resourceOwner = resource.unwrap();
 
   // 9.2.2.3. For each transferable in init.transfer:
   // 9.2.2.3.1. Perform DetachArrayBuffer on transferable
@@ -306,12 +299,9 @@ already_AddRefed<AudioData> AudioData::Constructor(const GlobalObject& aGlobal,
       aRv.NoteJSContextException(aGlobal.Context());
       return nullptr;
     }
-    if (!JS::DetachArrayBuffer(aGlobal.Context(), obj)) {
-      aRv.NoteJSContextException(aGlobal.Context());
-      return nullptr;
-    }
+    JS::DetachArrayBuffer(aGlobal.Context(), obj);
   }
-  return MakeAndAddRef<AudioData>(global, resourceOwner.forget(), aInit);
+  return MakeAndAddRef<AudioData>(global, resource.unwrap(), aInit);
 }
 
 // https://w3c.github.io/webcodecs/#dom-audiodata-format

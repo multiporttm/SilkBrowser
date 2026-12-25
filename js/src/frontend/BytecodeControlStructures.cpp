@@ -81,9 +81,10 @@ bool LoopControl::emitLoopHead(BytecodeEmitter* bce,
   return true;
 }
 
-bool LoopControl::emitLoopEnd(BytecodeEmitter* bce, TryNoteKind tryNoteKind) {
+bool LoopControl::emitLoopEnd(BytecodeEmitter* bce, JSOp op,
+                              TryNoteKind tryNoteKind) {
   JumpList jump;
-  if (!bce->emitJumpNoFallthrough(JSOp::Goto, &jump)) {
+  if (!bce->emitJumpNoFallthrough(op, &jump)) {
     return false;
   }
   bce->patchJumpsToTarget(jump, head_);

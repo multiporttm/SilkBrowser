@@ -38,14 +38,14 @@ import kotlinx.coroutines.launch
 import mozilla.components.compose.base.LinkText
 import mozilla.components.compose.base.LinkTextState
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
-import mozilla.components.compose.base.list.RadioButtonListItem
-import mozilla.components.compose.base.list.SwitchListItem
-import mozilla.components.compose.base.list.TextListItem
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.lib.crash.store.CrashReportOption
 import mozilla.components.lib.state.ext.observeAsComposableState
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.RadioButtonListItem
+import org.mozilla.fenix.compose.list.SwitchListItem
+import org.mozilla.fenix.compose.list.TextListItem
 import org.mozilla.fenix.compose.settings.SettingsSectionHeader
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.settings.settingssearch.PreferenceFileInformation
@@ -188,13 +188,7 @@ internal fun DataChoicesUi(
                     )
             }
             if (section != items.last()) {
-                HorizontalDivider(
-                    modifier =
-                        Modifier.padding(
-                            top = FirefoxTheme.layout.space.static200,
-                            bottom = FirefoxTheme.layout.space.static300,
-                        )
-                )
+                HorizontalDivider(modifier = Modifier.padding(top = 16.dp, bottom = 24.dp))
             }
         }
     }
@@ -236,7 +230,7 @@ private fun CrashReportsSection(
             modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.dynamic200),
         )
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Text(
             text = stringResource(R.string.crash_reporting_description),
@@ -244,7 +238,7 @@ private fun CrashReportsSection(
             style = FirefoxTheme.typography.body2,
         )
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CrashReportOption.entries.forEach { crashReportOption ->
@@ -263,7 +257,7 @@ private fun CrashReportsSection(
             }
         }
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.height(16.dp))
 
         LearnMoreLink(onLearnMoreClicked, learnMoreText)
     }
@@ -297,7 +291,7 @@ private fun TogglePreferenceSection(
             modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.dynamic200),
         )
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.height(16.dp))
 
         SwitchListItem(
             label = preferenceTitle,
@@ -314,7 +308,7 @@ private fun TogglePreferenceSection(
             onClick = { onToggleChanged() },
         )
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.height(16.dp))
 
         LearnMoreLink(onLearnMoreClicked, learnMoreText)
     }
@@ -337,7 +331,7 @@ private fun StudiesSection(
     onClick: () -> Unit,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static200),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         SettingsSectionHeader(

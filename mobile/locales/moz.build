@@ -4,4 +4,3 @@
 
 with Files("**"):
     BUG_COMPONENT = ("GeckoView", "General")
-    SCHEDULES.exclusive = ["android"]

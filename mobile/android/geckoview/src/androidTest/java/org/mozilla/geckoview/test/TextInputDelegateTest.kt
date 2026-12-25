@@ -648,27 +648,6 @@ class TextInputDelegateTest : BaseSessionTest() {
         assertText(message, getText(ic), expected)
     }
 
-    /** Similar to assertText, but does not trim the trailing line feed. */
-    private fun assertTextStrict(
-        message: String,
-        ic: InputConnection,
-        expected: String,
-        checkGecko: Boolean = true,
-    ) {
-        processChildEvents()
-        processParentEvents()
-
-        if (checkGecko) {
-            assertThat(message, textContent, equalTo(expected))
-        }
-
-        pumpUntil {
-            val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
-            extracted?.text?.toString() == expected
-        }
-        assertThat(message, getText(ic), equalTo(expected))
-    }
-
     private fun assertSelection(
         message: String,
         ic: InputConnection,
@@ -1969,8 +1948,7 @@ class TextInputDelegateTest : BaseSessionTest() {
         ic.endBatchEdit()
         promise.value
 
-        assertTextStrict("insert LF by enter key", ic, "bar \n")
-        assertSelectionAt("selection moves by enter key", ic, 5)
+        assertSelection("selection moves by enter key", ic, 5, 5)
     }
 
     // Bug 2038467 - Samsung Keyboard doesn't use batch mode when setting both composing range and composing text

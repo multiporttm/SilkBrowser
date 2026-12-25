@@ -1,10 +1,9 @@
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
-import logging
+import os
 import sys
 from functools import partial
-from pathlib import Path
 
 from mach.decorators import Command, CommandArgument, SubCommand
 from mozbuild.base import MachCommandConditions as conditions
@@ -18,7 +17,7 @@ _TRY_PLATFORMS = {
 }
 
 
-HERE = Path(__file__).parent
+HERE = os.path.dirname(__file__)
 
 
 def get_perftest_parser():
@@ -85,11 +84,8 @@ def run_perftest(command_context, **kwargs):
             # can be picked)
             kwargs["flavor"] = "desktop-browser"
 
-    from mozrunner.devices.android_device import prepend_adb_dir_to_path
-
     from mozperftest.runner import run_tests
 
-    prepend_adb_dir_to_path(command_context)
     run_tests(command_context, kwargs, original_parser.get_user_args(kwargs))
 
     print("\nFirefox. Fast For Good.\n")
@@ -115,6 +111,8 @@ def run_perftest(command_context, **kwargs):
     help="Run raptor tests",
 )
 def run_tests(command_context, **kwargs):
+    from pathlib import Path
+
     from mozperftest.utils import temporary_env
 
     COVERAGE_RCFILE = str(Path(HERE, ".mpt-coveragerc"))
@@ -123,10 +121,12 @@ def run_tests(command_context, **kwargs):
         COVERAGE_RCFILE = str(Path(HERE, ".raptor-coveragerc"))
 
     with temporary_env(COVERAGE_RCFILE=COVERAGE_RCFILE, RUNNING_TESTS="YES"):
-        return _run_tests(command_context, **kwargs)
+        _run_tests(command_context, **kwargs)
 
 
 def _run_tests(command_context, **kwargs):
+    from pathlib import Path
+
     from mozperftest.utils import ON_TRY, checkout_python_script
 
     venv = command_context.virtualenv_manager
@@ -174,24 +174,15 @@ def _run_tests(command_context, **kwargs):
             venv, "coverage", ["erase"], label="remove old coverage data"
         )
 
-    def _error(message):
-        command_context.log(logging.ERROR, "perftest-test", {}, message)
-        return 1
-
     args = ["run", "-m", "pytest", options, "--durations", "10", tests]
 
-    if not checkout_python_script(
+    assert checkout_python_script(
         venv, "coverage", args, label="running tests", verbose=verbose
-    ):
-        return _error("Some tests failed.")
+    )
     if run_coverage_check and not checkout_python_script(
         venv, "coverage", ["report"], display=True
     ):
-        return _error(
-            "Coverage is too low! Add tests for the new code, see the "
-            "coverage report above."
-        )
-    return 0
+        raise ValueError("Coverage is too low!")
 
 
 @Command(

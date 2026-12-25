@@ -56,7 +56,7 @@ import mozilla.components.compose.base.LinkText
 import mozilla.components.compose.base.LinkTextState
 import mozilla.components.compose.base.button.FilledButton
 import mozilla.components.compose.base.button.OutlinedButton
-import mozilla.components.ui.colors.NovaColors
+import mozilla.components.ui.colors.PhotonColors
 import org.mozilla.fenix.R
 import org.mozilla.fenix.compose.ScrollIndicator
 import org.mozilla.fenix.nimbus.MarketingCardVariant
@@ -97,7 +97,7 @@ fun MarketingDataOnboardingPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (state.isSmallDevice) {
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+                Spacer(modifier = Modifier.height(16.dp))
             } else {
                 Spacer(modifier = Modifier.weight(TITLE_TOP_SPACER_WEIGHT))
             }
@@ -159,7 +159,7 @@ fun MarketingDataOnboardingPage(
                 )
             }
 
-            Spacer(Modifier.height(FirefoxTheme.layout.space.static400))
+            Spacer(Modifier.height(32.dp))
 
             if (state.secondaryButton != null) {
                 Row(
@@ -267,7 +267,7 @@ private fun PrimaryButton(
                 },
             icon = painterResource(id = R.drawable.ic_favourite_filled),
             iconModifier = Modifier.size(16.dp),
-            iconTint = NovaColors.Red40,
+            iconTint = PhotonColors.Red50,
             onClick = hapticOnClick { onMarketingDataContinueClick(true) },
         )
     }
@@ -388,7 +388,7 @@ private fun TreatmentCContent(
         textAlign = TextAlign.Start,
     )
 
-    Spacer(Modifier.height(FirefoxTheme.layout.space.static200))
+    Spacer(Modifier.height(16.dp))
 
     val lineTwo = marketingData.bodyTwoText
     val lineThree = marketingData.bodyThreeText

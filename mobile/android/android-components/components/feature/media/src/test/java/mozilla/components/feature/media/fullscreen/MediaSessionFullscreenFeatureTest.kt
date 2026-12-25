@@ -4,7 +4,6 @@
 
 package mozilla.components.feature.media.fullscreen
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -39,8 +38,6 @@ import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
-// Lint reads the stubs and verifications on mocks below as real calls.
-@SuppressLint("SourceLockedOrientationActivity")
 class MediaSessionFullscreenFeatureTest {
 
     @Test

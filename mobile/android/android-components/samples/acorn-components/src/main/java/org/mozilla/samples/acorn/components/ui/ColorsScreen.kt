@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -60,7 +62,7 @@ private fun SwatchCell(swatch: ColorSwatch, modifier: Modifier = Modifier) {
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.width(120.dp).background(swatch.color).padding(AcornTheme.layout.space.static200),
+        modifier = modifier.width(120.dp).background(swatch.color).padding(16.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -80,11 +82,12 @@ private fun SwatchCell(swatch: ColorSwatch, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColorGroupSection(group: ColorGroup) {
     Column(
-        modifier = Modifier.padding(horizontal = AcornTheme.layout.space.static200),
-        verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static100),
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(text = group.name, style = AcornTheme.typography.subtitle1)
 
@@ -97,6 +100,7 @@ private fun ColorGroupSection(group: ColorGroup) {
 }
 
 /** Displays the Nova color palette organized by color group. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ColorsScreen(onNavigateUp: () -> Unit = {}) {
     Scaffold(
@@ -128,8 +132,8 @@ fun ColorsScreen(onNavigateUp: () -> Unit = {}) {
                 Modifier.fillMaxSize()
                     .padding(innerPadding)
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = AcornTheme.layout.space.static200),
-            verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static200),
+                    .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             novaColorGroups.forEachIndexed { index, group ->
                 ColorGroupSection(group)

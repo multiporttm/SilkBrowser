@@ -30,9 +30,6 @@ class RemoteDecoderModule : public PlatformDecoderModule {
   RefPtr<SupportsDecoderPromise> SupportsAsync(
       const SupportDecoderParams& aParams) const override;
 
-  RefPtr<QueryDecodeSupportPromise> QueryDecodeSupport(
-      const SupportDecoderParams& aParams) const override;
-
   RefPtr<CreateDecoderPromise> AsyncCreateDecoder(
       const CreateDecoderParams& aParams) override;
 

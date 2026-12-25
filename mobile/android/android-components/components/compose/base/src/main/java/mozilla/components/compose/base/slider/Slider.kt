@@ -16,24 +16,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.theme.AcornShapes
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
+
+private const val START_VALUE = 0f
+private const val END_VALUE = 1f
 
 /** Opacity of a slider that is present but not interactive. */
 private const val DISABLED_ALPHA = 0.38f
@@ -42,28 +43,44 @@ private const val DISABLED_ALPHA = 0.38f
  * Acorn component for M3 slider. Implements an oblong thumb button with an expanding animation for the button and track
  * during a scrub action, and a track that shows the filled and unfilled area with Acorn theming.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Slider(
-    state: SliderState,
+    value: Float,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    start: Float = START_VALUE,
+    end: Float = END_VALUE,
     isEnabled: Boolean = true,
     onValueChangeFinished: () -> Unit = {},
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val isDragInProgress by interactionSource.collectIsDraggedAsState()
-
     Slider(
-        state = state,
-        onValueChange = onValueChange,
+        value = value,
+        onValueChange = { newInput ->
+            onValueChange(newInput)
+        },
+        valueRange = start..end,
         modifier = modifier.alpha(if (isEnabled) 1f else DISABLED_ALPHA),
         enabled = isEnabled,
-        onValueChangeFinished = onValueChangeFinished,
+        onValueChangeFinished = {
+            onValueChangeFinished()
+        },
         interactionSource = interactionSource,
         thumb = { Thumb(isDragInProgress = isDragInProgress) },
-        track = { Track(fraction = it.coercedValueAsFraction, isDragInProgress = isDragInProgress) },
+        track = { _ ->
+            // Calculate fraction of the slider that is active
+            // remembering this doesn't save anything since it has to be recalculated on any value update
+            val fraction = activeTrackFraction(value = value, start = start, end = end)
+            Track(fraction = fraction, isDragInProgress = isDragInProgress)
+        },
     )
 }
+
+/** How much of the track between [start] and [end] is filled at [value], kept within 0 to 1. */
+internal fun activeTrackFraction(value: Float, start: Float, end: Float): Float =
+    if (end > start) ((value - start) / (end - start)).coerceIn(0f, 1f) else 0f
 
 /** Thumb is the draggable handle of the slider that user moves to change the value. */
 @Composable
@@ -133,45 +150,48 @@ private fun FilledTrack(fraction: Float, isDragInProgress: Boolean) {
 }
 
 // Use this preview for interactive testing.
-@Preview
+@PreviewLightDark
 @Composable
-private fun SliderPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    val state = rememberSliderState(value = .5f)
-    AcornTheme(theme) {
+private fun SliderPreview() {
+    var value by remember { mutableFloatStateOf(.5f) }
+    AcornTheme {
         Box(modifier = Modifier.width(300.dp).background(MaterialTheme.colorScheme.surface)) {
             Slider(
                 isEnabled = true,
-                state = state,
-                onValueChange = { state.value = it },
+                value = value,
+                onValueChange = { value = it },
+                onValueChangeFinished = {},
             )
         }
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun SliderDisabledPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun SliderDisabledPreview() {
+    AcornTheme {
         Box(modifier = Modifier.width(300.dp).background(MaterialTheme.colorScheme.surface)) {
             Slider(
                 isEnabled = false,
-                state = rememberSliderState(value = .4f),
+                value = .4f,
                 onValueChange = {},
+                onValueChangeFinished = {},
             )
         }
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun SliderDraggingInProgressPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun SliderDraggingInProgressPreview() {
     val interactionSource = remember { MutableInteractionSource() }
-    AcornTheme(theme) {
+    AcornTheme {
         Box(modifier = Modifier.width(300.dp).background(MaterialTheme.colorScheme.surface)) {
             Slider(
                 isEnabled = true,
-                state = rememberSliderState(value = .5f),
+                value = .5f,
                 onValueChange = {},
+                onValueChangeFinished = {},
                 interactionSource = interactionSource,
             )
         }

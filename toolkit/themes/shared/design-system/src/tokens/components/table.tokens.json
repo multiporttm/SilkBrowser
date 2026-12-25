@@ -20,22 +20,8 @@
     "background": {
       "color": {
         "value": {
-          "forcedColors": "AccentColor",
-          "brand": {
-            "light": "{color.gray.20}",
-            "dark": "{color.gray.70}"
-          },
-          "platform": {
-            "default": "color-mix(in srgb, currentColor 10%, transparent)"
-          },
-          "nova": {
-            "value": {
-              "brand": {
-                "light": "{color.gray.20}",
-                "dark": "{color.gray.60}"
-              }
-            }
-          }
+          "default": "{color.accent.primary.@base}",
+          "forcedColors": "AccentColor"
         }
       }
     },
@@ -43,8 +29,14 @@
       "color": {
         "@base": {
           "value": {
-            "default": "{text.color.@base}",
-            "forcedColors": "AccentColorText"
+            "forcedColors": "AccentColorText",
+            "brand": {
+              "light": "{color.white.@base}",
+              "dark": "{color.gray.100}"
+            },
+            "platform": {
+              "default": "AccentColorText"
+            }
           }
         }
       }

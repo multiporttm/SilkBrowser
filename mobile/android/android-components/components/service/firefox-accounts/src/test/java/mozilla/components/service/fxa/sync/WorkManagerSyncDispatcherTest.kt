@@ -35,7 +35,6 @@ import mozilla.components.service.fxa.TestOAuthAccount
 import mozilla.components.service.fxa.manager.FxaAccountManager
 import mozilla.components.service.fxa.manager.GlobalAccountManager
 import mozilla.components.service.fxa.manager.SCOPE_SYNC
-import mozilla.components.service.fxa.manager.SyncEnginesStorage
 import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.test.whenever
@@ -94,7 +93,6 @@ class WorkManagerSyncDispatcherTest {
         testSyncStatusObserver.clear()
         WorkManager.getInstance(testContext).cancelAllWork()
         WorkManagerTestInitHelper.closeWorkDatabase()
-        SyncEnginesStorage(testContext).clear()
         GlobalAccountManager.syncIoDispatcher = Dispatchers.IO
     }
 
@@ -276,24 +274,10 @@ class WorkManagerSyncDispatcherTest {
         }
     }
 
-    @Test
-    fun `GIVEN per-device syncing and no choices made WHEN an engine is toggled THEN only that engine is disabled`() {
-        testRustSyncManager.expectedResult = NetworkErrorSyncResult
-        val dispatcher = makeSyncDispatcher(syncConfig.copy(perDeviceSyncing = true))
-
-        dispatcher.setEngineEnabled(SyncEngine.Tabs, false)
-
-        assertEquals(
-            mapOf(SyncEngine.Tabs to false, SyncEngine.Bookmarks to true),
-            SyncEnginesStorage(testContext).getStatus(),
-        )
-        dispatcher.close()
-    }
-
     private fun makeSyncDispatcher(syncConfig: SyncConfig = this.syncConfig): WorkManagerSyncDispatcher =
         WorkManagerSyncDispatcher(
             context = testContext,
-            syncConfig = syncConfig,
+            supportedEngines = supportedSyncEngines,
             coroutineContext = testCoroutineDispatcher,
         )
 
@@ -307,7 +291,6 @@ class WorkManagerSyncDispatcherTest {
                 failures = emptyMap(),
                 persistedState = "",
                 declined = emptyList(),
-                accountEngineChoices = null,
                 nextSyncAllowedAt = Instant.MAX,
                 telemetryJson = null,
             )
@@ -318,7 +301,6 @@ class WorkManagerSyncDispatcherTest {
                 failures = emptyMap(),
                 persistedState = "",
                 declined = emptyList(),
-                accountEngineChoices = null,
                 nextSyncAllowedAt = Instant.MAX,
                 telemetryJson = null,
             )
@@ -329,7 +311,6 @@ class WorkManagerSyncDispatcherTest {
                 failures = emptyMap(),
                 persistedState = "",
                 declined = emptyList(),
-                accountEngineChoices = null,
                 nextSyncAllowedAt = Instant.MAX,
                 telemetryJson = null,
             )

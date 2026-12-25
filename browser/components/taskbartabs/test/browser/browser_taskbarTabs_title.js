@@ -108,20 +108,13 @@ function assertHasContainerName(aPrivate, aTitle, aLabel = kUserContextLabel) {
 
 async function test_defaultCase(aPrivate) {
   const { tt, win } = await phaseBeforeContentTitle(0, null, aPrivate);
-  const titleBefore = win.document.title;
-  assertHasTaskbarTabName(aPrivate, titleBefore);
-  ok(
-    !titleBefore.includes(kUserContextLabel),
-    "Doesn't include container name"
-  );
+  const title = win.document.title;
+  assertHasTaskbarTabName(aPrivate, title);
+  ok(!title.includes(kUserContextLabel), "Doesn't include container name");
 
   await phaseAfterContentTitle(win);
-  const titleAfter = win.document.title;
-  assertHasTaskbarTabName(aPrivate, titleAfter);
-  ok(
-    !titleAfter.includes(kUserContextLabel),
-    "Title still has no container name"
-  );
+  assertHasTaskbarTabName(aPrivate, title);
+  ok(!title.includes(kUserContextLabel), "Title still has no container name");
 
   await BrowserTestUtils.closeWindow(win);
   await TaskbarTabs.removeTaskbarTab(tt.id);
@@ -129,14 +122,13 @@ async function test_defaultCase(aPrivate) {
 
 async function test_container(aPrivate) {
   const { tt, win } = await phaseBeforeContentTitle(1, null, aPrivate);
-  const titleBefore = win.document.title;
-  assertHasTaskbarTabName(aPrivate, titleBefore);
-  assertHasContainerName(aPrivate, titleBefore);
+  const title = win.document.title;
+  assertHasTaskbarTabName(aPrivate, title);
+  assertHasContainerName(aPrivate, title);
 
   await phaseAfterContentTitle(win);
-  const titleAfter = win.document.title;
-  assertHasTaskbarTabName(aPrivate, titleAfter);
-  assertHasContainerName(aPrivate, titleAfter);
+  assertHasTaskbarTabName(aPrivate, title);
+  assertHasContainerName(aPrivate, title);
 
   await BrowserTestUtils.closeWindow(win);
   await TaskbarTabs.removeTaskbarTab(tt.id);
@@ -148,22 +140,15 @@ async function test_profile(aPrivate) {
     kGenericProfileName,
     aPrivate
   );
-  const titleBefore = win.document.title;
-  assertHasTaskbarTabName(aPrivate, titleBefore);
-  ok(
-    !titleBefore.includes(kUserContextLabel),
-    "Doesn't include container name"
-  );
-  ok(titleBefore.includes(kGenericProfileName), "Does include profile name");
+  const title = win.document.title;
+  assertHasTaskbarTabName(aPrivate, title);
+  ok(!title.includes(kUserContextLabel), "Doesn't include container name");
+  ok(title.includes(kGenericProfileName), "Does include profile name");
 
   await phaseAfterContentTitle(win);
-  const titleAfter = win.document.title;
-  assertHasTaskbarTabName(aPrivate, titleAfter);
-  ok(
-    !titleAfter.includes(kUserContextLabel),
-    "Title still has no container name"
-  );
-  ok(titleAfter.includes(kGenericProfileName), "Does include profile name");
+  assertHasTaskbarTabName(aPrivate, title);
+  ok(!title.includes(kUserContextLabel), "Title still has no container name");
+  ok(title.includes(kGenericProfileName), "Does include profile name");
 
   await BrowserTestUtils.closeWindow(win);
   await TaskbarTabs.removeTaskbarTab(tt.id);
@@ -175,16 +160,15 @@ async function test_profileAndContainer(aPrivate) {
     kGenericProfileName,
     aPrivate
   );
-  const titleBefore = win.document.title;
-  assertHasTaskbarTabName(aPrivate, titleBefore);
-  assertHasContainerName(aPrivate, titleBefore);
-  ok(titleBefore.includes(kGenericProfileName), "Does include profile name");
+  const title = win.document.title;
+  assertHasTaskbarTabName(aPrivate, title);
+  assertHasContainerName(aPrivate, title);
+  ok(title.includes(kGenericProfileName), "Does include profile name");
 
   await phaseAfterContentTitle(win);
-  const titleAfter = win.document.title;
-  assertHasTaskbarTabName(aPrivate, titleAfter);
-  assertHasContainerName(aPrivate, titleAfter);
-  ok(titleAfter.includes(kGenericProfileName), "Does include profile name");
+  assertHasTaskbarTabName(aPrivate, title);
+  assertHasContainerName(aPrivate, title);
+  ok(title.includes(kGenericProfileName), "Does include profile name");
 
   await BrowserTestUtils.closeWindow(win);
   await TaskbarTabs.removeTaskbarTab(tt.id);

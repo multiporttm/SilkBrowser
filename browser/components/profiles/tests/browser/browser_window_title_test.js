@@ -45,21 +45,25 @@ add_task(async function test_windowTitle() {
     "The profile name is not in the window title"
   );
 
-  // Database notifications are batched, so a notification for an earlier
-  // change may arrive before the one for the new profile. Wait for the title.
+  dbUpdate = waitForDbUpdatePropagation();
   let newProfile = await SelectableProfileService.createNewProfile(
     false,
     null,
     "tests"
   );
-  await TestUtils.waitForCondition(
-    () => document.title.includes(profileName),
+  await dbUpdate;
+
+  Assert.ok(
+    document.title.includes(profileName),
     "The profile name is in the window title"
   );
 
+  dbUpdate = waitForDbUpdatePropagation();
   await SelectableProfileService.deleteProfile(newProfile);
-  await TestUtils.waitForCondition(
-    () => !document.title.includes(profileName),
+  await dbUpdate;
+
+  Assert.ok(
+    !document.title.includes(profileName),
     "The profile name is not in the window title"
   );
 
@@ -72,8 +76,9 @@ add_task(async function test_windowTitle() {
   await connection.close();
 
   await triggerDbUpdate();
-  await TestUtils.waitForCondition(
-    () => document.title.includes(profileName),
+
+  Assert.ok(
+    document.title.includes(profileName),
     "The profile name is in the window title"
   );
 

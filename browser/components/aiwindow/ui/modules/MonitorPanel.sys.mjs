@@ -2,9 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   AIWindowToolbarButtons:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowToolbarButtons.sys.mjs",
   MONITOR_WIDGET_ID:
@@ -20,11 +19,12 @@ const lazy = XPCOMUtils.declareLazy({
   TabMetrics: "moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs",
   isAllowedWatchUrl:
     "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs",
-  gBundle() {
-    return Services.strings.createBundle(
-      "chrome://browser/locale/browser.properties"
-    );
-  },
+});
+
+ChromeUtils.defineLazyGetter(lazy, "gBundle", function () {
+  return Services.strings.createBundle(
+    "chrome://browser/locale/browser.properties"
+  );
 });
 
 const PANEL_ID = "smartwindow-monitor-panel";
@@ -33,14 +33,9 @@ const TASKS_PAGE_URL = "about:smartwindowtasks";
 
 // The header names whichever view is showing.
 const VIEW_TITLE_L10N_IDS = {
-  list: "smartwindow-tasks-panel-title",
-  create: "smartwindow-tasks-panel-create-title",
+  list: "smartwindow-monitor-panel-title",
+  create: "smartwindow-monitor-panel-create-title",
 };
-
-/**
- * @typedef {object} CreateFormOptions
- * @property {string} [condition] - What the form suggests watching for.
- */
 
 /**
  * The Smart Window "Tasks" panel, anchored to its toolbar button. The panel is
@@ -89,9 +84,8 @@ export const MonitorPanel = {
    * Open the panel straight to the create form.
    *
    * @param {ChromeWindow} win
-   * @param {CreateFormOptions} [options]
    */
-  showCreateForm(win, options) {
+  showCreateForm(win) {
     const doc = win?.document;
     if (!doc) {
       return;
@@ -99,19 +93,19 @@ export const MonitorPanel = {
 
     const existing = this._getOpenPanel(doc);
     if (existing) {
-      this._openCreateView(existing, win, options);
+      this._openCreateView(existing, win);
       return;
     }
 
-    this.showMonitorPanel(win, { ...options, create: true });
+    this.showMonitorPanel(win, { create: true });
   },
 
   /**
    * @param {ChromeWindow} win
-   * @param {CreateFormOptions & {create?: boolean}} [options]
+   * @param {object} [options]
    * @param {boolean} [options.create] Open straight to the create form.
    */
-  showMonitorPanel(win, { create = false, ...formOptions } = {}) {
+  showMonitorPanel(win, { create = false } = {}) {
     const doc = win.document;
     const button = doc.getElementById(lazy.MONITOR_WIDGET_ID);
     const popupSet = doc.getElementById("mainPopupSet");
@@ -142,7 +136,7 @@ export const MonitorPanel = {
         lazy.MONITOR_AGENTS_CHANGED_TOPIC
       );
       if (create) {
-        this._openCreateView(panel, win, formOptions);
+        this._openCreateView(panel, win);
       }
     };
     panel.addEventListener("popupshown", onPopupShown, { once: true });
@@ -252,7 +246,7 @@ export const MonitorPanel = {
    * @param {ChromeWindow} win
    * @param {string} id - The monitor whose row was activated.
    */
-  async _onOpenTask(panel, win, id) {
+  _onOpenTask(panel, win, id) {
     // Read the task before hiding the panel, which tears the contents down.
     const monitor = panel._contents.monitors?.find(m => m.id === id);
     const urls = (monitor?.watchUrls ?? []).filter(lazy.isAllowedWatchUrl);
@@ -268,13 +262,8 @@ export const MonitorPanel = {
       return;
     }
 
-    const label =
-      monitor.monitorName ||
-      (await win.document.l10n.formatValue(
-        "smartwindow-tasks-chat-default-name"
-      ));
     const tabs = this._openTaskTabs(win, urls);
-    this._groupTaskTabs(win, id, tabs, label);
+    this._groupTaskTabs(win, id, tabs, monitor.monitorName);
     win.gBrowser.selectedTab = tabs[0];
   },
 
@@ -357,8 +346,8 @@ export const MonitorPanel = {
 
   // Switching to the create view while the list is already showing animates
   // the form sliding in.
-  _openCreateView(panel, win, { condition } = {}) {
-    panel._contents.agent = { url: this._watchableUrl(win), condition };
+  _openCreateView(panel, win) {
+    panel._contents.agent = { url: this._watchableUrl(win) };
     this._setView(panel, "create");
   },
 

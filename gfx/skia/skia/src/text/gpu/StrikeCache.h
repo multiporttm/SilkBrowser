@@ -9,11 +9,10 @@
 #define sktext_gpu_StrikeCache_DEFINED
 
 #include "include/core/SkRefCnt.h"
-#include "src/core/SkArenaAlloc.h"
+#include "src/base/SkArenaAlloc.h"
 #include "src/core/SkDescriptor.h"
 #include "src/core/SkStrikeSpec.h"
 #include "src/core/SkTHash.h"
-#include "src/partition_alloc/raw_ptr.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -57,15 +56,15 @@ protected:
     // Called by derived classes when allocating glyphs to update cache accounting
     void addMemoryUsed(size_t bytes);
 
-    const raw_ptr<StrikeCache, DanglingUntriaged> fStrikeCache;
+    StrikeCache* const fStrikeCache;
     const SkStrikeSpec fStrikeSpec;
 
     // Store for the glyph information (backend-specific glyphs allocated here)
     SkArenaAlloc fAlloc{512};
 
     // Linked list for LRU cache management
-    raw_ptr<TextStrikeBase, DanglingUntriaged> fNext{nullptr};
-    raw_ptr<TextStrikeBase, DanglingUntriaged> fPrev{nullptr};
+    TextStrikeBase* fNext{nullptr};
+    TextStrikeBase* fPrev{nullptr};
     size_t fMemoryUsed{sizeof(TextStrikeBase)};
     bool fRemoved{false};
 
@@ -94,8 +93,8 @@ private:
     // A simple accounting of what each glyph cache reports and the strike cache total.
     void validate() const;
 
-    raw_ptr<TextStrikeBase, DanglingUntriaged> fHead{nullptr};
-    raw_ptr<TextStrikeBase, DanglingUntriaged> fTail{nullptr};
+    TextStrikeBase* fHead{nullptr};
+    TextStrikeBase* fTail{nullptr};
 
     struct HashTraits {
         static const SkDescriptor& GetKey(const sk_sp<TextStrikeBase>& strike);

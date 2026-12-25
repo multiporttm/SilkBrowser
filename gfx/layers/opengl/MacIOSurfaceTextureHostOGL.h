@@ -30,6 +30,7 @@ class MacIOSurfaceTextureHostOGL : public TextureHost {
   void DeallocateDeviceData() override {}
 
   gfx::SurfaceFormat GetFormat() const override;
+  gfx::SurfaceFormat GetReadFormat() const override;
 
   already_AddRefed<gfx::DataSourceSurface> GetAsSurface(
       gfx::DataSourceSurface* aSurface) override {
@@ -75,6 +76,9 @@ class MacIOSurfaceTextureHostOGL : public TextureHost {
 
   const SurfaceDescriptorMacIOSurface mDescriptor;
   const RefPtr<MacIOSurface> mSurface;
+
+ protected:
+  RefPtr<GLTextureSource> mTextureSource;
 };
 
 }  // namespace layers

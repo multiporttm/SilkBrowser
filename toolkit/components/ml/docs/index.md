@@ -38,4 +38,5 @@ api
 notifications
 models
 perf
+extensions
 ```

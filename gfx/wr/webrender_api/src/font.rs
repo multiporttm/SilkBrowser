@@ -214,6 +214,8 @@ bitflags! {
 
         // FreeType flags
         const FORCE_AUTOHINT    = 1 << 16;
+        const NO_AUTOHINT       = 1 << 17;
+        const VERTICAL_LAYOUT   = 1 << 18;
         const LCD_VERTICAL      = 1 << 19;
     }
 }

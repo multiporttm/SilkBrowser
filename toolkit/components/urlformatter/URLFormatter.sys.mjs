@@ -68,7 +68,7 @@ nsURLFormatterService.prototype = {
   QueryInterface: ChromeUtils.generateQI(["nsIURLFormatter"]),
 
   _defaults: {
-    LOCALE: () => Services.locale.appLocale,
+    LOCALE: () => Services.locale.appLocaleAsBCP47,
     REGION() {
       try {
         // When the geoip lookup failed to identify the region, we fallback to

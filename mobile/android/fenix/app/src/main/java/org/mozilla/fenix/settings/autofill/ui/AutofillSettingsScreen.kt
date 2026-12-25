@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -30,9 +31,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.IconButton
-import mozilla.components.compose.base.list.IconListItem
-import mozilla.components.compose.base.list.SwitchListItem
-import mozilla.components.compose.base.list.TextListItem
 import mozilla.components.compose.base.theme.ThemedValue
 import mozilla.components.compose.base.theme.ThemedValueProvider
 import mozilla.components.concept.storage.Address
@@ -40,6 +38,9 @@ import mozilla.components.concept.storage.CreditCard
 import mozilla.components.service.fxa.manager.FxaAccountManager
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.IconListItem
+import org.mozilla.fenix.compose.list.SwitchListItem
+import org.mozilla.fenix.compose.list.TextListItem
 import org.mozilla.fenix.compose.settings.SettingsSectionHeader
 import org.mozilla.fenix.debugsettings.addresses.FakeCreditCardsAddressesStorage.Companion.generateCreditCard
 import org.mozilla.fenix.debugsettings.addresses.FakeCreditCardsAddressesStorage.Companion.toAddress
@@ -51,10 +52,10 @@ import org.mozilla.fenix.theme.FirefoxTheme
 internal fun AutofillSettingsScreen(
     buildStore: (NavHostController) -> AutofillSettingsStore,
     accountManager: FxaAccountManager?,
+    isAddressSyncEnabled: Boolean,
 ) {
     val navController = rememberNavController()
     val store = buildStore(navController)
-    val state by store.stateFlow.collectAsState()
 
     DisposableEffect(Unit) {
         val authenticated = accountManager?.authenticatedAccount() != null
@@ -79,33 +80,29 @@ internal fun AutofillSettingsScreen(
 
     Scaffold(
         topBar = {
-            AutofillSettingsTopBar(store, state.isAddressFeatureEnabled)
+            AutofillSettingsTopBar(store)
         },
         contentWindowInsets = WindowInsets(0.dp),
     ) { paddingValues ->
         Column(modifier = Modifier.padding(paddingValues).fillMaxWidth().verticalScroll(rememberScrollState())) {
             Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
 
-            if (state.isAddressFeatureEnabled) {
-                AutofillSettingsAddressSection(store)
+            AutofillSettingsAddressSection(store, isAddressSyncEnabled)
 
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
 
-                HorizontalDivider()
+            HorizontalDivider()
 
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static300))
-            }
+            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static300))
 
-            AutofillSettingsCreditCardSection(store = store, showHeader = state.isAddressFeatureEnabled)
+            AutofillSettingsCreditCardSection(store)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AutofillSettingsTopBar(
-    store: AutofillSettingsStore,
-    isAddressFeatureEnabled: Boolean,
-) {
+private fun AutofillSettingsTopBar(store: AutofillSettingsStore) {
     TopAppBar(
         windowInsets =
             WindowInsets(
@@ -114,12 +111,7 @@ private fun AutofillSettingsTopBar(
             ),
         title = {
             Text(
-                text =
-                    if (isAddressFeatureEnabled) {
-                        stringResource(R.string.preferences_autofill)
-                    } else {
-                        stringResource(R.string.preferences_credit_cards_2)
-                    },
+                text = stringResource(R.string.preferences_autofill),
                 style = FirefoxTheme.typography.headline5,
             )
         },
@@ -139,7 +131,10 @@ private fun AutofillSettingsTopBar(
 }
 
 @Composable
-private fun AutofillSettingsAddressSection(store: AutofillSettingsStore) {
+private fun AutofillSettingsAddressSection(
+    store: AutofillSettingsStore,
+    isAddressSyncEnabled: Boolean,
+) {
     val state by store.stateFlow.collectAsState()
 
     SettingsSectionHeader(
@@ -151,16 +146,16 @@ private fun AutofillSettingsAddressSection(store: AutofillSettingsStore) {
 
     SwitchListItem(
         label = stringResource(id = R.string.preferences_addresses_save_and_autofill_addresses_2),
-        checked = state.shouldAutofillAddressDetails,
+        checked = state.saveFillAddresses,
         description = stringResource(id = R.string.preferences_addresses_save_and_autofill_addresses_summary_2),
         maxDescriptionLines = Int.MAX_VALUE,
         showSwitchAfter = true,
-        onClick = { store.dispatch(ChangeAddressSaveFillPreference(!state.shouldAutofillAddressDetails)) },
+        onClick = { store.dispatch(ChangeAddressSaveFillPreference(!state.saveFillAddresses)) },
     )
 
     Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
 
-    if (state.isAddressSyncEnabled) {
+    if (isAddressSyncEnabled) {
         if (state.accountAuthState == AccountAuthState.Authenticated) {
             SwitchListItem(
                 label = stringResource(id = R.string.preferences_addresses_sync_addresses),
@@ -188,30 +183,25 @@ private fun AutofillSettingsAddressSection(store: AutofillSettingsStore) {
     } else {
         TextListItem(
             label = stringResource(id = R.string.preferences_addresses_manage_addresses),
-            onClick = { store.dispatch(ManageAddressesClicked) },
+            onClick = { store.dispatch(AddAddressClicked) },
         )
     }
 }
 
 @Composable
-private fun AutofillSettingsCreditCardSection(
-    store: AutofillSettingsStore,
-    showHeader: Boolean,
-) {
+private fun AutofillSettingsCreditCardSection(store: AutofillSettingsStore) {
     val state by store.stateFlow.collectAsState()
 
-    if (showHeader) {
-        SettingsSectionHeader(
-            text = stringResource(id = R.string.preferences_credit_cards_2),
-            modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.dynamic200),
-        )
+    SettingsSectionHeader(
+        text = stringResource(id = R.string.preferences_credit_cards_2),
+        modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.dynamic200),
+    )
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
-    }
+    Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
 
     SwitchListItem(
         label = stringResource(id = R.string.preferences_credit_cards_save_and_autofill_cards_2),
-        checked = state.shouldAutofillCreditCardDetails,
+        checked = state.saveFillCards,
         description =
             stringResource(
                 id = R.string.preferences_credit_cards_save_and_autofill_cards_summary_2,
@@ -220,14 +210,7 @@ private fun AutofillSettingsCreditCardSection(
         maxDescriptionLines = Int.MAX_VALUE,
         showSwitchAfter = true,
     ) {
-        store.dispatch(ChangeCardSaveFillPreference(!state.shouldAutofillCreditCardDetails))
-    }
-
-    if (state.isCreditCardSecurityCodeEnabled) {
-        val saveSecurityCodes = state.shouldAutofillCreditCardDetails && state.shouldSaveCreditCardSecurityCode
-        SaveSecurityCodesSwitch(checked = saveSecurityCodes, enabled = state.shouldAutofillCreditCardDetails) {
-            store.dispatch(ChangeSaveSecurityCodesPreference(!saveSecurityCodes))
-        }
+        store.dispatch(ChangeCardSaveFillPreference(!state.saveFillCards))
     }
 
     Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
@@ -263,47 +246,22 @@ private fun AutofillSettingsCreditCardSection(
     }
 }
 
-@Composable
-private fun SaveSecurityCodesSwitch(checked: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    SwitchListItem(
-        label = stringResource(id = R.string.preferences_credit_cards_save_security_codes),
-        checked = checked,
-        description =
-            stringResource(
-                id = R.string.preferences_credit_cards_save_security_codes_summary,
-                stringResource(id = R.string.app_name),
-            ),
-        maxDescriptionLines = Int.MAX_VALUE,
-        enabled = enabled,
-        showSwitchAfter = true,
-    ) {
-        onClick()
-    }
-}
-
 private data class AutofillSettingsScreenPreviewState(
     val addresses: List<Address> = emptyList(),
     val creditCards: List<CreditCard> = emptyList(),
     val accountAuthState: AccountAuthState = AccountAuthState.LoggedOut,
-    val isAddressFeatureEnabled: Boolean = true,
 )
 
 private class AutofillSettingsScreenPreviewProvider :
     ThemedValueProvider<AutofillSettingsScreenPreviewState>(
-        baseValues =
-            sequenceOf(
-                AutofillSettingsScreenPreviewState(),
-                AutofillSettingsScreenPreviewState(
-                    addresses = listOf("en-CA".generateFakeAddressForLangTag().toAddress()),
-                    creditCards = listOf(generateCreditCard().toCreditCard()),
-                ),
-                AutofillSettingsScreenPreviewState(accountAuthState = AccountAuthState.Authenticated),
-                AutofillSettingsScreenPreviewState(
-                    creditCards = listOf(generateCreditCard().toCreditCard()),
-                    isAddressFeatureEnabled = false,
-                ),
+        sequenceOf(
+            AutofillSettingsScreenPreviewState(),
+            AutofillSettingsScreenPreviewState(
+                addresses = listOf("en-CA".generateFakeAddressForLangTag().toAddress()),
+                creditCards = listOf(generateCreditCard().toCreditCard()),
             ),
-        displayNames = listOf("No saved data", "Saved address and card", "Signed in", "Payment methods only"),
+            AutofillSettingsScreenPreviewState(accountAuthState = AccountAuthState.Authenticated),
+        )
     )
 
 @Composable
@@ -319,9 +277,6 @@ private fun AutofillSettingsScreenPreview(
                     addresses = state.value.addresses,
                     creditCards = state.value.creditCards,
                     accountAuthState = state.value.accountAuthState,
-                    isAddressFeatureEnabled = state.value.isAddressFeatureEnabled,
-                    isAddressSyncEnabled = true,
-                    isCreditCardSecurityCodeEnabled = true,
                 )
         )
     }
@@ -329,6 +284,7 @@ private fun AutofillSettingsScreenPreview(
         AutofillSettingsScreen(
             buildStore = store,
             accountManager = null,
+            isAddressSyncEnabled = true,
         )
     }
 }

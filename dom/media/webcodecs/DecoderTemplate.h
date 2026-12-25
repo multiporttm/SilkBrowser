@@ -72,21 +72,13 @@ class DecoderTemplate : public DOMEventTargetHelper {
         already_AddRefed<ConfigTypeInternal> aConfig);
 
     ~ConfigureMessage() = default;
-    virtual void Cancel() override {
-      mDrainRequest.DisconnectIfExists();
-      Disconnect();
-    }
-    virtual bool IsProcessing() override {
-      return mDrainRequest.Exists() || Exists();
-    };
+    virtual void Cancel() override { Disconnect(); }
+    virtual bool IsProcessing() override { return Exists(); };
     virtual nsCString ToString() const override;
     virtual ConfigureMessage* AsConfigureMessage() override { return this; }
     const ConfigTypeInternal& Config() { return *mConfig; }
     already_AddRefed<ConfigTypeInternal> TakeConfig() {
       return mConfig.forget();
-    }
-    MozPromiseRequestHolder<DecoderAgent::DecodePromise>& DrainRequest() {
-      return mDrainRequest;
     }
 
    private:
@@ -94,8 +86,6 @@ class DecoderTemplate : public DOMEventTargetHelper {
                      already_AddRefed<ConfigTypeInternal> aConfig);
 
     RefPtr<ConfigTypeInternal> mConfig;
-    // Drains the DecoderAgent that this configuration replaces.
-    MozPromiseRequestHolder<DecoderAgent::DecodePromise> mDrainRequest;
     const nsCString mCodec;
   };
 
@@ -184,7 +174,7 @@ class DecoderTemplate : public DOMEventTargetHelper {
   MOZ_CAN_RUN_SCRIPT void ReportError(const nsresult& aResult);
   MOZ_CAN_RUN_SCRIPT void OutputDecodedData(
       const nsTArray<RefPtr<MediaData>>&& aData,
-      const ConfigTypeInternal& aConfig, uint64_t aResetGeneration);
+      const ConfigTypeInternal& aConfig);
 
   void ScheduleDequeueEventIfNeeded();
   nsresult FireEvent(nsAtom* aTypeWithOn, const nsAString& aEventType);
@@ -199,9 +189,6 @@ class DecoderTemplate : public DOMEventTargetHelper {
 
   MessageProcessedResult ProcessConfigureMessage(
       UniquePtr<ControlMessage>& aMessage);
-  // Replaces the DecoderAgent with one for the ConfigureMessage being
-  // processed.
-  void ConfigureDecoderAgent();
 
   MessageProcessedResult ProcessDecodeMessage(
       UniquePtr<ControlMessage>& aMessage);
@@ -243,9 +230,6 @@ class DecoderTemplate : public DOMEventTargetHelper {
   // Tracking how many flush request has been enqueued and this number will be
   // used as the FlushMessage's sequence Id.
   size_t mFlushCounter;
-  // Incremented by every reset. Outputs scheduled before a reset must not be
-  // delivered after it, even if the page configured the decoder again.
-  uint64_t mResetGeneration = 0;
 
   // DecoderAgent will be created every time "configure" is being processed, and
   // will be destroyed when "reset" or another "configure" is called (spec

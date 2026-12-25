@@ -9,7 +9,6 @@ import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.appcompat.widget.AppCompatTextView
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.math.roundToInt
@@ -303,7 +302,7 @@ class EngineViewClippingBehaviorTest {
     }
 }
 
-private class TestToolbar(context: Context) : AppCompatTextView(context), ScrollableToolbar {
+private class TestToolbar(context: Context) : TextView(context), ScrollableToolbar {
     override fun enableScrolling() {}
 
     override fun disableScrolling() {}

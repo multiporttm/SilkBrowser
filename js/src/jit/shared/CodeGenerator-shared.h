@@ -51,11 +51,6 @@ class CodeGeneratorShared : public LElementVisitor {
   uint32_t pushedArgs_;
 #endif
   uint32_t lastOsiPointOffset_;
-#ifdef DEBUG
-  // OOL paths added while visiting the most recent non-OsiPoint instruction.
-  js::Vector<OutOfLineCode*, 4, BackgroundSystemAllocPolicy>
-      currentInstructionOols_;
-#endif
   SafepointWriter safepoints_;
   Label invalidate_;
   CodeOffset invalidateEpilogueData_;
@@ -250,8 +245,6 @@ class CodeGeneratorShared : public LElementVisitor {
   OutOfLineCode* oolTruncateDouble(
       FloatRegister src, Register dest, MInstruction* mir,
       wasm::BytecodeOffset callOffset = wasm::BytecodeOffset());
-  OutOfLineCode* oolTruncateDouble(FloatRegister src, Register dest,
-                                   LInstruction* lir);
   void emitTruncateDouble(FloatRegister src, Register dest, MInstruction* mir);
   void emitTruncateFloat32(FloatRegister src, Register dest, MInstruction* mir);
 
@@ -356,16 +349,6 @@ class CodeGeneratorShared : public LElementVisitor {
   inline void saveLiveVolatile(LInstruction* ins);
   inline void restoreLiveVolatile(LInstruction* ins);
 
-  // The safepoint of a non-call instruction records its temps as live. This
-  // leaves them out, for code that no longer needs them.
-  inline LiveRegisterSet liveVolatileRegsWithoutTemps(LInstruction* ins);
-
-  // Like saveVolatile(output) and restoreVolatile(output), but only for the
-  // registers live across |ins|. The temps of |ins| are not preserved.
-  inline void saveLiveVolatileWithoutTemps(LInstruction* ins, Register output);
-  inline void restoreLiveVolatileWithoutTemps(LInstruction* ins,
-                                              Register output);
-
  public:
   template <typename T>
   void pushArg(const T& t) {
@@ -421,9 +404,7 @@ class CodeGeneratorShared : public LElementVisitor {
     return deoptLabel_.used() || deoptJumpPending_;
   }
 
-  // Pushes the snapshot offset and jumps to deoptLabel_. On arm64 the snapshot
-  // offset is passed in BailoutSnapshotOffsetReg and pushed at deoptLabel_
-  // instead.
+  // Pushes the snapshot offset and jumps to deoptLabel_.
   void emitBailoutOOL(LSnapshot* snapshot);
 
 // MIPS64, Loong64, and RISC-V64 have no flags register and can't implement

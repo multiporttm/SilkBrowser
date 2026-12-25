@@ -15,7 +15,7 @@ let defaultDisabledTextColor;
 let expectingPopup = null;
 
 const { FormAutofillUtils } = SpecialPowers.ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs"
+  "resource://gre/modules/shared/FormAutofillUtils.sys.mjs"
 );
 
 const { OSKeyStore } = SpecialPowers.ChromeUtils.importESModule(
@@ -393,7 +393,7 @@ async function waitForOSKeyStoreLoginTestSetupComplete() {
       // Need to re-import this because we're running in the parent.
       // eslint-disable-next-line no-shadow
       const { FormAutofillUtils } = ChromeUtils.importESModule(
-        "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs"
+        "resource://gre/modules/shared/FormAutofillUtils.sys.mjs"
       );
 
       return FormAutofillUtils.getOSAuthEnabled();
@@ -437,7 +437,7 @@ async function waitForOSKeyStoreLogin(login = false) {
       // Need to re-import this because we're running in the parent.
       // eslint-disable-next-line no-shadow
       const { FormAutofillUtils } = ChromeUtils.importESModule(
-        "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs"
+        "resource://gre/modules/shared/FormAutofillUtils.sys.mjs"
       );
 
       return FormAutofillUtils.getOSAuthEnabled();

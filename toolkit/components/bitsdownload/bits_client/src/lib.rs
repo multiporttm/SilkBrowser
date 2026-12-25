@@ -18,7 +18,6 @@
 extern crate bits;
 extern crate comedy;
 extern crate guid_win;
-extern crate log;
 extern crate thiserror;
 
 pub mod bits_protocol;

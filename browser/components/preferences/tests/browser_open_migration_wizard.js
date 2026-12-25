@@ -5,13 +5,13 @@
 
 /**
  * Tests the "Import Data" button in the "Import Browser Data" section of
- * the Account and sync pane of about:preferences launches the Migration Wizard.
+ * the General pane of about:preferences launches the Migration Wizard.
  */
 add_task(async function test_open_migration_wizard() {
   const BUTTON_ID = "data-migration";
 
   await BrowserTestUtils.withNewTab(
-    { gBrowser, url: "about:preferences#sync" },
+    { gBrowser, url: "about:preferences#general" },
     async function (browser) {
       let button = browser.contentDocument.getElementById(BUTTON_ID);
 

@@ -231,10 +231,8 @@ where
         Q::append_element(self.results, e);
     }
 
-    fn invalidated_sibling_subtree(&mut self, e: E, _of: E, invalidated_sibling: bool) {
-        if invalidated_sibling {
-            Q::append_element(self.results, e);
-        }
+    fn invalidated_sibling(&mut self, e: E, _of: E) {
+        Q::append_element(self.results, e);
     }
 
     fn recursion_limit_exceeded(&mut self, _e: E) {}
@@ -404,10 +402,21 @@ fn collect_elements_with_id<E, Q, F>(
 }
 
 fn get_attr_name(component: &Component<SelectorImpl>) -> Option<&crate::LocalName> {
-    let (name, name_lower) = component.attribute_local_names()?;
-    if matches!(component, Component::AttributeOther(attr) if attr.namespace.is_some()) {
-        return None;
-    }
+    let (name, name_lower) = match component {
+        Component::AttributeInNoNamespace { local_name, .. } => return Some(local_name),
+        Component::AttributeInNoNamespaceExists {
+            local_name,
+            local_name_lower,
+            ..
+        } => (local_name, local_name_lower),
+        Component::AttributeOther(attr) => {
+            if attr.namespace.is_some() {
+                return None;
+            }
+            (&attr.local_name, &attr.local_name_lower)
+        },
+        _ => return None,
+    };
     if name != name_lower {
         return None; // TODO: Maybe optimize this?
     }

@@ -1528,7 +1528,7 @@ void DataChannel::SendBinaryBlob(nsIInputStream* aBlob) {
   }
 
   mMessagesSentPromise = mMessagesSentPromise->Then(
-      GetIOThread(), __func__,
+      mConnection->GetIOThread(), __func__,
       [this, self = RefPtr<DataChannel>(this), blob = RefPtr(aBlob)](
           const GenericNonExclusivePromise::ResolveOrRejectValue&) {
         nsCString data;
@@ -1557,15 +1557,6 @@ void DataChannel::UnsetMessagesSentPromiseWhenSettled() {
           mMessagesSentPromise = nullptr;
         }
       });
-}
-
-nsISerialEventTarget* DataChannel::GetIOThread() {
-  MOZ_ASSERT(mDomEventTarget->IsOnCurrentThread());
-  if (NS_IsMainThread()) {
-    return mConnection->GetIOThread();
-  }
-
-  return mDomEventTarget;
 }
 
 void DataChannel::SetStream(uint16_t aId) {

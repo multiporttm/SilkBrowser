@@ -30,20 +30,18 @@ import {
 } from "./ChatMessage.sys.mjs";
 
 import { EventEmitter } from "resource://gre/modules/EventEmitter.sys.mjs";
-import { AITask } from "moz-src:///toolkit/components/ai/AITask.sys.mjs";
 import { Conversation } from "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs";
 import { consumeStreamChunk } from "moz-src:///browser/components/aiwindow/models/TokenStreamParser.sys.mjs";
 import {
   stripUnresolvedUrlTokens,
   UrlTokenizer,
 } from "moz-src:///browser/components/aiwindow/ui/modules/UrlTokenizer.sys.mjs";
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /** @typedef {import("moz-src:///browser/components/aiwindow/models/SearchBrowsingHistory.sys.mjs").HistoryRow} HistoryRow */
 
 /**
  * A pooled history result: the subset of `HistoryRow` fields the
- * `search_browsing_history` tool projects into the pool (SearchBrowsingHistoryTool.sys.mjs) minus
+ * `search_browsing_history` tool projects into the pool (Tools.sys.mjs) minus
  * `relevanceScore`, plus a localized `timestamp` and the resolved `image` and
  * `hasFavicon` asset fields.
  *
@@ -59,13 +57,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @property {boolean} [hasFavicon] - Whether Places has a stored favicon
  */
 
-/**
- * @typedef {object} ReplyTextUpdateInfo
- * @property {symbol} turnAttemptId - The attempt streaming the reply.
- * @property {boolean} isFirstTextUpdateInStream - Whether this is the first model chunk in the stream that yields plain text.
- */
-
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   convertTimestamp: "chrome://browser/content/firefoxview/helpers.mjs",
   ChatStore:
     "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs",
@@ -79,15 +72,17 @@ const lazy = XPCOMUtils.declareLazy({
   CONFIRMATION_UI_TYPES:
     "moz-src:///browser/components/aiwindow/ui/modules/ToolUI.sys.mjs",
   isTabGroupMember: "chrome://browser/content/urlbar/SmartbarMentionUtils.mjs",
-  fluentStrings: () => {
-    return new Localization(["browser/firefoxView.ftl"], true);
-  },
-  console() {
-    return console.createInstance({
-      logModule: "ChatConversation",
-      maxLogLevelPref: "browser.smartwindow.chatConversation.logLevel",
-    });
-  },
+});
+
+ChromeUtils.defineLazyGetter(lazy, "fluentStrings", () => {
+  return new Localization(["browser/firefoxView.ftl"], true);
+});
+
+ChromeUtils.defineLazyGetter(lazy, "console", function () {
+  return console.createInstance({
+    logModule: "ChatConversation",
+    maxLogLevelPref: "browser.smartwindow.chatConversation.logLevel",
+  });
 });
 
 const CHAT_ROLES = [MESSAGE_ROLE.USER, MESSAGE_ROLE.ASSISTANT];
@@ -203,14 +198,6 @@ export class ChatConversation extends Conversation {
   #pendingCitationUrls = new Set();
 
   /**
-   * The reply the last stream failed to finish, either because it threw or
-   * because it ended early, until it is retried or another response streams.
-   *
-   * @type {ChatMessage|null}
-   */
-  #unfinishedReply = null;
-
-  /**
    * @param {object} params
    * @param {string} [params.id]
    * @param {string} params.title
@@ -225,7 +212,7 @@ export class ChatConversation extends Conversation {
    */
   constructor(params) {
     const {
-      id = AITask.generateUUID(),
+      id = crypto.randomUUID(),
       title,
       description,
       pageUrl,
@@ -348,9 +335,8 @@ export class ChatConversation extends Conversation {
    * @param {string} chunk - Raw text chunk from the model stream.
    * @param {ChatMessage} currentMessage - Message receiving the body / tokens.
    * @param {object} parserState - State returned by `createParserState()`, threaded across chunks.
-   * @param {ReplyTextUpdateInfo} [replyTextUpdateInfo] - Metadata for a live reply text update.
    */
-  handleChunk(chunk, currentMessage, parserState, replyTextUpdateInfo) {
+  handleChunk(chunk, currentMessage, parserState) {
     const { plainText, tokens } = consumeStreamChunk(
       chunk,
       parserState,
@@ -365,39 +351,16 @@ export class ChatConversation extends Conversation {
       currentMessage?.addTokens(tokens);
     }
     if (plainText || tokens) {
-      this.emit(
-        "chat-conversation:message-update",
-        currentMessage,
-        plainText ? replyTextUpdateInfo : undefined
-      );
-      if (plainText && replyTextUpdateInfo) {
-        replyTextUpdateInfo.isFirstTextUpdateInStream = false;
-      }
-
+      this.emit("chat-conversation:message-update", currentMessage);
       lazy.ChatStore.persistStreamingMessage(this, currentMessage);
     }
   }
 
   /**
    * @param {AsyncIterable} stream - Model response stream from `runWithGenerator`.
-   * @param {object} [options={}]
-   * @param {AbortSignal} [options.signal] - The turn's signal. A stream the
-   *   user stopped ends without a `finish_reason` and is not incomplete.
-   * @param {symbol} [options.turnAttemptId] - Identifies the attempt producing live model text.
-   * @param {number} [options.requestStartTime] - The request's start time from `ChromeUtils.now()`.
-   * @throws {Error} With clientReason "incompleteResponse" when the stream
-   *   ended before the model finished its reply. The partial reply is kept but
-   *   not marked complete; see discardUnfinishedReply.
    */
-  async receiveResponse(
-    stream,
-    { signal, turnAttemptId, requestStartTime } = {}
-  ) {
-    this.#unfinishedReply = null;
+  async receiveResponse(stream) {
     const currentMessage = this.#getStreamTarget();
-    const replyTextUpdateInfo = turnAttemptId
-      ? { turnAttemptId, isFirstTextUpdateInStream: true }
-      : undefined;
 
     // Set the browsing history snapshot on the message before streaming so its
     // list is recognized while streaming and swapped to a grid on completion.
@@ -413,22 +376,11 @@ export class ChatConversation extends Conversation {
 
     let result;
     try {
-      result = await super.receiveResponse(
-        stream,
-        currentMessage,
-        replyTextUpdateInfo
-          ? (text, message, parserState) =>
-              this.handleChunk(text, message, parserState, replyTextUpdateInfo)
-          : undefined,
-        requestStartTime
-      );
+      result = await super.receiveResponse(stream, currentMessage);
     } catch (e) {
       // An aborted or failed stream skips the persist below, so land what
       // streamed before it stopped rather than leaving it only in memory.
       await lazy.ChatStore.endStreamingWrites(this.id);
-      if (currentMessage.content?.body) {
-        this.#unfinishedReply = currentMessage;
-      }
       throw e;
     }
 
@@ -448,14 +400,9 @@ export class ChatConversation extends Conversation {
       replyMessage.citations = currentMessage.citations;
     }
 
-    const incomplete =
-      !result.pendingToolCalls?.length &&
-      !signal?.aborted &&
-      this.#isIncompleteFinish(result.finishReason);
-
     // Only resolve used memories once the entire assistant turn is complete,
     // including all tool calls
-    if (!result.pendingToolCalls?.length && !incomplete) {
+    if (!result.pendingToolCalls?.length) {
       const turnMessages = this.#getCurrentTurnTextMessages();
       const citedMemoryIds = turnMessages.flatMap(
         message => message.tokens?.existing_memory ?? []
@@ -476,8 +423,9 @@ export class ChatConversation extends Conversation {
         }
       }
 
-      if (replyMessage.memoriesApplied.length || memoriesApplied.length) {
+      if (memoriesApplied.length) {
         replyMessage.memoriesApplied = memoriesApplied;
+
         this.emit("chat-conversation:message-update", replyMessage);
       }
     }
@@ -487,16 +435,6 @@ export class ChatConversation extends Conversation {
     // appends after the last chunk.
     await lazy.ChatStore.endStreamingWrites(this.id, false);
     await lazy.ChatStore.updateConversation(this);
-
-    if (incomplete) {
-      this.#unfinishedReply = currentMessage;
-      const error = new Error(
-        `Model response ended early (finish_reason: ${result.finishReason ?? "none"})`
-      );
-      error.clientReason = "incompleteResponse";
-      error.finishReason = result.finishReason;
-      throw error;
-    }
 
     // Only finalize the reply when the turn is actually done. When the model
     // requested tool calls, its answer streams into a new message after the
@@ -512,44 +450,7 @@ export class ChatConversation extends Conversation {
       pendingToolCalls: result.pendingToolCalls,
       fullResponseText: result.fullResponseText,
       usage: result.usage,
-      timeToFirstOutputChunk: result.timeToFirstOutputChunk,
     };
-  }
-
-  /**
-   * Removes the reply the last stream failed to finish, however it failed, so
-   * retrying regenerates it instead of appending to the partial text and
-   * sending that text back to the model as history. Like retryMessage, the
-   * caller deletes the returned message from the database and the chat view.
-   *
-   * @returns {ChatMessage|null} The removed reply, or null if there was none.
-   */
-  discardUnfinishedReply() {
-    const message = this.#unfinishedReply;
-    this.#unfinishedReply = null;
-    if (!message || message !== this.messages.at(-1)) {
-      return null;
-    }
-    super.retryMessage(message);
-    this.#updateActiveBranchTipMessageId();
-    return message;
-  }
-
-  /**
-   * Whether a stream that ended without tool calls stopped before the model
-   * finished. Only judged for Mozilla's endpoint on the OpenAI backend, which
-   * always sends a `finish_reason`; custom endpoints and other backends (e.g.
-   * on-device llama.cpp) may report it differently or not at all.
-   *
-   * @param {string|null} finishReason
-   * @returns {boolean}
-   */
-  #isIncompleteFinish(finishReason) {
-    return (
-      this.engine?.engineInstance?.pipelineOptions?.backend === "openai" &&
-      this.engine.isCustomEndpoint === false &&
-      finishReason !== "stop"
-    );
   }
 
   /**

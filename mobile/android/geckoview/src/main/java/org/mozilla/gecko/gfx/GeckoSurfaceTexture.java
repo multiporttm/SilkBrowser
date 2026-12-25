@@ -117,12 +117,11 @@ import org.mozilla.gecko.annotation.WrapForJNI;
   public synchronized void release() {
     try {
       super.release();
-    } catch (final Exception e) {
-      Log.w(LOGTAG, "release() failed", e);
-    } finally {
       synchronized (sSurfaceTextures) {
         sSurfaceTextures.remove(mHandle);
       }
+    } catch (final Exception e) {
+      Log.w(LOGTAG, "release() failed", e);
     }
   }
 
@@ -147,19 +146,9 @@ import org.mozilla.gecko.annotation.WrapForJNI;
     mListener = listener;
   }
 
-  /**
-   * Adds a use of this SurfaceTexture.
-   *
-   * @return false if the use count already dropped to zero, in which case the SurfaceTexture is
-   *     released or about to be, and must not be used.
-   */
   @WrapForJNI
-  public synchronized boolean incrementUse() {
-    if (mUseCount.get() <= 0) {
-      return false;
-    }
+  public synchronized void incrementUse() {
     mUseCount.incrementAndGet();
-    return true;
   }
 
   @WrapForJNI
@@ -171,6 +160,9 @@ import org.mozilla.gecko.annotation.WrapForJNI;
 
       if (mAttachedContext == 0) {
         release();
+        synchronized (sUnusedTextures) {
+          sSurfaceTextures.remove(mHandle);
+        }
         return;
       }
 
@@ -204,9 +196,6 @@ import org.mozilla.gecko.annotation.WrapForJNI;
         }
 
         tex.detachFromGLContext();
-      } catch (final Exception e) {
-        Log.e(LOGTAG, "Failed to destroy SurfaceTexture", e);
-      } finally {
         tex.release();
 
         // We need to manually call finalize here, otherwise we can run out
@@ -216,6 +205,8 @@ import org.mozilla.gecko.annotation.WrapForJNI;
         } catch (final Throwable t) {
           Log.e(LOGTAG, "Failed to finalize SurfaceTexture", t);
         }
+      } catch (final Exception e) {
+        Log.e(LOGTAG, "Failed to destroy SurfaceTexture", e);
       }
     }
   }
@@ -243,14 +234,9 @@ import org.mozilla.gecko.annotation.WrapForJNI;
 
   @WrapForJNI
   public static GeckoSurfaceTexture lookup(final long handle) {
-    final GeckoSurfaceTexture gst;
     synchronized (sSurfaceTextures) {
-      gst = sSurfaceTextures.get(handle);
+      return sSurfaceTextures.get(handle);
     }
-    if (gst == null || gst.mUseCount.get() <= 0) {
-      return null;
-    }
-    return gst;
   }
 
   public interface Callbacks {

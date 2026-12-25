@@ -152,8 +152,6 @@ struct EmbedderColorSchemes {
   /* Hold the pinned/app-tab state and should be used on top level browsing    \
    * contexts only */                                                          \
   FIELD(IsAppTab, bool, {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})     \
-  /* Whether this top level browsing context is shown in a Mini Window */      \
-  FIELD(IsMiniWindow, bool, {.mTopOnly = true, .mCanSet = CanSet::ParentOnly}) \
   /* Whether this is a captive portal tab. Should be used on top level         \
    * browsing contexts only */                                                 \
   FIELD(IsCaptivePortalTab, bool, {.mCanSet = CanSet::Unrestricted})           \
@@ -452,9 +450,7 @@ class BrowsingContext : public nsILoadContext,
       BrowsingContextGroup* aSpecificGroup, const nsAString& aName, Type aType,
       CreateDetachedOptions aOptions);
 
-  // aCreationURI is the URI which the creator of this context is about to load
-  // into it, if any. See `IPCInitializer::mCreationURI`.
-  void EnsureAttached(nsIURI* aCreationURI = nullptr);
+  void EnsureAttached();
 
   bool EverAttached() const { return mEverAttached; }
 
@@ -1007,11 +1003,6 @@ class BrowsingContext : public nsILoadContext,
     OriginAttributes mOriginAttributes;
     uint64_t mRequestContextId = 0;
 
-    // Only sent by the process which creates the context. This is a hint which
-    // nothing validates: the process may not be allowed to load this URI, and
-    // may go on to load something else.
-    nsCOMPtr<nsIURI> mCreationURI;
-
     FieldValues mFields;
   };
 
@@ -1242,7 +1233,6 @@ class BrowsingContext : public nsILoadContext,
   void AddDiscardListener(std::function<void(uint64_t)>&& aListener);
 
   bool IsAppTab() { return GetIsAppTab(); }
-  bool IsMiniWindow() { return GetIsMiniWindow(); }
   bool HasSiblings() { return GetHasSiblings(); }
 
   bool IsUnderHiddenEmbedderElement() const {
@@ -1296,8 +1286,7 @@ class BrowsingContext : public nsILoadContext,
   [[nodiscard]] const char* BrowsingContextCoherencyChecks(
       ContentParent* aOriginProcess);
 
-  void Attach(bool aFromIPC, ContentParent* aOriginProcess,
-              nsIURI* aCreationURI);
+  void Attach(bool aFromIPC, ContentParent* aOriginProcess);
 
   // Compute the initial synced field values for a new context from what every
   // process can know: field defaults, the related contexts and the shape of

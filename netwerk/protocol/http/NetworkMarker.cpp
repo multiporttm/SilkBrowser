@@ -21,7 +21,7 @@ struct NetworkMarker : public BaseMarkerType<NetworkMarker> {
       baseprofiler::SpliceableJSONWriter& aWriter, mozilla::TimeStamp aStart,
       mozilla::TimeStamp aEnd, int64_t aID, const ProfilerString8View& aURI,
       const ProfilerString8View& aRequestMethod, NetworkLoadType aType,
-      int32_t aPri, uint64_t aCount,
+      int32_t aPri, int64_t aCount,
       nsICacheInfoChannel::CacheDisposition aCacheDisposition,
       bool aIsPrivateBrowsing, const net::TimingStruct& aTimings,
       const ProfilerString8View& aRedirectURI,
@@ -69,7 +69,7 @@ struct NetworkMarker : public BaseMarkerType<NetworkMarker> {
     }
     aWriter.IntProperty("pri", aPri);
     if (aCount > 0) {
-      aWriter.IntProperty("count", static_cast<int64_t>(aCount));
+      aWriter.IntProperty("count", aCount);
     }
     if (aURI.Length() != 0) {
       aWriter.StringProperty("URI", aURI);
@@ -88,26 +88,9 @@ struct NetworkMarker : public BaseMarkerType<NetworkMarker> {
 
     aWriter.StringProperty("requestMethod", aRequestMethod);
     if (aHttpVersion) {
-      const char* version = nullptr;
-      // GetProtocolVersion's warning would re-enter the profiler's buffer lock.
-      switch (*aHttpVersion) {
-        case HttpVersion::v1_0:
-        case HttpVersion::v1_1:
-        case HttpVersion::v2_0:
-        case HttpVersion::v3_0:
-          version = nsHttp::GetProtocolVersion(*aHttpVersion);
-          break;
-        case HttpVersion::UNKNOWN:
-        case HttpVersion::v0_9:
-          version = "unknown";
-          break;
-      }
-      MOZ_ASSERT(version, "Unexpected HttpVersion");
-      if (version) {
-        aWriter.StringProperty(
-            "httpVersion",
-            ProfilerString8View::WrapNullTerminatedString(version));
-      }
+      aWriter.StringProperty("httpVersion",
+                             ProfilerString8View::WrapNullTerminatedString(
+                                 nsHttp::GetProtocolVersion(*aHttpVersion)));
     }
     if (aResponseStatus) {
       aWriter.IntProperty("responseStatus", *aResponseStatus);
@@ -261,7 +244,7 @@ template <>
 void EmitPerfettoTrackEvent<mozilla::net::NetworkMarker, mozilla::TimeStamp,
                             mozilla::TimeStamp, int64_t, nsAutoCStringN<2048>,
                             nsACString, mozilla::net::NetworkLoadType, int32_t,
-                            uint64_t, nsICacheInfoChannel::CacheDisposition,
+                            int64_t, nsICacheInfoChannel::CacheDisposition,
                             bool, mozilla::net::TimingStruct, nsAutoCString,
                             mozilla::ProfilerString8View, uint32_t, uint64_t>(
     const mozilla::ProfilerString8View& aName,
@@ -271,7 +254,7 @@ void EmitPerfettoTrackEvent<mozilla::net::NetworkMarker, mozilla::TimeStamp,
     const mozilla::TimeStamp& aEnd, const int64_t& aID,
     const nsAutoCStringN<2048>& aURI, const nsACString& aRequestMethod,
     const mozilla::net::NetworkLoadType& aType, const int32_t& aPri,
-    const uint64_t& aCount,
+    const int64_t& aCount,
     const nsICacheInfoChannel::CacheDisposition& aCacheDisposition,
     const bool& aIsPrivateBrowsing, const mozilla::net::TimingStruct& aTimings,
     const nsAutoCString& aRedirectURI,
@@ -345,7 +328,7 @@ void EmitPerfettoTrackEvent<mozilla::net::NetworkMarker, mozilla::TimeStamp,
         if (aCount > 0) {
           auto* countArg = ctx.event()->add_debug_annotations();
           countArg->set_name("count");
-          countArg->set_uint_value(aCount);
+          countArg->set_int_value(aCount);
         }
 
         if (aRedirectURI.Length() != 0) {
@@ -367,7 +350,7 @@ void EmitPerfettoTrackEvent<mozilla::net::NetworkMarker, mozilla::TimeStamp,
           if (aRedirectChannelId != 0) {
             auto* redirectIdArg = ctx.event()->add_debug_annotations();
             redirectIdArg->set_name("redirectId");
-            redirectIdArg->set_uint_value(aRedirectChannelId);
+            redirectIdArg->set_int_value(aRedirectChannelId);
           }
         }
 
@@ -424,7 +407,7 @@ static constexpr net::TimingStruct scEmptyNetTimingStruct;
 void profiler_add_network_marker(
     nsIURI* aURI, const nsACString& aRequestMethod, int32_t aPriority,
     uint64_t aChannelId, NetworkLoadType aType, mozilla::TimeStamp aStart,
-    mozilla::TimeStamp aEnd, uint64_t aCount,
+    mozilla::TimeStamp aEnd, int64_t aCount,
     nsICacheInfoChannel::CacheDisposition aCacheDisposition,
     uint64_t aInnerWindowID, bool aIsPrivateBrowsing,
     nsIClassOfService* aClassOfService, nsresult aRequestStatus,

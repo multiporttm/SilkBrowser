@@ -33,12 +33,12 @@ import mozilla.components.compose.base.InfoCard
 import mozilla.components.compose.base.InfoType
 import mozilla.components.compose.base.LinkText
 import mozilla.components.compose.base.LinkTextState
-import mozilla.components.compose.base.list.SwitchListItem
-import mozilla.components.compose.base.list.TextListItem
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.concept.engine.translate.TranslationError
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.SwitchListItem
+import org.mozilla.fenix.compose.list.TextListItem
 import org.mozilla.fenix.settings.SupportUtils
 import org.mozilla.fenix.theme.FirefoxTheme
 import org.mozilla.fenix.translations.TranslationSettingsScreenOption
@@ -100,7 +100,7 @@ fun TranslationSettings(
             } else {
                 if (showHeader) {
                     item {
-                        Spacer(modifier = Modifier.size(FirefoxTheme.layout.space.static400))
+                        Spacer(modifier = Modifier.size(32.dp))
                         Text(
                             text = stringResource(id = R.string.translation_settings_translation_preference),
                             modifier =
@@ -201,12 +201,7 @@ private fun resolveTranslationsSumoUrl(): String {
 private fun TranslationPageSettingsErrorWarning() {
     val modifier =
         Modifier.fillMaxWidth()
-            .padding(
-                start = 72.dp,
-                end = FirefoxTheme.layout.space.static200,
-                bottom = FirefoxTheme.layout.space.static200,
-                top = FirefoxTheme.layout.space.static200,
-            )
+            .padding(start = 72.dp, end = 16.dp, bottom = 16.dp, top = 16.dp)
             .defaultMinSize(minHeight = 56.dp)
             .wrapContentHeight()
 

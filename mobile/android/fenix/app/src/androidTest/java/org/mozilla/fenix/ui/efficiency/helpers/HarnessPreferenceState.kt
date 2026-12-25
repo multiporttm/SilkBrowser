@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.ui.efficiency.helpers
 
-import android.annotation.SuppressLint
 import androidx.annotation.StringRes
 import androidx.test.platform.app.InstrumentationRegistry
 import org.mozilla.fenix.R
@@ -67,8 +66,6 @@ object HarnessPreferenceState {
             .sorted()
     }
 
-    // check() needs commit()'s result, which edit {} discards.
-    @SuppressLint("UseKtx")
     fun clear() {
         val components = appContext.components
         val settings = components.settings

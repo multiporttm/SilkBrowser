@@ -36,12 +36,12 @@ static bool GenerateAndRunSub32FromMem(JSContext* cx, int32_t init, int delta) {
     masm.jump(&end);
     masm.bind(&itWentNegative);
     masm.printf("Failed\n");
-    masm.crash();
+    masm.breakpoint();
   } else {
     // The initial value is < the delta.  We *do* expect the value to go
     // negative.
     masm.printf("Failed\n");
-    masm.crash();
+    masm.breakpoint();
     masm.bind(&itWentNegative);
   }
   masm.bind(&end);

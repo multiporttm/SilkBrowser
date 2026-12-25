@@ -45,6 +45,7 @@ class CustomTabsTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/249644
+    // Converted from legacy CustomTabsTest.verifyCustomTabMenuItemsTest
     @SmokeTest
     @Test
     fun verifyCustomTabMenuItemsTest() {
@@ -67,18 +68,15 @@ class CustomTabsTest : BaseTest() {
 
         on.customTabs.launchCustomTab(customTabPage.url.toString())
         on.customTabs.mozVerify(CustomTabsSelectors.CLOSE_BUTTON)
-        // "Open in Firefox" hands the tab to the full browser; the CustomTabsPage -> BrowserPage edge drives the
-        // menu taps and its arrival poll absorbs the activity transition. forceNavigation because BrowserPage's
-        // identity anchor is the engineView, which the custom tab also has — without it navigateToPage() assumes
-        // we are already on BrowserPage and skips the edge.
-        on.browserPage.navigateToPage(forceNavigation = true)
+        on.customTabs.openMainMenu().mozClick(CustomTabsSelectors.MENU_OPEN_IN_APP)
+        // "Open in Firefox" sends the page to the full browser — re-sync confirms we landed there.
+        on.browserPage.navigateToPage()
         on.browserPage.verifyPageContent(customTabPage.content)
-        // The tab counter only exists in the full-browser toolbar (the custom tab has none), so it also proves the
-        // tab survived the hand-off; a generous timeout covers it lagging the toolbar after the activity switch.
-        on.browserPage.mozVerify(ToolbarSelectors.TAB_COUNTER_WITH_COUNT("1"), timeout = waitingTimeLong)
+        on.browserPage.mozVerify(ToolbarSelectors.TAB_COUNTER_WITH_COUNT("1"))
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080096
+    // Converted from legacy MainMenuTest.verifyTheMainMenuBackButtonFromCustomTabTest
     @SmokeTest
     @Test
     fun verifyTheMainMenuBackButtonFromCustomTabTest() {
@@ -91,6 +89,7 @@ class CustomTabsTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080097
+    // Converted from legacy MainMenuTest.verifyTheMainMenuForwardButtonFromCustomTabTest
     @SmokeTest
     @Test
     fun verifyTheMainMenuForwardButtonFromCustomTabTest() {
@@ -106,6 +105,7 @@ class CustomTabsTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080101
+    // Converted from legacy MainMenuTest.verifyTheFindInPageMenuItemInACustomTabTest
     @SmokeTest
     @Test
     fun verifyTheFindInPageMenuItemInACustomTabTest() {
@@ -127,6 +127,7 @@ class CustomTabsTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2334761
+    // Converted from legacy CustomTabsTest.verifyDownloadInACustomTabTest
     @SmokeTest
     @Test
     fun verifyDownloadInACustomTabTest() {
@@ -151,6 +152,7 @@ class CustomTabsTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/4245663
+    // Converted from legacy MainMenuTest.verifyTheMainMenuBackButtonLongClickFromCustomTabTest
     @SmokeTest
     @Test
     fun verifyTheMainMenuBackButtonLongClickFromCustomTabTest() {
@@ -162,7 +164,7 @@ class CustomTabsTest : BaseTest() {
         on.customTabs.openMainMenu().mozLongClick(CustomTabsSelectors.MENU_BACK_COMPOSE)
 
         on.tabHistory
-            .mozVerify(TabHistorySelectors.TAB_HISTORY_LIST)
+            .mozVerify(TabHistorySelectors.TAB_HISTORY_LIST_UIAUTOMATOR)
             .mozVerify(TabHistorySelectors.TAB_HISTORY_ITEM(startPage.url.toString()))
             .mozVerify(TabHistorySelectors.TAB_HISTORY_ITEM(targetPage.url.toString()))
         // Keeps the test self-contained rather than handing the next one an open sheet.
@@ -170,6 +172,9 @@ class CustomTabsTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080099
+    // Converted from legacy MainMenuTest.verifyTheMainMenuShareButtonFromCustomTabTest
+    // @SmokeTest even though the legacy test is a plain @Test: the case is in the TestRail smoke pool, as
+    // are its three already-converted custom-tab siblings, so the missing legacy annotation is an oversight.
     @SmokeTest
     @Test
     fun verifyTheMainMenuShareButtonFromCustomTabTest() {
@@ -185,6 +190,7 @@ class CustomTabsTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/249659
+    // Converted from legacy CustomTabsTest.verifyLoginSaveInCustomTabTest
     @SmokeTest
     @Test
     fun verifyLoginSaveInCustomTabTest() {

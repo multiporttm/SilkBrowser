@@ -23,15 +23,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mozilla.components.compose.base.button.FilledButton
-import mozilla.components.compose.base.list.TextListItem
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.concept.storage.CreditCard
 import mozilla.components.concept.storage.CreditCardsAddressesStorage
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.TextListItem
 import org.mozilla.fenix.debugsettings.addresses.FakeCreditCardsAddressesStorage
 import org.mozilla.fenix.theme.FirefoxTheme
 
@@ -88,7 +89,7 @@ private fun CreditCardsContent(
             style = FirefoxTheme.typography.headline7,
         )
 
-        Spacer(Modifier.height(FirefoxTheme.layout.space.static100))
+        Spacer(Modifier.height(8.dp))
 
         FilledButton(
             text = stringResource(R.string.debug_drawer_add_new_credit_card),
@@ -96,7 +97,7 @@ private fun CreditCardsContent(
             onClick = { onAddCreditCardClick() },
         )
 
-        Spacer(Modifier.height(FirefoxTheme.layout.space.static100))
+        Spacer(Modifier.height(8.dp))
 
         FilledButton(
             text = stringResource(R.string.debug_drawer_delete_all_credit_cards),
@@ -104,7 +105,7 @@ private fun CreditCardsContent(
             onClick = onDeleteAllCreditCardsClick,
         )
 
-        Spacer(Modifier.height(FirefoxTheme.layout.space.static100))
+        Spacer(Modifier.height(8.dp))
 
         Column {
             creditCards.forEach { creditCard ->

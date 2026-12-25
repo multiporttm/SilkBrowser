@@ -8,7 +8,12 @@ registerCleanupFunction(async () => {
   http3_clear_prefs();
 });
 
-add_task(async function run_in_child() {
+// setup will be called before the child process tests
+add_task(async function setup() {
+  await http3_setup_tests("h3");
+});
+
+async function run_test() {
   // Create the profile before the child process starts, so the permission
   // manager doesn't open its encrypted database during setup (bug 2093299).
   do_get_profile();
@@ -16,6 +21,6 @@ add_task(async function run_in_child() {
   // test priority urgency and incremental with priority enabled
   Services.prefs.setBoolPref("network.http.http3.priority", true);
   Services.prefs.setBoolPref("network.http.priority_header.enabled", true);
-  await http3_setup_tests("h3");
-  await run_test_in_child("../unit/test_http3_prio_enabled.js");
-});
+  run_test_in_child("../unit/test_http3_prio_enabled.js");
+  run_next_test(); // only pumps next async task from this file
+}

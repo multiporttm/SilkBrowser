@@ -937,11 +937,8 @@ class MenuItem {
     let targetPattern = this.targetUrlMatchPattern;
     if (targetPattern) {
       let targetURIs = [];
-      // contextData.srcUrl is empty when the media URL is not reusable
-      if (
-        (contextData.onImage || contextData.onAudio || contextData.onVideo) &&
-        contextData.srcUrl
-      ) {
+      if (contextData.onImage || contextData.onAudio || contextData.onVideo) {
+        // TODO: double check if srcUrl is always set when we need it
         targetURIs.push(Services.io.newURI(contextData.srcUrl));
       }
       // contextData.linkURI may be null despite contextData.onLink, when

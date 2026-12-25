@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.FilledButton
 import mozilla.components.compose.base.textfield.TextField
@@ -43,8 +44,8 @@ internal fun AddExceptionScreen(
     var urlInput by remember { mutableStateOf("") }
 
     Surface {
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = FirefoxTheme.layout.space.static200)) {
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Spacer(modifier = Modifier.height(8.dp))
 
             TextField(
                 value = urlInput,
@@ -58,7 +59,7 @@ internal fun AddExceptionScreen(
                 singleLine = true,
             )
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static300))
+            Spacer(modifier = Modifier.height(24.dp))
 
             FilledButton(
                 text = stringResource(R.string.preference_doh_exceptions_add_save),

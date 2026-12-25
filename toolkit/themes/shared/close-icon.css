@@ -10,7 +10,7 @@
   color: inherit;
   fill: currentColor;
   padding: 2px;
-  width: var(--icon-size-medium);
+  width: 20px;
   height: auto;
   outline: var(--toolbarbutton-outline);
 
@@ -20,11 +20,6 @@
 
   &:hover:active {
     outline-color: var(--toolbarbutton-outline-color-active);
-  }
-
-  &:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: var(--focus-outline-inset);
   }
 }
 

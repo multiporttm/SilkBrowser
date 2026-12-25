@@ -121,10 +121,6 @@ void MacroAssembler::load32SignExtendToPtr(const Address& src, Register dest) {
   load32(src, dest);
 }
 
-void MacroAssembler::load32ZeroExtendToPtr(const Address& src, Register dest) {
-  load32(src, dest);
-}
-
 void MacroAssembler::loadAbiReturnAddress(Register dest) { movePtr(lr, dest); }
 
 // ===============================================================
@@ -295,17 +291,6 @@ void MacroAssembler::nor32(Imm32 imm, Register src, Register dest) {
   not32(dest);
 }
 
-void MacroAssembler::andNot32(Register lhs, Register rhs, Register dest) {
-  as_bic(dest, lhs, O2Reg(rhs));
-}
-
-void MacroAssembler::andNot64(Register64 lhs, Register64 rhs, Register64 dest) {
-  MOZ_ASSERT(dest.low != rhs.high);
-  MOZ_ASSERT(dest.low != lhs.high);
-  andNot32(lhs.low, rhs.low, dest.low);
-  andNot32(lhs.high, rhs.high, dest.high);
-}
-
 // ===============================================================
 // Swap instructions
 
@@ -418,7 +403,8 @@ void MacroAssembler::patchSub32FromStackPtr(CodeOffset offset, Imm32 imm) {
   ScratchRegisterScope scratch(*this);
   BufferInstructionIterator iter(BufferOffset(offset.offset()), &m_buffer);
   iter.maybeSkipAutomaticInstructions();
-  ma_mov_patch(imm, scratch, Always, iter);
+  ma_mov_patch(imm, scratch, Always, ARMFlags::HasMOVWT() ? L_MOVWT : L_LDR,
+               iter);
 }
 
 void MacroAssembler::addDouble(FloatRegister src, FloatRegister dest) {
@@ -824,8 +810,6 @@ void MacroAssembler::rshiftPtr(Imm32 imm, Register src, Register dest) {
   MOZ_ASSERT(0 <= imm.value && imm.value < 32);
   if (imm.value) {
     ma_lsr(imm, src, dest);
-  } else {
-    ma_mov(src, dest);
   }
 }
 
@@ -864,8 +848,6 @@ void MacroAssembler::rshiftPtrArithmetic(Imm32 imm, Register src,
   MOZ_ASSERT(0 <= imm.value && imm.value < 32);
   if (imm.value) {
     ma_asr(imm, src, dest);
-  } else {
-    ma_mov(src, dest);
   }
 }
 
@@ -2582,10 +2564,15 @@ void MacroAssembler::branchToComputedAddress(const BaseIndex& addr) {
       "NYI: offsets from pc should be shifted by the number of instructions.");
 
   Register base = addr.base;
-  MOZ_RELEASE_ASSERT(base != pc);
   uint32_t scale = Imm32::ShiftOf(addr.scale).value;
 
   ma_ldr(DTRAddr(base, DtrRegImmShift(addr.index, LSL, scale)), pc);
+
+  if (base == pc) {
+    // When loading from pc, the pc is shifted to the next instruction, we
+    // add one extra instruction to accomodate for this shifted offset.
+    breakpoint();
+  }
 }
 
 void MacroAssembler::cmp32Move32(Condition cond, Register lhs, Imm32 rhs,
@@ -2783,6 +2770,7 @@ FaultingCodeRange MacroAssembler::storeFloat16(FloatRegister src,
 }
 
 void MacroAssembler::memoryBarrier(MemoryBarrier barrier) {
+  // On ARMv6 the optional argument (BarrierST, etc) is ignored.
   if (barrier.isSyncStoreStore()) {
     ma_dsb(BarrierST);
   } else if (barrier.hasSync()) {

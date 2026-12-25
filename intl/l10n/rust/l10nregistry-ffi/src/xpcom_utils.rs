@@ -82,7 +82,7 @@ pub fn get_app_locales() -> Option<ThinVec<nsCString>> {
     let mut locales = ThinVec::new();
     unsafe {
         locale_service
-            .GetAppLocales(&mut locales)
+            .GetAppLocalesAsBCP47(&mut locales)
             .to_result()
             .ok()?;
     }

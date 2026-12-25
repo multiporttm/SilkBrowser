@@ -29,6 +29,7 @@
 #include "nsIObserverService.h"
 #include "nsITimer.h"
 #include "nsIWritablePropertyBag.h"
+#include "nsPlacesMacros.h"
 #include "nsServiceManagerUtils.h"
 #include "nsThreadUtils.h"
 #include "nsVariant.h"
@@ -416,15 +417,11 @@ NS_IMETHODIMP ConcurrentConnection::HandleCompletion(uint16_t aReason) {
 void ConcurrentConnection::CloseConnection() {
   AssertIsOnMainThread();
   nsCOMPtr<mozIStorageAsyncConnection> conn;
-  UniquePtr<StatementCache> helperThreadStatements;
   {
     MutexAutoLock lock(mConnectionReadyMutex.Lock());
     mConnectionReadyMutex.NoteExclusiveAccess();
     mIsConnectionReady = false;
     conn = mConn.forget();
-    if (conn) {
-      helperThreadStatements = std::move(mHelperThreadStatements);
-    }
   }
   // The connection may already have been closed, for example by a statement
   // error notified after shutdown started.
@@ -435,16 +432,13 @@ void ConcurrentConnection::CloseConnection() {
   if (mAsyncStatements) {
     mAsyncStatements->FinalizeStatements();
   }
-  if (helperThreadStatements) {
+  if (mHelperThreadStatements && conn) {
+    RefPtr<FinalizeStatementCacheProxy<mozIStorageStatement>> event =
+        new FinalizeStatementCacheProxy<mozIStorageStatement>(
+            *mHelperThreadStatements, NS_ISUPPORTS_CAST(nsIObserver*, this));
     nsCOMPtr<nsIEventTarget> target = do_GetInterface(conn);
     if (target) {
-      MOZ_ALWAYS_SUCCEEDS(target->Dispatch(
-          NS_NewRunnableFunction(
-              "places::ConcurrentConnection::FinalizeHelperThreadStatements",
-              [cache = std::move(helperThreadStatements)]() {
-                cache->FinalizeStatements();
-              }),
-          NS_DISPATCH_NORMAL));
+      MOZ_ALWAYS_SUCCEEDS(target->Dispatch(event, NS_DISPATCH_NORMAL));
     }
   }
 
@@ -465,13 +459,10 @@ void ConcurrentConnection::CloseConnectionComplete(nsresult rv) {
     Shutdown();
     return;
   }
-  if (mOpenAfterClose) {
-    mOpenAfterClose = false;
-    TryToOpenConnection();
-  } else if (mPlacesIsInitialized && mRetryOpening) {
-    // If Places is already initialized, retry opening, since the notification
-    // won't fire again. This may happen, for example, if the connection was
-    // interrupted during startup and then TOPIC_PLACES_INIT_COMPLETE fired.
+  // If Places is already initialized, retry opening, since the notification
+  // won't fire again. This may happen, for example, if the connection was
+  // interrupted during startup and then TOPIC_PLACES_INIT_COMPLETE fired.
+  if (mPlacesIsInitialized && mRetryOpening) {
     mRetryOpening = false;
     TryToOpenConnection();
   }
@@ -673,11 +664,6 @@ void ConcurrentConnection::TryToOpenConnection() {
   // check for shutdown too, as it's too late to open the connection.
   if (mIsShuttingDown || mIsOpening || mConn ||
       AppShutdown::IsInOrBeyond(ShutdownPhase::AppShutdownConfirmed)) {
-    return;
-  }
-  // Only one connection at a time, CloseConnectionComplete() will retry.
-  if (mIsClosing) {
-    mOpenAfterClose = true;
     return;
   }
 

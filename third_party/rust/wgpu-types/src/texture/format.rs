@@ -467,14 +467,9 @@ pub enum TextureFormat {
 // There are some additional texture format helpers in `wgpu-core/src/conv.rs`,
 // that may need to be modified along with the ones here.
 impl TextureFormat {
-    /// Returns the format of a view on specific aspect(s) of this format.
+    /// Returns the aspect-specific format of the original format
     ///
-    /// Depth/stencil formats may be viewed as they are (with `TextureAspect::All`), or
-    /// as either depth or stencil separately.
-    ///
-    /// Multi-plane formats may only be viewed as a single plane.
-    ///
-    /// See <https://gpuweb.github.io/gpuweb/#abstract-opdef-resolving-gputextureaspect>.
+    /// see <https://gpuweb.github.io/gpuweb/#abstract-opdef-resolving-gputextureaspect>
     #[must_use]
     pub fn aspect_specific_format(&self, aspect: TextureAspect) -> Option<Self> {
         match (*self, aspect) {
@@ -543,22 +538,14 @@ impl TextureFormat {
     }
 
     /// Returns the subsampling factor for the indicated plane of a multi-planar format.
-    ///
-    /// Although it does not make sense for `plane` to be `Some` when `self` is a
-    /// single-plane format, it is accepted for backwards compatibility.
-    /// `(1, 1)` is returned for any single-plane format, regardless of `plane`.
-    ///
-    /// # Panics
-    ///
-    /// - If `self` is a multi-planar format and `plane` does not specify a valid plane.
     #[must_use]
     pub fn subsampling_factors(&self, plane: Option<u32>) -> (u32, u32) {
         match *self {
             Self::NV12 | Self::P010 => match plane {
                 Some(0) => (1, 1),
                 Some(1) => (2, 2),
-                Some(plane) => panic!("plane {plane} is not valid for {self:?}"),
-                None => panic!("the plane must be specified for multi-planar formats"),
+                Some(plane) => unreachable!("plane {plane} is not valid for {self:?}"),
+                None => unreachable!("the plane must be specified for multi-planar formats"),
             },
             _ => (1, 1),
         }
@@ -1013,8 +1000,10 @@ impl TextureFormat {
             Self::Depth32Float =>         (        msaa, attachment),
             Self::Depth32FloatStencil8 => (        msaa, attachment),
 
-            Self::NV12 =>                 (        none, attachment),
-            Self::P010 =>                 (        none,      basic),
+            // We only support sampling nv12 and p010 textures until we
+            // implement transfer plane data.
+            Self::NV12 =>                 (        none,    binding),
+            Self::P010 =>                 (        none,    binding),
 
             Self::R16Unorm =>             (        msaa | s_ro_wo,    storage),
             Self::R16Snorm =>             (        msaa | s_ro_wo,    storage),

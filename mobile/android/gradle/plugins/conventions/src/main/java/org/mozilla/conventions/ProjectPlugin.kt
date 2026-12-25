@@ -9,7 +9,6 @@ import com.android.build.api.dsl.ApplicationExtension
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.api.variant.FilterConfiguration
-import com.diffplug.gradle.spotless.SpotlessExtension
 import org.gradle.api.Action
 import org.gradle.api.GradleException
 import org.gradle.api.JavaVersion
@@ -17,7 +16,6 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.DependencySubstitution
-import org.gradle.api.artifacts.DependencySubstitutions
 import org.gradle.api.artifacts.VersionCatalogsExtension
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ModuleComponentSelector
@@ -64,37 +62,23 @@ import java.util.zip.ZipFile
 class ProjectPlugin : Plugin<Project> {
     override fun apply(project: Project) {
         val mozilla = project.extensions.create("mozilla", ProjectExtension::class.java)
+        mozilla.androidComponentsProject.convention(false)
         mozilla.ktfmtSourcePaths.convention(emptyList())
         mozilla.detektSourcePaths.convention(emptyList())
         mozilla.detektAutoCorrect.convention(true)
         mozilla.detektReports.convention(emptyMap())
 
-        val extraProperties = project.extensions.extraProperties
+        val extraProperties = project.gradle.extensions.extraProperties
         val mozconfig = extraProperties["mozconfig"] as Map<*, *>
         val topsrcdir = mozconfig["topsrcdir"] as String
         val topobjdir = mozconfig["topobjdir"] as String
         val substs = mozconfig["substs"] as Map<*, *>
-        val formatters = extraProperties["formatters"] as Formatters
+        val configureMavenRepositories = extraProperties["configureMavenRepositories"] as groovy.lang.Closure<*>
 
-        // Keep in sync with `configureMavenRepositories` in mobile/android/gradle/mozconfig.gradle.
         project.repositories.apply {
-            (substs["GRADLE_MAVEN_REPOSITORIES"] as List<*>).forEach { repository ->
-                maven {
-                    setUrl(repository as String)
-                    if (substs["ALLOW_INSECURE_GRADLE_REPOSITORIES"].isTruthy()) {
-                        isAllowInsecureProtocol = true
-                    }
-                    if (Regex("maven\\.mozilla\\.org|/mozilla/?$").containsMatchIn(repository)) {
-                        content {
-                            includeGroupAndSubgroups("org.mozilla")
-                            includeGroupAndSubgroups("com.github.mozsearch")
-                        }
-                    }
-                }
-            }
+            configureMavenRepositories.call(this)
             maven { setUrl("${topobjdir}/gradle/maven") }
         }
-        val isTopLevelBuild = File(topsrcdir).canonicalFile == project.rootDir.canonicalFile
 
         configureBuildDirectory(project, topsrcdir, topobjdir)
         configureJniKeepDebugSymbols(project)
@@ -105,18 +89,12 @@ class ProjectPlugin : Plugin<Project> {
         configureAndroidBuildToolsVersion(project, substs)
         configureAppServicesSubstitution(project, extraProperties, substs)
         configureGleanSubstitution(project, extraProperties)
-        configureGleanPythonEnvDir(project, substs)
         configureGleanVersionResolution(project)
-        configureCoreKtxAlignment(project)
-        configureKtfmt(project, mozilla, formatters.ktfmt)
-        configureGeckoViewSpotless(project, mozilla, formatters.googleJavaFormat)
+        configureKtfmt(project, mozilla)
         configureDetekt(project, mozilla)
-        configureAndroidLint(project)
-        if (isTopLevelBuild) {
-            configureLintChecks(project)
-        }
+        configureAndroidComponentsLint(project, mozilla, topsrcdir)
         configureRoomImplementationCheck(project)
-        configureUnitTests(project, isTopLevelBuild)
+        configureUnitTests(project)
         configurePackagingResourcesExcludes(project)
         configureBuildMetadata(project)
         registerPrintVariantsTask(project)
@@ -173,16 +151,14 @@ class ProjectPlugin : Plugin<Project> {
         if (substs["MOZ_APPSERVICES_IN_TREE"].isTruthy() && (substs["DOWNLOAD_ALL_GRADLE_DEPENDENCIES"].isTruthy() || project.findProject(":geckoview") != null)) {
             // In tree, so we update our legacy "external" dep name to a local project.
             // e.g., "org.mozilla.appservices:syncmanager:X.Y.Z" becomes project(':syncmanager')
-            substituteDependencies(project, APP_SERVICES_GROUPS) { _, module, dependency, substitutions ->
-                if (module == "full-megazord-libsForTests") {
-                    dependency.useTarget(
-                        substitutions.variant(substitutions.project(":full-megazord")) {
-                            capabilities { requireCapability("org.mozilla.appservices:full-megazord-libsForTests") }
-                        }
-                    )
-                } else {
-                    dependency.useTarget(project.project(":$module"))
+            substituteDependencies(project, APP_SERVICES_GROUPS) { group, module, dependency ->
+                var name = module
+                // full-megazord-libsForTests is a convenience; we don't lose test coverage,
+                // just local test convenience.
+                if (name == "full-megazord-libsForTests") {
+                    name = "full-megazord"
                 }
+                dependency.useTarget(project.project(":$name"))
             }
         } else if (extraProperties.has("localProperties.autoPublish.application-services.dir")) {
             substituteWithMavenLocal(project, "local-appservices", APP_SERVICES_GROUPS, "org.mozilla.appservices")
@@ -196,10 +172,6 @@ class ProjectPlugin : Plugin<Project> {
         if (extraProperties.has("localProperties.autoPublish.glean.dir")) {
             substituteWithMavenLocal(project, "local-glean", GLEAN_GROUPS)
         }
-    }
-
-    private fun configureGleanPythonEnvDir(project: Project, substs: Map<*, *>) {
-        project.extensions.extraProperties["gleanPythonEnvDir"] = substs["GRADLE_GLEAN_PARSER_VENV"] as String
     }
 
     // Extract native libs from libsForTests JARs so transitive .so dependencies
@@ -245,8 +217,7 @@ class ProjectPlugin : Plugin<Project> {
                     config.incoming.artifactView(Action<ArtifactView.ViewConfiguration> {
                         attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, nativeLibsType)
                         componentFilter(Spec<ComponentIdentifier> { id ->
-                            (id is ModuleComponentIdentifier && id.module.contains("libsForTests")) ||
-                                (id is ProjectComponentIdentifier && id.projectPath == ":full-megazord")
+                            id is ModuleComponentIdentifier && id.module.contains("libsForTests")
                         })
                         lenient(true)
                     }).files
@@ -300,7 +271,7 @@ class ProjectPlugin : Plugin<Project> {
     ) {
         project.logger.lifecycle("[$tag] adjusting $project to use locally published modules ($LOCAL_SNAPSHOT_VERSION)")
         project.repositories.mavenLocal()
-        substituteDependencies(project, groups) { group, module, dependency, _ ->
+        substituteDependencies(project, groups) { group, module, dependency ->
             dependency.useTarget(
                 mapOf(
                     "group" to (targetGroup ?: group),
@@ -314,17 +285,16 @@ class ProjectPlugin : Plugin<Project> {
     private fun substituteDependencies(
         project: Project,
         groups: Set<String>,
-        action: (group: String, module: String, dependency: DependencySubstitution, substitutions: DependencySubstitutions) -> Unit
+        action: (group: String, module: String, dependency: DependencySubstitution) -> Unit
     ) {
         project.configurations.configureEach(object : Action<Configuration> {
             override fun execute(config: Configuration) {
                 if (config.isCanBeResolved) {
-                    val substitutions = config.resolutionStrategy.dependencySubstitution
-                    substitutions.all(object : Action<DependencySubstitution> {
+                    config.resolutionStrategy.dependencySubstitution.all(object : Action<DependencySubstitution> {
                         override fun execute(dependency: DependencySubstitution) {
                             val requested = dependency.requested
                             if (requested is ModuleComponentSelector && requested.group in groups) {
-                                action(requested.group, requested.module, dependency, substitutions)
+                                action(requested.group, requested.module, dependency)
                             }
                         }
                     })
@@ -430,6 +400,8 @@ class ProjectPlugin : Plugin<Project> {
                 listOf(
                     // Turn on all warnings, except...
                     "-Xlint:all",
+                    // Deprecation, because we do use deprecated API for compatibility.
+                    "-Xlint:-deprecation",
                     // Classfile, because it only reports defects in third-party class files, such as
                     // media3 referencing annotations it doesn't ship, which we can't fix.
                     "-Xlint:-classfile",
@@ -500,19 +472,6 @@ class ProjectPlugin : Plugin<Project> {
         }
         project.pluginManager.withPlugin("com.android.library", action)
         project.pluginManager.withPlugin("com.android.application", action)
-    }
-
-    // androidx.core constrains core-ktx to its own version only in its runtime variant, so compile classpaths
-    // otherwise resolve whatever core-ktx other AndroidX libraries request, whose copies of core's Kotlin
-    // extensions lack core's newer deprecations and can shadow them.
-    private fun configureCoreKtxAlignment(project: Project) {
-        project.pluginManager.withPlugin("com.android.base") {
-            val libs = project.extensions.getByType(VersionCatalogsExtension::class.java).named("libs")
-            val coreKtx = "androidx.core:core-ktx:${libs.findVersion("core").get().requiredVersion}"
-            project.configurations.matching { it.name == "implementation" }.configureEach {
-                project.dependencies.constraints.add(name, coreKtx)
-            }
-        }
     }
 
     companion object {
@@ -629,13 +588,36 @@ class ProjectPlugin : Plugin<Project> {
         }
     }
 
-    private fun configureAndroidLint(project: Project) {
+    @Suppress("DEPRECATION") // `sarifReport` and `sarifOutput` are deprecated
+    private fun configureAndroidComponentsLint(project: Project, mozilla: ProjectExtension, topsrcdir: String) {
         val action = Action<AppliedPlugin> {
+            if (!mozilla.androidComponentsProject.get()) return@Action
+
+            val sarifOutputFile = File(
+                topsrcdir,
+                "mobile/android/android-components/build/reports/lint/lint-report-${project.name}.sarif.json",
+            )
             val android = project.extensions.getByType<CommonExtension>()
             with(android.lint) {
+                baseline = project.file("lint-baseline.xml")
                 warningsAsErrors = true
                 abortOnError = false
-                checkTestSources = true
+                sarifReport = true
+                sarifOutput = sarifOutputFile
+                disable += listOf(
+                    "MissingTranslation",
+                    "ExtraTranslation",
+                    "MissingDefaultResource",
+                    // We do not want to enforce this as a generic rule for all languages (see #6117, #6056, #6118)
+                    "TypographyEllipsis",
+                    // https://github.com/mozilla-mobile/android-components/issues/10641
+                    "UnspecifiedImmutableFlag",
+                    // https://bugzilla.mozilla.org/show_bug.cgi?id=1795427
+                    "UnusedResources",
+                    // "We do not impose rules on locales"
+                    // https://github.com/mozilla-mobile/android-components/pull/11069
+                    "TypographyDashes",
+                )
             }
         }
         project.pluginManager.withPlugin("com.android.library", action)
@@ -663,70 +645,10 @@ class ProjectPlugin : Plugin<Project> {
         }
     }
 
-    // Perform spotless lint in GeckoView projects only.
-    // Sync with spotless_projects in mobile/android/gradle.configure.
-    private fun configureGeckoViewSpotless(project: Project, mozilla: ProjectExtension, googleJavaFormatLibrary: Library) {
-        val name = project.name
-        if (project.path == ":" ||
-            !(name.startsWith("geckoview") || name in setOf("annotations", "messaging_example", "port_messaging_example", "test_runner"))
-        ) {
-            return
-        }
-        mozilla.ktfmtSourcePaths.set(listOf("**/*.kt", "!**/thirdparty/**"))
-
-        project.extensions.configure(SpotlessExtension::class.java) {
-            java {
-                target(project.fileTree(project.projectDir) {
-                    include("**/*.java")
-                    exclude("**/thirdparty/**")
-                })
-                googleJavaFormat(googleJavaFormatLibrary.version)
-            }
-        }
-
-        // Work around https://github.com/diffplug/spotless/issues/1958 by
-        // explicitly depending on Spotless plugin dependencies.
-        project.configurations.register("googleJavaFormat")
-        project.dependencies.add("googleJavaFormat", "${googleJavaFormatLibrary.module}:${googleJavaFormatLibrary.version}")
-    }
-
-    private fun configureLintChecks(project: Project) {
-        val projectDir = project.projectDir.absolutePath
-        if (!(projectDir.contains("android-components") || project.name == "fenix" || project.name == "focus-android")) {
-            return
-        }
-        project.pluginManager.withPlugin("com.android.base") {
-            project.dependencies.add("lintChecks", project.dependencies.project(mapOf("path" to ":components:tooling-lint")))
-        }
-    }
-
-    private fun configureUnitTests(project: Project, isTopLevelBuild: Boolean) {
+    private fun configureUnitTests(project: Project) {
         val automation = project.providers.environmentVariable("MOZ_AUTOMATION").isPresent
         val fetches = project.providers.environmentVariable("MOZ_FETCHES_DIR")
-        val mockitoAgent = project.configurations.register("mockitoAgent") {
-            isCanBeConsumed = false
-            isTransitive = false
-            dependencies.addLater(project.provider {
-                val libs = project.extensions.getByType(VersionCatalogsExtension::class.java).named("libs")
-                project.dependencies.create(libs.findLibrary("mockito").get().get())
-            })
-        }
-        val agentJar = project.files(mockitoAgent)
-        project.tasks.withType(Test::class.java).configureEach {
-            // Loads Mockito as an agent at JVM startup instead of letting it self-attach at runtime,
-            // which JDK 21+ warns about and a future JDK will refuse. The agent jar comes from its own
-            // configuration because AGP also puts a resource-only copy of every jar on unit test
-            // classpaths, which cannot be loaded as an agent.
-            val testClasspath = project.files(Callable { classpath })
-            jvmArgumentProviders.add(CommandLineArgumentProvider {
-                if (testClasspath.none { it.name.startsWith("mockito-core-") }) emptyList()
-                else agentJar.map { "-javaagent:${it.absolutePath}" }
-            })
-        }
         project.pluginManager.withPlugin("com.android.base") {
-            if (isTopLevelBuild) {
-                project.extensions.getByType<CommonExtension>().testOptions.unitTests.isIncludeAndroidResources = true
-            }
             project.tasks.withType(Test::class.java).configureEach {
                 systemProperty("robolectric.logging", "stdout")
                 systemProperty("logging.test-mode", "true")

@@ -261,7 +261,9 @@ class CustomizationFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFrag
     }
 
     private fun bindDarkestTheme() {
+        val settings = requireComponents.settings
         radioDarkestTheme = requirePreference(R.string.pref_key_oled_theme)
+        radioDarkestTheme.isVisible = settings.enableOledTheme
         radioDarkestTheme.onClickListener {
             AppTheme.oledThemeSelected.record(AppTheme.OledThemeSelectedExtra("SETTINGS"))
             setNewTheme(AppCompatDelegate.MODE_NIGHT_YES, useOledTheme = true)
@@ -327,7 +329,8 @@ class CustomizationFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFrag
     }
 
     private fun updateHomepageSearchPositionVisibility() {
-        val isVisible = requireComponents.settings.toolbarPosition == ToolbarPosition.TOP
+        val settings = requireComponents.settings
+        val isVisible = settings.enableHomepageCustomization && settings.toolbarPosition == ToolbarPosition.TOP
 
         requirePreference<Preference>(R.string.pref_key_homepage_search_location_header).isVisible = isVisible
         radioHomepageSearchMiddle.isVisible = isVisible
@@ -419,7 +422,7 @@ class CustomizationFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFrag
             onPreferenceChangeListener = SharedPreferenceUpdater()
         }
         requirePreference<SwitchPreferenceCompat>(R.string.pref_key_shake_gesture_enabled).apply {
-            isVisible = isSummarizationEnabled
+            isVisible = context.components.settings.shakeToSummarizeFeatureFlagEnabled && isSummarizationEnabled
             isChecked = isSummarizationGestureEnabled
             onPreferenceChangeListener = { _, newValue ->
                 val updatedValue = (newValue as? Boolean) ?: false

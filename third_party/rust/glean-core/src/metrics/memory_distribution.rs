@@ -39,9 +39,13 @@ pub(crate) fn snapshot(hist: &Histogram<Functional>) -> DistributionData {
     DistributionData {
         // **Caution**: This cannot use `Histogram::snapshot_values` and needs to use the more
         // specialized snapshot function.
-        values: hist.snapshot().clone(),
-        sum: hist.sum(),
-        count: hist.count(),
+        values: hist
+            .snapshot()
+            .iter()
+            .map(|(&k, &v)| (k as i64, v as i64))
+            .collect(),
+        sum: hist.sum() as i64,
+        count: hist.count() as i64,
     }
 }
 
@@ -93,7 +97,7 @@ impl MemoryDistributionMetric {
     ///
     /// Values bigger than 1 Terabyte (2<sup>40</sup> bytes) are truncated
     /// and an [`ErrorType::InvalidValue`] error is recorded.
-    pub fn accumulate(&self, sample: u64) {
+    pub fn accumulate(&self, sample: i64) {
         let metric = self.clone();
         crate::launch_with_glean(move |glean| metric.accumulate_sync(glean, sample))
     }
@@ -102,12 +106,23 @@ impl MemoryDistributionMetric {
     ///
     /// See [`accumulate`](Self::accumulate) for details.
     #[doc(hidden)]
-    pub fn accumulate_sync(&self, glean: &Glean, sample: u64) {
+    pub fn accumulate_sync(&self, glean: &Glean, sample: i64) {
         if !self.should_record(glean) {
             return;
         }
 
-        let mut sample = self.memory_unit.as_bytes(sample);
+        if sample < 0 {
+            record_error(
+                glean,
+                &self.meta,
+                ErrorType::InvalidValue,
+                "Accumulated a negative sample",
+                None,
+            );
+            return;
+        }
+
+        let mut sample = self.memory_unit.as_bytes(sample as u64);
 
         if sample > MAX_BYTES {
             let msg = "Sample is bigger than 1 terabyte";
@@ -144,7 +159,9 @@ impl MemoryDistributionMetric {
     /// Accumulates the provided signed samples in the metric.
     ///
     /// This is required so that the platform-specific code can provide us with
-    /// 64 bit signed integers if no `u64` comparable type is available.
+    /// 64 bit signed integers if no `u64` comparable type is available. This
+    /// will take care of filtering and reporting errors for any provided negative
+    /// sample.
     ///
     /// Please note that this assumes that the provided samples are already in
     /// the "unit" declared by the instance of the metric type (e.g. if the the
@@ -157,9 +174,12 @@ impl MemoryDistributionMetric {
     ///
     /// ## Notes
     ///
+    /// Discards any negative value in `samples` and report an [`ErrorType::InvalidValue`]
+    /// for each of them.
+    ///
     /// Values bigger than 1 Terabyte (2<sup>40</sup> bytes) are truncated
     /// and an [`ErrorType::InvalidValue`] error is recorded.
-    pub fn accumulate_samples(&self, samples: Vec<u64>) {
+    pub fn accumulate_samples(&self, samples: Vec<i64>) {
         let metric = self.clone();
         crate::launch_with_glean(move |glean| metric.accumulate_samples_sync(glean, samples))
     }
@@ -168,11 +188,12 @@ impl MemoryDistributionMetric {
     ///
     /// See [`accumulate_samples`](Self::accumulate_samples) for details.
     #[doc(hidden)]
-    pub fn accumulate_samples_sync(&self, glean: &Glean, samples: Vec<u64>) {
+    pub fn accumulate_samples_sync(&self, glean: &Glean, samples: Vec<i64>) {
         if !self.should_record(glean) {
             return;
         }
 
+        let mut num_negative_samples = 0;
         let mut num_too_log_samples = 0;
 
         glean.storage().record_with(glean, &self.meta, |old_value| {
@@ -182,16 +203,32 @@ impl MemoryDistributionMetric {
             };
 
             for &sample in samples.iter() {
-                let mut sample = self.memory_unit.as_bytes(sample);
-                if sample > MAX_BYTES {
-                    num_too_log_samples += 1;
-                    sample = MAX_BYTES;
-                }
+                if sample < 0 {
+                    num_negative_samples += 1;
+                } else {
+                    let sample = sample as u64;
+                    let mut sample = self.memory_unit.as_bytes(sample);
+                    if sample > MAX_BYTES {
+                        num_too_log_samples += 1;
+                        sample = MAX_BYTES;
+                    }
 
-                hist.accumulate(sample);
+                    hist.accumulate(sample);
+                }
             }
             Metric::MemoryDistribution(hist)
         });
+
+        if num_negative_samples > 0 {
+            let msg = format!("Accumulated {} negative samples", num_negative_samples);
+            record_error(
+                glean,
+                &self.meta,
+                ErrorType::InvalidValue,
+                msg,
+                num_negative_samples,
+            );
+        }
 
         if num_too_log_samples > 0 {
             let msg = format!(
@@ -241,7 +278,7 @@ impl MemoryDistributionMetric {
     /// # Returns
     ///
     /// The number of errors reported.
-    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> u32 {
+    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> i32 {
         crate::block_on_dispatcher();
 
         crate::core::with_glean(|glean| {
@@ -267,7 +304,7 @@ impl MemoryDistributionMetric {
                     &metric.meta,
                     ErrorType::InvalidValue,
                     msg,
-                    Some(errors as u32),
+                    Some(errors as i32),
                 );
             }
 

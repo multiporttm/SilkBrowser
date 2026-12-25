@@ -13,7 +13,6 @@ import mozpack.path as mozpath
 from mach.logging import LoggingManager
 
 from mozbuild.backend.configenvironment import ConfigEnvironment
-from mozbuild.backend.recursivemake import RecursiveMakeBackend
 from mozbuild.frontend.emitter import TreeMetadataEmitter
 from mozbuild.frontend.reader import BuildReader
 
@@ -441,17 +440,6 @@ CONFIGS = defaultdict(
                 "OBJ_SUFFIX": "o",
             },
         },
-        "rust-library-libm": {
-            "defines": {},
-            "substs": {
-                "COMPILE_ENVIRONMENT": "1",
-                "CC_TYPE": "clang",
-                "RUST_TARGET": "x86_64-unknown-linux-gnu",
-                "LIB_PREFIX": "lib",
-                "LIB_SUFFIX": "a",
-                "OBJ_SUFFIX": "o",
-            },
-        },
         "shared-lib-paths-windows": {
             "defines": {},
             "substs": {
@@ -537,14 +525,15 @@ class BackendTester(unittest.TestCase):
 
         return env, emitter.emit(reader.read_topsrcdir())
 
-    def _consume(self, name, cls, env=None, dry_run=False):
+    def _consume(self, name, cls, env=None):
         env, objs = self._emit(name, env=env)
         backend = cls(env)
-        for b in getattr(backend, "_backends", [backend]):
-            if isinstance(b, RecursiveMakeBackend):
-                b._directory_files_writer_count = 1
-        backend.dry_run = dry_run
-        backend.consume(objs)
+        try:
+            backend.consume(objs)
+        except Exception:
+            for backend_file in getattr(backend, "_backend_files", {}).values():
+                backend_file.fh.avoid_writing_to_file()
+            raise
 
         return env
 

@@ -592,29 +592,6 @@ class ReportErrorToConsoleRunnable final : public WorkerParentThreadRunnable {
                      const nsCString& aMessageName,
                      const nsTArray<nsString>& aParams,
                      const mozilla::SourceLocation& aLocation) {
-    ReportImpl(aWorkerPrivate, aErrorFlags, aCategory, AsVariant(aFile),
-               aMessageName, aParams, {}, aLocation);
-  }
-
-  static void Report(WorkerPrivate* aWorkerPrivate, uint32_t aErrorFlags,
-                     const nsCString& aCategory, FluentResourceFile aFile,
-                     const nsCString& aL10nId,
-                     const nsTArray<intl::FluentArg>& aArgs,
-                     const mozilla::SourceLocation& aLocation) {
-    ReportImpl(aWorkerPrivate, aErrorFlags, aCategory, AsVariant(aFile),
-               aL10nId, {}, aArgs, aLocation);
-  }
-
- private:
-  using File = Variant<PropertiesFile, FluentResourceFile>;
-
-  // aParams are used for properties files, aArgs for Fluent resources.
-  static void ReportImpl(WorkerPrivate* aWorkerPrivate, uint32_t aErrorFlags,
-                         const nsCString& aCategory, const File& aFile,
-                         const nsCString& aMessageName,
-                         const nsTArray<nsString>& aParams,
-                         const nsTArray<intl::FluentArg>& aArgs,
-                         const mozilla::SourceLocation& aLocation) {
     if (aWorkerPrivate) {
       aWorkerPrivate->AssertIsOnWorkerThread();
     } else {
@@ -626,30 +603,22 @@ class ReportErrorToConsoleRunnable final : public WorkerParentThreadRunnable {
       RefPtr<ReportErrorToConsoleRunnable> runnable =
           new ReportErrorToConsoleRunnable(aWorkerPrivate, aErrorFlags,
                                            aCategory, aFile, aMessageName,
-                                           aParams, aArgs, aLocation);
+                                           aParams, aLocation);
       runnable->Dispatch(aWorkerPrivate);
       return;
     }
 
     // Log a warning to the console.
-    aFile.match(
-        [&](PropertiesFile aPropertiesFile) {
-          nsContentUtils::ReportToConsole(aErrorFlags, aCategory, nullptr,
-                                          aPropertiesFile, aMessageName.get(),
-                                          aParams, aLocation);
-        },
-        [&](FluentResourceFile aFluentFile) {
-          nsContentUtils::ReportToConsole(aErrorFlags, aCategory, nullptr,
-                                          aFluentFile, aMessageName, aArgs,
-                                          aLocation);
-        });
+    nsContentUtils::ReportToConsole(aErrorFlags, aCategory, nullptr, aFile,
+                                    aMessageName.get(), aParams, aLocation);
   }
 
+ private:
   ReportErrorToConsoleRunnable(WorkerPrivate* aWorkerPrivate,
                                uint32_t aErrorFlags, const nsCString& aCategory,
-                               const File& aFile, const nsCString& aMessageName,
+                               PropertiesFile aFile,
+                               const nsCString& aMessageName,
                                const nsTArray<nsString>& aParams,
-                               const nsTArray<intl::FluentArg>& aArgs,
                                const mozilla::SourceLocation& aLocation)
       : WorkerParentThreadRunnable("ReportErrorToConsoleRunnable"),
         mErrorFlags(aErrorFlags),
@@ -657,7 +626,6 @@ class ReportErrorToConsoleRunnable final : public WorkerParentThreadRunnable {
         mFile(aFile),
         mMessageName(aMessageName),
         mParams(aParams.Clone()),
-        mArgs(aArgs.Clone()),
         mLocation(aLocation) {}
 
   virtual void PostDispatch(WorkerPrivate* aWorkerPrivate,
@@ -672,17 +640,16 @@ class ReportErrorToConsoleRunnable final : public WorkerParentThreadRunnable {
                          WorkerPrivate* aWorkerPrivate) override {
     WorkerPrivate* parent = aWorkerPrivate->GetParent();
     MOZ_ASSERT_IF(!parent, NS_IsMainThread());
-    ReportImpl(parent, mErrorFlags, mCategory, mFile, mMessageName, mParams,
-               mArgs, mLocation);
+    Report(parent, mErrorFlags, mCategory, mFile, mMessageName, mParams,
+           mLocation);
     return true;
   }
 
   const uint32_t mErrorFlags;
   const nsCString mCategory;
-  const File mFile;
+  const PropertiesFile mFile;
   const nsCString mMessageName;
   const nsTArray<nsString> mParams;
-  const nsTArray<intl::FluentArg> mArgs;
   const mozilla::SourceLocation mLocation;
 };
 
@@ -2546,10 +2513,6 @@ void WorkerPrivate::OfflineStatusChangeEventInternal(bool aIsOffline) {
 
   data->mOnLine = !aIsOffline;
   WorkerGlobalScope* globalScope = GlobalScope();
-  if (!globalScope) {
-    // A navigator created later will use the updated mOnLine.
-    return;
-  }
   RefPtr<WorkerNavigator> nav = globalScope->GetExistingNavigator();
   if (nav) {
     nav->SetOnLine(data->mOnLine);
@@ -2618,6 +2581,54 @@ void WorkerPrivate::SetBaseURI(nsIURI* aBaseURI) {
   }
 
   mLoadInfo.mBaseURI = aBaseURI;
+
+  if (NS_FAILED(aBaseURI->GetSpec(mLocationInfo.mHref))) {
+    mLocationInfo.mHref.Truncate();
+  }
+
+  mLocationInfo.mHostname.Truncate();
+  nsContentUtils::GetHostOrIPv6WithBrackets(aBaseURI, mLocationInfo.mHostname);
+
+  nsCOMPtr<nsIURL> url(do_QueryInterface(aBaseURI));
+  if (!url || NS_FAILED(url->GetFilePath(mLocationInfo.mPathname))) {
+    mLocationInfo.mPathname.Truncate();
+  }
+
+  nsCString temp;
+
+  if (url && NS_SUCCEEDED(url->GetQuery(temp)) && !temp.IsEmpty()) {
+    mLocationInfo.mSearch.Assign('?');
+    mLocationInfo.mSearch.Append(temp);
+  }
+
+  if (NS_SUCCEEDED(aBaseURI->GetRef(temp)) && !temp.IsEmpty()) {
+    if (mLocationInfo.mHash.IsEmpty()) {
+      mLocationInfo.mHash.Assign('#');
+      mLocationInfo.mHash.Append(temp);
+    }
+  }
+
+  if (NS_SUCCEEDED(aBaseURI->GetScheme(mLocationInfo.mProtocol))) {
+    mLocationInfo.mProtocol.Append(':');
+  } else {
+    mLocationInfo.mProtocol.Truncate();
+  }
+
+  int32_t port;
+  if (NS_SUCCEEDED(aBaseURI->GetPort(&port)) && port != -1) {
+    mLocationInfo.mPort.AppendInt(port);
+
+    nsAutoCString host(mLocationInfo.mHostname);
+    host.Append(':');
+    host.Append(mLocationInfo.mPort);
+
+    mLocationInfo.mHost.Assign(host);
+  } else {
+    mLocationInfo.mHost.Assign(mLocationInfo.mHostname);
+  }
+
+  nsContentUtils::GetWebExposedOriginSerialization(aBaseURI,
+                                                   mLocationInfo.mOrigin);
 }
 
 nsresult WorkerPrivate::SetPrincipalsOnMainThread(
@@ -5548,10 +5559,6 @@ nsresult WorkerPrivate::RunCurrentSyncLoop() {
   loopInfo->mHasRun = true;
 #endif
 
-  // Direct tasks queued by the task that spun this sync loop must not run
-  // inside it; they run once that task finishes instead.
-  thread->PushDirectTaskQueue(WorkerThreadFriendKey());
-
   {
     while (!loopInfo->mCompleted) {
       bool normalRunnablesPending = false;
@@ -5631,8 +5638,6 @@ nsresult WorkerPrivate::RunCurrentSyncLoop() {
       }
     }
   }
-
-  thread->PopDirectTaskQueue(WorkerThreadFriendKey());
 
   // Make sure that the stack didn't change underneath us.
   MOZ_ASSERT(mSyncLoopStack[currentLoopIndex].get() == loopInfo);
@@ -6226,20 +6231,6 @@ void WorkerPrivate::ReportErrorToConsole(
                                        aMessageName, aParams, aLocation);
 }
 
-// static
-void WorkerPrivate::ReportErrorToConsole(
-    uint32_t aErrorFlags, const nsCString& aCategory, FluentResourceFile aFile,
-    const nsCString& aL10nId, const nsTArray<intl::FluentArg>& aArgs,
-    const mozilla::SourceLocation& aLocation) {
-  WorkerPrivate* wp = nullptr;
-  if (!NS_IsMainThread()) {
-    wp = GetCurrentThreadWorkerPrivate();
-  }
-
-  ReportErrorToConsoleRunnable::Report(wp, aErrorFlags, aCategory, aFile,
-                                       aL10nId, aArgs, aLocation);
-}
-
 int32_t WorkerPrivate::SetTimeout(JSContext* aCx, TimeoutHandler* aHandler,
                                   int32_t aTimeout, bool aIsInterval,
                                   Timeout::Reason aReason, ErrorResult& aRv) {
@@ -6718,10 +6709,7 @@ WorkerGlobalScope* WorkerPrivate::GetOrCreateGlobalScope(JSContext* aCx) {
   }
 
   JS::Rooted<JSObject*> global(aCx);
-  if (NS_WARN_IF(!data->mScope->WrapGlobalObject(aCx, &global))) {
-    data->mScope = nullptr;
-    return nullptr;
-  }
+  NS_ENSURE_TRUE(data->mScope->WrapGlobalObject(aCx, &global), nullptr);
 
   JSAutoRealm ar(aCx, global);
 
@@ -6755,10 +6743,7 @@ WorkerDebuggerGlobalScope* WorkerPrivate::CreateDebuggerGlobalScope(
       new WorkerDebuggerGlobalScope(this, std::move(clientSource));
 
   JS::Rooted<JSObject*> global(aCx);
-  if (NS_WARN_IF(!data->mDebuggerScope->WrapGlobalObject(aCx, &global))) {
-    data->mDebuggerScope = nullptr;
-    return nullptr;
-  }
+  NS_ENSURE_TRUE(data->mDebuggerScope->WrapGlobalObject(aCx, &global), nullptr);
 
   JSAutoRealm ar(aCx, global);
 

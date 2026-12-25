@@ -3,8 +3,6 @@ subsuite = "mach"
 
 ["test_batch_paths.py"]
 
-["test_claude_skills_link.py"]
-
 ["test_commands.py"]
 
 ["test_conditions.py"]
@@ -14,8 +12,6 @@ subsuite = "mach"
 ["test_decorators.py"]
 
 ["test_definitions.py"]
-
-["test_dispatch_subcommands.py"]
 
 ["test_dispatcher.py"]
 
@@ -28,8 +24,6 @@ subsuite = "mach"
 ["test_logger.py"]
 
 ["test_mach.py"]
-
-["test_resource_usage.py"]
 
 ["test_site.py"]
 

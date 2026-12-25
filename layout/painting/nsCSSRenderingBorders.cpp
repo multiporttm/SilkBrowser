@@ -2487,10 +2487,10 @@ void nsCSSBorderRenderer::DrawFallbackSolidCorner(mozilla::Side aSide,
     mPresContext->SetHasWarnedAboutTooLargeDashedOrDottedRadius();
     nsContentUtils::ReportToConsole(
         nsIScriptError::warningFlag, "CSS"_ns, mPresContext->Document(),
-        dom::FluentResourceFile::LAYOUT,
+        PropertiesFile::CSS_PROPERTIES,
         mBorderStyles[aSide] == StyleBorderStyle::Dashed
-            ? "css-border-radius-too-large-dashed"_ns
-            : "css-border-radius-too-large-dotted"_ns);
+            ? "TooLargeDashedRadius"
+            : "TooLargeDottedRadius");
   }
 }
 

@@ -116,7 +116,6 @@ add_task(async function () {
         page: TEST_3RD_PARTY_PAGE_WO,
         blockingCallback: (async _ => {}).toString(),
         nonBlockingCallback: (async _ => {}).toString(),
-        expectStorageAccess: true,
       },
     ],
     async function (obj) {
@@ -124,10 +123,7 @@ add_task(async function () {
         let ifr = content.document.createElement("iframe");
         ifr.onload = function () {
           info("Sending code to the 3rd party content");
-          ifr.contentWindow.postMessage(
-            { ...obj, topOrigin: content.location.origin },
-            "*"
-          );
+          ifr.contentWindow.postMessage(obj, "*");
         };
 
         content.addEventListener("message", function msg(event) {

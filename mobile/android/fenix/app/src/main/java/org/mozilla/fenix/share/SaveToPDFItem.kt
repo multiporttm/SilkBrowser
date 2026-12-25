@@ -36,14 +36,14 @@ fun SaveToPDFItem(onClick: () -> Unit) {
             modifier = Modifier.height(56.dp).fillMaxWidth().clickable(onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(Modifier.width(FirefoxTheme.layout.space.static200))
+            Spacer(Modifier.width(16.dp))
 
             Icon(
                 painter = painterResource(iconsR.drawable.mozac_ic_download_24),
                 contentDescription = null,
             )
 
-            Spacer(Modifier.width(FirefoxTheme.layout.space.static400))
+            Spacer(Modifier.width(32.dp))
 
             Text(
                 text = stringResource(R.string.share_save_to_pdf),

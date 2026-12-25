@@ -5,8 +5,7 @@
 #ifndef MOZILLA_GFX_UNSCALEDFONTFREETYPE_H_
 #define MOZILLA_GFX_UNSCALEDFONTFREETYPE_H_
 
-#include <ft2build.h>
-#include FT_FREETYPE_H
+#include <cairo-ft.h>
 
 #include "2D.h"
 

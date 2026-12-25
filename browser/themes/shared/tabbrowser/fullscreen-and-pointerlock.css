@@ -88,8 +88,8 @@
     content: "";
     background-size: cover;
     margin: 0;
-    width: var(--icon-size-large);
-    height: var(--icon-size-large);
+    width: 24px;
+    height: 24px;
     -moz-context-properties: fill;
     fill: currentColor;
   }

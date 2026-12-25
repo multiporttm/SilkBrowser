@@ -49,8 +49,8 @@ class AccessibleCaretManagerTester : public ::testing::Test {
       mAppearance = aAppearance;
     }
 
-    MOCK_METHOD(PositionChangedResult, SetPosition, (nsIFrame*, int32_t),
-                (override));
+    MOCK_METHOD2(SetPosition,
+                 PositionChangedResult(nsIFrame* aFrame, int32_t aOffset));
 
   };  // class MockAccessibleCaret
 
@@ -102,10 +102,10 @@ class AccessibleCaretManagerTester : public ::testing::Test {
 
     Terminated MaybeFlushLayout() override { return Terminated::No; }
 
-    MOCK_METHOD(CaretMode, GetCaretMode, (), (const, override));
-    MOCK_METHOD(void, DispatchCaretStateChangedEvent,
-                (CaretChangedReason, const nsPoint*), (override));
-    MOCK_METHOD(bool, HasNonEmptyTextContent, (nsINode*), (const, override));
+    MOCK_CONST_METHOD0(GetCaretMode, CaretMode());
+    MOCK_METHOD2(DispatchCaretStateChangedEvent,
+                 void(CaretChangedReason aReason, const nsPoint* aPoint));
+    MOCK_CONST_METHOD1(HasNonEmptyTextContent, bool(nsINode* aNode));
 
   };  // class MockAccessibleCaretManager
 

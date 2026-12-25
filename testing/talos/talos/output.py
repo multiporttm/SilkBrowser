@@ -4,6 +4,7 @@
 
 """output formats for Talos"""
 
+# NOTE: we have a circular dependency with output.py when we import results
 import simplejson as json
 from mozlog import get_proxy_logger
 
@@ -27,7 +28,7 @@ class Output:
         self.results = results
         self.tsresult_class = tsresult_class
 
-    def __call__(self):  # noqa: PLR0912
+    def __call__(self):
         suites = []
         test_results = {
             "application": {
@@ -51,9 +52,6 @@ class Output:
                     "subtests": subtests,
                     "shouldAlert": test.test_config.get("suite_should_alert", True),
                 }
-
-                if self.results.tags:
-                    suite["tags"] = self.results.tags
 
                 suites.append(suite)
                 vals = []
@@ -177,15 +175,12 @@ class Output:
                         varray = [float(v) for v in vals]
                         subtest["value"] = filter.mean(varray)
             if counter_subtests:
-                counter_suite = {
+                suites.append({
                     "name": test.name(),
                     "extraOptions": self.results.extra_options or [],
                     "subtests": counter_subtests,
                     "shouldAlert": test.test_config.get("suite_should_alert", True),
-                }
-                if self.results.tags:
-                    counter_suite["tags"] = self.results.tags
-                suites.append(counter_suite)
+                })
         return test_results
 
     def output(self, results, results_url):
@@ -203,10 +198,11 @@ class Output:
         elif results_scheme == "file":
             with open(results_path, "w") as f:
                 for result in results:
-                    f.write(f"{result}\n")
+                    f.write("%s\n" % result)
         else:
             raise NotImplementedError(
-                f"{self.__class__.__name__}: {results_url} - only http://, https://, and file:// supported"
+                "%s: %s - only http://, https://, and file:// supported"
+                % (self.__class__.__name__, results_url)
             )
 
         # This is the output that treeherder expects to find when parsing the
@@ -219,7 +215,7 @@ class Output:
                 for subtest in suite["subtests"]:
                     subtest["shouldAlert"] = False
 
-        LOG.info(f"PERFHERDER_DATA: {json.dumps(results, ignore_nan=True)}")
+        LOG.info("PERFHERDER_DATA: %s" % json.dumps(results, ignore_nan=True))
 
         if results_scheme in ("file"):
             json.dump(
@@ -246,8 +242,14 @@ class Output:
         return bool([i for i in memory_metric if i in resultName])
 
     @classmethod
+    def v8_Metric(cls, val_list):
+        results = [i for i, j in val_list]
+        score = 100 * filter.geometric_mean(results)
+        return score
+
+    @classmethod
     def JS_Metric(cls, val_list):
-        """kraken benchmark score: sum of the subtest values"""
+        """v8 benchmark score"""
         results = [i for i, j in val_list]
         return sum(results)
 
@@ -269,7 +271,9 @@ class Output:
         return 100
 
     def construct_results(self, vals, testname):
-        if testname.startswith("kraken"):
+        if testname.startswith("v8_7"):
+            return self.v8_Metric(vals)
+        elif testname.startswith("kraken"):
             return self.JS_Metric(vals)
         elif testname.startswith("ares6"):
             return self.benchmark_score(vals)

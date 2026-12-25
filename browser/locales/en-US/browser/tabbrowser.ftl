@@ -156,12 +156,6 @@ tabbrowser-confirm-close-all-duplicate-tabs-text = We’ll close duplicate tabs 
  tab will stay open.
 tabbrowser-confirm-close-all-duplicate-tabs-button-closetabs = Close tabs
 
-## Confirmation dialog when reloading a page that was the result of a form
-## submission.
-
-tabbrowser-confirm-repost-message = To display this page, { -brand-short-name } must send information that will repeat any action (such as a search or order confirmation) that was performed earlier.
-tabbrowser-confirm-repost-resend-button = Resend
-
 ##
 
 # Variables:
@@ -223,15 +217,9 @@ tabbrowser-manager-close-tab =
 tabbrowser-manager-closed-tab-group =
   .label = { $tabGroupName }
   .tooltiptext = { $tabGroupName } — Closed
-# .aria-description is read by screen readers after the tab group's name.
-tabbrowser-manager-current-window-tab-group-expanded =
+tabbrowser-manager-current-window-tab-group =
   .label = { $tabGroupName }
   .tooltiptext = { $tabGroupName } — Current window
-  .aria-description = { $tabGroupName } — Tab Group
-tabbrowser-manager-current-window-tab-group-collapsed =
-  .label = { $tabGroupName }
-  .tooltiptext = { $tabGroupName } — Current window
-  .aria-description = { $tabGroupName } — Collapsed Tab Group
 
 ## Tab Groups
 ## Variables:
@@ -285,6 +273,12 @@ tab-group-label-tooltip-collapsed = { $tabGroupName } — Collapsed
 tab-group-label-tooltip-expanded = { $tabGroupName } — Expanded
 tab-group-preview-name =
   .aria-label = Tabs in a collapsed group
+
+## When collapsed, the tab group label's aria-description will indicate
+## whether the hover menu is open or closed.
+
+tab-group-preview-open-description = Tabs list open
+tab-group-preview-closed-description = Tabs list closed
 
 ##
 
@@ -480,10 +474,6 @@ tab-note-preview-edit-icon =
 tab-note-preview-expand = Read more
 tab-note-panel-add-note-new-badge =
     .label = New
-
-# Shown in the tab hover preview when this tab's contents are being captured
-# by a screen sharing session, for example in a video call.
-tab-preview-is-being-shared = This tab is being shared
 
 # Displayed within the tab note edit dialog box when the user has entered more
 # characters than are allowed.

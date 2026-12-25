@@ -37,10 +37,10 @@ class ConnectionProxy final : public hal::NetworkObserver {
 
   void Shutdown();
 
-  void Update(ConnectionType aType) {
+  void Update(ConnectionType aType, bool aIsWifi, uint32_t aDHCPGateway) {
     MOZ_ASSERT(mConnection);
     MOZ_ASSERT(IsCurrentThreadRunningWorker());
-    mConnection->Update(aType, true);
+    mConnection->Update(aType, aIsWifi, aDHCPGateway, true);
   }
 
  private:
@@ -112,20 +112,24 @@ class NotifyRunnable final : public WorkerThreadRunnable {
   RefPtr<ConnectionProxy> mProxy;
 
   const ConnectionType mConnectionType;
+  const bool mIsWifi;
+  const uint32_t mDHCPGateway;
 
  public:
   NotifyRunnable(WorkerPrivate* aWorkerPrivate, ConnectionProxy* aProxy,
-                 ConnectionType aType)
+                 ConnectionType aType, bool aIsWifi, uint32_t aDHCPGateway)
       : WorkerThreadRunnable("NotifyRunnable"),
         mProxy(aProxy),
-        mConnectionType(aType) {
+        mConnectionType(aType),
+        mIsWifi(aIsWifi),
+        mDHCPGateway(aDHCPGateway) {
     MOZ_ASSERT(aProxy);
     MOZ_ASSERT(NS_IsMainThread());
   }
 
   bool WorkerRun(JSContext* aCx, WorkerPrivate* aWorkerPrivate) override {
     aWorkerPrivate->AssertIsOnWorkerThread();
-    mProxy->Update(mConnectionType);
+    mProxy->Update(mConnectionType, mIsWifi, mDHCPGateway);
     return true;
   }
 };
@@ -153,7 +157,8 @@ already_AddRefed<ConnectionWorker> ConnectionWorker::Create(
     return nullptr;
   }
 
-  c->Update(static_cast<ConnectionType>(networkInfo.type()), false);
+  c->Update(static_cast<ConnectionType>(networkInfo.type()),
+            networkInfo.isWifi(), networkInfo.dhcpGateway(), false);
   return c.forget();
 }
 
@@ -174,7 +179,8 @@ void ConnectionProxy::Notify(const hal::NetworkInformation& aNetworkInfo) {
 
   RefPtr<NotifyRunnable> runnable =
       new NotifyRunnable(mWorkerRef->Private(), this,
-                         static_cast<ConnectionType>(aNetworkInfo.type()));
+                         static_cast<ConnectionType>(aNetworkInfo.type()),
+                         aNetworkInfo.isWifi(), aNetworkInfo.dhcpGateway());
   runnable->Dispatch(mWorkerRef->Private());
 }
 

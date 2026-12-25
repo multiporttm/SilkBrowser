@@ -4,7 +4,6 @@
 
 UNIFIED_SOURCES += [
     "TestBuffer.cpp",
-    "TestChunks.cpp",
     "TestLinkedList.cpp",
     "TestReverseIterator.cpp",
     "TestSpan.cpp",

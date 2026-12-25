@@ -28,7 +28,6 @@
 #include "VisualViewport.h"
 #include "WindowRenderer.h"
 #include "gfxPlatform.h"
-#include "mozilla/AbsoluteContainingBlock.h"
 #include "mozilla/Attributes.h"
 #include "mozilla/ContentEvents.h"
 #include "mozilla/DisplayPortUtils.h"
@@ -40,7 +39,6 @@
 #include "mozilla/PresState.h"
 #include "mozilla/ReflowInput.h"
 #include "mozilla/SVGOuterSVGFrame.h"
-#include "mozilla/SVGUtils.h"
 #include "mozilla/ScrollState.h"
 #include "mozilla/ScrollbarPreferences.h"
 #include "mozilla/ScrollingMetrics.h"
@@ -1187,16 +1185,10 @@ void ScrollContainerFrame::PlaceScrollArea(ScrollReflowInput& aState,
     }
     AdjustForPerspective(aState.mContentsOverflowAreas.ScrollableOverflow());
   }
-  StoreScrolledFrameOverflow(
-      aState.mContentsOverflowAreas.ScrollableOverflow());
-}
-
-void ScrollContainerFrame::StoreScrolledFrameOverflow(
-    const nsRect& aScrollableOverflow) {
   // Preserve the width or height of empty rects
   const nsSize portSize = ScrollPort().Size();
-  nsRect scrolledRect =
-      GetUnsnappedScrolledRectInternal(aScrollableOverflow, portSize);
+  nsRect scrolledRect = GetUnsnappedScrolledRectInternal(
+      aState.mContentsOverflowAreas.ScrollableOverflow(), portSize);
   nsRect scrolledArea = scrolledRect.UnionEdges(nsRect(nsPoint(), portSize));
   // Store the new overflow area. Note that this changes where an outline
   // of the scrolled frame would be painted, but scrolled frames can't have
@@ -1399,6 +1391,10 @@ static void GetScrollableOverflowForPerspective(
         double bottomDelta =
             (postScroll.YMost() - preScroll.YMost() + 600.0) / 600.0;
 
+        // We can't ever have negative scrolling.
+        NS_ASSERTION(rightDelta > 0.0f && bottomDelta > 0.0f,
+                     "Scrolling can't be reversed!");
+
         // Move preScroll into the coordinate space of the scrollport.
         preScroll += offset + scrollPos;
 
@@ -1412,26 +1408,15 @@ static void GetScrollableOverflowForPerspective(
                           std::max(0, aScrollPort.X() - preScroll.X()));
 
         // Scale according to rightDelta/bottomDelta to adjust for the different
-        // scroll rates. With a negative rate the content moves the opposite
-        // way as we scroll, so the overhang on one side can only be scrolled
-        // into view by extending the overflow on the other side. With a rate
-        // of zero scrolling never brings it into view.
-        auto scaleOverhang = [](nscoord aOverhang, double aRate) {
-          return aRate == 0.0
-                     ? 0
-                     : NSCoordSaturatingMultiply(
-                           aOverhang, static_cast<float>(1 / std::abs(aRate)));
-        };
-        if (bottomDelta < 0.0) {
-          std::swap(overhang.top, overhang.bottom);
-        }
-        if (rightDelta < 0.0) {
-          std::swap(overhang.left, overhang.right);
-        }
-        overhang.top = scaleOverhang(overhang.top, bottomDelta);
-        overhang.right = scaleOverhang(overhang.right, rightDelta);
-        overhang.bottom = scaleOverhang(overhang.bottom, bottomDelta);
-        overhang.left = scaleOverhang(overhang.left, rightDelta);
+        // scroll rates.
+        overhang.top = NSCoordSaturatingMultiply(
+            overhang.top, static_cast<float>(1 / bottomDelta));
+        overhang.right = NSCoordSaturatingMultiply(
+            overhang.right, static_cast<float>(1 / rightDelta));
+        overhang.bottom = NSCoordSaturatingMultiply(
+            overhang.bottom, static_cast<float>(1 / bottomDelta));
+        overhang.left = NSCoordSaturatingMultiply(
+            overhang.left, static_cast<float>(1 / rightDelta));
 
         // Take the minimum overflow rect that would allow the current scroll
         // position, using the size of the scroll port and offset by the
@@ -1534,9 +1519,8 @@ void ScrollContainerFrame::Reflow(nsPresContext* aPresContext,
   bool reflowVScrollbar = true;
   bool reflowScrollCorner = true;
   if (!aReflowInput.ShouldReflowAllKids()) {
-    // Hidden parts are left dirty until they are shown, see LayoutScrollbars().
-    auto NeedsReflow = [&](const nsIFrame* aFrame) {
-      return aFrame && IsScrollbarPartShown(aFrame) && aFrame->IsSubtreeDirty();
+    auto NeedsReflow = [](const nsIFrame* aFrame) {
+      return aFrame && aFrame->IsSubtreeDirty();
     };
 
     reflowHScrollbar = NeedsReflow(mHScrollbarBox);
@@ -3521,7 +3505,7 @@ void ScrollContainerFrame::AppendScrollPartsTo(nsDisplayListBuilder* aBuilder,
 
   AutoTArray<nsIFrame*, 3> scrollParts;
   for (nsIFrame* kid : PrincipalChildList()) {
-    if (kid == mScrolledFrame || !IsScrollbarPartShown(kid) ||
+    if (kid == mScrolledFrame ||
         (overlayScrollbars || kid->IsAbsPosContainingBlock()) != aPositioned) {
       continue;
     }
@@ -3811,20 +3795,6 @@ void ScrollContainerFrame::MaybeCreateTopLayerAndWrapRootItems(
       rootResultList.AppendNewToTop<nsDisplayBackdropFilters>(
           aBuilder, this, &rootResultList, backdropRect, rootStyleFrame);
     }
-
-    // The root element's clip-path and mask also apply to the canvas
-    // background (https://drafts.fxtf.org/compositing/#pagebackdrop), so
-    // like filters above they are applied here rather than when building
-    // the root element's own display list.
-    if (SVGUtils::DetermineMaskUsage(rootStyleFrame, false)
-            .UsingMaskOrClipPath()) {
-      SerializeList();
-      rootResultList.AppendNewToTop<nsDisplayMasksAndClipPaths>(
-          aBuilder, rootStyleFrame, &rootResultList,
-          aBuilder->CurrentActiveScrolledRoot(),
-          nsDisplayItem::ContainerASRType::AncestorOfContained,
-          usingBackdropFilter, /* aForceIsolation = */ false);
-    }
   }
 
   if (viewportParent) {
@@ -3901,8 +3871,23 @@ class nsDisplayListFocus final : public nsPaintedDisplayItem {
   }
 
   Maybe<nsCSSBorderRenderer> Renderer(DrawTarget* aDt) const {
-    return static_cast<nsListControlFrame*>(Frame())->ListFocusRenderer(
-        aDt, ToReferenceFrame());
+    auto* listFrame = static_cast<nsListControlFrame*>(Frame());
+    auto* option = listFrame->GetCurrentOption();
+    if (!option) {
+      return {};
+    }
+    nsIFrame* frame = option->GetPrimaryFrame();
+    if (!frame) {
+      return {};
+    }
+    nscolor color = LookAndFeel::Color(
+        option->Selected() ? LookAndFeel::ColorID::Selecteditemtext
+                           : LookAndFeel::ColorID::Selecteditem,
+        frame);
+    auto rect = frame->GetRectRelativeToSelf() + frame->GetOffsetTo(listFrame) +
+                ToReferenceFrame();
+    return Some(
+        nsCSSRendering::GetBorderRendererForFocus(listFrame, aDt, rect, color));
   }
 
   MOZ_COUNTED_DTOR_FINAL(nsDisplayListFocus)
@@ -4179,12 +4164,13 @@ void ScrollContainerFrame::BuildDisplayList(nsDisplayListBuilder* aBuilder,
       // clipped to the displayport. This ensures that within the bounds
       // of the scroll frame, the scrolled content is always hit, even
       // if we are checkerboarding.
-      const CompositorHitTestInfo info =
-          mScrolledFrame->GetCompositorHitTestInfo(aBuilder);
-      if (info != CompositorHitTestInvisibleToHit) {
-        MOZ_ASSERT(
-            info ==
-            mScrolledFrame->GetCompositorHitTestInfoForDescendants(aBuilder));
+      CompositorHitTestInfo info =
+          mScrolledFrame->GetCompositorHitTestInfoWithoutPointerEvents(
+              aBuilder);
+
+      if (mScrolledFrame->Style()->PointerEvents() !=
+              StylePointerEvents::None &&
+          info != CompositorHitTestInvisibleToHit) {
         auto* hitInfo =
             MakeDisplayItemWithIndex<nsDisplayCompositorHitTestInfo>(
                 aBuilder, mScrolledFrame, 1);
@@ -4332,11 +4318,15 @@ void ScrollContainerFrame::BuildDisplayList(nsDisplayListBuilder* aBuilder,
   // We want to call SetContainsNonMinimalDisplayPort if
   // mWillBuildScrollableLayer is true for any reason other than having a
   // minimal display port.
-  if (aBuilder->IsPaintingToWindow() &&
-      BuildsLayerWithNonMinimalDisplayPort()) {
-    MOZ_ASSERT(DisplayPortUtils::HasNonMinimalDisplayPort(GetContent()) ||
-               mZoomableByAPZ);
-    aBuilder->SetContainsNonMinimalDisplayPort();
+  if (mWillBuildScrollableLayer && aBuilder->IsPaintingToWindow()) {
+    // Since mWillBuildScrollableLayer = HasDisplayPort || mZoomableByAPZ we can
+    // simplify this check to avoid getting the display port again.
+    if (mZoomableByAPZ ||
+        !GetContent()->GetProperty(nsGkAtoms::MinimalDisplayPort)) {
+      MOZ_ASSERT(DisplayPortUtils::HasNonMinimalDisplayPort(GetContent()) ||
+                 mZoomableByAPZ);
+      aBuilder->SetContainsNonMinimalDisplayPort();
+    }
   }
 
   if (couldBuildLayer & StyleVisibility()->IsVisible()) {
@@ -4583,114 +4573,6 @@ bool ScrollContainerFrame::DecideScrollableLayerEnsureDisplayport(
   return mWillBuildScrollableLayer;
 }
 
-nsRect ScrollContainerFrame::ComputeDisplayPortBase(const nsRect& aVisibleRect,
-                                                    bool aHasDisplayPort) {
-  nsRect displayportBase = aVisibleRect;
-  nsPresContext* pc = PresContext();
-
-  bool isChromeRootDoc =
-      !pc->Document()->IsContentDocument() && !pc->GetParentPresContext();
-
-  if (mIsRoot && (pc->IsRootContentDocumentCrossProcess() || isChromeRootDoc)) {
-    displayportBase = nsRect(
-        nsPoint(0, 0), nsLayoutUtils::CalculateCompositionSizeForFrame(this));
-  } else {
-    // Make the displayport base equal to the visible rect restricted to
-    // the scrollport and the root composition bounds, relative to the
-    // scrollport.
-    displayportBase = aVisibleRect.Intersect(mScrollPort);
-
-    mozilla::layers::ScrollableLayerGuid::ViewID viewID =
-        mozilla::layers::ScrollableLayerGuid::NULL_SCROLL_ID;
-    if (MOZ_LOG_TEST(sDisplayportLog, LogLevel::Verbose)) {
-      nsLayoutUtils::FindIDFor(GetContent(), &viewID);
-      MOZ_LOG(sDisplayportLog, LogLevel::Verbose,
-              ("Scroll id %" PRIu64 " has visible rect %s, scroll port %s\n",
-               viewID, ToString(aVisibleRect).c_str(),
-               ToString(mScrollPort).c_str()));
-    }
-
-    // Only restrict to the root displayport bounds if necessary,
-    // as the required coordinate transformation is expensive.
-    // And don't call RestrictToRootDisplayPort if we would be trying to
-    // restrict to our own display port, which doesn't make sense (ie if we
-    // are a root scroll frame in a process root prescontext).
-    if (aHasDisplayPort && (!mIsRoot || pc->GetParentPresContext()) &&
-        !DisplayPortUtils::WillUseEmptyDisplayPortMargins(GetContent())) {
-      displayportBase = RestrictToRootDisplayPort(displayportBase);
-      MOZ_LOG(sDisplayportLog, LogLevel::Verbose,
-              ("Scroll id %" PRIu64 " has restricted base %s\n", viewID,
-               ToString(displayportBase).c_str()));
-    }
-    displayportBase -= mScrollPort.TopLeft();
-  }
-
-  return displayportBase;
-}
-
-ScrollContainerFrame::PaintedScrollableLayer
-ScrollContainerFrame::DecideScrollableLayerForPainting(
-    const nsRect& aVisibleRect, bool aSetBase, bool aActivateAll,
-    bool aInViewTransitionCapture) {
-  if (aInViewTransitionCapture) {
-    mWillBuildScrollableLayer = false;
-    return {aVisibleRect, false};
-  }
-
-  nsIContent* content = GetContent();
-  bool hasDisplayPort = DisplayPortUtils::HasDisplayPort(content);
-  // For hit testing purposes with fission we want to create a
-  // minimal display port for every scroll frame that could be active. (We only
-  // do this when aSetBase is true because we only want to do this the first
-  // time this function is called for the same scroll frame.)
-  if (aSetBase && !hasDisplayPort && aActivateAll &&
-      nsLayoutUtils::AsyncPanZoomEnabled(this) && WantAsyncScroll()) {
-    DisplayPortUtils::SetMinimalDisplayPortDuringPainting(content, PresShell());
-    hasDisplayPort = true;
-  }
-
-  if (aSetBase) {
-    DisplayPortUtils::SetDisplayPortBase(
-        content, ComputeDisplayPortBase(aVisibleRect, hasDisplayPort));
-  }
-
-  // If we don't have aSetBase == true then should have already
-  // been called with aSetBase == true which should have set a
-  // displayport base.
-  MOZ_ASSERT(content->GetProperty(nsGkAtoms::DisplayPortBase));
-  nsRect displayPort;
-  hasDisplayPort = DisplayPortUtils::GetDisplayPort(
-      content, &displayPort,
-      DisplayPortOptions().With(DisplayportRelativeTo::ScrollFrame));
-
-  // Since making new layers is expensive, only create a scrollable layer
-  // for some scroll frames.
-  // When a displayport is being used, force building of a layer so that
-  // the compositor can find the scrollable layer for async scrolling.
-  // If the element is marked 'scrollgrab', also force building of a layer
-  // so that APZ can implement scroll grabbing.
-  mWillBuildScrollableLayer = hasDisplayPort || mZoomableByAPZ;
-
-  if (hasDisplayPort) {
-    return {displayPort, true};
-  }
-  if (mIsRoot) {
-    // The displayPort getter takes care of adjusting for resolution. So if
-    // we have resolution but no displayPort then we need to adjust for
-    // resolution here.
-    return {aVisibleRect.RemoveResolution(PresShell()->GetResolution()), false};
-  }
-  return {aVisibleRect, false};
-}
-
-bool ScrollContainerFrame::BuildsLayerWithNonMinimalDisplayPort() const {
-  // Since mWillBuildScrollableLayer = HasDisplayPort || mZoomableByAPZ we can
-  // simplify this check to avoid getting the display port again.
-  return mWillBuildScrollableLayer &&
-         (mZoomableByAPZ ||
-          !GetContent()->GetProperty(nsGkAtoms::MinimalDisplayPort));
-}
-
 bool ScrollContainerFrame::DecideScrollableLayer(
     nsDisplayListBuilder* aBuilder, nsRect* aVisibleRect, nsRect* aDirtyRect,
     bool aSetBase, bool* aDirtyRectHasBeenOverriden) {
@@ -4705,48 +4587,123 @@ bool ScrollContainerFrame::DecideScrollableLayer(
     return false;
   }
 
-  if (!aBuilder->IsPaintingToWindow()) {
-    mWillBuildScrollableLayer =
-        DisplayPortUtils::HasDisplayPort(GetContent()) || mZoomableByAPZ;
-    return mWillBuildScrollableLayer;
+  nsIContent* content = GetContent();
+  bool hasDisplayPort = DisplayPortUtils::HasDisplayPort(content);
+  // For hit testing purposes with fission we want to create a
+  // minimal display port for every scroll frame that could be active. (We only
+  // do this when aSetBase is true because we only want to do this the first
+  // time this function is called for the same scroll frame.)
+  if (aSetBase && !hasDisplayPort && aBuilder->IsPaintingToWindow() &&
+      ShouldActivateAllScrollFrames(aBuilder, this) &&
+      nsLayoutUtils::AsyncPanZoomEnabled(this) && WantAsyncScroll()) {
+    DisplayPortUtils::SetMinimalDisplayPortDuringPainting(content, PresShell());
+    hasDisplayPort = true;
   }
 
-  const PaintedScrollableLayer layer = DecideScrollableLayerForPainting(
-      *aVisibleRect, aSetBase,
-      /* aActivateAll = */ aBuilder->ShouldActivateAllScrollFrames(),
-      /* aInViewTransitionCapture = */ false);
-  *aVisibleRect = layer.mVisibleRect;
+  if (aBuilder->IsPaintingToWindow()) {
+    if (aSetBase) {
+      nsRect displayportBase = *aVisibleRect;
+      nsPresContext* pc = PresContext();
 
-  auto OverrideDirtyRect = [&](const nsRect& aRect) {
-    *aDirtyRect = aRect;
-    if (aDirtyRectHasBeenOverriden) {
-      *aDirtyRectHasBeenOverriden = true;
-    }
-  };
+      bool isChromeRootDoc =
+          !pc->Document()->IsContentDocument() && !pc->GetParentPresContext();
 
-  if (layer.mHasDisplayPort) {
-    // Override the dirty rectangle if the displayport has been set.
-    if (aBuilder->IsReusingStackingContextItems() ||
-        !aBuilder->IsPartialUpdate() || aBuilder->InInvalidSubtree() ||
-        IsFrameModified()) {
-      OverrideDirtyRect(layer.mVisibleRect);
-    } else if (HasOverrideDirtyRegion()) {
-      nsRect* rect = GetProperty(
-          nsDisplayListBuilder::DisplayListBuildingDisplayPortRect());
-      if (rect) {
-        OverrideDirtyRect(*rect);
+      if (mIsRoot &&
+          (pc->IsRootContentDocumentCrossProcess() || isChromeRootDoc)) {
+        displayportBase =
+            nsRect(nsPoint(0, 0),
+                   nsLayoutUtils::CalculateCompositionSizeForFrame(this));
+      } else {
+        // Make the displayport base equal to the visible rect restricted to
+        // the scrollport and the root composition bounds, relative to the
+        // scrollport.
+        displayportBase = aVisibleRect->Intersect(mScrollPort);
+
+        mozilla::layers::ScrollableLayerGuid::ViewID viewID =
+            mozilla::layers::ScrollableLayerGuid::NULL_SCROLL_ID;
+        if (MOZ_LOG_TEST(sDisplayportLog, LogLevel::Verbose)) {
+          nsLayoutUtils::FindIDFor(GetContent(), &viewID);
+          MOZ_LOG(
+              sDisplayportLog, LogLevel::Verbose,
+              ("Scroll id %" PRIu64 " has visible rect %s, scroll port %s\n",
+               viewID, ToString(*aVisibleRect).c_str(),
+               ToString(mScrollPort).c_str()));
+        }
+
+        // Only restrict to the root displayport bounds if necessary,
+        // as the required coordinate transformation is expensive.
+        // And don't call RestrictToRootDisplayPort if we would be trying to
+        // restrict to our own display port, which doesn't make sense (ie if we
+        // are a root scroll frame in a process root prescontext).
+        if (hasDisplayPort && (!mIsRoot || pc->GetParentPresContext()) &&
+            !DisplayPortUtils::WillUseEmptyDisplayPortMargins(content)) {
+          displayportBase = RestrictToRootDisplayPort(displayportBase);
+          MOZ_LOG(sDisplayportLog, LogLevel::Verbose,
+                  ("Scroll id %" PRIu64 " has restricted base %s\n", viewID,
+                   ToString(displayportBase).c_str()));
+        }
+        displayportBase -= mScrollPort.TopLeft();
       }
+
+      DisplayPortUtils::SetDisplayPortBase(GetContent(), displayportBase);
     }
-  } else if (mIsRoot) {
-    *aDirtyRect = aDirtyRect->RemoveResolution(PresShell()->GetResolution());
+
+    // If we don't have aSetBase == true then should have already
+    // been called with aSetBase == true which should have set a
+    // displayport base.
+    MOZ_ASSERT(content->GetProperty(nsGkAtoms::DisplayPortBase));
+    nsRect displayPort;
+    hasDisplayPort = DisplayPortUtils::GetDisplayPort(
+        content, &displayPort,
+        DisplayPortOptions().With(DisplayportRelativeTo::ScrollFrame));
+
+    auto OverrideDirtyRect = [&](const nsRect& aRect) {
+      *aDirtyRect = aRect;
+      if (aDirtyRectHasBeenOverriden) {
+        *aDirtyRectHasBeenOverriden = true;
+      }
+    };
+
+    if (hasDisplayPort) {
+      // Override the dirty rectangle if the displayport has been set.
+      *aVisibleRect = displayPort;
+      if (aBuilder->IsReusingStackingContextItems() ||
+          !aBuilder->IsPartialUpdate() || aBuilder->InInvalidSubtree() ||
+          IsFrameModified()) {
+        OverrideDirtyRect(displayPort);
+      } else if (HasOverrideDirtyRegion()) {
+        nsRect* rect = GetProperty(
+            nsDisplayListBuilder::DisplayListBuildingDisplayPortRect());
+        if (rect) {
+          OverrideDirtyRect(*rect);
+        }
+      }
+    } else if (mIsRoot) {
+      // The displayPort getter takes care of adjusting for resolution. So if
+      // we have resolution but no displayPort then we need to adjust for
+      // resolution here.
+      auto* presShell = PresShell();
+      *aVisibleRect =
+          aVisibleRect->RemoveResolution(presShell->GetResolution());
+      *aDirtyRect = aDirtyRect->RemoveResolution(presShell->GetResolution());
+    }
   }
+
+  // Since making new layers is expensive, only create a scrollable layer
+  // for some scroll frames.
+  // When a displayport is being used, force building of a layer so that
+  // the compositor can find the scrollable layer for async scrolling.
+  // If the element is marked 'scrollgrab', also force building of a layer
+  // so that APZ can implement scroll grabbing.
+  mWillBuildScrollableLayer = hasDisplayPort || mZoomableByAPZ;
 
 #ifdef DEBUG
   // A scroll frame that was painted previously without a displayport and gains
   // one now inserts a new ASR above its already active children, we must
   // rebuild all child items so their ASRs get updated.
-  if (aBuilder->IsPartialUpdate() && !wasBuildingScrollableLayer &&
-      mWillBuildScrollableLayer && mInactiveWithActiveDescendantScrollFrames) {
+  if (aBuilder->IsPaintingToWindow() && aBuilder->IsPartialUpdate() &&
+      !wasBuildingScrollableLayer && mWillBuildScrollableLayer &&
+      mInactiveWithActiveDescendantScrollFrames) {
     MOZ_ASSERT(IsFrameModified() || aBuilder->InInvalidSubtree(),
                "activating scroll frame with active descendant scroll frames "
                "during a partial update should be marked modified");
@@ -6024,14 +5981,12 @@ void ScrollContainerFrame::UpdateScrollbarPosition() {
     scrollRange = GetScrollRangeForUserInputEvents();
   }
 
-  auto* vScrollbar = GetShownScrollbarBox(true);
-  if (vScrollbar && vScrollbar->SetCurPos(
-                        CSSPixel::FromAppUnitsRounded(pt.y - scrollRange.y))) {
+  if (mVScrollbarBox && mVScrollbarBox->SetCurPos(CSSPixel::FromAppUnitsRounded(
+                            pt.y - scrollRange.y))) {
     ActivityOccurred();
   }
-  auto* hScrollbar = GetShownScrollbarBox(false);
-  if (hScrollbar && hScrollbar->SetCurPos(
-                        CSSPixel::FromAppUnitsRounded(pt.x - scrollRange.x))) {
+  if (mHScrollbarBox && mHScrollbarBox->SetCurPos(CSSPixel::FromAppUnitsRounded(
+                            pt.x - scrollRange.x))) {
     ActivityOccurred();
   }
 
@@ -6059,12 +6014,10 @@ void ScrollContainerFrame::ScrollbarCurPosChanged(bool aDoScroll) {
     current = GetVisualViewportOffset() - scrollRange.TopLeft();
   }
 
-  // Hidden scrollbars aren't kept up to date, so they don't say anything about
-  // where we should be.
   nsPoint dest = current;
   nsRect allowedRange(current, nsSize());
-  if (auto* hScrollbar = GetShownScrollbarBox(false)) {
-    dest.x = CSSPixel::ToAppUnits(hScrollbar->GetCurPos());
+  if (mHScrollbarBox) {
+    dest.x = CSSPixel::ToAppUnits(mHScrollbarBox->GetCurPos());
     if (dest.x) {
       const nscoord halfPixel = AppUnitsPerCSSPixel() / 2;
       // Any nscoord value that would round to the attribute value when
@@ -6073,8 +6026,8 @@ void ScrollContainerFrame::ScrollbarCurPosChanged(bool aDoScroll) {
       allowedRange.width = halfPixel * 2 - 1;
     }
   }
-  if (auto* vScrollbar = GetShownScrollbarBox(true)) {
-    dest.y = CSSPixel::ToAppUnits(vScrollbar->GetCurPos());
+  if (mVScrollbarBox) {
+    dest.y = CSSPixel::ToAppUnits(mVScrollbarBox->GetCurPos());
     if (dest.y) {
       const nscoord halfPixel = AppUnitsPerCSSPixel() / 2;
       // Any nscoord value that would round to the attribute value when
@@ -6288,26 +6241,6 @@ bool ScrollContainerFrame::IsScrollingActive() const {
          DisplayPortUtils::HasDisplayPort(content);
 }
 
-bool ScrollContainerFrame::IsScrollbarPartShown(const nsIFrame* aPart) const {
-  if (aPart == mVScrollbarBox) {
-    return mHasVerticalScrollbar;
-  }
-  if (aPart == mHScrollbarBox) {
-    return mHasHorizontalScrollbar;
-  }
-  if (aPart == mScrollCornerBox) {
-    return mHasVerticalScrollbar && mHasHorizontalScrollbar;
-  }
-  MOZ_ASSERT(aPart == mResizerBox || aPart == GetButtonBoxFrame());
-  return true;
-}
-
-nsScrollbarFrame* ScrollContainerFrame::GetShownScrollbarBox(
-    bool aVertical) const {
-  nsScrollbarFrame* scrollbar = aVertical ? mVScrollbarBox : mHScrollbarBox;
-  return scrollbar && IsScrollbarPartShown(scrollbar) ? scrollbar : nullptr;
-}
-
 void ScrollContainerFrame::FinishReflowForScrollbar(
     nsScrollbarFrame* aScrollbar, nscoord aMinXY, nscoord aMaxXY,
     nscoord aCurPosXY, nscoord aPageIncrement) {
@@ -6451,21 +6384,6 @@ void ScrollContainerFrame::UpdateMinimumScaleSize(
   mIsUsingMinimumScaleSize = true;
 }
 
-static bool HasFixedPosChildPaintedWithoutFixedPosItem(nsIFrame* aViewport) {
-  if (!aViewport->IsAbsoluteContainer()) {
-    return false;
-  }
-  for (nsIFrame* child :
-       aViewport->GetAbsoluteContainingBlock()->GetChildList()) {
-    if (child->HasDisplayItems() &&
-        !child->HasDisplayItem(
-            uint32_t(DisplayItemType::TYPE_FIXED_POSITION))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool ScrollContainerFrame::ReflowFinished() {
   mPostedReflowCallback = false;
 
@@ -6583,16 +6501,12 @@ bool ScrollContainerFrame::ReflowFinished() {
   // becoming non-zero and hence will be activated on the next paint so that we
   // can mark it modified so that all of its children will get their display
   // list rebuilt so their ASR is updated to this new parent ASR that is
-  // inserted by the activation. A root scroll frame needs the same if a
-  // position:fixed child of the viewport was painted without an
-  // nsDisplayFixedPosition, which it gets once the root scroll frame has a
-  // displayport. We use as many conditions as possible to try to limit
-  // potential performance decreases caused by HasDisplayPort, WantAsyncScroll,
-  // and MarkNeedsDisplayItemRebuild (the rebuild it triggers).
-  if (mScrollPortOrScrolledAreaBoundsChanged && !IsFrameModified() &&
-      !DisplayPortUtils::HasDisplayPort(GetContent()) && WantAsyncScroll() &&
-      (mInactiveWithActiveDescendantScrollFrames ||
-       (mIsRoot && HasFixedPosChildPaintedWithoutFixedPosItem(GetParent())))) {
+  // inserted by the activation. We use as many conditions as possible to try to
+  // limit potential performance decreases caused by HasDisplayPort,
+  // WantAsyncScroll, and MarkNeedsDisplayItemRebuild (the rebuild it triggers).
+  if (mScrollPortOrScrolledAreaBoundsChanged &&
+      mInactiveWithActiveDescendantScrollFrames && !IsFrameModified() &&
+      !DisplayPortUtils::HasDisplayPort(GetContent()) && WantAsyncScroll()) {
     MarkNeedsDisplayItemRebuild();
   }
 
@@ -6618,16 +6532,10 @@ bool ScrollContainerFrame::ReflowFinished() {
   NS_ASSERTION(!mFrameIsUpdatingScrollbar, "We shouldn't be reentering here");
   mFrameIsUpdatingScrollbar = true;
 
-  // Hidden scrollbars aren't updated, since that would dirty them (and toggling
-  // their enabled state would restyle them) for nothing. LayoutScrollbars()
-  // gets us back here whenever a scrollbar is shown.
-  //
   // Note, in some cases this may get deleted while finishing reflow
   // for scrollbars. XXXmats is this still true now that we have a script
   // blocker in this scope? (if not, remove the weak frame checks below).
-  nsScrollbarFrame* vScrollbar = GetShownScrollbarBox(true);
-  nsScrollbarFrame* hScrollbar = GetShownScrollbarBox(false);
-  if (vScrollbar || hScrollbar) {
+  if (mVScrollbarBox || mHScrollbarBox) {
     nsSize visualViewportSize = GetVisualViewportSize();
     nsRect scrollRange = GetVisualScrollRange();
     nsPoint scrollPos = GetScrollPosition();
@@ -6641,7 +6549,7 @@ bool ScrollContainerFrame::ReflowFinished() {
     // If modifying the logic here, be sure to modify the corresponding
     // compositor-side calculation in ScrollThumbUtils::ApplyTransformForAxis().
     AutoWeakFrame weakFrame(this);
-    if (vScrollbar) {
+    if (mVScrollbarBox) {
       const double kScrollMultiplier =
           StaticPrefs::toolkit_scrollbox_verticalScrollDistance();
       nscoord increment = lineScrollAmount.height * kScrollMultiplier;
@@ -6655,13 +6563,13 @@ bool ScrollContainerFrame::ReflowFinished() {
       nscoord pageincrement = nscoord(visualViewportSize.height - increment);
       nscoord pageincrementMin =
           nscoord(float(visualViewportSize.height) * 0.8);
-      FinishReflowForScrollbar(vScrollbar, scrollRange.y, scrollRange.YMost(),
-                               scrollPos.y,
+      FinishReflowForScrollbar(mVScrollbarBox, scrollRange.y,
+                               scrollRange.YMost(), scrollPos.y,
                                std::max(pageincrement, pageincrementMin));
     }
-    if (hScrollbar) {
-      FinishReflowForScrollbar(hScrollbar, scrollRange.x, scrollRange.XMost(),
-                               scrollPos.x,
+    if (mHScrollbarBox) {
+      FinishReflowForScrollbar(mHScrollbarBox, scrollRange.x,
+                               scrollRange.XMost(), scrollPos.x,
                                nscoord(float(visualViewportSize.width) * 0.8));
     }
     NS_ENSURE_TRUE(weakFrame.IsAlive(), false);
@@ -6693,15 +6601,6 @@ void ScrollContainerFrame::ReflowCallbackCanceled() {
 bool ScrollContainerFrame::ComputeCustomOverflow(
     OverflowAreas& aOverflowAreas) {
   ScrollStyles ss = GetScrollStyles();
-
-  if (ChildrenHavePerspective()) {
-    // The scrolled frame's overflow was just recomputed without taking
-    // perspective into account, which makes the scrollable overflow depend on
-    // the scroll position.
-    nsRect scrollableOverflow;
-    AdjustForPerspective(scrollableOverflow);
-    StoreScrolledFrameOverflow(scrollableOverflow);
-  }
 
   // Reflow when the change in overflow leads to one of our scrollbars
   // changing or might require repositioning the scrolled content due to
@@ -6954,20 +6853,6 @@ void ScrollContainerFrame::LayoutScrollbars(ScrollReflowInput& aState,
       mOnlyNeedVScrollbarToScrollVVInsideLV;
   nsPresContext* pc = PresContext();
 
-  // A hidden part isn't reflowed, and keeps its dirty bits until it's shown
-  // again. It just gets its (empty) rect, and no overflow left over from when
-  // it was last shown.
-  auto LayoutScrollbarPart = [&](nsIFrame* aPart, const nsRect& aRect) {
-    if (!IsScrollbarPartShown(aPart)) {
-      aPart->SetRect(aRect);
-      aPart->ClearOverflowRects();
-      return;
-    }
-    ReflowInput partRI(pc, aState.mReflowInput, aPart,
-                       LogicalSize(aPart->GetWritingMode(), aRect.Size()));
-    LayoutScrollbarPartAtRect(aState, partRI, aRect);
-  };
-
   // place the scrollcorner
   if (mScrollCornerBox) {
     nsRect r(0, 0, 0, 0);
@@ -7001,7 +6886,10 @@ void ScrollContainerFrame::LayoutScrollbars(ScrollReflowInput& aState,
       r.y = mScrollPort.YMost() - r.height;
     }
 
-    LayoutScrollbarPart(mScrollCornerBox, r);
+    ReflowInput scrollCornerRI(
+        pc, aState.mReflowInput, mScrollCornerBox,
+        LogicalSize(mScrollCornerBox->GetWritingMode(), r.Size()));
+    LayoutScrollbarPartAtRect(aState, scrollCornerRI, r);
   }
 
   if (mResizerBox) {
@@ -7052,10 +6940,16 @@ void ScrollContainerFrame::LayoutScrollbars(ScrollReflowInput& aState,
     AdjustOverlappingScrollbars(vRect, hRect);
   }
   if (mVScrollbarBox) {
-    LayoutScrollbarPart(mVScrollbarBox, vRect);
+    ReflowInput vScrollbarRI(
+        pc, aState.mReflowInput, mVScrollbarBox,
+        LogicalSize(mVScrollbarBox->GetWritingMode(), vRect.Size()));
+    LayoutScrollbarPartAtRect(aState, vScrollbarRI, vRect);
   }
   if (mHScrollbarBox) {
-    LayoutScrollbarPart(mHScrollbarBox, hRect);
+    ReflowInput hScrollbarRI(
+        pc, aState.mReflowInput, mHScrollbarBox,
+        LogicalSize(mHScrollbarBox->GetWritingMode(), hRect.Size()));
+    LayoutScrollbarPartAtRect(aState, hScrollbarRI, hRect);
   }
 
   // may need to update fixed position children of the viewport,

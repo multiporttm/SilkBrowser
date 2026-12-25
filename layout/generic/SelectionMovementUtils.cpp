@@ -108,8 +108,11 @@ SelectionMovementUtils::MoveRangeBoundaryToSomewhere(
   }
   Result<PeekOffsetStruct, nsresult> result = PeekOffsetForCaretMove(
       aRangeBoundary.GetContainer()->AsContent(),
-      aRangeBoundary.ValidOrInvalidOffset(), aDirection, aHint, aCaretBidiLevel,
-      aAmount, nsPoint{0, 0}, aOptions, aAncestorLimiter);
+      *aRangeBoundary.Offset(
+          RangeBoundaryBase<ParentType,
+                            RefType>::OffsetFilter::kValidOrInvalidOffsets),
+      aDirection, aHint, aCaretBidiLevel, aAmount, nsPoint{0, 0}, aOptions,
+      aAncestorLimiter);
   if (result.isErr()) {
     return Err(NS_ERROR_FAILURE);
   }

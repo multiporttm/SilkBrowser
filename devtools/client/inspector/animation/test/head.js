@@ -12,9 +12,8 @@ Services.scriptloader.loadSubScript(
 
 const TAB_NAME = "animationinspector";
 
-const ANIMATION_L10N = new Localization(
-  ["devtools/client/animation-inspector.ftl"],
-  true
+const ANIMATION_L10N = new LocalizationHelper(
+  "devtools/client/locales/animationinspector.properties"
 );
 
 /**
@@ -905,21 +904,10 @@ async function findAnimationItemByIndex(panel, index) {
 
   itemEl.scrollIntoView(false);
 
-  await waitFor(
+  await waitUntil(
     () =>
-      itemEl.querySelector(".animation-target :is(.attrName, .tag-name)") &&
-      itemEl.querySelector(".animation-computed-timing-path"),
-    {
-      toString() {
-        const targetEl = itemEl.querySelector(
-          ".animation-target :is(.attrName, .tag-name)"
-        );
-        const timingPathEl = itemEl.querySelector(
-          ".animation-computed-timing-path"
-        );
-        return `Didn't get expected elements. targetEl: ${targetEl ? targetEl.outerHTML : null} | timingPath: ${timingPathEl ? timingPathEl.outerHTML : null}`;
-      },
-    }
+      itemEl.querySelector(".animation-target .attrName") &&
+      itemEl.querySelector(".animation-computed-timing-path")
   );
 
   return itemEl;

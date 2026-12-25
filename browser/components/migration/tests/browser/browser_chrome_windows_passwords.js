@@ -94,9 +94,6 @@ async function testChromePasswordHelper(
   sandbox
     .stub(ChromeProfileMigrator.prototype, "getMigrateData")
     .resolves(MigrationUtils.resourceTypes.BOOKMARKS);
-  sandbox
-    .stub(ChromeProfileMigrator.prototype, "getImportableMigrateData")
-    .resolves(MigrationUtils.resourceTypes.BOOKMARKS);
 
   let migrateStub;
   let didMigration = new Promise(resolve => {

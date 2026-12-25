@@ -10,7 +10,6 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.mozilla.fenix.customannotations.Converted
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.helpers.FenixTestRule
 import org.mozilla.fenix.helpers.HomeActivityTestRule
@@ -50,12 +49,6 @@ class WaybackMachineErrorPageTest {
         appContext.components.settings.isWaybackMachineEnabled = false
     }
 
-    @Converted(
-        replacedBy =
-            ["org.mozilla.fenix.ui.efficiency.tests.WaybackMachineErrorPageTest#verifyAddressNotFoundErrorPageTest"],
-        bug = 2105748,
-        since = "2026-12",
-    )
     @Test
     fun archivedVersionButtonIsShownOnEligibleErrorPage() {
         navigationToolbar(composeTestRule) {}

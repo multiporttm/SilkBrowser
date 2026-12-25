@@ -7,7 +7,7 @@ with Files("**"):
 
 XPCSHELL_TESTS_MANIFESTS += ["test/unit/xpcshell.toml"]
 
-MOZ_SRC_FILES += [
+EXTRA_JS_MODULES += [
     "CrashMonitor.sys.mjs",
     "nsCrashMonitor.sys.mjs",
 ]

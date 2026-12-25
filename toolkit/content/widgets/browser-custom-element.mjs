@@ -18,58 +18,6 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
  * @import { PopupAndRedirectBlocker } from "moz-src:///toolkit/actors/PopupAndRedirectBlockingParent.sys.mjs";
  */
 
-/**
- * @typedef {object} UrlbarOverride
- * @property {string} value
- *   The address bar value to show instead of the browser's URL.
- * @property {boolean} [loadStarted]
- *   Whether a load started after the value was set and hasn't finished yet.
- * @property {boolean} [valueLoading]
- *   Whether the value was set for loading it, e.g. when the user presses Enter
- *   in the address bar or a tab opens with a URL. Any other load that starts
- *   only sets `loadStarted`.
- * @property {boolean} [typed]
- *   Whether the value comes from the user editing the address bar, e.g. by
- *   typing, pasting or accepting autofill, as opposed to code setting it, e.g.
- *   when opening a tab. Selecting a result without picking it keeps the value
- *   the user typed. Session store doesn't save this, so a restored value isn't
- *   typed.
- */
-
-/**
- * @typedef {object} WebRTCSharingState
- * @property {number} [camera]
- *   The camera's `nsIMediaManagerService` capture state.
- * @property {number} [microphone]
- *   The microphone's `nsIMediaManagerService` capture state.
- * @property {string} [screen]
- *   What the page shares of the screen, i.e. `"Screen"`, `"Window"` or
- *   `"Browser"`, with `"Paused"` appended while paused.
- * @property {"screen"|"camera"|"microphone"} [sharing]
- *   The most intrusive enabled device, or the most intrusive shared device
- *   while every device is paused. It picks the global indicator.
- * @property {boolean} [paused]
- *   Whether every shared device is paused.
- * @property {boolean} [showCameraIndicator]
- * @property {boolean} [showMicrophoneIndicator]
- * @property {string} [showScreenSharingIndicator]
- * @property {BrowsingContext} [browsingContext]
- *   The browsing context that reported the state.
- * @property {number} [windowId]
- */
-
-/**
- * @typedef {object} BrowserSharingState
- * @property {WebRTCSharingState} [webRTC]
- *   The camera, microphone and screen sharing state from `webrtcUI`.
- * @property {boolean} [geo]
- *   Whether the page is using the location.
- * @property {boolean} [xr]
- *   Whether the page is using a virtual reality device.
- * @property {"serial"|false|null} [serial]
- *   `"serial"` while the page is connected to a serial port, otherwise falsy.
- */
-
 let lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -159,13 +107,12 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
   registeredOpenURI;
 
   /**
-   * The current page's use of the camera, microphone, screen, location, XR
-   * devices and serial ports. Tabbrowser keeps it up to date for its browsers,
-   * and the WebRTC parent actor for sidebar browsers.
+   * The device sharing state, set by the WebRTC parent actor and read by the
+   * tabbrowser and the site permission panel.
    *
-   * @type {BrowserSharingState}
+   * @type {any}
    */
-  sharingState;
+  _sharingState;
 
   static get observedAttributes() {
     return ["remote"];
@@ -192,12 +139,6 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
     // See bug 791594 for reference.
     this._currentAuthPromptURI = null;
     /**
-     * Auth prompt counts per base domain, managed by LoginManagerAuthPrompter.
-     *
-     * @type {Record<string, number>}
-     */
-    this.authPromptAbuseCounter;
-    /**
      * These are managed by the tabbrowser:
      */
     this.droppedLinkHandler = null;
@@ -205,13 +146,6 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
     this.lastURI = null;
     /** @type {number} */
     this.lastLocationChange;
-    /**
-     * True while an async tab switch waits for the address bar to show this
-     * browser's URI, so that popup notifications stay suppressed until then.
-     */
-    this.awaitingSetURI = false;
-    /** @type {any} */
-    this.tabDialogBox;
 
     /**
      * @type {PopupAndRedirectBlocker}
@@ -457,8 +391,21 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
 
     this._unselectedTabHoverMessageListenerCount = 0;
 
-    /** @type {UrlbarOverride | null} */
-    this._urlbarOverride = null;
+    this.urlbarChangeTracker = {
+      _startedLoadSinceLastUserTyping: false,
+
+      startedLoad() {
+        this._startedLoadSinceLastUserTyping = true;
+      },
+      finishedLoad() {
+        this._startedLoadSinceLastUserTyping = false;
+      },
+      userTyped() {
+        this._startedLoadSinceLastUserTyping = false;
+      },
+    };
+
+    this._userTypedValue = null;
 
     this._AUTOSCROLL_SNAP = 10;
 
@@ -884,88 +831,13 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
     return this.browsingContext.secureBrowserUI;
   }
 
-  /**
-   * The address bar value to show for this browser instead of its URL, or null.
-   * Setting it resets the override's other state.
-   *
-   * @type {string | null}
-   */
-  set urlbarOverrideValue(val) {
-    this.urlbarOverride = val == null ? null : { value: val };
+  set userTypedValue(val) {
+    this.urlbarChangeTracker.userTyped();
+    this._userTypedValue = val;
   }
 
-  get urlbarOverrideValue() {
-    return this._urlbarOverride?.value ?? null;
-  }
-
-  /**
-   * The address bar value override together with its state, or null.
-   *
-   * @type {UrlbarOverride | null}
-   */
-  set urlbarOverride(state) {
-    this._urlbarOverride = state
-      ? {
-          value: state.value,
-          loadStarted: !!state.loadStarted,
-          valueLoading: !!state.valueLoading,
-          typed: !!state.typed,
-        }
-      : null;
-  }
-
-  /** @type {UrlbarOverride | null} */
-  get urlbarOverride() {
-    if (!this._urlbarOverride) {
-      return null;
-    }
-    return {
-      value: this._urlbarOverride.value,
-      loadStarted: this.loadStartedSinceUrlbarOverride,
-      valueLoading: this._urlbarOverride.valueLoading,
-      typed: this._urlbarOverride.typed,
-    };
-  }
-
-  /**
-   * Whether the user typed the address bar value override. See `typed` in
-   * UrlbarOverride.
-   *
-   * @type {boolean}
-   */
-  get urlbarOverrideValueTyped() {
-    return !!this._urlbarOverride?.typed;
-  }
-
-  /**
-   * Whether a load started after the address bar value override was set and
-   * hasn't finished yet.
-   *
-   * @type {boolean}
-   */
-  get loadStartedSinceUrlbarOverride() {
-    return !this.isNavigating && !!this._urlbarOverride?.loadStarted;
-  }
-
-  /**
-   * Whether a load of the address bar value override started and hasn't
-   * finished yet. See `valueLoading` in UrlbarOverride.
-   *
-   * @type {boolean}
-   */
-  get urlbarOverrideValueLoadStarted() {
-    return (
-      this.loadStartedSinceUrlbarOverride && !!this._urlbarOverride.valueLoading
-    );
-  }
-
-  /**
-   * @param {boolean} loadStarted
-   */
-  setLoadStartedSinceUrlbarOverride(loadStarted) {
-    if (this._urlbarOverride) {
-      this._urlbarOverride.loadStarted = loadStarted;
-    }
+  get userTypedValue() {
+    return this._userTypedValue;
   }
 
   get dontPromptAndDontUnload() {
@@ -1194,6 +1066,13 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
       },
       "UnselectedTabHover",
       "roots"
+    );
+  }
+
+  didStartLoadSinceLastUserTyping() {
+    return (
+      !this.isNavigating &&
+      this.urlbarChangeTracker._startedLoadSinceLastUserTyping
     );
   }
 
@@ -1795,7 +1674,7 @@ export class MozBrowser extends MozElements.MozElementMixin(XULFrameElement) {
           "_contentPartitionedPrincipal",
           "_isSyntheticDocument",
           "_originalURI",
-          "_urlbarOverride",
+          "_userTypedValue",
         ]
       );
     }

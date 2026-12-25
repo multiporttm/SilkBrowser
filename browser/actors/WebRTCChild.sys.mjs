@@ -559,7 +559,6 @@ function getTabStateForContentWindow(aContentWindow, aForRemove = false) {
         mediaSource: device.mediaSource,
         rawId: device.rawId,
         scary: device.scary,
-        canRequestOsLevelPrompt: device.canRequestOsLevelPrompt,
       };
     });
   }

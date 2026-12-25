@@ -4,7 +4,7 @@
 """Launch a Firefox build under Marionette for the probe scripts.
 
 Not a command. `contrast.py` and `pair_walk.py` beside it import it, and so do
-`desktop-probing`'s `firefox-probe.py` and `marker-probe.py`:
+`desktop-theme-probing`'s `firefox-probe.py` and `marker-probe.py`:
 `add_launch_arguments()` gives a parser the launch flags, and
 `run(args, prog, body)` launches the binary, verifies the prefs, calls
 `body(client)` and tears the browser down, returning the process exit code.
@@ -46,7 +46,6 @@ import threading
 import time
 import traceback
 import urllib.parse
-from pathlib import Path
 
 
 def find_topsrcdir(start):
@@ -82,7 +81,7 @@ def import_marionette(prog):
                 sys.path.pop(0)
     sys.exit(
         f"{prog}: cannot import marionette_driver. Run this script as "
-        "`./mach python --virtualenv desktop-theme <path>` from a Firefox checkout."
+        "`./mach python --virtualenv wpt <path>` from a Firefox checkout."
     )
 
 
@@ -595,34 +594,6 @@ def run_steps(
         else:
             raise ValueError(f"unknown step {kind!r}")
 
-    if not headless and any("grab" in step for step in steps):
-        # Lifting the harness's remote-control cue repaints every window, so
-        # it happens once before the first step, not before each grab, which
-        # may be catching a stale paint.
-        # A window the OS covers or minimizes may stop ticking, so each
-        # window's paint wait gives up after 500 ms.
-        try:
-            with client.using_context("chrome"):
-                client.execute_script(
-                    """
-                    const painted = [];
-                    for (const win of Services.wm.getEnumerator(null)) {
-                      win.document.documentElement.removeAttribute("remotecontrol");
-                      painted.push(Promise.race([
-                        new Promise(r => win.requestAnimationFrame(() => win.requestAnimationFrame(r))),
-                        new Promise(r => setTimeout(r, 500)),
-                      ]));
-                    }
-                    return Promise.all(painted);
-                    """
-                )
-        except Exception as e:  # noqa: BLE001
-            print(
-                f"{prog}: lifting the remote-control cue failed, so grabs may "
-                f"show it: {type(e).__name__}: {e}",
-                file=sys.stderr,
-            )
-
     for step in steps:
         ((kind, value),) = step.items()
         entry = {"step": kind, "value": value, "t": round(time.time() * 1000)}
@@ -642,9 +613,76 @@ def run_steps(
 
 
 # JS shared by the probes that lock a state and read it: contrast.py,
-# pair_walk.py and marker-probe.py. Paste it ahead of a probe body. The JS
-# lives in probe-prelude.js beside this file.
-PRELUDE = (Path(__file__).parent / "probe-prelude.js").read_text(encoding="utf-8")
+# pair_walk.py and marker-probe.py. Paste it ahead of a probe body.
+PRELUDE = r"""
+  const parentOf = n => n.assignedSlot || n.parentElement || n.getRootNode().host;
+  // Locks `state` ("default", or pseudo-classes such as ":hover:active") on
+  // subject. :hover and :active also lock on every flat-tree ancestor, as a
+  // real pointer sets them, so the subject can be a descendant of the element
+  // a rule names; any other pseudo-class locks on the subject only. Returns
+  // the pseudo-classes that did not lock and a function clearing the locks.
+  const lockState = (subject, state) => {
+    const locked = new Set([subject]);
+    InspectorUtils.clearPseudoClassLocks(subject);
+    const pcs = state == "default" ? [] : state.split(":").filter(Boolean).map(pc => ":" + pc);
+    for (const pc of pcs) {
+      const chain = [subject];
+      if (pc == ":hover" || pc == ":active") {
+        for (let a = parentOf(subject); a; a = parentOf(a)) chain.push(a);
+      }
+      for (const el of chain) {
+        InspectorUtils.addPseudoClassLock(el, pc);
+        locked.add(el);
+      }
+    }
+    return {
+      notLocked: pcs.filter(pc => !InspectorUtils.hasPseudoClassLock(subject, pc)),
+      clear: () => { for (const el of locked) InspectorUtils.clearPseudoClassLocks(el); },
+    };
+  };
+  // A locked state starts its transitions; finish them so the read sees the
+  // end values. document.getAnimations() leaves out shadow trees, so visit each.
+  const finishTransitions = doc => {
+    const scopes = [doc];
+    for (let i = 0; i < scopes.length; i++) {
+      for (const a of scopes[i].getAnimations()) {
+        if (doc.defaultView.CSSTransition.isInstance(a)) a.finish();
+      }
+      for (const el of scopes[i].querySelectorAll("*")) {
+        if (el.openOrClosedShadowRoot) scopes.push(el.openOrClosedShadowRoot);
+      }
+    }
+  };
+  // Lifts the harness's remote-control cue (stripes over the address bar) off
+  // each root element; returns the function that puts it back.
+  const liftRemoteControl = roots => {
+    const saved = new Map();
+    for (const root of roots) {
+      if (!saved.has(root)) {
+        saved.set(root, root.getAttribute("remotecontrol"));
+        root.removeAttribute("remotecontrol");
+      }
+    }
+    return () => {
+      for (const [root, value] of saved) {
+        if (value !== null) root.setAttribute("remotecontrol", value);
+      }
+    };
+  };
+  const NO_TEXT_INPUTS = ["checkbox", "radio", "range", "color", "image", "hidden"];
+  // The text el paints and its -webkit-text-fill-color (which paints the
+  // glyphs over `color`), or null when it has no text the walk can see.
+  const textOf = (el, cs) => {
+    if (el.namespaceURI == "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul" && el.matches(":is(label, description)[value]")) {
+      return { text: el.getAttribute("value"), color: getComputedStyle(el, "::before").webkitTextFillColor };
+    }
+    if (el.localName == "textarea" || (el.localName == "input" && !NO_TEXT_INPUTS.includes(el.type))) {
+      return el.value ? { text: el.value, color: cs.webkitTextFillColor } : null;
+    }
+    const text = [...el.childNodes].filter(n => n.nodeType == 3).map(n => n.textContent).join("").trim();
+    return text ? { text, color: cs.webkitTextFillColor } : null;
+  };
+"""
 
 
 STALE_BUILD_SIGNATURES = (
@@ -658,7 +696,7 @@ STALE_BUILD_SIGNATURES = (
 # stale-build signature before StaleBuildWatch stops the browser.
 STALE_BUILD_GRACE = 20
 
-STALE_BUILD_HINT = "(desktop-probing references/build-freshness.md §1)"
+STALE_BUILD_HINT = "(desktop-theme-probing references/build-freshness.md §1)"
 
 
 def find_stale_build(log_path):
@@ -783,7 +821,7 @@ def check_binary(prog, binary):
     return None
 
 
-def run(args, prog, body):  # noqa: PLR0915
+def run(args, prog, body):
     """Launch per `args`, call `body(client)` and return the exit code, which
     is body's return value when it returns one."""
     Marionette = import_marionette(prog)

@@ -19,18 +19,8 @@
   height: 100%;
 
   --sidebar-panel-list-item-height: var(--size-item-large);
-  --sidebar-panel-list-item-gap: 4px;
   --sidebar-panel-subheading-min-height: auto;
   --sidebar-panel-subheading-padding-block: var(--space-medium);
-
-  &[lwt-sidebar-highlight] {
-    --lwt-sidebar-item-background-color-hover: color-mix(in srgb, var(--lwt-sidebar-highlight-background-color) 25%, transparent);
-    --lwt-sidebar-item-background-color-active: color-mix(in srgb, var(--lwt-sidebar-highlight-background-color) 40%, transparent);
-    --lwt-sidebar-item-background-color-selected: var(--lwt-sidebar-highlight-background-color);
-    --lwt-sidebar-item-text-color-hover: var(--sidebar-text-color);
-    --lwt-sidebar-item-text-color-active: var(--sidebar-text-color);
-    --lwt-sidebar-item-text-color-selected: var(--lwt-sidebar-highlight-text-color, var(--sidebar-text-color));
-  }
 
   &[uidensity="compact"] {
     --sidebar-panel-list-item-height: 28px;
@@ -54,22 +44,27 @@ body {
 
 moz-card {
   --card-gap: var(--space-small);
-  --card-padding: 0;
+  --card-padding: 8px;
   --card-heading-padding-inline: 12px;
-  --card-background-color: transparent;
+  @media -moz-pref("browser.nova.enabled") {
+    --card-background-color: transparent;
+  }
 
   margin-block-start: var(--space-medium);
   box-shadow: none;
   color: var(--sidebar-box-color);
-  border: none;
+  border: var(--sidebar-box-border);
+  @media -moz-pref("browser.nova.enabled") {
+    --card-padding: 0;
+    border: none;
 
-  &::part(moz-card-heading-wrapper) {
-    padding-inline: var(--space-small);
-  }
-
-  .notabs {
-    padding-inline: var(--space-small);
-    color: var(--text-color-deemphasized);
+    &::part(moz-card-heading-wrapper) {
+      padding-inline: var(--space-small);
+    }
+    .notabs {
+      padding-inline: var(--space-small);
+      color: var(--text-color-deemphasized);
+    }
   }
 
   &::part(summary) {
@@ -86,17 +81,16 @@ moz-card {
   &:first-of-type {
     margin-block-start: 0;
   }
-
-  > :is(sidebar-tab-list, sidebar-tab-group) + :is(sidebar-tab-list, sidebar-tab-group) {
-    margin-block-start: var(--sidebar-panel-list-item-gap);
-  }
 }
 
 .sidebar-panel {
   --sidebar-panel-padding-inline: var(--space-large);
   display: flex;
   flex-direction: column;
-  padding-block: var(--space-small) var(--space-large);
+  padding-block: var(--space-large);
+  @media -moz-pref("browser.nova.enabled") {
+    padding-block-start: var(--space-small);
+  }
   box-sizing: border-box;
   border-radius: var(--border-radius-medium);
   width: 100%;

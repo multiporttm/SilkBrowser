@@ -20,7 +20,7 @@ add_task(
 
     await ProfilerTestUtils.assertProfilerInactive();
 
-    await ProfilerTestUtils.startProfiler({ features: ["js"] });
+    await ProfilerTestUtils.startProfiler({ features: ["js", "jssources"] });
 
     let processShutdownPromise;
     const token = crypto.randomUUID().replace(/-/g, "");
@@ -42,14 +42,11 @@ add_task(
         // random token at runtime so it never appears as a literal in the
         // serialized SpecialPowers.spawn callback (which is itself a JS source
         // captured in the content process).
-        // It calls captureSample so that a sample refers to its source, as
-        // only those sources are included in the profile.
-        await defineCaptureSampleInContent(contentBrowser);
         await SpecialPowers.spawn(contentBrowser, [token], t => {
           content.window.eval(
             "function shutdownTestFn_" +
               t +
-              "(){captureSample();return 42;}" +
+              "(){return 42;}" +
               "shutdownTestFn_" +
               t +
               "();"

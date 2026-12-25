@@ -8,11 +8,7 @@ import {
   ECPublicKey,
   RSAPublicKey,
 } from "./vendor/pkijs.js";
-import {
-  hexToIpv6Repr,
-  b64ToPEM,
-  normalizeToKebabCase,
-} from "./components/utils.mjs";
+import { hexToIpv6Repr, b64ToPEM } from "./components/utils.mjs";
 
 const getTimeZone = () => {
   let timeZone = new Date().toString().match(/\(([A-Za-z\s].*)\)/);
@@ -126,7 +122,7 @@ const parseSubsidiary = distinguishedNames => {
     const distinguishedName = strings.names[dn.type];
     const value = dn.value.valueBlock.value;
 
-    if (distinguishedName?.long === undefined) {
+    if (distinguishedName === undefined) {
       subsidiary.dn.push(`OID.${dn.type}=${value}`);
       subsidiary.entries.push([`OID.${dn.type}`, value]);
     } else if (distinguishedName.short === undefined) {
@@ -836,7 +832,7 @@ const strings = {
     },
     "2.5.4.9": {
       short: "street",
-      long: "Street Address",
+      long: "Stress Address",
     },
     "2.5.4.10": {
       short: "o",
@@ -1280,34 +1276,6 @@ const hashify = rawHash => {
     return arrayBufferToHex(rawHash);
   }
   return rawHash.join(":").toUpperCase();
-};
-
-let fallbackLabels = null;
-
-/**
- * Returns the English name of a field label that has no Fluent message, or
- * the dotted OID for unknown attributes.
- *
- * @param {string} labelId The kebab-case label of a certificate field.
- * @returns {string|undefined}
- */
-export const getFallbackLabel = labelId => {
-  if (!fallbackLabels) {
-    fallbackLabels = new Map();
-    for (const { long } of Object.values(strings.names)) {
-      if (long) {
-        fallbackLabels.set(normalizeToKebabCase(long), long);
-      }
-    }
-    for (const name of strings.san) {
-      fallbackLabels.set(normalizeToKebabCase(name), name);
-    }
-  }
-  const oid = labelId.match(/^oid-(\d+(?:-\d+)*)$/);
-  if (oid) {
-    return `OID.${oid[1].replaceAll("-", ".")}`;
-  }
-  return fallbackLabels.get(labelId);
 };
 
 export const pemToDER = pem => {

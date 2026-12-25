@@ -4,11 +4,10 @@
 
 "use strict";
 
-const STYLE_INSPECTOR_PROPERTIES =
-  "devtools/shared/locales/styleinspector.properties";
-const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
-const STYLE_INSPECTOR_L10N = new LocalizationHelper(STYLE_INSPECTOR_PROPERTIES);
-
+const {
+  l10n,
+  l10nFormatStr,
+} = require("resource://devtools/shared/inspector/css-logic.js");
 const {
   InplaceEditor,
   editableField,
@@ -34,10 +33,10 @@ loader.lazyRequireGetter(
   true
 );
 loader.lazyGetter(this, "PROPERTY_NAME_INPUT_LABEL", function () {
-  return STYLE_INSPECTOR_L10N.getStr("rule.propertyName.label");
+  return l10n("rule.propertyName.label");
 });
 loader.lazyGetter(this, "SHORTHAND_EXPANDER_TOOLTIP", function () {
-  return STYLE_INSPECTOR_L10N.getStr("rule.shorthandExpander.tooltip");
+  return l10n("rule.shorthandExpander.tooltip");
 });
 
 const lazy = {};
@@ -186,10 +185,7 @@ class TextPropertyEditor {
     this.enable = createChild(this.container, "input", {
       type: "checkbox",
       class: "ruleview-enableproperty",
-      title: STYLE_INSPECTOR_L10N.getFormatStr(
-        "rule.propertyToggle.label",
-        this.prop.name
-      ),
+      title: l10nFormatStr("rule.propertyToggle.label", this.prop.name),
     });
 
     this.nameContainer = createChild(this.container, "span", {
@@ -569,7 +565,7 @@ class TextPropertyEditor {
     this.nameSpan.textContent = name;
     this.enable.setAttribute(
       "title",
-      STYLE_INSPECTOR_L10N.getFormatStr("rule.propertyToggle.label", name)
+      l10nFormatStr("rule.propertyToggle.label", name)
     );
 
     // Combine the property's value and priority into one string for
@@ -722,10 +718,7 @@ class TextPropertyEditor {
 
     const flexToggle = this.valueSpan.querySelector(".inspector-flex");
     if (flexToggle) {
-      flexToggle.setAttribute(
-        "title",
-        STYLE_INSPECTOR_L10N.getStr("rule.flexToggle.tooltip")
-      );
+      flexToggle.setAttribute("title", l10n("rule.flexToggle.tooltip"));
       flexToggle.setAttribute(
         "aria-pressed",
         this.ruleView.inspector.highlighters.getNodeForActiveHighlighter(
@@ -736,10 +729,7 @@ class TextPropertyEditor {
 
     const gridToggle = this.valueSpan.querySelector(".inspector-grid");
     if (gridToggle) {
-      gridToggle.setAttribute(
-        "title",
-        STYLE_INSPECTOR_L10N.getStr("rule.gridToggle.tooltip")
-      );
+      gridToggle.setAttribute("title", l10n("rule.gridToggle.tooltip"));
       gridToggle.setAttribute(
         "aria-pressed",
         this.ruleView.highlighters.gridHighlighters.has(nodeFront)
@@ -762,10 +752,7 @@ class TextPropertyEditor {
           .join("");
       shapeToggle.setAttribute("data-mode", mode);
       shapeToggle.setAttribute("aria-pressed", false);
-      shapeToggle.setAttribute(
-        "title",
-        STYLE_INSPECTOR_L10N.getStr("rule.shapeToggle.tooltip")
-      );
+      shapeToggle.setAttribute("title", l10n("rule.shapeToggle.tooltip"));
     }
 
     // Now that we have updated the property's value, we might have a pending
@@ -814,9 +801,7 @@ class TextPropertyEditor {
     this.#colorSwatchSpans = this.valueSpan.querySelectorAll(
       "." + COLOR_SWATCH_CLASS
     );
-    const colorSwatchTitle = STYLE_INSPECTOR_L10N.getStr(
-      "rule.colorSwatch.tooltip"
-    );
+    const colorSwatchTitle = l10n("rule.colorSwatch.tooltip");
     const colorTooltip = tooltips.getTooltip("colorPicker");
     for (let i = 0; i < this.#colorSwatchSpans.length; i++) {
       const span = this.#colorSwatchSpans[i];
@@ -839,9 +824,7 @@ class TextPropertyEditor {
     this.#bezierSwatchSpans = this.valueSpan.querySelectorAll(
       "." + BEZIER_SWATCH_CLASS
     );
-    const bezierSwatchTitle = STYLE_INSPECTOR_L10N.getStr(
-      "rule.bezierSwatch.tooltip"
-    );
+    const bezierSwatchTitle = l10n("rule.bezierSwatch.tooltip");
     const cubicTooltip = tooltips.getTooltip("cubicBezier");
     for (let i = 0; i < this.#bezierSwatchSpans.length; i++) {
       const span = this.#bezierSwatchSpans[i];
@@ -899,16 +882,14 @@ class TextPropertyEditor {
         { ...this.outputParserOptions, filterSwatch: true },
         previousFilterSwatchSpan
       );
-      const title = STYLE_INSPECTOR_L10N.getStr("rule.filterSwatch.tooltip");
+      const title = l10n("rule.filterSwatch.tooltip");
       this.#filterSwatchSpan.setAttribute("title", title);
     }
 
     this.angleSwatchSpans = this.valueSpan.querySelectorAll(
       "." + ANGLE_SWATCH_CLASS
     );
-    const angleSwatchTitle = STYLE_INSPECTOR_L10N.getStr(
-      "rule.angleSwatch.tooltip"
-    );
+    const angleSwatchTitle = l10n("rule.angleSwatch.tooltip");
     for (const angleSpan of this.angleSwatchSpans) {
       angleSpan.addEventListener("unit-change", this.#onSwatchCommit);
       angleSpan.setAttribute("title", angleSwatchTitle);
@@ -1038,7 +1019,7 @@ class TextPropertyEditor {
 
     this.warning = this.doc.createElementNS(HTML_NS, "div");
     this.warning.classList.add("ruleview-warning");
-    this.warning.title = STYLE_INSPECTOR_L10N.getStr("rule.warning.title");
+    this.warning.title = l10n("rule.warning.title");
     this.container.insertBefore(
       this.warning,
       this.invalidAtComputedValueTimeWarning ||
@@ -1098,9 +1079,7 @@ class TextPropertyEditor {
     // displayed when the property is overridden by another rule.
     this.filterProperty = this.doc.createElementNS(HTML_NS, "button");
     this.filterProperty.classList.add("ruleview-overridden-rule-filter");
-    this.filterProperty.title = STYLE_INSPECTOR_L10N.getStr(
-      "rule.filterProperty.title"
-    );
+    this.filterProperty.title = l10n("rule.filterProperty.title");
     this.container.append(this.filterProperty);
 
     this.filterProperty.addEventListener(
@@ -1135,8 +1114,8 @@ class TextPropertyEditor {
         this.warning.hidden = false;
       }
       this.warning.title = !this.#isNameValid()
-        ? STYLE_INSPECTOR_L10N.getStr("rule.warningName.title")
-        : STYLE_INSPECTOR_L10N.getStr("rule.warning.title");
+        ? l10n("rule.warningName.title")
+        : l10n("rule.warning.title");
     } else {
       this.element.classList.remove("ruleview-invalid");
       if (this.warning) {
@@ -1148,11 +1127,10 @@ class TextPropertyEditor {
       if (!this.invalidAtComputedValueTimeWarning) {
         this.#createInvalidAtComputedValueTimeIcon();
       }
-      this.invalidAtComputedValueTimeWarning.title =
-        STYLE_INSPECTOR_L10N.getFormatStr(
-          "rule.warningInvalidAtComputedValueTime.title",
-          `"${this.prop.getExpectedSyntax()}"`
-        );
+      this.invalidAtComputedValueTimeWarning.title = l10nFormatStr(
+        "rule.warningInvalidAtComputedValueTime.title",
+        `"${this.prop.getExpectedSyntax()}"`
+      );
       this.invalidAtComputedValueTimeWarning.hidden = false;
     } else if (this.invalidAtComputedValueTimeWarning) {
       this.invalidAtComputedValueTimeWarning.hidden = true;

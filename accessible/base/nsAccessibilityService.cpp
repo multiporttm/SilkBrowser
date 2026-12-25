@@ -70,9 +70,6 @@
 #include "mozilla/dom/ContentParent.h"
 #include "mozilla/dom/DOMStringList.h"
 #include "mozilla/dom/EventTarget.h"
-#include "mozilla/dom/HTMLButtonElement.h"
-#include "mozilla/dom/HTMLOptGroupElement.h"
-#include "mozilla/dom/HTMLSelectElement.h"
 #include "mozilla/dom/HTMLTableElement.h"
 #include "nsExceptionHandler.h"
 #include "nsIObserverService.h"
@@ -168,21 +165,17 @@ static bool SendCacheDomainRequestToAllContentProcesses(
  * RemoteAccessible cache.
  */
 static bool MustBeGenericAccessible(nsIContent* aContent) {
-  if (aContent->IsInNativeAnonymousSubtree()) {
+  if (aContent->IsInNativeAnonymousSubtree() || aContent->IsSVGElement()) {
     // We should not force create accs for anonymous content.
     // This is an issue for inputs, which have an intermediate
     // container with relevant overflow styling between the input
     // and its internal input content.
+    // We should also avoid this for SVG elements (ie. `<foreignobject>`s
+    // which have default overflow:hidden styling).
     return false;
   }
   nsIFrame* frame = aContent->GetPrimaryFrame();
   MOZ_ASSERT(frame);
-  if (aContent->IsSVGElement()) {
-    // We should avoid forcing Accessibles for overflow, etc. on SVG elements;
-    // e.g. `<foreignobject>`s which have default overflow:hidden styling.
-    // However, we still need Accessibles for transforms.
-    return aContent->HasChildren() && frame->IsTransformed();
-  }
   // If the frame has been transformed, and the content has any children, we
   // should create an Accessible so that we can account for the transform when
   // calculating the Accessible's bounds using the parent process cache.
@@ -513,12 +506,8 @@ nsAccessibilityService::ListenersChanged(nsIArray* aEventChanges) {
         }
         if (!acc && nsCoreUtils::HasClickListener(content)) {
           // Create an accessible for a inaccessible element having click event
-          // handler. An element that isn't rendered can't get one; frame
-          // construction will notify us if it becomes rendered later.
-          if (content->GetPrimaryFrame() ||
-              nsCoreUtils::CanCreateAccessibleWithoutFrame(content)) {
-            document->ContentInserted(content, content->GetNextSibling());
-          }
+          // handler.
+          document->ContentInserted(content, content->GetNextSibling());
         } else if (acc) {
           if ((acc->IsHTMLLink() && !acc->AsHTMLLink()->IsLinked()) ||
               (content->IsElement() &&
@@ -602,24 +591,7 @@ void nsAccessibilityService::NotifyOfPossibleBoundsChange(
     return;
   }
   if (IPCAccessibilityActive()) {
-    uint64_t domains = CacheDomain::Bounds;
-    if (aContent->IsSVGElement()) {
-      // For the root <svg> of a document, accessible is the DocAccessible. A
-      // DocAccessible's frame is not the <svg> frame, so use aContent's primary
-      // frame instead.
-      if (nsIFrame* frame = aContent->GetPrimaryFrame();
-          frame && (frame->IsTransformed() || frame->IsSVGOuterSVGFrame())) {
-        // The transform we cache for an SVG element can change even though its
-        // transform style didn't change. For a container, it is relative to
-        // the union of its children's rects, so it can change when its children
-        // move. For a child of an inner <svg>, layout includes the viewBox,
-        // size and position of the <svg> in its transform. The viewBox
-        // transform we cache for an outer <svg> depends on its size and its
-        // viewBox and preserveAspectRatio attributes.
-        domains |= CacheDomain::TransformMatrix;
-      }
-    }
-    document->QueueCacheUpdate(accessible, domains);
+    document->QueueCacheUpdate(accessible, CacheDomain::Bounds);
   }
   MOZ_ASSERT(!aContent->IsText() || accessible->IsTextLeaf(),
              "A DOM Text node should only ever have a TextLeafAccessible");
@@ -654,19 +626,15 @@ void nsAccessibilityService::NotifyOfComputedStyleChange(
     // process and can't be cached anyway.
     if (const nsIFrame* frame = aContent->GetPrimaryFrame()) {
       const auto& disp = *frame->StyleDisplay();
-      // MustBeGenericAccessible only forces an Accessible for transforms on
-      // SVG elements. Calling ContentInserted in other cases would just walk
-      // the subtree for nothing.
       if (disp.HasTransform(frame) ||
-          (!aContent->IsSVGElement() &&
-           (disp.mPosition == StylePositionProperty::Fixed ||
-            disp.mPosition == StylePositionProperty::Sticky ||
-            disp.IsScrollableOverflow()))) {
+          disp.mPosition == StylePositionProperty::Fixed ||
+          disp.mPosition == StylePositionProperty::Sticky ||
+          disp.IsScrollableOverflow()) {
         document->ContentInserted(aContent, aContent->GetNextSibling());
       }
     }
-  } else if (accessible) {
-    accessible->ComputedStyleChanged();
+  } else if (accessible && IPCAccessibilityActive()) {
+    accessible->MaybeQueueCacheUpdateForStyleChanges();
   }
 }
 
@@ -956,57 +924,13 @@ void nsAccessibilityService::ComboboxOptionMaybeChanged(
     return;
   }
 
-  nsIContent* child = nullptr;
   for (nsIContent* cur = aMutatingNode; cur; cur = cur->GetParent()) {
     if (cur->IsHTMLElement(nsGkAtoms::option)) {
       HTMLComboboxAccessible::SelectedOptionLabelMaybeChanged(document, cur);
-    } else if (auto* select = dom::HTMLSelectElement::FromNodeOrNull(cur)) {
-      dom::HTMLButtonElement* button = select->GetFirstButton();
-      if (child && button && button->AsContent() == child) {
-        // The contents of the button of a customizable select has changed,
-        // this means the computed text value has changed as well.
-        if (LocalAccessible* accessible = document->GetAccessible(cur)) {
-          document->FireDelayedEvent(
-              nsIAccessibleEvent::EVENT_TEXT_VALUE_CHANGE, accessible);
-        }
-      }
+    }
+    if (cur->IsHTMLElement(nsGkAtoms::select)) {
       break;
     }
-
-    child = cur;
-  }
-}
-
-void nsAccessibilityService::OptGroupLabelMaybeChanged(
-    PresShell* aPresShell, nsIContent* aMutatingNode) {
-  DocAccessible* document = GetDocAccessible(aPresShell);
-  if (!document) {
-    return;
-  }
-
-  for (nsIContent* cur = aMutatingNode;
-       cur && !cur->IsHTMLElement(nsGkAtoms::select); cur = cur->GetParent()) {
-    auto* group = dom::HTMLOptGroupElement::FromNodeOrNull(cur->GetParent());
-    if (!group) {
-      continue;
-    }
-    // Only a first element child legend, or an element displacing one, can
-    // affect the group label.
-    if (group->GetFirstElementChild() != cur) {
-      return;
-    }
-    if (!cur->IsHTMLElement(nsGkAtoms::legend)) {
-      dom::Element* next = cur->GetNextElementSibling();
-      if (cur != aMutatingNode || !next ||
-          !next->IsHTMLElement(nsGkAtoms::legend)) {
-        return;
-      }
-    }
-    if (LocalAccessible* accessible = document->GetAccessible(group)) {
-      document->FireDelayedEvent(nsIAccessibleEvent::EVENT_NAME_CHANGE,
-                                 accessible);
-    }
-    return;
   }
 }
 
@@ -1869,10 +1793,6 @@ void nsAccessibilityService::Shutdown() {
     observerService->RemoveObserver(this, NS_XPCOM_SHUTDOWN_OBSERVER_ID);
   }
 
-  nsCOMPtr<nsIEventListenerService> eventListenerService =
-      do_GetService("@mozilla.org/eventlistenerservice;1");
-  eventListenerService->RemoveListenerChangeListener(this);
-
   // Stop accessible document loader.
   DocManager::Shutdown();
 
@@ -1925,6 +1845,9 @@ nsAccessibilityService::CreateAccessibleByFrameType(nsIFrame* aFrame,
       break;
     case eHTMLCheckboxType:
       newAcc = MakeRefPtr<CheckboxAccessible>(aContent, document);
+      break;
+    case eHTMLComboboxType:
+      newAcc = MakeRefPtr<HTMLComboboxAccessible>(aContent, document);
       break;
     case eHTMLFileInputType:
       newAcc = MakeRefPtr<HTMLFileInputAccessible>(aContent, document);

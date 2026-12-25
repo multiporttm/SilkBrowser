@@ -77,11 +77,10 @@ pub(crate) use self::{
     clear::clear_texture,
     encoder::EncodingState,
     memory_init::CommandBufferTextureMemoryActions,
-    ray_tracing_pass::max_trace_rays_dimensions,
     render::{get_dst_stride_of_indirect_args, get_src_stride_of_indirect_args, VertexState},
     transfer::{
-        validate_linear_texture_data, validate_texture_buffer_copy,
-        validate_texture_copy_dst_format, validate_texture_copy_range, CopyRange,
+        extract_texture_selector, validate_linear_texture_data, validate_texture_buffer_copy,
+        validate_texture_copy_dst_format, validate_texture_copy_range,
     },
 };
 
@@ -2095,8 +2094,8 @@ pub enum PassErrorScope {
     PopDebugGroup,
     #[error("In a insert_debug_marker command")]
     InsertDebugMarker,
-    #[error("In a trace rays command, indirect:{indirect}")]
-    TraceRays { indirect: bool },
+    #[error("In a trace rays command")]
+    TraceRays,
 }
 
 /// Variant of `EncoderStateError` that includes the pass scope.

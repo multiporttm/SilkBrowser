@@ -42,7 +42,7 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/Sprintf.h"
 
-#include <cstdint>
+#include <stdint.h>
 
 #include "jit/CompactBuffer.h"
 #include "jit/JitCode.h"
@@ -116,8 +116,8 @@ using Buffer = js::jit::AssemblerBufferWithConstantPools<
     Instruction, Assembler,
     js::jit::AssemblerBufferSettings{
         .instSize = kInstrSize,
-        // Guard around veneer branches uses 'jal + nop'.
-        .guardSize = 2,
+        // Guard around veneer branches uses a single 'jal' instruction.
+        .guardSize = 1,
         // Constant pools not used, so no header needed.
         .headerSize = 0,
         // Veneer branches use an 'auipc + jalr' instruction pair.
@@ -239,10 +239,6 @@ class Assembler : public AssemblerShared,
 
   void flush() { m_buffer.flushPool(); }
   void flushBuffer() { m_buffer.flushPool(); }
-
-  // Like flushBuffer(), but only give veneers to the branches about to go out
-  // of range. There is no constant pool, so this may emit nothing at all.
-  void flushBufferIfDue() { m_buffer.flushPool(0); }
 
   void enterNoPool(size_t maxInst, size_t maxNewDeadlines = 0) {
     m_buffer.enterNoPool(maxInst, maxNewDeadlines);
@@ -413,19 +409,24 @@ class Assembler : public AssemblerShared,
 
   static void PatchWrite_NearCall(CodeLocationLabel start,
                                   CodeLocationLabel toCall) {
-    // See also ma_call.
-    static_assert(MaxCodeBytesPerProcess <= (UINT64_C(1) << 31) - 2048,
-                  "All JIT code must be within reach of auipc and jalr");
-    Instruction* const inst0 = Instruction::At(start.raw());
-    Instruction* const inst1 = Instruction::At(start.raw() + kInstrSize);
-    const int64_t offset = toCall.raw() - start.raw();
-    MOZ_ASSERT(is_intn(offset, 32));
-    const auto [high20, low12] = ToHigh20Low12(static_cast<int32_t>(offset));
-    inst0->SetUFormat(RO_AUIPC, SavedScratchRegister.code(), high20);
-    inst1->SetIFormat(RO_JALR, ra.code(), SavedScratchRegister.code(), low12);
+    Instruction* inst = Instruction::At(start.raw());
+    uint8_t* dest = toCall.raw();
+
+    // Overwrite whatever instruction used to be here with a call.
+    // Always use long jump for two reasons:
+    // - Jump has to be the same size because of PatchWrite_NearCallSize.
+    // - Return address has to be at the end of replaced block.
+    // Short jump wouldn't be more efficient.
+
+    // WriteLiPtrInstructions writes 6 instructions to load an address.
+    Assembler::WriteLiPtrInstructions(inst, SavedScratchRegister,
+                                      uintptr_t(dest));
+
+    Instruction* jalr = (inst + 6 * kInstrSize);
+    jalr->SetIFormat(RO_JALR, ra.code(), SavedScratchRegister.code(), 0);
   }
 
-  static uint32_t PatchWrite_NearCallSize() { return 2 * kInstrSize; }
+  static uint32_t PatchWrite_NearCallSize() { return 7 * kInstrSize; }
 
   static void TraceJumpRelocations(JSTracer* trc, JitCode* code,
                                    CompactBufferReader& reader);
@@ -528,16 +529,6 @@ class Assembler : public AssemblerShared,
     return imm == (imm << 16) >> 16;
   }
 
-  // Loads a sign-extended 39-bit immediate using 4 instructions, so that it can
-  // be modified later to any other such immediate. Only usable for pointers
-  // when the address space is no wider than 39 bits, see
-  // RVFlags::HasSmallAddressSpace.
-  BufferOffset li_ptr_short(Register rd, int64_t imm);
-
-  static constexpr bool IsShortLiPtrImmediate(int64_t imm) {
-    return imm == (imm << 25) >> 25;
-  }
-
   void SignExtendByte(Register rd, Register rs) {
     if (HasZbbExtension()) {
       sext_b(rd, rs);
@@ -576,14 +567,12 @@ class Assembler : public AssemblerShared,
   }
 
  protected:
-  // Load the value from the li_ptr or li_ptr_short instruction sequence
-  // starting at |instr|.
+  // Load the value from the six instruction sequence starting at |instr|.
   //
   // Also see Assembler::li_ptr.
   static uintptr_t LoadLiPtrInstructions(Instruction* instr);
 
-  // Updates the li_ptr or li_ptr_short instruction sequence to load |value|
-  // into a register.
+  // Updates the six instruction sequence to load |value| into a register.
   //
   // Also see Assembler::li_ptr.
   static void UpdateLiPtrInstructions(Instruction* instr, uintptr_t value);

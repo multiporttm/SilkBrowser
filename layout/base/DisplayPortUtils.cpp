@@ -1369,10 +1369,11 @@ static bool CheckForStickyAndAxes(nsIFrame* aFrame, PhysicalAxes aAxes,
   return CheckAxes(ssc->ScrollContainer(), aAxes);
 }
 
-static bool ShouldAsyncScrollWithAnchorNotCached(
-    nsIFrame* aFrame, nsIFrame* aAnchor,
-    AnchorPositioningUtils::AsyncScrollsWithAnchorCache& aCache,
-    PhysicalAxes aAxes, bool* aReportToDoc) {
+static bool ShouldAsyncScrollWithAnchorNotCached(nsIFrame* aFrame,
+                                                 nsIFrame* aAnchor,
+                                                 nsDisplayListBuilder* aBuilder,
+                                                 PhysicalAxes aAxes,
+                                                 bool* aReportToDoc) {
   // This has the same basic structure as GetASRAncestorFrame and
   // OneStepInASRChain. They should all be kept in sync.
   if (aFrame->IsMenuPopupFrame()) {
@@ -1415,7 +1416,7 @@ static bool ShouldAsyncScrollWithAnchorNotCached(
 
     nsIFrame* anchor = nullptr;
     while ((anchor = AnchorPositioningUtils::GetAnchorThatFrameScrollsWith(
-                frame, aCache))) {
+                frame, aBuilder))) {
       MOZ_ASSERT(nsLayoutUtils::IsProperAncestorFrameConsideringContinuations(
           limitAncestor, anchor));
       frame = anchor;
@@ -1439,8 +1440,7 @@ static bool ShouldAsyncScrollWithAnchorNotCached(
 }
 
 bool DisplayPortUtils::ShouldAsyncScrollWithAnchor(
-    nsIFrame* aFrame, nsIFrame* aAnchor,
-    AnchorPositioningUtils::AsyncScrollsWithAnchorCache& aCache,
+    nsIFrame* aFrame, nsIFrame* aAnchor, nsDisplayListBuilder* aBuilder,
     PhysicalAxes aAxes) {
   // Note that this does not recurse because we are passing aBuilder = nullptr,
   // but we have to skip the asserts related to aBuilder.
@@ -1448,6 +1448,7 @@ bool DisplayPortUtils::ShouldAsyncScrollWithAnchor(
              AnchorPositioningUtils::GetAnchorThatFrameScrollsWith(
                  aFrame, /* aBuilder */ nullptr, /* aSkipAsserts */ true));
   MOZ_ASSERT(aFrame->IsAbsolutelyPositioned());
+  MOZ_ASSERT(aBuilder->IsPaintingToWindow());
   MOZ_ASSERT(!aAxes.isEmpty());
 
   // ShouldAsyncScrollWithAnchorNotCached can call recursively and modify
@@ -1455,14 +1456,15 @@ bool DisplayPortUtils::ShouldAsyncScrollWithAnchor(
   // entry in the hashtable during a call to
   // ShouldAsyncScrollWithAnchorNotCached. Unfortunately this means that we have
   // to do two hashtable lookups if the frame is not present in the hashtable.
-  if (auto entry = aCache.Lookup(aFrame)) {
+  if (auto entry = aBuilder->AsyncScrollsWithAnchorHashmap().Lookup(aFrame)) {
     return *entry;
   }
   bool reportToDoc = false;
   bool shouldAsyncScrollWithAnchor = ShouldAsyncScrollWithAnchorNotCached(
-      aFrame, aAnchor, aCache, aAxes, &reportToDoc);
+      aFrame, aAnchor, aBuilder, aAxes, &reportToDoc);
   {
-    bool& entry = aCache.LookupOrInsert(aFrame);
+    bool& entry =
+        aBuilder->AsyncScrollsWithAnchorHashmap().LookupOrInsert(aFrame);
     entry = shouldAsyncScrollWithAnchor;
   }
   if (reportToDoc) {

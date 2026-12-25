@@ -8,19 +8,9 @@ plugins {
 import groovy.json.JsonOutput
 import org.mozilla.conventions.WriteRuntimeDependencies
 
-configurations {
-    geckoAnnotationProcessors {
-        canBeConsumed = false
-        canBeResolved = true
-        attributes {
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
-        }
-    }
-}
-
-dependencies {
-    geckoAnnotationProcessors project(':annotations')
-}
+// The SDK binding generation tasks depend on the JAR creation task of the
+// :annotations project.
+evaluationDependsOn(':annotations')
 
 android {
     buildToolsVersion = project.ext.buildToolsVersion
@@ -90,6 +80,12 @@ android {
         buildConfigField 'boolean', 'MOZILLA_OFFICIAL', mozconfig.substs.MOZILLA_OFFICIAL ? 'true' : 'false';
     }
 
+    lint {
+        abortOnError = false
+        warningsAsErrors = true
+        lintConfig = file("lint.xml")
+    }
+
     sourceSets {
         main {
             java {
@@ -99,6 +95,7 @@ android {
                     exclude 'org/mozilla/gecko/media/GeckoHlsRendererBase.java'
                     exclude 'org/mozilla/gecko/media/GeckoHlsVideoRenderer.java'
                     exclude 'org/mozilla/gecko/media/HttpChannelDataSource.java'
+                    exclude 'org/mozilla/gecko/media/Utils.java'
                 }
 
                 if (mozconfig.substs.MOZ_WEBRTC) {
@@ -106,7 +103,6 @@ android {
                     srcDir "${topsrcdir}/third_party/libwebrtc/sdk/android/api"
                     srcDir "${topsrcdir}/third_party/libwebrtc/sdk/android/src"
                     srcDir "${topsrcdir}/third_party/libwebrtc/rtc_base/java"
-                    srcDir "${topsrcdir}/third_party/jni_zero/java/src"
                 }
 
                 srcDir "${topobjdir}/mobile/android/geckoview/src/main/java"
@@ -378,7 +374,7 @@ afterEvaluate {
     }
 }
 
-version = versionNumber
+version = getVersionNumber()
 println("GeckoView version = " + version)
 group = 'org.mozilla.geckoview'
 
@@ -428,14 +424,14 @@ afterEvaluate {
             }
 
             scm {
-                if (project.mozconfig.substs.MOZ_INCLUDE_SOURCE_INFO) {
+                if (gradle.mozconfig.substs.MOZ_INCLUDE_SOURCE_INFO) {
                     // URL is like "https://hg.mozilla.org/mozilla-central/rev/1e64b8a0c546a49459d404aaf930d5b1f621246a"
                     // or "https://github.com/mozilla-firefox/firefox/commit/1e64b8a0c546a49459d404aaf930d5b1f621246a".
-                    def sourceRepo = project.mozconfig.source_repo.MOZ_SOURCE_REPO
+                    def sourceRepo = gradle.mozconfig.source_repo.MOZ_SOURCE_REPO
                     def scmProvider = sourceRepo?.contains('hg.mozilla.org') ? 'hg' : 'git'
                     connection = "scm:${scmProvider}:${sourceRepo}"
-                    url = project.mozconfig.source_repo.MOZ_SOURCE_URL
-                    tag = project.mozconfig.source_repo.MOZ_SOURCE_STAMP
+                    url = gradle.mozconfig.source_repo.MOZ_SOURCE_URL
+                    tag = gradle.mozconfig.source_repo.MOZ_SOURCE_STAMP
                 } else {
                     // Default to the main Firefox repository.
                     connection = 'scm:git:https://github.com/mozilla-firefox/firefox/'
@@ -497,7 +493,9 @@ def generateSdkBindingsArgsProvider = project.provider { project.hasProperty('ge
 // be somewhere where the Android plugin is available so that we can fish the
 // path to "android.jar".
 tasks.register("generateSDKBindings", JavaExec) {
-    classpath configurations.geckoAnnotationProcessors
+    classpath project(':annotations').jar.archiveFile
+    classpath project(':annotations').compileJava.classpath
+    classpath project(':annotations').sourceSets.main.runtimeClasspath
 
     mainClass = 'org.mozilla.gecko.annotationProcessors.SDKProcessor'
 
@@ -530,7 +528,8 @@ tasks.register("generateSDKBindings", JavaExec) {
 
     outputs.dir("${topobjdir}/widget/android/bindings")
 
-    dependsOn ":verifyGleanVersion"
+    dependsOn project(':annotations').jar
+    dependsOn rootProject.verifyGleanVersion
 }
 
 // The published variant is the one the AAR brings into an application.

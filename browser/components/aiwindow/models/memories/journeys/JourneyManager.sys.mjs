@@ -18,21 +18,15 @@ const JOURNEY_GENERATION_RETRY_DELAY_MS = 12_000;
 const MAX_NUM_MEMORIES_FOR_JOURNEY_GENERATION = 6;
 // Max number of URLs to include per memory in journey prompts and suggestions.
 export const MAX_NUM_URLS_PER_MEMORY = 10;
-// Max number of follow-up queries kept per journey.
-export const MAX_NUM_FOLLOWUPS_PER_JOURNEY = 12;
 
 // Max number of messages to include per conversation in journey prompts.
 export const MAX_MESSAGES_PER_CONVERSATION_FOR_JOURNEY_PROMPT = 3;
 
-// Preview tabs by memory ID as last shown on New Tab.
-const _previewTabsCache = new Map();
-
 let _savedLoadPromptDescriptor = null;
 let _savedGetConversationsByIdDescriptor = null;
 
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
@@ -80,28 +74,14 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/ChatEnums.sys.mjs",
   JourneyStore:
     "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyStore.sys.mjs",
-  isAllowedURLProtocol:
-    "moz-src:///browser/components/aiwindow/models/SecurityProperties.sys.mjs",
-  PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
-  console: () =>
-    console.createInstance({
-      logModule: "JourneyManager",
-      maxLogLevelPref: "browser.smartwindow.memories.logLevel",
-    }),
 });
 
-/**
- * @param {Array<{memory: object, urls: Array<object>}>} entries - Memories
- *   with their preview tabs.
- */
-function cachePreviewTabs(entries) {
-  for (const { memory, urls } of entries) {
-    _previewTabsCache.set(
-      memory.id,
-      urls.map(({ url, title }) => ({ url, title }))
-    );
-  }
-}
+ChromeUtils.defineLazyGetter(lazy, "console", () =>
+  console.createInstance({
+    logModule: "JourneyManager",
+    maxLogLevelPref: "browser.smartwindow.memories.logLevel",
+  })
+);
 
 /** Provides suggestions and conversations for resuming journeys. */
 export const JourneyManager = {
@@ -151,15 +131,6 @@ export const JourneyManager = {
   },
 
   /**
-   * @param {string} memoryId
-   * @returns {boolean} Whether the stored journey is suppressed.
-   */
-  isStoredJourneySuppressed(memoryId) {
-    const journey = lazy.JourneyStore.getIfLoaded(memoryId);
-    return !!journey && this.isJourneySuppressed(journey);
-  },
-
-  /**
    * Generates and persists journey metadata for each eligible memory.
    * Input memories with corresponding journey metadata in the store are skipped.
    * At most maxMemories of the most recent eligible memories are processed per run.
@@ -172,7 +143,7 @@ export const JourneyManager = {
    * @param {number} [options.maxBatchAttempts] - Maximum inference attempts per batch.
    * @param {number} [options.retryDelayMs] - Delay between retryable inference attempts.
    * @param {JourneysGenerationRunStats} [options.stats] - Stats object to record telemetry information.
-   * @returns {Promise<Array<{memoryId: string, headline: string, status: string, followups: string[]}>>}
+   * @returns {Promise<Array<{memoryId: string, headline: string, status: string}>>}
    *   Generated journeys that were persisted.
    */
   async generateAndPersistJourneys(
@@ -259,17 +230,10 @@ export const JourneyManager = {
 
       for (const journey of metadata) {
         stats.save_new ??= 0;
-        stats.journeys_with_followups ??= 0;
         const { saved, error } = await this._tryPersistJourney(journey);
         if (saved) {
           persisted.push(journey);
           stats.save_new++;
-          if (journey.followups?.length) {
-            stats.journeys_with_followups++;
-          }
-          cachePreviewTabs(
-            inputs.filter(({ memory }) => memory.id === journey.memoryId)
-          );
         } else {
           lastSaveError = error;
         }
@@ -361,7 +325,7 @@ export const JourneyManager = {
    * @param {Set<string>} [options.excludeIds] - Journey (memory) IDs to exclude.
    * @param {number} [options.limit] - Maximum suggestions to return.
    * @returns {Promise<Array<object>>} Array of objects containing memory and
-   *   content with headline, status, previewTabs, and followups, plus telemetryData with
+   *   content with headline, status, and previewTabs, plus telemetryData with
    *   raw lastVisitDate (ms), memoryCreatedAt (ms), memoryStrength, and
    *   componentSummaryCount
    */
@@ -369,28 +333,40 @@ export const JourneyManager = {
     excludeIds = new Set(),
     limit = MAX_NUM_JOURNEY_SUGGESTIONS,
   } = {}) {
+    if (!this._isJourneyLocaleSupported()) {
+      return [];
+    }
+
     try {
-      const stored = await this._getStoredJourneys(excludeIds, limit * 2);
       const journeysByMemoryId = new Map(
-        stored.map(({ memory, journey }) => [memory.id, journey])
+        (await lazy.JourneyStore.getAll())
+          .filter(journey => !this.isJourneySuppressed(journey))
+          .map(journey => [journey.memory_id, journey])
       );
-      const entries = await this._attachUrlsToMemories(
-        stored.map(({ memory }) => memory)
+      if (!journeysByMemoryId.size) {
+        return [];
+      }
+
+      const memories = this._selectTopJourneyMemories(
+        this._getJourneyTypeMemories(
+          await lazy.MemoriesManager.getAllMemories({
+            includeSoftDeleted: false,
+          }),
+          excludeIds
+        ).filter(memory => journeysByMemoryId.has(memory.id)),
+        limit * 2
       );
-      cachePreviewTabs(entries);
-      return entries
+
+      return (await this._attachUrlsToMemories(memories))
         .filter(({ urls }) => !!urls.length)
         .map(({ memory, urls }) => {
-          const { headline, status, followups } = journeysByMemoryId.get(
-            memory.id
-          );
+          const { headline, status } = journeysByMemoryId.get(memory.id);
           return {
             memory,
             content: {
               headline,
               status,
               previewTabs: urls.map(({ url, title }) => ({ url, title })),
-              followups: followups ?? [],
             },
             telemetryData: {
               // Places stores visit dates in microseconds.
@@ -406,80 +382,6 @@ export const JourneyManager = {
       lazy.console.warn("Journey suggestions failed:", e);
       return [];
     }
-  },
-
-  /**
-   * @param {Array<string>} urls
-   * @param {object} [options]
-   * @param {Set<string>} [options.excludeIds] - Journey IDs to exclude.
-   * @returns {Promise<object|null>} The newest journey with one of the pages
-   *   as a preview tab.
-   */
-  async matchJourneyForUrls(urls, { excludeIds = new Set() } = {}) {
-    const specs = new Set(
-      urls
-        .filter(url => lazy.isAllowedURLProtocol(url))
-        .map(url => Services.io.newURI(url).specIgnoringRef)
-    );
-    if (!specs.size) {
-      return null;
-    }
-    const isPage = ({ url }) =>
-      specs.has(Services.io.newURI(url).specIgnoringRef);
-    const stored = await this._getStoredJourneys(excludeIds);
-    for (const { memory, journey } of stored) {
-      const tabs = _previewTabsCache.get(memory.id);
-      if (!tabs?.some(isPage)) {
-        continue;
-      }
-      const places = await Promise.all(
-        tabs.map(({ url }) => lazy.PlacesUtils.history.fetch(url))
-      );
-      const previewTabs = tabs.filter((_tab, index) => places[index]);
-      if (previewTabs.some(isPage)) {
-        const { headline, status, followups } = journey;
-        return {
-          memory,
-          content: {
-            headline,
-            status,
-            previewTabs,
-            followups: followups ?? [],
-          },
-        };
-      }
-    }
-    return null;
-  },
-
-  /**
-   * @param {Set<string>} [excludeIds] - Journey IDs to exclude
-   * @param {number} [count] - Most recent journeys to keep, all by default.
-   * @returns {Promise<Array<{memory: object, journey: JourneyMetadata}>>}
-   *   Eligible stored journeys, most recent first.
-   */
-  async _getStoredJourneys(excludeIds = new Set(), count = Infinity) {
-    if (!this._isJourneyLocaleSupported()) {
-      return [];
-    }
-
-    const journeysByMemoryId = new Map(
-      (await lazy.JourneyStore.getAll())
-        .filter(journey => !this.isJourneySuppressed(journey))
-        .map(journey => [journey.memory_id, journey])
-    );
-    if (!journeysByMemoryId.size) {
-      return [];
-    }
-
-    const memories = this._getJourneyTypeMemories(
-      await lazy.MemoriesManager.getAllMemories({ includeSoftDeleted: false }),
-      excludeIds
-    ).filter(memory => journeysByMemoryId.has(memory.id));
-    return this._selectTopJourneyMemories(memories, count).map(memory => ({
-      memory,
-      journey: journeysByMemoryId.get(memory.id),
-    }));
   },
 
   /**
@@ -533,14 +435,12 @@ export const JourneyManager = {
    * @param {string} [conversationId] - Id to reuse for the new conversation, so
    *   telemetry keeps the chat_id of the conversation the pill was clicked in.
    *   A new id is generated when omitted.
-   * @param {?URL} [pageUrl] - Page the journey is resumed from.
    * @returns {Promise<ChatConversation|null>} ChatConversation instance initialized
    *   with the journey context, or null for invalid suggestion inputs
    */
   async constructConversationToResumeJourney(
     journeySuggestion,
-    conversationId,
-    pageUrl = null
+    conversationId
   ) {
     if (
       !journeySuggestion ||
@@ -609,7 +509,7 @@ export const JourneyManager = {
 
     const userMessage = conversation.addUserMessage(
       journeySuggestion.content.headline,
-      pageUrl,
+      null,
       undefined,
       {
         resumeActivityContext: journeyContext,
@@ -863,10 +763,8 @@ export const JourneyManager = {
   /**
    * Formats input context (memory summaries, browsing history, and past chats) and makes request for journey metadata inference.
    *
-   * Follow-ups are empty when the prompt doesn't produce them.
-   *
    * @param {Array<{memory: object, urls: Array<object>, chats: Array<object>}>} entries - Resolved journey inputs.
-   * @returns {Promise<Array<{memoryId: string, headline: string, status: string, followups: string[]}>>}
+   * @returns {Promise<Array<{memoryId: string, headline: string, status: string}>>}
    * @throws {Error} If prompt preparation or inference fails.
    */
   async _generateJourneyMetadata(entries) {
@@ -930,7 +828,6 @@ export const JourneyManager = {
         memoryId: memory.id,
         headline: journey.headline.trim().replace(/[.!?;:,]+$/, ""),
         status: journey.status.trim().replace(/[.!?;:,]+$/, ""),
-        followups: this._cleanFollowups(journey.followups),
       };
     });
     return journeyMetadata.filter(
@@ -938,26 +835,8 @@ export const JourneyManager = {
     );
   },
 
-  /**
-   * Normalizes model follow-ups into values JourneyStore accepts.
-   *
-   * @param {*} raw - Model output for one journey's followups field.
-   * @returns {string[]} At most MAX_NUM_FOLLOWUPS_PER_JOURNEY trimmed,
-   *   deduplicated, nonblank strings; empty when raw is not an array.
-   */
-  _cleanFollowups(raw) {
-    if (!Array.isArray(raw)) {
-      return [];
-    }
-    const cleaned = raw
-      .filter(item => typeof item === "string")
-      .map(item => item.trim().replace(/[.!;:,]+$/, ""))
-      .filter(Boolean);
-    return [...new Set(cleaned)].slice(0, MAX_NUM_FOLLOWUPS_PER_JOURNEY);
-  },
-
   _isJourneyLocaleSupported() {
-    const appLocale = Services.locale.appLocale.toLowerCase();
+    const appLocale = Services.locale.appLocaleAsBCP47.toLowerCase();
     return JOURNEY_SUPPORTED_LOCALES.some(
       locale => appLocale === locale || appLocale.startsWith(`${locale}-`)
     );

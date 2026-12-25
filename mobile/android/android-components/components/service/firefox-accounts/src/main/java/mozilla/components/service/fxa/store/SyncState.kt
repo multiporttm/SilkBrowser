@@ -9,7 +9,6 @@ import mozilla.components.concept.sync.ConstellationState
 import mozilla.components.concept.sync.Profile
 import mozilla.components.lib.state.State
 import mozilla.components.service.fxa.manager.AccountState
-import mozilla.components.service.fxa.sync.SyncConnectionState
 import mozilla.components.service.fxa.sync.WorkManagerSyncManager
 
 /**
@@ -25,7 +24,6 @@ data class SyncState(
     val account: Account? = null,
     val accountState: AccountState = AccountState.Unknown,
     val constellationState: ConstellationState? = null,
-    val syncConnectionState: SyncConnectionState = SyncConnectionState.Uninitialized,
 ) : State
 
 /**

@@ -97,10 +97,6 @@ if CONFIG["MOZ_PLACES"]:
         "TaggingService.sys.mjs",
     ]
 
-    MOZ_SRC_FILES += [
-        "PlacesPageLanguage.sys.mjs",
-    ]
-
     XPCOM_MANIFESTS += [
         "components.conf",
     ]

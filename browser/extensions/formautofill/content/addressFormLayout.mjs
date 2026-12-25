@@ -5,8 +5,7 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   FormAutofill: "resource://autofill/FormAutofill.sys.mjs",
-  FormAutofillUtils:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs",
+  FormAutofillUtils: "resource://gre/modules/shared/FormAutofillUtils.sys.mjs",
 });
 
 // Defines template descriptors for generating elements in convertLayoutToUI.

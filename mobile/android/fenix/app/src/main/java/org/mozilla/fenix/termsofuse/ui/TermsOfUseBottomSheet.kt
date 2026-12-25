@@ -19,6 +19,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,7 +39,6 @@ import mozilla.components.compose.base.LinkTextState
 import mozilla.components.compose.base.button.FilledButton
 import mozilla.components.compose.base.button.OutlinedButton
 import org.mozilla.fenix.R
-import org.mozilla.fenix.compose.rememberModalSheetState
 import org.mozilla.fenix.termsofuse.experimentation.TermsOfUsePromptContent
 import org.mozilla.fenix.termsofuse.experimentation.getTreatmentA
 import org.mozilla.fenix.termsofuse.experimentation.getTreatmentB
@@ -72,7 +72,7 @@ fun TermsOfUseBottomSheet(
     onTermsOfUseClicked: () -> Unit,
     onPrivacyNoticeClicked: () -> Unit,
 ) {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
         sheetState.show()
@@ -146,13 +146,9 @@ private fun BottomSheetContent(
     val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
 
-    Column(
-        modifier =
-            Modifier.verticalScroll(scrollState)
-                .padding(start = 36.dp, end = 36.dp, bottom = FirefoxTheme.layout.space.static400)
-    ) {
+    Column(modifier = Modifier.verticalScroll(scrollState).padding(start = 36.dp, end = 36.dp, bottom = 32.dp)) {
         if (!showDragHandle) {
-            Spacer(Modifier.size(FirefoxTheme.layout.space.static200))
+            Spacer(Modifier.size(16.dp))
         }
 
         Image(
@@ -251,7 +247,7 @@ private fun TermsOfUseContent(
 @PreviewLightDark
 @Composable
 private fun TermsOfUseBottomSheetMobilePortraitPreviewTreatmentA() {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme {
         BottomSheet(
@@ -266,7 +262,7 @@ private fun TermsOfUseBottomSheetMobilePortraitPreviewTreatmentA() {
 @PreviewLightDark
 @Composable
 private fun TermsOfUseBottomSheetMobilePortraitPreviewTreatmentB() {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme {
         BottomSheet(
@@ -281,7 +277,7 @@ private fun TermsOfUseBottomSheetMobilePortraitPreviewTreatmentB() {
 @PreviewLightDark
 @Composable
 private fun TermsOfUseBottomSheetMobilePortraitPreviewTreatmentC() {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme {
         BottomSheet(
@@ -296,7 +292,7 @@ private fun TermsOfUseBottomSheetMobilePortraitPreviewTreatmentC() {
 @PreviewLightDark
 @Composable
 private fun TermsOfUseBottomSheetMobilePortraitNoHandlePreview() {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme {
         BottomSheet(
@@ -316,7 +312,7 @@ private fun TermsOfUseBottomSheetMobilePortraitNoHandlePreview() {
 )
 @Composable
 private fun TermsOfUseBottomSheetMobileLandscapePreview() {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme {
         BottomSheet(
@@ -336,7 +332,7 @@ private fun TermsOfUseBottomSheetMobileLandscapePreview() {
 )
 @Composable
 private fun TermsOfUseBottomSheetTabletPortraitPreview() {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme {
         BottomSheet(
@@ -352,7 +348,7 @@ private fun TermsOfUseBottomSheetTabletPortraitPreview() {
 @Preview(name = "Tablet - Landscape", device = TABLET, showSystemUi = true)
 @Composable
 private fun TermsOfUseBottomSheetTabletLandscapePreview() {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme {
         BottomSheet(

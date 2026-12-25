@@ -378,7 +378,7 @@ add_task(async function run_test() {
       "Should be getting an OCSP request only when expected"
     );
   });
-  startHttpServerOnOCSPPort(fakeOCSPResponder);
+  fakeOCSPResponder.start(8888);
 
   await asyncStartTLSTestServer("OCSPStaplingServer", "ocsp_certs", true);
   await run_ocsp_tests();

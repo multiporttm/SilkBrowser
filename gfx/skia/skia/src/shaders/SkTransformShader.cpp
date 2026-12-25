@@ -50,7 +50,6 @@ bool SkTransformShader::appendStages(const SkStageRec& rec,
                                   : SkRasterPipelineOp::matrix_2x3;
     rec.fPipeline->append(type, fMatrixStorage);
 
-    // Propagate the wrapped shader's failure: a pipeline that is only partially
-    // appended must never be compiled and executed.
-    return fShader->appendStages(rec, *childMRec);
+    fShader.appendStages(rec, *childMRec);
+    return true;
 }

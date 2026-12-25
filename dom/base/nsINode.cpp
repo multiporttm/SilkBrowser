@@ -58,7 +58,6 @@
 #include "mozilla/dom/HTMLDetailsElement.h"
 #include "mozilla/dom/HTMLDialogElement.h"
 #include "mozilla/dom/HTMLImageElement.h"
-#include "mozilla/dom/HTMLInputElement.h"
 #include "mozilla/dom/HTMLMediaElement.h"
 #include "mozilla/dom/HTMLSelectElement.h"
 #include "mozilla/dom/HTMLTemplateElement.h"
@@ -318,13 +317,17 @@ void nsINode::nsSlots::Traverse(nsCycleCollectionTraversalCallback& cb) {
   cb.NoteXPCOMChild(mChildNodes);
   for (auto& object : mBoundObjects) {
     NS_CYCLE_COLLECTION_NOTE_EDGE_NAME(cb, "mSlots->mBoundObjects[i]");
-    cb.NoteXPCOMChild(object);
+    cb.NoteXPCOMChild(object.mObject);
   }
 }
 
-static void ClearBoundObjects(nsINode::nsSlots& aSlots) {
-  // Releasing an object might end up touching the list again.
+static void ClearBoundObjects(nsINode::nsSlots& aSlots, nsINode& aNode) {
   auto objects = std::move(aSlots.mBoundObjects);
+  for (auto& object : objects) {
+    if (object.mDtor) {
+      object.mDtor(object.mObject, &aNode);
+    }
+  }
   MOZ_ASSERT(aSlots.mBoundObjects.IsEmpty());
 }
 
@@ -334,7 +337,7 @@ void nsINode::nsSlots::Unlink(nsINode& aNode) {
     ImplCycleCollectionUnlink(mChildNodes);
   }
   ClearWeakReference();
-  ClearBoundObjects(*this);
+  ClearBoundObjects(*this, aNode);
 }
 
 //----------------------------------------------------------------------
@@ -350,7 +353,7 @@ nsINode::nsINode(already_AddRefed<mozilla::dom::NodeInfo> aNodeInfo)
       ,
       mChildCount(0),
       mPreviousOrLastSibling(nullptr),
-      mSubtreeRootAndObserverBits(reinterpret_cast<uintptr_t>(this)) {
+      mSubtreeRoot(this) {
   SetIsOnMainThread();
 }
 #endif
@@ -591,11 +594,6 @@ nsClassHashtable<nsPtrHashKey<const nsINode>, ChildIndexCache::Entry>
 const nsINode* ChildIndexCache::sLastAccessedParent = nullptr;
 const nsINode* nsINode::sObserverChainStart = nullptr;
 nsINode* nsINode::sObserverChainSkipTo = nullptr;
-uint32_t nsINode::sMutationObserverCallbackBitsGeneration = 0;
-uint64_t nsINode::sChildListGeneration = 0;
-
-static_assert(alignof(nsINode) > NODE_OBSERVER_BITS_MASK,
-              "mSubtreeRootAndObserverBits needs free low bits");
 ChildIndexCache::Entry* ChildIndexCache::sLastAccessedEntry = nullptr;
 
 nsINode::~nsINode() {
@@ -606,7 +604,7 @@ nsINode::~nsINode() {
              "ChildIndexCache still memoizing a node being destroyed?");
   MOZ_ASSERT(mSlotsOrListenerManager == kListenerManagerBit,
              "LastRelease was not called?");
-  MOZ_ASSERT(SubtreeRootPointer() == this, "Didn't restore state properly?");
+  MOZ_ASSERT(mSubtreeRoot == this, "Didn't restore state properly?");
 }
 
 #ifdef MOZ_DIAGNOSTIC_ASSERT_ENABLED
@@ -833,10 +831,8 @@ class IsItemInRangeComparator {
   Maybe<ConstRawRangeBoundary> mEndRef;
 };
 
-bool nsINode::IsSelected(
-    const uint32_t aStartOffset, const uint32_t aEndOffset,
-    SelectionNodeCache* aCache,
-    FunctionRef<bool(const Selection&)> aSelectionFilter) const {
+bool nsINode::IsSelected(const uint32_t aStartOffset, const uint32_t aEndOffset,
+                         SelectionNodeCache* aCache) const {
   MOZ_ASSERT(aStartOffset <= aEndOffset);
   MOZ_ASSERT(aStartOffset <= Length());
   MOZ_ASSERT(aEndOffset <= Length());
@@ -856,32 +852,27 @@ bool nsINode::IsSelected(
     for (const nsINode* n = ancestorForCache; n;
          n = GetClosestCommonInclusiveAncestorForRangeInSelection(
              n->GetParentNode())) {
-      const ClosestCommonInclusiveAncestorSelectionData* data =
-          n->GetExistingClosestCommonInclusiveAncestorSelectionData();
-      if (!data) {
+      const LinkedList<AbstractRange>* ranges =
+          n->GetExistingClosestCommonInclusiveAncestorRanges();
+      if (!ranges) {
         continue;
       }
-#ifdef DEBUG
-      data->AssertRegisteredRangeCountsAreValid();
-#endif
-      for (const auto& entry : data->mSelections) {
-        Selection* selection = entry.mSelection;
-        if (selection && !ancestorSelections.Contains(selection)) {
-          ancestorSelections.AppendElement(selection);
+      for (const AbstractRange* range : *ranges) {
+        MOZ_ASSERT(range->IsInAnySelection(),
+                   "Why is this range registered with a node?");
+        // Looks like that IsInSelection() assert fails sometimes...
+        if (range->IsInAnySelection()) {
+          for (const WeakPtr<Selection>& selection : range->GetSelections()) {
+            if (selection && !ancestorSelections.Contains(selection)) {
+              ancestorSelections.AppendElement(selection);
+            }
+          }
         }
       }
     }
     if (aCache) {
       aCache->SetLastCommonAncestorSelections(ancestorForCache,
                                               ancestorSelections);
-    }
-  }
-  if (aSelectionFilter) {
-    ancestorSelections.RemoveElementsBy([&](const Selection* aSelection) {
-      return !aSelectionFilter(*aSelection);
-    });
-    if (ancestorSelections.IsEmpty()) {
-      return false;
     }
   }
   if (aCache && aCache->MaybeCollectNodesAndCheckIfFullySelectedInAnyOf(
@@ -1043,13 +1034,12 @@ void nsINode::AssertSubtreeRootIsInSync() const {
     }
     return const_cast<nsINode*>(node);
   };
-  nsINode* subtreeRoot = SubtreeRootPointer();
-  MOZ_ASSERT(subtreeRoot, "Should always have a node here!");
-  MOZ_ASSERT(RootOfNode(this) == subtreeRoot,
+  MOZ_ASSERT(mSubtreeRoot, "Should always have a node here!");
+  MOZ_ASSERT(RootOfNode(this) == mSubtreeRoot,
              "These should always be in sync!");
-  MOZ_ASSERT(!IsInShadowTree() || subtreeRoot->IsShadowRoot(),
+  MOZ_ASSERT(!IsInShadowTree() || mSubtreeRoot->IsShadowRoot(),
              "Subtree root should be a shadow root if in shadow tree");
-  MOZ_ASSERT(!IsInUncomposedDoc() || subtreeRoot == OwnerDoc(),
+  MOZ_ASSERT(!IsInUncomposedDoc() || mSubtreeRoot == OwnerDoc(),
              "Subtree root should be doc if in uncomposed doc");
 }
 #endif
@@ -1295,7 +1285,7 @@ void nsINode::LastRelease() {
         iter->NodeWillBeDestroyed(this);
       }
     }
-    ClearBoundObjects(*slots);
+    ClearBoundObjects(*slots, *this);
     if (IsContent()) {
       nsIContent* content = AsContent();
       if (HTMLSlotElement* slot = content->GetManualSlotAssignment()) {
@@ -2048,7 +2038,6 @@ bool nsINode::DispatchEvent(Event& aEvent, CallerType aCallerType,
 }
 
 nsresult nsINode::PostHandleEvent(EventChainPostVisitor& /*aVisitor*/) {
-  MOZ_ASSERT_UNREACHABLE("Does not want PostHandleEvent");
   return NS_OK;
 }
 
@@ -2349,7 +2338,6 @@ void nsINode::AppendChildToChildList(nsIContent* aKid) {
   MOZ_ASSERT(!aKid->mNextSibling);
 
   RemoveFromCache(this);
-  ++sChildListGeneration;
 
   if (mFirstChild) {
     nsIContent* lastChild = GetLastChild();
@@ -2370,7 +2358,6 @@ void nsINode::InsertChildToChildList(nsIContent* aKid,
   MOZ_ASSERT(aNextSibling);
 
   RemoveFromCache(this);
-  ++sChildListGeneration;
   ChildIndexCache::Invalidate(this, aNextSibling);
 
   nsIContent* previousSibling = aNextSibling->mPreviousOrLastSibling;
@@ -2393,7 +2380,6 @@ void nsINode::DisconnectChild(nsIContent* aKid) {
   MOZ_ASSERT(GetChildCount() > 0);
 
   RemoveFromCache(this);
-  ++sChildListGeneration;
   // Clear the cache if there is a chance the start node is in the disconnected
   // subtree.
   if (!nsINode::IsObserverChainStart(this) && IsInComposedDoc()) {
@@ -2697,129 +2683,6 @@ void nsINode::ReplaceWith(const Sequence<OwningNodeOrString>& aNodes,
   } else {
     parent->InsertBefore(*node, viableNextSibling, aRv);
   }
-}
-
-// https://html.spec.whatwg.org/#parent-for-html-insertion, plus the element
-// the markup is parsed in the context of: the parent itself, or its host for
-// a shadow root or template contents.
-static bool GetHTMLInsertionParent(nsINode* aNode,
-                                   RefPtr<FragmentOrElement>& aParent,
-                                   RefPtr<Element>& aContext,
-                                   ErrorResult& aError) {
-  aParent = nsContentUtils::GetParentForHTMLInsertion(aNode, aError);
-  if (!aParent) {
-    return false;
-  }
-  aContext = aParent->IsElement() ? aParent->AsElement()
-                                  : aParent->AsDocumentFragment()->GetHost();
-  return true;
-}
-
-/* https://html.spec.whatwg.org/#dom-nondocumenttypechildnode-beforehtml */
-void nsINode::BeforeHTML(const nsAString& aHTML, const SetHTMLOptions& aOptions,
-                         ErrorResult& aRv) {
-  RefPtr<FragmentOrElement> parent;
-  RefPtr<Element> context;
-  if (!GetHTMLInsertionParent(this, parent, context, aRv)) {
-    return;
-  }
-  nsContentUtils::SetHTML(parent, context, aHTML, aOptions, aRv,
-                          nsContentUtils::HTMLInsertMode::Insert, this);
-}
-
-/* https://html.spec.whatwg.org/#dom-nondocumenttypechildnode-afterhtml */
-void nsINode::AfterHTML(const nsAString& aHTML, const SetHTMLOptions& aOptions,
-                        ErrorResult& aRv) {
-  RefPtr<FragmentOrElement> parent;
-  RefPtr<Element> context;
-  if (!GetHTMLInsertionParent(this, parent, context, aRv)) {
-    return;
-  }
-  nsContentUtils::SetHTML(parent, context, aHTML, aOptions, aRv,
-                          nsContentUtils::HTMLInsertMode::Insert,
-                          GetNextSibling());
-}
-
-/* https://html.spec.whatwg.org/#dom-nondocumenttypechildnode-replacewithhtml */
-void nsINode::ReplaceWithHTML(const nsAString& aHTML,
-                              const SetHTMLOptions& aOptions,
-                              ErrorResult& aRv) {
-  RefPtr<FragmentOrElement> parent;
-  RefPtr<Element> context;
-  if (!GetHTMLInsertionParent(this, parent, context, aRv)) {
-    return;
-  }
-  nsContentUtils::SetHTML(parent, context, aHTML, aOptions, aRv,
-                          nsContentUtils::HTMLInsertMode::ReplaceChild, this);
-}
-
-/* https://html.spec.whatwg.org/#dom-nondocumenttypechildnode-beforehtmlunsafe
- */
-void nsINode::BeforeHTMLUnsafe(const TrustedHTMLOrString& aHTML,
-                               const SetHTMLUnsafeOptions& aOptions,
-                               nsIPrincipal* aSubjectPrincipal,
-                               ErrorResult& aRv) {
-  Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* html = nsContentUtils::GetCompliantHTMLForInsertion(
-      aHTML, u"Node beforeHTMLUnsafe"_ns, *this, aSubjectPrincipal,
-      compliantStringHolder, aRv);
-  if (aRv.Failed()) {
-    return;
-  }
-  RefPtr<FragmentOrElement> parent;
-  RefPtr<Element> context;
-  if (!GetHTMLInsertionParent(this, parent, context, aRv)) {
-    return;
-  }
-  nsContentUtils::SetHTMLUnsafe(parent, context, *html, aOptions, aRv,
-                                nsContentUtils::HTMLInsertMode::Insert, this);
-}
-
-/* https://html.spec.whatwg.org/#dom-nondocumenttypechildnode-afterhtmlunsafe */
-void nsINode::AfterHTMLUnsafe(const TrustedHTMLOrString& aHTML,
-                              const SetHTMLUnsafeOptions& aOptions,
-                              nsIPrincipal* aSubjectPrincipal,
-                              ErrorResult& aRv) {
-  Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* html = nsContentUtils::GetCompliantHTMLForInsertion(
-      aHTML, u"Node afterHTMLUnsafe"_ns, *this, aSubjectPrincipal,
-      compliantStringHolder, aRv);
-  if (aRv.Failed()) {
-    return;
-  }
-  RefPtr<FragmentOrElement> parent;
-  RefPtr<Element> context;
-  if (!GetHTMLInsertionParent(this, parent, context, aRv)) {
-    return;
-  }
-  RefPtr<nsINode> nextSibling = GetNextSibling();
-  nsContentUtils::SetHTMLUnsafe(parent, context, *html, aOptions, aRv,
-                                nsContentUtils::HTMLInsertMode::Insert,
-                                nextSibling);
-}
-
-/*
- * https://html.spec.whatwg.org/#dom-nondocumenttypechildnode-replacewithhtmlunsafe
- */
-void nsINode::ReplaceWithHTMLUnsafe(const TrustedHTMLOrString& aHTML,
-                                    const SetHTMLUnsafeOptions& aOptions,
-                                    nsIPrincipal* aSubjectPrincipal,
-                                    ErrorResult& aRv) {
-  Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* html = nsContentUtils::GetCompliantHTMLForInsertion(
-      aHTML, u"Node replaceWithHTMLUnsafe"_ns, *this, aSubjectPrincipal,
-      compliantStringHolder, aRv);
-  if (aRv.Failed()) {
-    return;
-  }
-  RefPtr<FragmentOrElement> parent;
-  RefPtr<Element> context;
-  if (!GetHTMLInsertionParent(this, parent, context, aRv)) {
-    return;
-  }
-  nsContentUtils::SetHTMLUnsafe(parent, context, *html, aOptions, aRv,
-                                nsContentUtils::HTMLInsertMode::ReplaceChild,
-                                this);
 }
 
 void nsINode::Remove() {
@@ -3780,8 +3643,8 @@ nsINode* nsINode::ReplaceOrInsertBefore(
   return result;
 }
 
-void nsINode::BindObject(nsISupports* aObject) {
-  Slots()->mBoundObjects.AppendElement(aObject);
+void nsINode::BindObject(nsISupports* aObject, UnbindCallback aDtor) {
+  Slots()->mBoundObjects.EmplaceBack(aObject, aDtor);
 }
 
 void nsINode::UnbindObject(nsISupports* aObject) {
@@ -4723,22 +4586,12 @@ already_AddRefed<nsINode> nsINode::CloneAndAdopt(
         // `clone`) being connected already.
         clone->AsElement()->CloneAnimationsFrom(*aNode->AsElement());
 
-        if (auto* input = HTMLInputElement::FromNode(aNode)) {
-          input->CreateShadowTreeBeforeLayoutIfNeeded(
-              HTMLInputElement::FromFrameConstruction::No);
-        } else if (auto* slot = HTMLSlotElement::FromNode(aNode)) {
-          if (auto* clonedSlot = HTMLSlotElement::FromNode(clone)) {
-            clonedSlot->CloneManualAssignmentsFrom(*slot);
-          }
-        }
-
         // Clone the Shadow DOM
         ShadowRoot* originalShadowRoot = aNode->AsElement()->GetShadowRoot();
         if (originalShadowRoot) {
           ShadowRootInit init;
           // FIXME: Do we need to copy other stuff to the static doc ShadowRoot?
           init.mMode = originalShadowRoot->Mode();
-          init.mSlotAssignment = originalShadowRoot->SlotAssignment();
           RefPtr<ShadowRoot> newShadowRoot =
               clone->AsElement()->AttachShadowWithoutNameChecks(
                   init, Nothing(),

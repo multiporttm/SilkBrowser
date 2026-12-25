@@ -365,8 +365,6 @@ class nsGenericHTMLElement : public nsGenericHTMLElementBase {
 
   bool IsFormAssociatedCustomElement() const;
 
-  void InhibitRestoration(bool aShouldInhibit);
-
   // Returns true if the event should not be handled from GetEventTargetParent.
   virtual bool IsDisabledForEvents(mozilla::WidgetEvent* aEvent) {
     return false;

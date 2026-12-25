@@ -8,10 +8,7 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/ContentPrincipal.h"
-#include "mozilla/Encoding.h"
 #include "mozilla/NullPrincipal.h"
-#include "mozilla/ResultExtensions.h"
-#include "mozilla/Try.h"
 #include "mozilla/SystemPrincipal.h"
 #include "mozilla/ipc/PBackgroundSharedTypes.h"
 #include "mozilla/ipc/URIUtils.h"
@@ -182,47 +179,69 @@ bool StorageKeysEqual(const PrincipalInfo& aLeft, const PrincipalInfo& aRight) {
   return true;
 }
 
-Result<already_AddRefed<nsIContentSecurityPolicy>, nsresult> CSPInfoToCSP(
-    const CSPInfo& aCSPInfo, Document* aRequestingDoc) {
+already_AddRefed<nsIContentSecurityPolicy> CSPInfoToCSP(
+    const CSPInfo& aCSPInfo, Document* aRequestingDoc,
+    nsresult* aOptionalResult) {
   MOZ_ASSERT(NS_IsMainThread());
+
+  nsresult stackResult;
+  nsresult& rv = aOptionalResult ? *aOptionalResult : stackResult;
 
   RefPtr csp = MakeRefPtr<nsCSPContext>();
 
   if (aRequestingDoc) {
-    MOZ_TRY(csp->SetRequestContextWithDocument(aRequestingDoc));
+    rv = csp->SetRequestContextWithDocument(aRequestingDoc);
+    if (NS_WARN_IF(NS_FAILED(rv))) {
+      return nullptr;
+    }
   } else {
-    nsCOMPtr<nsIPrincipal> principal =
-        MOZ_TRY(PrincipalInfoToPrincipal(aCSPInfo.requestPrincipalInfo()));
+    auto principalOrErr =
+        PrincipalInfoToPrincipal(aCSPInfo.requestPrincipalInfo());
+    if (NS_WARN_IF(principalOrErr.isErr())) {
+      return nullptr;
+    }
 
     nsCOMPtr<nsIURI> selfURI;
     if (!aCSPInfo.selfURISpec().IsEmpty()) {
-      MOZ_TRY(NS_NewURI(getter_AddRefs(selfURI), aCSPInfo.selfURISpec()));
+      rv = NS_NewURI(getter_AddRefs(selfURI), aCSPInfo.selfURISpec());
+      if (NS_WARN_IF(NS_FAILED(rv))) {
+        return nullptr;
+      }
     }
 
-    MOZ_TRY(csp->SetRequestContextWithPrincipal(
-        principal, selfURI, aCSPInfo.referrer(), aCSPInfo.innerWindowID()));
+    nsCOMPtr<nsIPrincipal> principal = principalOrErr.unwrap();
+
+    rv = csp->SetRequestContextWithPrincipal(
+        principal, selfURI, aCSPInfo.referrer(), aCSPInfo.innerWindowID());
+    if (NS_WARN_IF(NS_FAILED(rv))) {
+      return nullptr;
+    }
   }
   csp->SetSkipAllowInlineStyleCheck(aCSPInfo.skipAllowInlineStyleCheck());
 
   for (uint32_t i = 0; i < aCSPInfo.policyInfos().Length(); i++) {
     csp->AddIPCPolicy(aCSPInfo.policyInfos()[i]);
   }
-
-  return already_AddRefed<nsIContentSecurityPolicy>(csp.forget());
+  return csp.forget();
 }
 
-Result<CSPInfo, nsresult> CSPToCSPInfo(nsIContentSecurityPolicy* aCSP) {
+nsresult CSPToCSPInfo(nsIContentSecurityPolicy* aCSP, CSPInfo* aCSPInfo) {
   MOZ_ASSERT(NS_IsMainThread());
   MOZ_ASSERT(aCSP);
+  MOZ_ASSERT(aCSPInfo);
 
-  if (!aCSP) {
-    return Err(NS_ERROR_FAILURE);
+  if (!aCSP || !aCSPInfo) {
+    return NS_ERROR_FAILURE;
   }
 
   nsCOMPtr<nsIPrincipal> requestPrincipal = aCSP->GetRequestPrincipal();
 
   PrincipalInfo requestingPrincipalInfo;
-  MOZ_TRY(PrincipalToPrincipalInfo(requestPrincipal, &requestingPrincipalInfo));
+  nsresult rv =
+      PrincipalToPrincipalInfo(requestPrincipal, &requestingPrincipalInfo);
+  if (NS_WARN_IF(NS_FAILED(rv))) {
+    return rv;
+  }
 
   nsCOMPtr<nsIURI> selfURI = aCSP->GetSelfURI();
   nsAutoCString selfURISpec;
@@ -242,9 +261,10 @@ Result<CSPInfo, nsresult> CSPToCSPInfo(nsIContentSecurityPolicy* aCSP) {
   nsTArray<ContentSecurityPolicy> policies;
   static_cast<nsCSPContext*>(aCSP)->SerializePolicies(policies);
 
-  return CSPInfo(std::move(policies), requestingPrincipalInfo, selfURISpec,
-                 referrer, windowID, requireTrustedTypesForDirectiveState,
-                 skipAllowInlineStyleCheck);
+  *aCSPInfo = CSPInfo(std::move(policies), requestingPrincipalInfo, selfURISpec,
+                      referrer, windowID, requireTrustedTypesForDirectiveState,
+                      skipAllowInlineStyleCheck);
+  return NS_OK;
 }
 
 nsresult PrincipalToPrincipalInfo(nsIPrincipal* aPrincipal,
@@ -485,16 +505,10 @@ nsresult LoadInfoToLoadInfoArgs(nsILoadInfo* aLoadInfo,
   nsCOMPtr<nsIPolicyContainer> policyContainerToInherit =
       aLoadInfo->GetPolicyContainerToInherit();
   if (policyContainerToInherit) {
-    maybePolicyContainerToInherit.emplace(
-        MOZ_TRY(PolicyContainer::Cast(policyContainerToInherit)->ToArgs()));
-  }
-
-  int32_t reloadEncodingSource;
-  const Encoding* reloadEncoding =
-      aLoadInfo->GetReloadEncodingAndSource(&reloadEncodingSource);
-  nsAutoCString reloadEncodingName;
-  if (reloadEncoding) {
-    reloadEncoding->Name(reloadEncodingName);
+    PolicyContainerArgs args;
+    PolicyContainer::ToArgs(PolicyContainer::Cast(policyContainerToInherit),
+                            args);
+    maybePolicyContainerToInherit.emplace(args);
   }
 
   *outLoadInfoArgs = LoadInfoArgs(
@@ -533,9 +547,12 @@ nsresult LoadInfoToLoadInfoArgs(nsILoadInfo* aLoadInfo,
       aLoadInfo->CorsUnsafeHeaders(), aLoadInfo->GetForcePreflight(),
       aLoadInfo->GetIsPreflight(), aLoadInfo->GetLoadTriggeredFromExternal(),
       aLoadInfo->GetServiceWorkerTaintingSynthesized(),
-      aLoadInfo->GetDocumentHasUserInteracted(), cspNonce, integrityMetadata,
-      aLoadInfo->GetSkipContentSniffing(), aLoadInfo->GetHttpsOnlyStatus(),
-      aLoadInfo->GetHstsStatus(), aLoadInfo->GetHasValidUserGestureActivation(),
+      aLoadInfo->GetDocumentHasUserInteracted(),
+      aLoadInfo->GetAllowListFutureDocumentsCreatedFromThisRedirectChain(),
+      aLoadInfo->GetNeedForCheckingAntiTrackingHeuristic(), cspNonce,
+      integrityMetadata, aLoadInfo->GetSkipContentSniffing(),
+      aLoadInfo->GetHttpsOnlyStatus(), aLoadInfo->GetHstsStatus(),
+      aLoadInfo->GetHasValidUserGestureActivation(),
       aLoadInfo->GetTextDirectiveUserActivation(),
       aLoadInfo->GetAllowDeprecatedSystemRequests(),
       aLoadInfo->GetIsInDevToolsContext(), aLoadInfo->GetParserCreatedScript(),
@@ -546,14 +563,12 @@ nsresult LoadInfoToLoadInfoArgs(nsILoadInfo* aLoadInfo,
       aLoadInfo->GetIpAddressSpace(), overriddenFingerprintingSettingsArg,
       aLoadInfo->GetIsMetaRefresh(),
       aLoadInfo->GetActivatedFromNavigationalPrefetch(),
-      aLoadInfo->GetNavigationalPrefetchHadNetworkTransfer(),
       aLoadInfo->GetPrefetchCandidateMatched(),
       aLoadInfo->GetLoadingEmbedderPolicy(),
       aLoadInfo->GetIsOriginTrialCoepCredentiallessEnabledForTopLevel(),
       unstrippedURI, interceptionInfoArg, aLoadInfo->GetIsNewWindowTarget(),
       aLoadInfo->GetUserNavigationInvolvement(),
-      aLoadInfo->GetContainerPermissionsPolicyInfo(), {}, reloadEncodingName,
-      reloadEncodingSource);
+      aLoadInfo->GetContainerPermissionsPolicyInfo(), {});
 
   return NS_OK;
 }
@@ -763,8 +778,8 @@ nsresult LoadInfoArgsToLoadInfo(const LoadInfoArgs& loadInfoArgs,
       loadInfoArgs.policyContainerToInherit();
   if (policyContainerToInheritArgs.isSome()) {
     nsCOMPtr<Document> doc = do_QueryInterface(aCspToInheritLoadingContext);
-    policyContainerToInherit = MOZ_TRY(
-        PolicyContainer::FromArgs(policyContainerToInheritArgs.ref(), doc));
+    PolicyContainer::FromArgs(policyContainerToInheritArgs.ref(), doc,
+                              getter_AddRefs(policyContainerToInherit));
   }
 
   RefPtr<mozilla::net::LoadInfo> loadInfo = new mozilla::net::LoadInfo(
@@ -783,7 +798,8 @@ nsresult LoadInfoArgsToLoadInfo(const LoadInfoArgs& loadInfoArgs,
 #undef DEFINE_ARGUMENT
 
           loadInfoArgs.initialSecurityCheckDone(),
-      isThirdPartyContextToTopWindow, loadInfoArgs.originAttributes(),
+      loadInfoArgs.isInThirdPartyContext(), isThirdPartyContextToTopWindow,
+      loadInfoArgs.originAttributes(),
       std::move(redirectChainIncludingInternalRedirects),
       std::move(redirectChain), std::move(ancestorPrincipals),
       ancestorBrowsingContextIDs, loadInfoArgs.corsUnsafeHeaders(),
@@ -794,12 +810,6 @@ nsresult LoadInfoArgsToLoadInfo(const LoadInfoArgs& loadInfoArgs,
       /* aIsSameDocumentNavigation */ false, overriddenFingerprintingSettings,
       loadingContext, loadInfoArgs.unstrippedURI(), interceptionInfo,
       loadInfoArgs.schemelessInput(), loadInfoArgs.userNavigationInvolvement());
-
-  if (const Encoding* reloadEncoding =
-          Encoding::ForLabel(loadInfoArgs.reloadEncoding())) {
-    loadInfo->SetReloadEncodingAndSource(reloadEncoding,
-                                         loadInfoArgs.reloadEncodingSource());
-  }
 
   loadInfo.forget(outLoadInfo);
   return NS_OK;
@@ -862,8 +872,9 @@ void LoadInfoToParentLoadInfoForwarder(
       requestMode, aLoadInfo->GetTriggeringSandboxFlags(),
       aLoadInfo->GetTriggeringWindowId(),
       aLoadInfo->GetServiceWorkerTaintingSynthesized(),
-      aLoadInfo->GetDocumentHasUserInteracted(), cookieJarSettingsArgs,
-      aLoadInfo->GetContainerPermissionsPolicyInfo(),
+      aLoadInfo->GetDocumentHasUserInteracted(),
+      aLoadInfo->GetAllowListFutureDocumentsCreatedFromThisRedirectChain(),
+      cookieJarSettingsArgs, aLoadInfo->GetContainerPermissionsPolicyInfo(),
       aLoadInfo->GetRequestBlockingReason(), aLoadInfo->GetStoragePermission(),
       overriddenFingerprintingSettingsArg, aLoadInfo->GetIsMetaRefresh(),
       isThirdPartyContextToTopWindow, aLoadInfo->GetIsInThirdPartyContext(),
@@ -937,6 +948,10 @@ nsresult MergeParentLoadInfoForwarder(
 
   MOZ_ALWAYS_SUCCEEDS(aLoadInfo->SetDocumentHasUserInteracted(
       aForwarderArgs.documentHasUserInteracted()));
+  MOZ_ALWAYS_SUCCEEDS(
+      aLoadInfo->SetAllowListFutureDocumentsCreatedFromThisRedirectChain(
+          aForwarderArgs
+              .allowListFutureDocumentsCreatedFromThisRedirectChain()));
   MOZ_ALWAYS_SUCCEEDS(aLoadInfo->SetRequestBlockingReason(
       aForwarderArgs.requestBlockingReason()));
 

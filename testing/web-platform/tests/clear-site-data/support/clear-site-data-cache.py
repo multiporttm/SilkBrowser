@@ -156,16 +156,13 @@ def main(request, response):
                     let id = img1.naturalWidth + "x" + img1.naturalHeight;
                     id += "-" + img2.naturalWidth + "x" + img2.naturalHeight
                     window.opener.postMessage(id, "*");
-                    /* We must not close the popup here. Keep it open until test
-                    cleanup closes it so its <img> elements keep their images
-                    alive in any in-memory image cache across the clear step
-                    (rather than depend on GC timing). */
+                    window.close();
                 }})
             </script>
             <body>
                 {request.url}<br>
-                <img id="randomess1" src="{urls[0]}"><br>
-                <img id="randomess2" src="{urls[1]}"><br>
+                <img id="randomess1" src="{urls[0]}"></img><br>
+                <img id="randomess2" src="{urls[1]}"></img><br>
             </body>'''
     elif response_type == b"css":
         # send unique UUID. helper for below "html_embed_css"

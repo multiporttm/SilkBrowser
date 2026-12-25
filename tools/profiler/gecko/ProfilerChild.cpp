@@ -11,8 +11,6 @@
 #include "ProfilerParent.h"
 
 #include "chrome/common/ipc_channel.h"
-#include "mozilla/ipc/SharedMemoryHandle.h"
-#include "mozilla/ipc/SharedMemoryMapping.h"
 #include "nsPrintfCString.h"
 #include "nsThreadUtils.h"
 
@@ -133,8 +131,8 @@ void ProfilerChild::ProcessChunkManagerUpdate(
 }
 
 void ProfilerChild::SetupChunkManager() {
-  mChunkManagerSession = profiler_get_controlled_chunk_manager_session();
-  if (NS_WARN_IF(mChunkManagerSession.isNothing())) {
+  mChunkManager = profiler_get_controlled_chunk_manager();
+  if (NS_WARN_IF(!mChunkManager)) {
     return;
   }
 
@@ -146,8 +144,7 @@ void ProfilerChild::SetupChunkManager() {
     lockedUpdate->mUpdate.Clear();
   }
 
-  profiler_set_controlled_chunk_manager_update_callback(
-      *mChunkManagerSession,
+  mChunkManager->SetUpdateCallback(
       [](ProfileBufferControlledChunkManager::Update&& aUpdate) {
         // Updates from the chunk manager are stored for later processing.
         // We avoid dispatching a task, as this could deadlock (if the queueing
@@ -167,14 +164,13 @@ void ProfilerChild::SetupChunkManager() {
 }
 
 void ProfilerChild::ResetChunkManager() {
-  if (mChunkManagerSession.isNothing()) {
+  if (!mChunkManager) {
     return;
   }
 
   // We have a chunk manager, reset the callback, which will add a final
   // pending update.
-  profiler_set_controlled_chunk_manager_update_callback(*mChunkManagerSession,
-                                                        {});
+  mChunkManager->SetUpdateCallback({});
 
   // Clear the pending update.
   ClearPendingUpdate();
@@ -182,7 +178,7 @@ void ProfilerChild::ResetChunkManager() {
   ProcessChunkManagerUpdate(
       ProfileBufferControlledChunkManager::Update(nullptr));
 
-  mChunkManagerSession = Nothing();
+  mChunkManager = nullptr;
   mAwaitNextChunkManagerUpdateResolver = nullptr;
 }
 
@@ -307,9 +303,8 @@ mozilla::ipc::IPCResult ProfilerChild::RecvAwaitNextChunkManagerUpdate(
 
 mozilla::ipc::IPCResult ProfilerChild::RecvDestroyReleasedChunksAtOrBefore(
     const TimeStamp& aTimeStamp) {
-  if (mChunkManagerSession) {
-    profiler_destroy_controlled_chunks_at_or_before(*mChunkManagerSession,
-                                                    aTimeStamp);
+  if (mChunkManager) {
+    mChunkManager->DestroyChunksAtOrBefore(aTimeStamp);
   }
   return IPC_OK();
 }
@@ -339,24 +334,6 @@ struct GatherProfileThreadParameters
   // "ProfilerChild" thread.
   ProfilerChild::GatherProfileResolver resolver;
 };
-
-// Returns the null-terminated message in a new shared memory region, or an
-// invalid handle if it couldn't be created.
-static ipc::MutableSharedMemoryHandle MakeNullTerminatedHandle(
-    const nsACString& aMessage) {
-  auto handle = ipc::shared_memory::Create(aMessage.Length() + 1);
-  if (!handle) {
-    return ipc::MutableSharedMemoryHandle();
-  }
-  auto mapping = handle.Map();
-  if (!mapping) {
-    return ipc::MutableSharedMemoryHandle();
-  }
-  char* data = mapping.DataAs<char>();
-  memcpy(data, aMessage.BeginReading(), aMessage.Length());
-  data[aMessage.Length()] = '\0';
-  return handle;
-}
 
 /* static */
 void ProfilerChild::GatherProfileThreadFunction(
@@ -406,61 +383,68 @@ void ProfilerChild::GatherProfileThreadFunction(
                   parameters->profilerChild->mGatherProfileProgress = nullptr;
                 }
 
-                // Promise resolution must be made on the ProfilerChild thread,
-                // that's why this task was needed here.
-                ipc::MutableSharedMemoryHandle profileHandle;
+                // Shmem allocation and promise resolution must be made on the
+                // ProfilerChild thread, that's why this task was needed here.
+                mozilla::ipc::Shmem shmem;
                 if (writer) {
                   if (const size_t len = writer->ChunkedWriteFunc().Length();
                       len < UINT32_MAX) {
                     bool shmemSuccess = true;
-                    ipc::SharedMemoryMapping profileMapping;
                     const bool copySuccess =
                         writer->ChunkedWriteFunc()
                             .CopyDataIntoLazilyAllocatedBuffer(
                                 [&](size_t allocationSize) -> char* {
                                   MOZ_ASSERT(allocationSize == len + 1);
-                                  profileHandle = ipc::shared_memory::Create(
-                                      allocationSize);
-                                  if (profileHandle) {
-                                    profileMapping = profileHandle.Map();
-                                  }
-                                  if (profileMapping) {
-                                    return profileMapping.DataAs<char>();
+                                  if (parameters->profilerChild->AllocShmem(
+                                          allocationSize, &shmem)) {
+                                    return shmem.get<char>();
                                   }
                                   shmemSuccess = false;
                                   return nullptr;
                                 });
                     if (!shmemSuccess || !copySuccess) {
-                      profileHandle = MakeNullTerminatedHandle(nsPrintfCString(
+                      const nsPrintfCString message(
                           (!shmemSuccess)
                               ? "*Could not create shmem for profile from pid "
                                 "%u (%zu B)"
                               : "*Could not write profile from pid %u (%zu B)",
                           unsigned(profiler_current_process_id().ToNumber()),
-                          len));
+                          len);
+                      if (parameters->profilerChild->AllocShmem(
+                              message.Length() + 1, &shmem)) {
+                        strcpy(shmem.get<char>(), message.get());
+                      }
                     }
                   } else {
-                    profileHandle = MakeNullTerminatedHandle(nsPrintfCString(
+                    const nsPrintfCString message(
                         "*Profile from pid %u bigger (%zu) than shmem max "
                         "(%zu)",
                         unsigned(profiler_current_process_id().ToNumber()), len,
-                        size_t(UINT32_MAX)));
+                        size_t(UINT32_MAX));
+                    if (parameters->profilerChild->AllocShmem(
+                            message.Length() + 1, &shmem)) {
+                      strcpy(shmem.get<char>(), message.get());
+                    }
                   }
                   writer = nullptr;
                 } else {
                   // No profile.
                   const char* failure =
                       parameters->failureLatchSource.GetFailure();
-                  profileHandle = MakeNullTerminatedHandle(nsPrintfCString(
+                  const nsPrintfCString message(
                       "*Could not generate profile from pid %u%s%s",
                       unsigned(profiler_current_process_id().ToNumber()),
-                      failure ? ", failure: " : "", failure ? failure : ""));
+                      failure ? ", failure: " : "", failure ? failure : "");
+                  if (parameters->profilerChild->AllocShmem(
+                          message.Length() + 1, &shmem)) {
+                    strcpy(shmem.get<char>(), message.get());
+                  }
                 }
 
                 Maybe<ProfileGenerationAdditionalInformation> additionalInfo =
                     rv.isOk() ? Some(rv.unwrap()) : Nothing();
                 parameters->resolver(IPCProfileAndAdditionalInformation{
-                    std::move(profileHandle), std::move(additionalInfo)});
+                    std::move(shmem), std::move(additionalInfo)});
                 // Let's join the gather profile thread now since it's done.
                 // Note that this gets called inside the ProfilerChild thread
                 // and not inside the gather profile thread itself.
@@ -494,8 +478,11 @@ mozilla::ipc::IPCResult ProfilerChild::RecvGatherProfile(
 
   if (!mGatherProfileThread) {
     // Failed to create and start worker thread, resolve with an empty profile.
-    parameters->resolver(IPCProfileAndAdditionalInformation{
-        MakeNullTerminatedHandle(""_ns), Nothing()});
+    mozilla::ipc::Shmem shmem;
+    if (AllocShmem(1, &shmem)) {
+      shmem.get<char>()[0] = '\0';
+    }
+    parameters->resolver(IPCProfileAndAdditionalInformation{shmem, Nothing()});
     // And clean up.
     parameters.get()->Release();
     mGatherProfileProgress = nullptr;
@@ -546,8 +533,8 @@ void ProfilerChild::Destroy() {
   ClearPendingUpdate();
   if (!mDestroyed) {
     // Resolve the parent's pending update request while the channel is open;
-    // Close() would drop the reply. Not through ResetChunkManager(), which
-    // skips the final update when there is no chunk manager session.
+    // Close() would drop the reply. Not ResetChunkManager(), which would
+    // dereference mChunkManager during shutdown.
     ProcessChunkManagerUpdate(
         ProfileBufferControlledChunkManager::Update(nullptr));
     Close();

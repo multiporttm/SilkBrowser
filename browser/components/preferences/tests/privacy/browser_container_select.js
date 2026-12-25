@@ -22,15 +22,12 @@ function panelItems(select) {
 async function openSelect() {
   await openPreferencesViaOpenPreferencesAPI("containers", { leaveOpen: true });
   let win = gBrowser.contentWindow;
-  await settingControlRenders("site-containers-add-button", win);
+  let control = await settingControlRenders("site-containers-list", win);
+  await control.controlEl.updateComplete;
 
-  let dialogPromise = promiseLoadSubDialog(
-    "chrome://browser/content/preferences/dialogs/siteContainer.xhtml"
+  let select = control.querySelector(
+    'moz-box-item[value="example.com"] container-select'
   );
-  synthesizeClick(win.document.getElementById("site-containers-add-button"));
-  let dialogWin = await dialogPromise;
-
-  let select = dialogWin.document.querySelector("container-select");
   await select.updateComplete;
   return select;
 }
@@ -39,6 +36,13 @@ add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
     set: [["privacy.containers.switchDuringNavigation.enabled", true]],
   });
+
+  let [personal] = ContextualIdentityService.getPublicUserContextIds();
+  let changed = TestUtils.topicObserved(
+    "contextual-identity-site-association-changed"
+  );
+  ContextualIdentityService.setSiteAssociation("example.com", personal);
+  await changed;
 });
 
 add_task(async function test_options_carry_the_container_color() {
@@ -66,10 +70,10 @@ add_task(async function test_host_follows_the_selected_option() {
   Assert.deepEqual(
     colorClasses(select),
     [`identity-color-${identityColor(personal)}`],
-    "The select is classed with the color of the selected container"
+    "The select is classed with the color of the bound container"
   );
 
-  select.value = String(work);
+  await changeMozSelectValue(select, String(work));
   await select.updateComplete;
 
   Assert.deepEqual(
@@ -91,9 +95,12 @@ add_task(async function test_recoloring_a_container_repaints_the_options() {
   let newColor = ContextualIdentityService.containerColors.find(
     color => color != identity.color
   );
-  select
-    .querySelectorAll("moz-option")
-    [index].setAttribute("itemclass", `identity-color-${newColor}`);
+  ContextualIdentityService.update(
+    userContextId,
+    ContextualIdentityService.getUserContextLabel(userContextId),
+    identity.icon,
+    newColor
+  );
 
   await TestUtils.waitForCondition(
     () => select.options[index]?.itemClass == `identity-color-${newColor}`,
@@ -109,7 +116,7 @@ add_task(async function test_recoloring_a_container_repaints_the_options() {
   Assert.deepEqual(
     colorClasses(select),
     [`identity-color-${newColor}`],
-    "The select follows the recolored container it shows"
+    "The select follows the recolored container it is bound to"
   );
 
   await BrowserTestUtils.removeTab(gBrowser.selectedTab);

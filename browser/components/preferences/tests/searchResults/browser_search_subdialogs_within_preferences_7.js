@@ -8,7 +8,7 @@ requestLongerTimeout(2);
  * Test for searching for the "Device Manager" subdialog.
  */
 add_task(async function () {
-  await openPreferencesViaOpenPreferencesAPI("paneSync", {
+  await openPreferencesViaOpenPreferencesAPI("paneGeneral", {
     leaveOpen: true,
   });
   await evaluateSearchResults("Security Modules and Devices", "certificates");
@@ -19,7 +19,7 @@ add_task(async function () {
  * Test for searching for the "Connection Settings" subdialog.
  */
 add_task(async function () {
-  await openPreferencesViaOpenPreferencesAPI("paneSync", {
+  await openPreferencesViaOpenPreferencesAPI("paneGeneral", {
     leaveOpen: true,
   });
   await evaluateSearchResults("Use system proxy settings", "networkProxy");

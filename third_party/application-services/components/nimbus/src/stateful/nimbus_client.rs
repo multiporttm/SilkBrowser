@@ -232,7 +232,6 @@ impl NimbusClient {
             &coenrolling_ids,
             self.gecko_prefs.clone(),
             true,
-            state.targeting_attributes.language.as_deref(),
         )?;
         Ok(())
     }
@@ -362,16 +361,9 @@ impl NimbusClient {
         experiment_slug: String,
         branch: String,
     ) -> Result<Vec<EnrollmentChangeEvent>> {
-        let language = self.get_targeting_attributes().language;
         let db = self.db()?;
         let mut writer = db.write()?;
-        let result = opt_in_with_branch(
-            db,
-            &mut writer,
-            &experiment_slug,
-            &branch,
-            language.as_deref(),
-        )?;
+        let result = opt_in_with_branch(db, &mut writer, &experiment_slug, &branch)?;
         let mut state = self.mutable_state.lock().unwrap();
         self.end_initialize(db, writer, &mut state)?;
         Ok(result)
@@ -882,7 +874,6 @@ impl NimbusClient {
             .iter()
             .map(|s| s.as_str())
             .collect();
-        let language = self.get_targeting_attributes().language;
 
         // Registering the Gecko original values does not require a Gecko update,
         // but the cache does need to be refreshed.
@@ -892,7 +883,6 @@ impl NimbusClient {
             &coenrolling_ids,
             self.gecko_prefs.clone(),
             false,
-            language.as_deref(),
         )?;
 
         Ok(())
@@ -1053,11 +1043,9 @@ impl NimbusClient {
             .database_cache
             .check_for_feature_conflict(slug, &self.coenrolling_feature_ids)?;
 
-        let language = self.get_targeting_attributes().language;
         let db = self.db()?;
         let mut writer = db.write()?;
-        let result =
-            enroll_in_firefox_lab(db, &mut writer, slug, feature_conflict, language.as_deref());
+        let result = enroll_in_firefox_lab(db, &mut writer, slug, feature_conflict);
         let mut state = self.mutable_state.lock().unwrap();
         self.end_initialize(db, writer, &mut state)?;
         result

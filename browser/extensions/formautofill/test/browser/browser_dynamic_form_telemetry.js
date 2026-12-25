@@ -7,7 +7,7 @@ const { FormAutofill } = ChromeUtils.importESModule(
   "resource://autofill/FormAutofill.sys.mjs"
 );
 const { AddressTelemetry } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/AutofillTelemetry.sys.mjs"
+  "resource://gre/modules/shared/AutofillTelemetry.sys.mjs"
 );
 
 const supportedCcFields = [

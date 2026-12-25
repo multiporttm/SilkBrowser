@@ -160,6 +160,7 @@ struct FunctionCall {
       // Builtin calls use the system hardFP setting on ARM32.
 #if defined(JS_CODEGEN_ARM)
       hardFP = ARMFlags::UseHardFpABI();
+      abi.setUseHardFp(hardFP);
 #endif
     } else {
 #if defined(JS_CODEGEN_ARM)
@@ -250,12 +251,6 @@ struct BaseCompiler final {
 
   // Where to go to to return, bound as compilation ends.
   NonAssertingLabel returnLabel_;
-
-  // Where a ReturnCallFallback goes to return, after the return values have
-  // been placed and the debugger has been notified of the frame being left.
-  // Fallback calls have no stackmap, as nothing in the frame is live during
-  // them.
-  NonAssertingLabel returnCallFallbackLabel_;
 
   // Prologue and epilogue offsets, initialized during prologue and epilogue
   // generation and only used by the caller.
@@ -948,9 +943,6 @@ struct BaseCompiler final {
   // StackMapHeader::numMappedWords.
   [[nodiscard]] bool checkStackHeight();
 
-  [[nodiscard]] bool resetStackHeight(StackHeight destStackHeight,
-                                      ResultType type);
-
   // Various methods for creating a stackmap.  Stackmaps are indexed by the
   // lowest address of the instruction immediately *after* the instruction of
   // interest.  In practice that means either: the return point of a call, the
@@ -1537,8 +1529,8 @@ struct BaseCompiler final {
   [[nodiscard]] bool emitIf();
   [[nodiscard]] bool emitElse();
   // Used for common setup for catch and catch_all.
-  [[nodiscard]] bool emitCatchSetup(LabelKind kind, Control& tryCatch,
-                                    const ResultType& resultType);
+  void emitCatchSetup(LabelKind kind, Control& tryCatch,
+                      const ResultType& resultType);
 
   [[nodiscard]] bool emitTry();
   [[nodiscard]] bool emitTryTable();
@@ -1773,7 +1765,7 @@ struct BaseCompiler final {
   [[nodiscard]] bool emitMemInit();
   [[nodiscard]] bool emitMemCopy();
   [[nodiscard]] bool memCopyCall(uint32_t dstMemIndex, uint32_t srcMemIndex);
-  [[nodiscard]] bool memCopyInlineM32();
+  void memCopyInlineM32();
   [[nodiscard]] bool emitTableCopy();
   [[nodiscard]] bool emitDataOrElemDrop(bool isData);
   [[nodiscard]] bool emitMemFill();

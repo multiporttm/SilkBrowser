@@ -1,5 +1,5 @@
 const { ClientEnvironmentBase } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/utils/ClientEnvironment.sys.mjs"
+  "resource://gre/modules/components-utils/ClientEnvironment.sys.mjs"
 );
 const { TargetingContext } = ChromeUtils.importESModule(
   "resource://messaging-system/targeting/Targeting.sys.mjs"
@@ -15,7 +15,7 @@ add_task(async function instance_with_default() {
   let targeting = new TargetingContext();
 
   let res = await targeting.eval(
-    `ctx.locale == '${Services.locale.appLocale}'`
+    `ctx.locale == '${Services.locale.appLocaleAsBCP47}'`
   );
 
   Assert.ok(res, "Has local context");

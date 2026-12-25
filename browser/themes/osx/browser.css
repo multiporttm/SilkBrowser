@@ -41,18 +41,22 @@
 
 .titlebar-buttonbox {
   &:-moz-locale-dir(ltr) {
-    /* Traffic-light spacing */
+    /* Traffic-light spacing; rem space tokens don't preserve 12px under macOS 11px root. */
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline: 12px 0;
 
     @media (-moz-mac-rtl) {
+      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
       margin-inline: 12px;
     }
   }
 
   &:-moz-locale-dir(rtl) {
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline: 12px;
 
     @media (-moz-mac-rtl) {
+      /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
       margin-inline: 12px 0;
     }
   }
@@ -190,7 +194,9 @@
 }
 
 #UITourTooltipClose {
-  /* Compensates for macOS panel chrome */
+  /* Compensates for macOS panel chrome; rem space tokens don't preserve these px values. */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin-inline-end: -10px;
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin-top: -14px;
 }

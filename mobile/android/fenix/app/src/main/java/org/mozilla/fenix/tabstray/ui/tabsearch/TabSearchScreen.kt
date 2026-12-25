@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,13 +47,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
-import mozilla.components.compose.base.annotation.FlexibleWindowPreview
+import mozilla.components.compose.base.annotation.FlexibleWindowLightDarkPreview
 import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.searchbar.TopSearchBar
-import mozilla.components.compose.base.theme.Theme
-import mozilla.components.compose.base.theme.ThemedValue
-import mozilla.components.compose.base.theme.ThemedValueProvider
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
 import org.mozilla.fenix.ext.toShortUrl
@@ -71,6 +70,7 @@ import org.mozilla.fenix.tabstray.ui.tabpage.EmptyTabPage
 import org.mozilla.fenix.theme.FirefoxTheme
 
 private val SearchResultsCornerRadius = 12.dp
+private val SearchResultsPadding = 16.dp
 
 /**
  * The top-level Composable for the Tab Search feature within the Tab Manager.
@@ -78,6 +78,7 @@ private val SearchResultsCornerRadius = 12.dp
  * @param state The current snapshot of [TabSearchState].
  * @param onAction Invoked to pass upwards a [TabsTrayAction] in response to a UI event.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TabSearchScreen(
     state: TabSearchState,
@@ -96,8 +97,7 @@ fun TabSearchScreen(
         topBar = {
             TopSearchBar(
                 state = searchBarState,
-                modifier =
-                    Modifier.focusRequester(focusRequester).padding(horizontal = FirefoxTheme.layout.space.static100),
+                modifier = Modifier.focusRequester(focusRequester).padding(horizontal = 8.dp),
                 query = state.query,
                 onQueryChange = { onAction(TabSearchAction.SearchQueryChanged(it)) },
                 onSearch = { submitted ->
@@ -108,16 +108,7 @@ fun TabSearchScreen(
                 expanded = expanded,
                 onExpandedChange = { expanded = it },
                 placeholder = {
-                    Text(
-                        stringResource(
-                            id =
-                                if (state.isPrivate) {
-                                    R.string.tab_manager_search_bar_placeholder_private
-                                } else {
-                                    R.string.tab_manager_search_bar_placeholder
-                                }
-                        )
-                    )
+                    Text(stringResource(id = R.string.tab_manager_search_bar_placeholder))
                 },
                 leadingIcon = {
                     IconButton(
@@ -150,7 +141,7 @@ fun TabSearchScreen(
                 TabSearchResults(
                     searchResults = state.searchResults,
                     query = state.query,
-                    modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.static200),
+                    modifier = Modifier.padding(horizontal = SearchResultsPadding),
                     onSearchResultClicked = { onAction(TabSearchAction.SearchResultClicked(it)) },
                 )
             }
@@ -186,7 +177,7 @@ private fun TabSearchResults(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(vertical = FirefoxTheme.layout.space.static200),
+        contentPadding = PaddingValues(vertical = SearchResultsPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         itemsIndexed(
@@ -262,7 +253,7 @@ private fun EmptyTabSearchResults(modifier: Modifier = Modifier) {
     EmptyTabPage(modifier = modifier) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static100),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Image(
                 modifier = Modifier.size(77.dp),
@@ -285,43 +276,42 @@ private fun EmptyTabSearchResults(modifier: Modifier = Modifier) {
     }
 }
 
-private val previewSearchResults =
-    listOf(
-        createTab(
-            url = "mozilla.org",
-            id = "1",
-            title = "Mozilla",
-        ),
-        createTab(
-            url = "maps.google.com",
-            id = "2",
-            title = "Google Maps",
-        ),
-        createTab(
-            url = "google.com/maps/place/Mozilla+Toronto/@43.6472856,-79.3944129,17z/",
-            id = "3",
-            title = "Long Google Maps URL",
-        ),
-    )
+private class TabSearchParameterProvider : PreviewParameterProvider<TabsTrayState> {
+    private val searchResults =
+        listOf(
+            createTab(
+                url = "mozilla.org",
+                id = "1",
+                title = "Mozilla",
+            ),
+            createTab(
+                url = "maps.google.com",
+                id = "2",
+                title = "Google Maps",
+            ),
+            createTab(
+                url = "google.com/maps/place/Mozilla+Toronto/@43.6472856,-79.3944129,17z/",
+                id = "3",
+                title = "Long Google Maps URL",
+            ),
+        )
 
-private val previewManySearchResults = buildList {
-    repeat(4) { index ->
-        previewSearchResults.forEach { tab -> add(tab.copy(id = "${tab.id}-$index")) }
+    private val manySearchResults = buildList {
+        repeat(4) { index ->
+            searchResults.forEach { tab -> add(tab.copy(id = "${tab.id}-$index")) }
+        }
     }
-}
 
-private val tabSearchPreviewData =
-    listOf(
-        "Empty query" to TabsTrayState(),
-        "Results" to
+    override val values =
+        sequenceOf(
+            TabsTrayState(),
             TabsTrayState(
                 tabSearchState =
                     TabSearchState(
                         query = "m",
-                        searchResults = previewSearchResults,
+                        searchResults = searchResults,
                     )
             ),
-        "No results" to
             TabsTrayState(
                 tabSearchState =
                     TabSearchState(
@@ -329,40 +319,29 @@ private val tabSearchPreviewData =
                         searchResults = emptyList(),
                     )
             ),
-        "Many results" to
             TabsTrayState(
                 tabSearchState =
                     TabSearchState(
                         query = "m",
-                        searchResults = previewManySearchResults,
+                        searchResults = manySearchResults,
                     )
             ),
-    )
-
-private class TabSearchParameterProvider :
-    ThemedValueProvider<TabsTrayState>(
-        baseValues = tabSearchPreviewData.map { it.second }.asSequence(),
-        getDisplayName = { index, _ -> tabSearchPreviewData[index].first },
-    )
+        )
+}
 
 /** Preview for the tab search screen. */
-@FlexibleWindowPreview
+@FlexibleWindowLightDarkPreview
 @Composable
-private fun TabSearchScreenPreview(
-    @PreviewParameter(TabSearchParameterProvider::class) state: ThemedValue<TabsTrayState>
-) {
+private fun TabSearchScreenPreview(@PreviewParameter(TabSearchParameterProvider::class) state: TabsTrayState) {
     val scope = rememberCoroutineScope()
     val store = remember {
         TabsTrayStore(
-            initialState =
-                state.value.copy(
-                    tabSearchState = state.value.tabSearchState.copy(isPrivate = state.theme == Theme.Private)
-                ),
+            initialState = state,
             middlewares = listOf(TabSearchMiddleware(scope = scope)),
         )
     }
 
-    FirefoxTheme(theme = state.theme) {
+    FirefoxTheme {
         TabSearchScreen(
             state = store.state.tabSearchState,
             onAction = store::dispatch,

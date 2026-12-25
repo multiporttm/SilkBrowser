@@ -5,13 +5,11 @@
 package mozilla.components.feature.qr
 
 import android.Manifest.permission
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Insets
 import android.graphics.Point
 import android.graphics.Rect
-import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraDevice
@@ -33,6 +31,7 @@ import android.view.WindowManager
 import android.view.WindowMetrics
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatImageButton
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.zxing.BarcodeFormat
@@ -67,7 +66,6 @@ import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.doNothing
 import org.mockito.Mockito.doReturn
-import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.never
 import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
@@ -77,8 +75,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
-// Lint reads the stubs and verifications on mocks below as real calls.
-@SuppressLint("MissingPermission")
 class QrFragmentTest {
 
     @Test
@@ -323,7 +319,7 @@ class QrFragmentTest {
         verify(camera).close()
 
         camera = mock()
-        qrFragment.stateCallback.onError(camera, CameraDevice.StateCallback.ERROR_CAMERA_DEVICE)
+        qrFragment.stateCallback.onError(camera, 0)
         verify(camera).close()
     }
 
@@ -333,8 +329,7 @@ class QrFragmentTest {
         val qrFragment = spy(QrFragment.newInstance(scanCompleteListener))
 
         val camera: CameraDevice = mock()
-        whenever(camera.createCaptureRequest(anyInt()))
-            .thenThrow(CameraAccessException(CameraAccessException.CAMERA_ERROR))
+        whenever(camera.createCaptureRequest(anyInt())).thenThrow(CameraAccessException(123))
         qrFragment.cameraDevice = camera
 
         val textureView: AutoFitTextureView = mock()
@@ -374,75 +369,6 @@ class QrFragmentTest {
     }
 
     @Test
-    fun `GIVEN the preview surface texture is gone WHEN the camera opens THEN the camera is closed`() {
-        val qrFragment = QrFragment.newInstance(mock<QrFragment.OnScanCompleteListener>())
-        val camera: CameraDevice = mock()
-
-        val textureView: AutoFitTextureView = mock()
-        whenever(textureView.surfaceTexture).thenReturn(null)
-        qrFragment.textureView = textureView
-        qrFragment.previewSize = Size(4, 4)
-
-        val imageReader: ImageReader = mock()
-        whenever(imageReader.surface).thenReturn(mock())
-        qrFragment.imageReader = imageReader
-
-        qrFragment.stateCallback.onOpened(camera)
-
-        verify(camera).close()
-        assertNull(qrFragment.cameraDevice)
-    }
-
-    @Test
-    fun `GIVEN the preview surface texture is released WHEN the camera opens THEN no capture request is built and the camera is closed`() {
-        val qrFragment = QrFragment.newInstance(mock<QrFragment.OnScanCompleteListener>())
-        val camera: CameraDevice = mock()
-
-        val texture: SurfaceTexture = mock()
-        whenever(texture.isReleased).thenReturn(true)
-        val textureView: AutoFitTextureView = mock()
-        whenever(textureView.surfaceTexture).thenReturn(texture)
-        qrFragment.textureView = textureView
-        qrFragment.previewSize = Size(4, 4)
-
-        val imageReader: ImageReader = mock()
-        whenever(imageReader.surface).thenReturn(mock())
-        qrFragment.imageReader = imageReader
-
-        qrFragment.stateCallback.onOpened(camera)
-
-        verify(camera, never()).createCaptureRequest(anyInt())
-        verify(camera).close()
-        assertNull(qrFragment.cameraDevice)
-    }
-
-    @Test
-    fun `GIVEN the preview surface cannot be built WHEN createCameraPreviewSession is called THEN the camera is closed`() {
-        val qrFragment = spy(QrFragment.newInstance(mock<QrFragment.OnScanCompleteListener>()))
-        val camera: CameraDevice = mock()
-        qrFragment.cameraDevice = camera
-
-        val texture: SurfaceTexture = mock()
-        val textureView: AutoFitTextureView = mock()
-        whenever(textureView.surfaceTexture).thenReturn(texture)
-        qrFragment.textureView = textureView
-        qrFragment.previewSize = Size(4, 4)
-
-        val imageReader: ImageReader = mock()
-        whenever(imageReader.surface).thenReturn(mock())
-        qrFragment.imageReader = imageReader
-
-        doThrow(IllegalArgumentException("SurfaceTexture has already been released"))
-            .`when`(qrFragment)
-            .createPreviewSurface(texture)
-
-        qrFragment.createCameraPreviewSession()
-
-        verify(camera).close()
-        assertNull(qrFragment.cameraDevice)
-    }
-
-    @Test
     fun `catches and handles CameraAccessException when opening camera`() {
         val scanCompleteListener = mock<QrFragment.OnScanCompleteListener>()
         val qrFragment = spy(QrFragment.newInstance(scanCompleteListener))
@@ -450,7 +376,7 @@ class QrFragmentTest {
 
         val cameraManager: CameraManager = mock()
         whenever(cameraManager.openCamera(anyString(), any<CameraDevice.StateCallback>(), any()))
-            .thenThrow(CameraAccessException(CameraAccessException.CAMERA_ERROR))
+            .thenThrow(CameraAccessException(123))
 
         val activity: FragmentActivity = mock()
         whenever(activity.getSystemService(Context.CAMERA_SERVICE)).thenReturn(cameraManager)
@@ -825,7 +751,7 @@ class QrFragmentTest {
         val mockWindowInsets: WindowInsets = mock()
         whenever(
                 mockWindowInsets.getInsetsIgnoringVisibility(
-                    WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()
+                    WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
                 )
             )
             .thenReturn(insets)
@@ -916,7 +842,7 @@ class QrFragmentTest {
     }
 
     @Test
-    fun `GIVEN the image reader surface is gone WHEN createCameraPreviewSession is called THEN the camera is closed and no preview surface is built`() {
+    fun `WHEN image reader's surface is null THEN creating preview session should not crash `() {
         val scanCompleteListener = mock<QrFragment.OnScanCompleteListener>()
         val qrFragment = spy(QrFragment.newInstance(scanCompleteListener))
 
@@ -939,9 +865,6 @@ class QrFragmentTest {
         } catch (e: NullPointerException) {
             fail("NullPointerException should not not have been thrown.")
         }
-
-        verify(camera).close()
-        verify(qrFragment, never()).createPreviewSurface(any())
     }
 
     @Test

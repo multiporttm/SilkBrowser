@@ -16,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import mozilla.components.feature.listentopage.ListenAction
 import mozilla.components.feature.listentopage.fakes.FakeChunkPlayer
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowSystemClock
@@ -32,7 +31,6 @@ import org.robolectric.shadows.ShadowSystemClock
  * @property player The player under the session.
  * @property controller The controller the middleware drives playback through.
  * @property connections How many times [controller] has looked for the session to connect to.
- * @property actions Every action the session handed to its owner, in order.
  * @property seekRequests Every position into the article the session's owner was asked to seek to.
  * @property notificationStates Every playback state the notification was told of, in order.
  */
@@ -40,10 +38,8 @@ internal class ListenSessionHarness : AutoCloseable {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    val actions = mutableListOf<ListenAction>()
-
     val player = FakeChunkPlayer()
-    private val session = listenMediaSession(context, player, actions::add)
+    private val session = listenMediaSession(context, player)
 
     var connections = 0
         private set

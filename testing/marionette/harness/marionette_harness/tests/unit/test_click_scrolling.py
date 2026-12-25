@@ -16,7 +16,7 @@ def inline(doc):
 
 class TestClickScrolling(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestClickScrolling, self).setUp()
 
         # Reset the scroll position for each test
         self.marionette.execute_script("window.scrollTo(0, 0);")

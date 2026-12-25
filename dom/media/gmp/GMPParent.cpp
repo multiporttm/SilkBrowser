@@ -579,7 +579,8 @@ void GMPParent::CloseIfUnused() {
 
 void GMPParent::CloseActive(bool aDieWhenUnloaded) {
   MOZ_ASSERT(GMPEventTarget()->IsOnCurrentThread());
-  GMP_PARENT_LOG_DEBUG("{}: state {}", __FUNCTION__, uint32_t(mState.load()));
+  GMP_PARENT_LOG_DEBUG("{}: state {}", __FUNCTION__,
+                       uint32_t(GMPState(mState)));
 
   if (aDieWhenUnloaded) {
     mDeleteProcessOnlyOnUnload = true;  // don't allow this to go back...
@@ -840,7 +841,7 @@ static void GMPNotifyObservers(const uint32_t aPluginID,
 void GMPParent::ActorDestroy(ActorDestroyReason aWhy) {
   MOZ_ASSERT(GMPEventTarget()->IsOnCurrentThread());
   GMP_PARENT_LOG_DEBUG("{}: ({}), state={}", __FUNCTION__, (int)aWhy,
-                       uint32_t(mState.load()));
+                       uint32_t(GMPState(mState)));
 
   if (AbnormalShutdown == aWhy) {
     glean::subprocess::abnormal_abort.Get("gmplugin"_ns).Add(1);
@@ -1401,11 +1402,11 @@ already_AddRefed<GMPContentParent> GMPParent::ForgetGMPContentParent() {
   return mGMPContentParent.forget();
 }
 
-bool GMPParent::EnsureProcessLoaded(GeckoChildID* aID) {
+bool GMPParent::EnsureProcessLoaded(base::ProcessId* aID) {
   if (!EnsureProcessLoaded()) {
     return false;
   }
-  *aID = OtherChildID();
+  *aID = OtherPid();
   return true;
 }
 

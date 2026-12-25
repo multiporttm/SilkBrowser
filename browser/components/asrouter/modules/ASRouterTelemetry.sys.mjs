@@ -79,7 +79,7 @@ export class ASRouterTelemetry {
     let event = {
       ...action.data,
       addon_version: Services.appinfo.appBuildID,
-      locale: Services.locale.appLocale,
+      locale: Services.locale.appLocaleAsBCP47,
     };
 
     switch (event.action) {

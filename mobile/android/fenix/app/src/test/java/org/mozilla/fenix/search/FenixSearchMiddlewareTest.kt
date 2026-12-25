@@ -43,10 +43,11 @@ import mozilla.components.concept.engine.Engine
 import mozilla.components.concept.engine.EngineSession.LoadUrlFlags
 import mozilla.components.feature.session.SessionUseCases
 import mozilla.components.feature.tabs.TabsUseCases
-import mozilla.components.support.ktx.util.UrlStringUtils
+import mozilla.components.support.ktx.util.URLStringUtils
 import mozilla.components.support.test.middleware.CaptureActionsMiddleware
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.utils.ClipboardHandler
+import mozilla.telemetry.glean.testing.GleanTestRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,7 +56,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.experiments.nimbus.NimbusEventStore
-import org.mozilla.fenix.GleanMetrics.Awesomebar
 import org.mozilla.fenix.GleanMetrics.BookmarksManagement
 import org.mozilla.fenix.GleanMetrics.Events
 import org.mozilla.fenix.GleanMetrics.History
@@ -69,7 +69,7 @@ import org.mozilla.fenix.components.NimbusComponents
 import org.mozilla.fenix.components.UseCases
 import org.mozilla.fenix.components.appstate.AppAction
 import org.mozilla.fenix.components.appstate.AppAction.SearchAction.SearchEngineSelected
-import org.mozilla.fenix.components.appstate.AppAction.UrlCopiedToClipboard
+import org.mozilla.fenix.components.appstate.AppAction.URLCopiedToClipboard
 import org.mozilla.fenix.components.appstate.AppState
 import org.mozilla.fenix.components.appstate.search.SearchState as AppSearchState
 import org.mozilla.fenix.components.appstate.search.SelectedSearchEngine
@@ -78,7 +78,6 @@ import org.mozilla.fenix.components.share.ShareSource
 import org.mozilla.fenix.components.usecases.FenixBrowserUseCases
 import org.mozilla.fenix.components.usecases.ShareUseCases
 import org.mozilla.fenix.ext.telemetryName
-import org.mozilla.fenix.helpers.FenixGleanTestRule
 import org.mozilla.fenix.search.SearchEngineSource.Bookmarks
 import org.mozilla.fenix.search.SearchEngineSource.Shortcut
 import org.mozilla.fenix.search.SearchFragmentAction.CopyCurrentWebsiteDetailsClicked
@@ -103,7 +102,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class FenixSearchMiddlewareTest {
-    @get:Rule val gleanTestRule = FenixGleanTestRule(testContext)
+    @get:Rule val gleanTestRule = GleanTestRule(testContext)
 
     private val engine: Engine = mockk {
         every { speculativeCreateSession(any(), any()) } just Runs
@@ -431,46 +430,6 @@ class FenixSearchMiddlewareTest {
     }
 
     @Test
-    fun `GIVEN only shortcuts suggestions are enabled WHEN search starts for the current webpage THEN show new search suggestions`() {
-        val (_, store) = buildMiddlewareAndAddToSearchStore()
-        every { settings.shouldShowShortcutSuggestions } returns true
-        val defaultSearchEngine = fakeSearchEnginesState().selectedOrDefaultSearchEngine
-
-        store.dispatch(
-            SearchStarted(
-                defaultSearchEngine,
-                isUserSelected = false,
-                inPrivateMode = false,
-                searchStartedForCurrentUrl = true,
-            )
-        )
-
-        searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
-            assertTrue(it.visible)
-        }
-    }
-
-    @Test
-    fun `GIVEN only shortcuts suggestions are enabled WHEN search starts without editing the current URL THEN don't show search suggestions`() {
-        val (_, store) = buildMiddlewareAndAddToSearchStore()
-        every { settings.shouldShowShortcutSuggestions } returns true
-        val defaultSearchEngine = fakeSearchEnginesState().selectedOrDefaultSearchEngine
-
-        store.dispatch(
-            SearchStarted(
-                defaultSearchEngine,
-                isUserSelected = false,
-                inPrivateMode = false,
-                searchStartedForCurrentUrl = false,
-            )
-        )
-
-        searchActionsCaptor.assertLastAction(SearchSuggestionsVisibilityUpdated::class) {
-            assertFalse(it.visible)
-        }
-    }
-
-    @Test
     fun `GIVEN browsing mode is private and suggestions in private mode not allowed WHEN the query is empty THEN don't show the private suggestions banner`() {
         val (_, store) = buildMiddlewareAndAddToSearchStore()
         every { settings.showSearchSuggestionsInPrivateOnboardingFinished } returns false
@@ -734,24 +693,6 @@ class FenixSearchMiddlewareTest {
     }
 
     @Test
-    fun `WHEN a search suggestion is selected for edit THEN record telemetry`() {
-        val (_, store) = buildMiddlewareAndAddToSearchStore()
-
-        store.dispatch(SuggestionSelected(Suggestion(provider = mockk(), editSuggestion = "test")))
-
-        assertNotNull(Awesomebar.suggestionAutocompleted.testGetValue())
-    }
-
-    @Test
-    fun `WHEN a null search suggestion is selected for edit THEN do not record telemetry`() {
-        val (_, store) = buildMiddlewareAndAddToSearchStore()
-
-        store.dispatch(SuggestionSelected(Suggestion(provider = mockk(), editSuggestion = null)))
-
-        assertNull(Awesomebar.suggestionAutocompleted.testGetValue())
-    }
-
-    @Test
     fun `WHEN a search or clipboard suggestion is selected for edit THEN keep its text literal`() {
         val text = "https://example.com/%D1%82%20file?q=%2520"
         val (_, store) = buildMiddlewareAndAddToSearchStore()
@@ -874,7 +815,7 @@ class FenixSearchMiddlewareTest {
 
         store.dispatch(CopyCurrentWebsiteDetailsClicked)
 
-        verify { appStore.dispatch(UrlCopiedToClipboard) }
+        verify { appStore.dispatch(URLCopiedToClipboard) }
     }
 
     @Test
@@ -886,7 +827,7 @@ class FenixSearchMiddlewareTest {
 
         store.dispatch(CopyCurrentWebsiteDetailsClicked)
 
-        verify(exactly = 0) { appStore.dispatch(UrlCopiedToClipboard) }
+        verify(exactly = 0) { appStore.dispatch(URLCopiedToClipboard) }
     }
 
     @Test
@@ -913,7 +854,7 @@ class FenixSearchMiddlewareTest {
         val url = "https://example.com/a%20b?token=secret%20value"
         val store =
             buildStore(initialState = buildEmptySearchState().copy(currentTabData = CurrentTabData("", url, null)))
-        store.dispatch(SearchFragmentAction.UpdateQuery(UrlStringUtils.toLosslessEditableUrl(url)))
+        store.dispatch(SearchFragmentAction.UpdateQuery(URLStringUtils.toLosslessEditableUrl(url)))
         assertFalse(store.state.shouldShowSearchSuggestions)
         assertFalse(store.state.showSearchSuggestionsHint)
     }

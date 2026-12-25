@@ -12,7 +12,7 @@
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkString.h" // IWYU pragma: keep
 #include "include/core/SkTypes.h"
-#include "include/private/SkTArray.h"
+#include "include/private/base/SkTArray.h"
 #include "include/private/gpu/ganesh/GrContext_Base.h"
 #include "include/private/gpu/ganesh/GrImageContext.h"
 
@@ -32,9 +32,14 @@ class GrRecordingContextPriv;
 class GrThreadSafeCache;
 class SkArenaAlloc;
 class SkCapabilities;
-class SkGaneshRecorder;
 class SkJSONWriter;
+class SkGaneshRecorder;
 class SkRecorder;
+
+namespace skcpu {
+class ContextImpl;
+class Recorder;
+}  // namespace skcpu
 
 namespace sktext::gpu {
 class SubRunAllocator;
@@ -104,6 +109,7 @@ public:
     SK_API sk_sp<const SkCapabilities> skCapabilities() const;
 
     SK_API SkRecorder* asRecorder();
+    SK_API std::unique_ptr<skcpu::Recorder> makeCPURecorder();
 
     // Provides access to functions that aren't part of the public API.
     GrRecordingContextPriv priv();
@@ -273,9 +279,9 @@ protected:
 private:
     OwnedArenas                       fArenas;
 
-    std::unique_ptr<GrProxyProvider> fProxyProvider;
-    // Depends on fProxyProvider (drawing tasks reference proxies). Must be destroyed first.
     std::unique_ptr<GrDrawingManager> fDrawingManager;
+    std::unique_ptr<GrProxyProvider>  fProxyProvider;
+    std::unique_ptr<const skcpu::ContextImpl> fCPUContext;
     std::unique_ptr<SkGaneshRecorder> fRecorder;
 
 #if defined(GPU_TEST_UTILS)

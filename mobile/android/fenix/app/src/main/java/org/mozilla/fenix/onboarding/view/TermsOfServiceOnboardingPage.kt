@@ -82,7 +82,7 @@ fun TermsOfServiceOnboardingPage(
             val scrollState = rememberScrollState()
 
             if (pageState.isSmallDevice) {
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+                Spacer(modifier = Modifier.height(16.dp))
             } else {
                 Spacer(modifier = Modifier.weight(TITLE_TOP_SPACER_WEIGHT))
             }

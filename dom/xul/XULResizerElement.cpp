@@ -100,9 +100,11 @@ XULResizerElement::Direction XULResizerElement::GetDirection() {
   return directions[index];
 }
 
-void XULResizerElement::GetEventTargetParent(EventChainPreVisitor& aVisitor) {
-  aVisitor.mWantsPostHandleEvent = true;
-  nsXULElement::GetEventTargetParent(aVisitor);
+nsresult XULResizerElement::PostHandleEvent(EventChainPostVisitor& aVisitor) {
+  if (aVisitor.mEventStatus != nsEventStatus_eConsumeNoDefault) {
+    PostHandleEventInternal(aVisitor);
+  }
+  return nsXULElement::PostHandleEvent(aVisitor);
 }
 
 Maybe<nsSize> XULResizerElement::GetCurrentSize() const {
@@ -119,11 +121,8 @@ Maybe<nsSize> XULResizerElement::GetCurrentSize() const {
                   : frame->GetRect().Size());
 }
 
-nsresult XULResizerElement::PostHandleEvent(EventChainPostVisitor& aVisitor) {
-  if (aVisitor.mEventStatus == nsEventStatus_eConsumeNoDefault) {
-    return NS_OK;
-  }
-
+void XULResizerElement::PostHandleEventInternal(
+    EventChainPostVisitor& aVisitor) {
   bool doDefault = true;
   const WidgetEvent& event = *aVisitor.mEvent;
   switch (event.mMessage) {
@@ -273,8 +272,6 @@ nsresult XULResizerElement::PostHandleEvent(EventChainPostVisitor& aVisitor) {
   if (!doDefault) {
     aVisitor.mEventStatus = nsEventStatus_eConsumeNoDefault;
   }
-
-  return NS_OK;
 }
 
 nsIContent* XULResizerElement::GetContentToResize() const {

@@ -150,7 +150,7 @@ void EditContext::Init(const EditContextInit& aInit, ErrorResult& aRv) {
   RefPtr<Document> document = window->GetDoc();
   MOZ_ASSERT(document);
   RefPtr<AnonymousContent> anonymousContent =
-      document->InsertAnonymousContent(AnonymousContentOptions{}, aRv);
+      document->InsertAnonymousContent(aRv);
   if (NS_WARN_IF(!anonymousContent)) {
     aRv.Throw(NS_ERROR_FAILURE);
     return;
@@ -175,10 +175,11 @@ void EditContext::Init(const EditContextInit& aInit, ErrorResult& aRv) {
   // we shouldn't treat consecutive spaces as collapsed.
   mTextContainer->Style()->SetProperty("white-space"_ns, "pre"_ns, ""_ns, aRv);
   // Document-level anonymous content (created with InsertAnonymousContent)
-  // all lives in the same container. Keep the hidden text out of flow so it
-  // does not shift other anonymous content. Fixed positioning also keeps it
-  // out of the document's scrollable overflow.
-  mTextContainer->Style()->SetProperty("position"_ns, "fixed"_ns, ""_ns, aRv);
+  // all lives in the same container. So we need to set position: absolute
+  // on all of them to prevent them from being positioned relative to
+  // each other.
+  mTextContainer->Style()->SetProperty("position"_ns, "absolute"_ns, ""_ns,
+                                       aRv);
   mSelectionStart = aInit.mSelectionStart;
   mSelectionEnd = aInit.mSelectionEnd;
   UpdateTextInternal(0, 0, aInit.mText, aRv);
@@ -903,10 +904,7 @@ void EditContext::FireCharacterBoundsUpdateIfNeeded(IsFromFocus aIsFromFocus) {
     if (!mWarnedAboutUpdateCharacterBoundsNotCalled) {
       nsContentUtils::ReportToConsole(
           nsIScriptError::warningFlag, "DOM"_ns, mText->OwnerDoc(),
-          FluentResourceFile::DOM,
-          "dom-edit-context-character-bounds-warning"_ns,
-          {{"url"_ns,
-            "https://developer.mozilla.org/docs/Web/API/EditContext/updateCharacterBounds"_ns}});
+          PropertiesFile::DOM_PROPERTIES, "EditContextCharacterBoundsWarning");
       mWarnedAboutUpdateCharacterBoundsNotCalled = true;
     }
   };

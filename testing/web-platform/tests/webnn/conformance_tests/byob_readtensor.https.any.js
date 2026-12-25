@@ -43,8 +43,6 @@ promise_setup(async () => {
   mlContext.writeTensor(mlTensor, testContents);
 });
 
-add_completion_callback(() => mlContext && mlContext.destroy());
-
 promise_test(async (t) => {
   const arrayBuffer = new ArrayBuffer(testContents.byteLength - 4);
 

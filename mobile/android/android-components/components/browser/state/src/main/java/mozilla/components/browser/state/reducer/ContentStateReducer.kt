@@ -138,16 +138,8 @@ internal object ContentStateReducer {
                     it.copy(hitResult = null)
                 }
             is ContentAction.UpdatePromptRequestAction ->
-                updateContentState(state, action.sessionId) { contentState ->
-                    val promptRequests = contentState.promptRequests
-                    val index = promptRequests.indexOfFirst { it.uid == action.promptRequest.uid }
-                    val updated =
-                        if (index == -1) {
-                            promptRequests + action.promptRequest
-                        } else {
-                            promptRequests.toMutableList().apply { set(index, action.promptRequest) }
-                        }
-                    contentState.copy(promptRequests = updated)
+                updateContentState(state, action.sessionId) {
+                    it.copy(promptRequests = it.promptRequests + action.promptRequest)
                 }
             is ContentAction.ConsumePromptRequestAction ->
                 updateContentState(state, action.sessionId) {
@@ -390,14 +382,6 @@ internal object ContentStateReducer {
                     it.copy(isPdf = false)
                 }
             }
-            is ContentAction.UnhandledKeyEventAction ->
-                updateContentState(state, action.tabId) {
-                    it.copy(unhandledKeyEvent = action.keyEvent)
-                }
-            is ContentAction.ConsumeUnhandledKeyEventAction ->
-                updateContentState(state, action.tabId) {
-                    it.copy(unhandledKeyEvent = null)
-                }
         }
     }
 

@@ -24,6 +24,5 @@ module.exports = {
   test,
   owner: "Performance Team",
   name: "Politico Link",
-  description:
-    "Measures time to load a Politico page opened from a homepage link",
+  description: "Measures time to load Politico homepage",
 };

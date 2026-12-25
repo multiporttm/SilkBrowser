@@ -295,8 +295,8 @@ export class MarionetteCommandsChild extends JSWindowActorChild {
         case "MarionetteCommandsParent:getPageSource":
           result = await this.getPageSource();
           break;
-        case "MarionetteCommandsParent:_getScreenshotParameters":
-          result = await this._getScreenshotParameters(data);
+        case "MarionetteCommandsParent:getScreenshotRect":
+          result = await this.getScreenshotRect(data);
           break;
         case "MarionetteCommandsParent:getShadowRoot":
           result = await this.getShadowRoot(data);
@@ -560,8 +560,7 @@ export class MarionetteCommandsChild extends JSWindowActorChild {
   }
 
   /**
-   * Returns the rect of the element to screenshot, and the device pixel ratio
-   * of the window it belongs to.
+   * Returns the rect of the element to screenshot.
    *
    * Because the screen capture takes place in the parent process the dimensions
    * for the screenshot have to be determined in the appropriate child process.
@@ -578,11 +577,10 @@ export class MarionetteCommandsChild extends JSWindowActorChild {
    *     When <var>elem</var> is given, scroll it into view.
    *     Defaults to true.
    *
-   * @returns {object}
-   *     The area to take a snapshot from as `x`, `y`, `width` and `height`,
-   *     and the `devicePixelRatio` of the window.
+   * @returns {DOMRect}
+   *     The area to take a snapshot from.
    */
-  async _getScreenshotParameters(options = {}) {
+  async getScreenshotRect(options = {}) {
     const { elem, full = true, scroll = true } = options;
     const win = elem
       ? this.document.defaultView
@@ -640,13 +638,7 @@ export class MarionetteCommandsChild extends JSWindowActorChild {
       );
     }
 
-    return {
-      x: rect.x,
-      y: rect.y,
-      width: rect.width,
-      height: rect.height,
-      devicePixelRatio: win.devicePixelRatio,
-    };
+    return rect;
   }
 
   /**

@@ -29,7 +29,6 @@ def update_env(config, tasks):
         elif "macos" in name:
             input_key = "mac_installer_link"
             artifact = "target.dmg"
-        task["name"] = f"smart-window-{task['name']}"
 
         task["worker"]["env"] |= {
             "INSTALLER_LINK": {

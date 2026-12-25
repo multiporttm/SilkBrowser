@@ -14,6 +14,7 @@ var {
   censusState,
   snapshotState: states,
 } = require("resource://devtools/client/memory/constants.js");
+var { L10N } = require("resource://devtools/client/memory/utils.js");
 
 Services.prefs.setBoolPref("devtools.memory.enabled", true);
 

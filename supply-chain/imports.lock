@@ -2,8 +2,8 @@
 # cargo-vet imports lock
 
 [[publisher.aho-corasick]]
-version = "1.1.5"
-when = "2026-08-03"
+version = "1.1.0"
+when = "2023-09-18"
 user-id = 189
 user-login = "BurntSushi"
 user-name = "Andrew Gallant"
@@ -22,6 +22,13 @@ user-id = 3618
 user-login = "dtolnay"
 user-name = "David Tolnay"
 
+[[publisher.atomic]]
+version = "0.4.6"
+when = "2020-07-05"
+user-id = 2915
+user-login = "Amanieu"
+user-name = "Amanieu d'Antras"
+
 [[publisher.audio_thread_priority]]
 version = "0.38.0"
 when = "2026-09-17"
@@ -37,8 +44,8 @@ user-login = "martinthomson"
 user-name = "Martin Thomson"
 
 [[publisher.breakpad-symbols]]
-version = "0.28.1"
-when = "2026-12-04"
+version = "0.26.1"
+when = "2025-11-03"
 user-id = 72814
 user-login = "gabrielesvelto"
 user-name = "Gabriele Svelto"
@@ -63,13 +70,6 @@ when = "2024-01-19"
 user-id = 106639
 user-login = "afranchuk"
 user-name = "Alex Franchuk"
-
-[[publisher.canonical_json]]
-version = "0.7.0"
-when = "2026-04-28"
-user-id = 97694
-user-login = "leplatrem"
-user-name = "Mathieu Leplatre"
 
 [[publisher.cc]]
 version = "1.0.89"
@@ -162,34 +162,6 @@ user-id = 5946
 user-login = "jrmuizel"
 user-name = "Jeff Muizelaar"
 
-[[publisher.cubeb]]
-version = "0.39.0"
-when = "2026-12-08"
-user-id = 1258
-user-login = "padenot"
-user-name = "Paul Adenot"
-
-[[publisher.cubeb-backend]]
-version = "0.39.0"
-when = "2026-12-08"
-user-id = 1258
-user-login = "padenot"
-user-name = "Paul Adenot"
-
-[[publisher.cubeb-core]]
-version = "0.39.0"
-when = "2026-12-08"
-user-id = 1258
-user-login = "padenot"
-user-name = "Paul Adenot"
-
-[[publisher.cubeb-sys]]
-version = "0.39.0"
-when = "2026-12-08"
-user-id = 1258
-user-login = "padenot"
-user-name = "Paul Adenot"
-
 [[publisher.derive_arbitrary]]
 version = "1.4.1"
 when = "2024-11-05"
@@ -274,23 +246,9 @@ user-id = 539
 user-login = "cuviper"
 user-name = "Josh Stone"
 
-[[publisher.form_urlencoded]]
-version = "1.2.3"
-when = "2026-11-20"
-user-id = 1139
-user-login = "Manishearth"
-user-name = "Manish Goregaokar"
-
 [[publisher.framehop]]
-version = "0.17.3"
-when = "2026-12-11"
-user-id = 20227
-user-login = "mstange"
-user-name = "Markus Stange"
-
-[[publisher.framehop-in-process]]
-version = "0.3.0"
-when = "2026-12-11"
+version = "0.15.0"
+when = "2025-08-05"
 user-id = 20227
 user-login = "mstange"
 user-name = "Markus Stange"
@@ -310,22 +268,22 @@ user-login = "jrmuizel"
 user-name = "Jeff Muizelaar"
 
 [[publisher.glean]]
-version = "72.0.0"
-when = "2026-12-09"
+version = "71.2.0"
+when = "2026-11-25"
 user-id = 48
 user-login = "badboy"
 user-name = "Jan-Erik Rediger"
 
 [[publisher.glean-core]]
-version = "72.0.0"
-when = "2026-12-09"
+version = "71.2.0"
+when = "2026-11-25"
 user-id = 48
 user-login = "badboy"
 user-name = "Jan-Erik Rediger"
 
 [[publisher.glean-sym]]
-version = "72.0.0"
-when = "2026-12-09"
+version = "71.0.0"
+when = "2026-10-22"
 user-id = 48
 user-login = "badboy"
 user-name = "Jan-Erik Rediger"
@@ -488,22 +446,22 @@ user-login = "seanmonstar"
 user-name = "Sean McArthur"
 
 [[publisher.minidump]]
-version = "0.28.1"
-when = "2026-12-04"
+version = "0.26.1"
+when = "2025-11-03"
 user-id = 72814
 user-login = "gabrielesvelto"
 user-name = "Gabriele Svelto"
 
 [[publisher.minidump-common]]
-version = "0.28.1"
-when = "2026-12-04"
+version = "0.26.1"
+when = "2025-11-03"
 user-id = 72814
 user-login = "gabrielesvelto"
 user-name = "Gabriele Svelto"
 
 [[publisher.minidump-unwind]]
-version = "0.28.1"
-when = "2026-12-04"
+version = "0.26.1"
+when = "2025-11-03"
 user-id = 72814
 user-login = "gabrielesvelto"
 user-name = "Gabriele Svelto"
@@ -529,9 +487,23 @@ user-id = 4484
 user-login = "hsivonen"
 user-name = "Henri Sivonen"
 
+[[publisher.num]]
+version = "0.4.3"
+when = "2024-05-08"
+user-id = 539
+user-login = "cuviper"
+user-name = "Josh Stone"
+
 [[publisher.num-bigint]]
 version = "0.4.6"
 when = "2024-06-27"
+user-id = 539
+user-login = "cuviper"
+user-name = "Josh Stone"
+
+[[publisher.num-complex]]
+version = "0.4.6"
+when = "2024-05-07"
 user-id = 539
 user-login = "cuviper"
 user-name = "Josh Stone"
@@ -710,8 +682,8 @@ user-login = "dtolnay"
 user-name = "David Tolnay"
 
 [[publisher.serde_json]]
-version = "1.0.157"
-when = "2026-12-07"
+version = "1.0.149"
+when = "2026-01-06"
 user-id = 3618
 user-login = "dtolnay"
 user-name = "David Tolnay"
@@ -901,13 +873,6 @@ when = "2024-03-17"
 user-id = 3618
 user-login = "dtolnay"
 user-name = "David Tolnay"
-
-[[publisher.url]]
-version = "2.5.9"
-when = "2026-11-20"
-user-id = 1139
-user-login = "Manishearth"
-user-name = "Manish Goregaokar"
 
 [[publisher.utf16_iter]]
 version = "1.1.0"
@@ -1100,14 +1065,14 @@ who = "Nick Fitzgerald <fitzgen@gmail.com>"
 criteria = "safe-to-deploy"
 user-id = 696 # Nick Fitzgerald (fitzgen)
 start = "2019-03-16"
-end = "2027-12-09"
+end = "2026-08-21"
 
 [[audits.bytecode-alliance.wildcard-audits.wasm-encoder]]
 who = "Alex Crichton <alex@alexcrichton.com>"
 criteria = "safe-to-deploy"
 trusted-publisher = "github:bytecodealliance/wasm-tools"
 start = "2025-08-14"
-end = "2027-12-09"
+end = "2027-01-08"
 notes = "The Bytecode Alliance is the author of this crate"
 
 [[audits.bytecode-alliance.wildcard-audits.wasm-smith]]
@@ -1115,7 +1080,7 @@ who = "Alex Crichton <alex@alexcrichton.com>"
 criteria = "safe-to-deploy"
 trusted-publisher = "github:bytecodealliance/wasm-tools"
 start = "2025-08-14"
-end = "2027-12-09"
+end = "2027-01-08"
 notes = "The Bytecode Alliance is the author of this crate"
 
 [[audits.bytecode-alliance.wildcard-audits.wasmparser]]
@@ -1123,7 +1088,7 @@ who = "Alex Crichton <alex@alexcrichton.com>"
 criteria = "safe-to-deploy"
 trusted-publisher = "github:bytecodealliance/wasm-tools"
 start = "2025-08-14"
-end = "2027-12-09"
+end = "2027-01-08"
 notes = "The Bytecode Alliance is the author of this crate"
 
 [[audits.bytecode-alliance.wildcard-audits.wast]]
@@ -1131,7 +1096,7 @@ who = "Alex Crichton <alex@alexcrichton.com>"
 criteria = "safe-to-deploy"
 trusted-publisher = "github:bytecodealliance/wasm-tools"
 start = "2025-08-14"
-end = "2027-12-09"
+end = "2027-01-08"
 notes = "The Bytecode Alliance is the author of this crate"
 
 [[audits.bytecode-alliance.wildcard-audits.wit-bindgen-rt]]
@@ -1139,7 +1104,7 @@ who = "Alex Crichton <alex@alexcrichton.com>"
 criteria = "safe-to-deploy"
 user-id = 73222 # wasmtime-publish
 start = "2023-01-01"
-end = "2027-12-09"
+end = "2026-06-03"
 notes = """
 The Bytecode Alliance uses the `wasmtime-publish` crates.io account to automate
 publication of this crate from CI. This repository requires all PRs are reviewed

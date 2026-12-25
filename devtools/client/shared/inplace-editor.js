@@ -44,8 +44,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource://devtools/client/shared/inplace-editor-utils/autocomplete-anchor-function.mjs",
   getAutocompleteDataForAnchorSizeFunction:
     "resource://devtools/client/shared/inplace-editor-utils/autocomplete-anchor-size-function.mjs",
-  getAutocompleteDataForConicGradientFunction:
-    "resource://devtools/client/shared/inplace-editor-utils/autocomplete-conic-gradient-function.mjs",
   getAutocompleteDataForLinearGradientFunction:
     "resource://devtools/client/shared/inplace-editor-utils/autocomplete-linear-gradient-function.mjs",
   getAutocompleteDataForRandomFunction:
@@ -1979,18 +1977,6 @@ class InplaceEditor extends EventEmitter {
       functionName === "repeating-linear-gradient"
     ) {
       return lazy.getAutocompleteDataForLinearGradientFunction({
-        functionTokens: tokens,
-        getCSSValuesForPropertyName:
-          this.#getCSSValuesForPropertyName.bind(this),
-      });
-    }
-
-    if (
-      functionName === "conic-gradient" ||
-      // repeating-conic-gradient() takes the same values as conic-gradient
-      functionName === "repeating-conic-gradient"
-    ) {
-      return lazy.getAutocompleteDataForConicGradientFunction({
         functionTokens: tokens,
         getCSSValuesForPropertyName:
           this.#getCSSValuesForPropertyName.bind(this),

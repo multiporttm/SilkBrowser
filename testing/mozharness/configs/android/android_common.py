@@ -128,7 +128,6 @@ config = {
         },
         "reftest": {
             "run_filename": "remotereftest.py",
-            "test_summary": True,
             "testsdir": "reftest",
             "options": [
                 "--app=%(app)s",
@@ -154,7 +153,6 @@ config = {
         },
         "reftest-qr": {
             "run_filename": "remotereftest.py",
-            "test_summary": True,
             "testsdir": "reftest",
             "options": [
                 "--app=%(app)s",
@@ -180,7 +178,6 @@ config = {
         },
         "crashtest": {
             "run_filename": "remotereftest.py",
-            "test_summary": True,
             "testsdir": "reftest",
             "options": [
                 "--app=%(app)s",
@@ -204,7 +201,6 @@ config = {
         },
         "crashtest-qr": {
             "run_filename": "remotereftest.py",
-            "test_summary": True,
             "testsdir": "reftest",
             "options": [
                 "--app=%(app)s",
@@ -233,7 +229,7 @@ config = {
                 "../../bin/js",
                 "--remote",
                 "-j",
-                "4",
+                "1",
                 "--localLib=../../bin",
                 "--no-slow",
                 "--no-progress",
@@ -244,7 +240,6 @@ config = {
         },
         "jsreftest": {
             "run_filename": "remotereftest.py",
-            "test_summary": True,
             "testsdir": "reftest",
             "options": [
                 "--app=%(app)s",

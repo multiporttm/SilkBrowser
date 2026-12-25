@@ -8,9 +8,6 @@
 #include "mozilla/ServoBindingTypes.h"
 #include "mozilla/css/Rule.h"
 #include "nsICSSDeclaration.h"
-// Provides nsCSSProps::GetStringValue(), used by the generated
-// CSSFontFaceDescriptorsBinding.cpp.
-#include "nsCSSProps.h"
 
 namespace mozilla::dom {
 

@@ -885,8 +885,8 @@ static const nsRoleMapEntry sWAIRoleMaps[] = {
   },
   { // log
     nsGkAtoms::log,
-    roles::LOG,
-    kUseMapRole,
+    roles::NOTHING,
+    kUseNativeRole,
     eNoValue,
     eNoAction,
     ePoliteLiveAttr,

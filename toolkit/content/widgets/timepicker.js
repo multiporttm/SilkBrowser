@@ -192,32 +192,11 @@ function TimePicker(context) {
       const dateTimeFormat = new Intl.DateTimeFormat(locale, options);
       const getPartValue = (date, type) =>
         dateTimeFormat.formatToParts(date).find(f => f.type == type).value;
-      const parts = dateTimeFormat.formatToParts(new Date(0));
-      const createComponent = () =>
-        this._insertLayoutElement({
-          tag: "span",
-          className: "time-picker-component",
-          parent: this.context,
-        });
-
-      // Create the containers in the order the formatter dictates
-      const firstPartIsPeriod =
-        parts.find(part => part.type != "literal").type == "dayPeriod";
-      let dayPeriodContainer;
-      if (firstPartIsPeriod) {
-        dayPeriodContainer = createComponent();
-      }
-      const timeContainer = createComponent();
-      timeContainer.id = "time-picker-time";
-      if (!firstPartIsPeriod) {
-        dayPeriodContainer = createComponent();
-      }
-      dayPeriodContainer.id = "time-picker-dayperiod";
 
       this.components = {};
 
       // Insert components as defined by the current locale.
-      for (const timePart of parts) {
+      for (const timePart of dateTimeFormat.formatToParts(new Date(0))) {
         switch (timePart.type) {
           case "second":
             this.components.second = new Spinner(
@@ -229,7 +208,7 @@ function TimePicker(context) {
                 getDisplayString: second =>
                   getPartValue(new Date(0).setSeconds(second), "second"),
               },
-              timeContainer
+              this.context
             );
             break;
           case "fractionalSecond":
@@ -245,7 +224,7 @@ function TimePicker(context) {
                     "fractionalSecond"
                   ),
               },
-              timeContainer
+              this.context
             );
             break;
           case "minute":
@@ -258,7 +237,7 @@ function TimePicker(context) {
                 getDisplayString: minute =>
                   getPartValue(new Date(0).setMinutes(minute), "minute"),
               },
-              timeContainer
+              this.context
             );
             break;
           case "hour":
@@ -271,7 +250,7 @@ function TimePicker(context) {
                 getDisplayString: hour =>
                   getPartValue(new Date(0).setHours(hour), "hour"),
               },
-              timeContainer
+              this.context
             );
             break;
           case "dayPeriod":
@@ -285,7 +264,7 @@ function TimePicker(context) {
                   getPartValue(new Date(0).setHours(dayPeriod), "dayPeriod"),
                 hideButtons: true,
               },
-              dayPeriodContainer
+              this.context
             );
             break;
           case "literal":
@@ -293,7 +272,6 @@ function TimePicker(context) {
               this._insertLayoutElement({
                 tag: "div",
                 className: "spacer",
-                parent: dayPeriodContainer,
               });
               break;
             }
@@ -301,7 +279,6 @@ function TimePicker(context) {
               tag: "div",
               textContent: timePart.value,
               className: "colon",
-              parent: timeContainer,
             });
             break;
         }
@@ -317,16 +294,13 @@ function TimePicker(context) {
      *          {String} tag: The tag to create
      *          {String} className [optional]: Class name
      *          {String} textContent [optional]: Text content
-     *          {HTMLElement} parent [optional]: The parent element to insert the element into
      *        }
-     * @returns {HTMLElement}
      */
-    _insertLayoutElement({ tag, className, textContent, parent }) {
+    _insertLayoutElement({ tag, className, textContent }) {
       let el = document.createElement(tag);
       el.textContent = textContent;
       el.className = className;
-      (parent ?? this.context).appendChild(el);
-      return el;
+      this.context.appendChild(el);
     },
 
     /**
@@ -445,12 +419,9 @@ function TimePicker(context) {
      */
     focusNextSpinner(isReverse) {
       let focusedSpinner = document.activeElement;
-      let spinners = this.context.querySelectorAll(".spinner");
-      // Use the position of the field so that changes in directionality do not affect field advance.
-      spinners = [...spinners]
-        .map(s => [s, s.getBoundingClientRect().left])
-        .sort((a, b) => a[1] - b[1])
-        .map(([s]) => s);
+      let spinners =
+        focusedSpinner.parentNode.parentNode.querySelectorAll(".spinner");
+      spinners = [...spinners];
 
       let next = isReverse
         ? spinners[spinners.indexOf(focusedSpinner) - 1]

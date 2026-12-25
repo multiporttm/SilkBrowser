@@ -58,10 +58,8 @@ private fun AcornColorGrid(@PreviewParameter(ColorParameterProvider::class) para
     ) {
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall) {
             Column(
-                modifier =
-                    Modifier.background(color = colorScheme.background)
-                        .padding(all = AcornTheme.layout.space.static100),
-                verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static150),
+                modifier = Modifier.background(color = colorScheme.background).padding(all = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(CONTAINER_GUTTER.dp)) {
                     ContainerColorStack(
@@ -154,7 +152,7 @@ private fun AcornColorGrid(@PreviewParameter(ColorParameterProvider::class) para
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(AcornTheme.layout.space.static50))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Row {
                         Text(
@@ -188,7 +186,7 @@ private fun AcornColorGrid(@PreviewParameter(ColorParameterProvider::class) para
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(AcornTheme.layout.space.static50))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Row {
                         Text(
@@ -216,7 +214,7 @@ private fun AcornColorGrid(@PreviewParameter(ColorParameterProvider::class) para
                         )
                     }
 
-                    Spacer(Modifier.height(AcornTheme.layout.space.static200))
+                    Spacer(Modifier.height(16.dp))
 
                     Row {
                         Column(modifier = Modifier.width(CONTAINER_STACK_WIDTH.dp)) {
@@ -239,7 +237,7 @@ private fun AcornColorGrid(@PreviewParameter(ColorParameterProvider::class) para
                             )
                         }
 
-                        Spacer(Modifier.width(AcornTheme.layout.space.static200))
+                        Spacer(Modifier.width(16.dp))
 
                         Row(modifier = Modifier.width(CONTAINER_STACK_WIDTH.dp)) {
                             Text(
@@ -430,7 +428,7 @@ fun ContainerColorStack(
             color = color1,
         )
 
-        Spacer(modifier = Modifier.height(AcornTheme.layout.space.static50))
+        Spacer(modifier = Modifier.height(4.dp))
 
         Text(
             text = color3Name,

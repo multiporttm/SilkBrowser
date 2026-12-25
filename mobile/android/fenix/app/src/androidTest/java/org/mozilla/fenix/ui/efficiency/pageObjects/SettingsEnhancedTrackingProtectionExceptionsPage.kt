@@ -7,9 +7,6 @@ package org.mozilla.fenix.ui.efficiency.pageObjects
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import org.mozilla.fenix.helpers.HomeActivityIntentTestRule
 import org.mozilla.fenix.ui.efficiency.helpers.BasePage
-import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessCondition
-import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessProfiles
-import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessRule
 import org.mozilla.fenix.ui.efficiency.navigation.NavigationGraph
 import org.mozilla.fenix.ui.efficiency.navigation.NavigationOptions
 import org.mozilla.fenix.ui.efficiency.navigation.NavigationStep
@@ -50,20 +47,6 @@ class SettingsEnhancedTrackingProtectionExceptionsPage(
 
     override val selectorCatalog = SettingsEnhancedTrackingProtectionExceptionsSelectors
 
-    override fun readinessContract() =
-        super.readinessContract()
-            .withRule(
-                PageReadinessRule(
-                    name = "tracking-protection-exceptions-content-state",
-                    profiles = PageReadinessProfiles.IDENTITY_ANCHOR,
-                    condition =
-                        PageReadinessCondition.anyOf(
-                            SettingsEnhancedTrackingProtectionExceptionsSelectors.EMPTY_MESSAGE,
-                            SettingsEnhancedTrackingProtectionExceptionsSelectors.EXCEPTIONS_LIST,
-                        ),
-                )
-            )
-
     override fun navigateToPage(
         url: String,
         forceNavigation: Boolean,
@@ -94,12 +77,12 @@ class SettingsEnhancedTrackingProtectionExceptionsPage(
         return this
     }
 
-    /** Assert the exceptions list contains (or, when [shouldExist] is false, does not contain) a row for [siteUrl]. */
+    /** Assert the exceptions list contains (or, when [shouldExist] is false, does not contain) a row for [host]. */
     fun verifySiteExceptionExists(
-        siteUrl: String,
+        host: String,
         shouldExist: Boolean,
     ): SettingsEnhancedTrackingProtectionExceptionsPage {
-        val row = SettingsEnhancedTrackingProtectionExceptionsSelectors.EXCEPTION_ROW(siteUrl)
+        val row = SettingsEnhancedTrackingProtectionExceptionsSelectors.EXCEPTION_ROW(host)
         if (shouldExist) {
             mozVerify(row)
         } else {

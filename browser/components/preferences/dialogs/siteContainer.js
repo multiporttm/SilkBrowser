@@ -11,32 +11,13 @@ const { containerOptions } = ChromeUtils.importESModule(
   { global: "current" }
 );
 
-const gEditedSite = window.arguments?.[0]?.site;
-
-// The association being edited, null or undefined when adding a new one.
-const gEditedAssociation =
-  gEditedSite &&
-  ContextualIdentityService.getSiteAssociationDetails(gEditedSite);
-
-if (gEditedAssociation) {
-  document.l10n.setAttributes(
-    document.documentElement,
-    "containers-site-window-edit"
-  );
-}
-
 let gSiteInput;
 let gSiteError;
-let gSubdomainsCheckbox;
 let gContainerSelect;
-
-// The user's own choice, restored when the site stops being an IP address.
-let gIncludeSubdomains = gEditedAssociation?.includeSubdomains ?? true;
 
 /**
  * The host the given input is about, or null when it cannot be associated to a
- * container. Besides a bare host, an http or https origin is accepted and reduced
- * to its host. URLs with anything beyond the origin are rejected.
+ * container. A pasted http or https URL is accepted and reduced to its host.
  *
  * @param {string} value
  * @returns {?string}
@@ -44,20 +25,16 @@ let gIncludeSubdomains = gEditedAssociation?.includeSubdomains ?? true;
 function siteFromInput(value) {
   let site = value.trim();
   if (site.includes("://")) {
-    let url = URL.parse(site);
-    if (
-      !url ||
-      (url.protocol != "http:" && url.protocol != "https:") ||
-      url.username ||
-      url.password ||
-      url.port ||
-      url.pathname != "/" ||
-      url.search ||
-      url.hash
-    ) {
+    let uri;
+    try {
+      uri = Services.io.newURI(site);
+    } catch (e) {
       return null;
     }
-    site = url.hostname;
+    if (uri.scheme != "http" && uri.scheme != "https") {
+      return null;
+    }
+    site = uri.host;
   }
   return ContextualIdentityService.normalizeSite(site);
 }
@@ -71,24 +48,12 @@ function setSiteError(l10nId) {
   if (l10nId) {
     gSiteInput.inputEl.setAttribute("aria-invalid", "true");
     document.l10n.setAttributes(gSiteError, l10nId);
-    document.l10n
-      .translateElements([gSiteError])
-      .catch(console.error)
-      .then(() => window.resizeDialog?.());
-    return;
+  } else {
+    gSiteInput.inputEl.removeAttribute("aria-invalid");
+    gSiteError.removeAttribute("data-l10n-id");
+    gSiteError.textContent = "";
   }
-  gSiteInput.inputEl.removeAttribute("aria-invalid");
-  gSiteError.removeAttribute("data-l10n-id");
-  gSiteError.textContent = "";
   window.resizeDialog?.();
-}
-
-function updateSubdomainsCheckbox() {
-  let site = siteFromInput(gSiteInput.value);
-  let allowed =
-    !site || ContextualIdentityService.siteCanIncludeSubdomains(site);
-  gSubdomainsCheckbox.disabled = !allowed;
-  gSubdomainsCheckbox.checked = allowed && gIncludeSubdomains;
 }
 
 function buildForm() {
@@ -103,14 +68,6 @@ function buildForm() {
   let siteField = document.createElement("div");
   siteField.className = "site-container-field";
   siteField.append(gSiteInput, gSiteError);
-
-  gSubdomainsCheckbox = document.createElement("moz-checkbox");
-  gSubdomainsCheckbox.id = "siteContainerIncludeSubdomains";
-  gSubdomainsCheckbox.checked = gIncludeSubdomains;
-  document.l10n.setAttributes(
-    gSubdomainsCheckbox,
-    "containers-site-include-subdomains"
-  );
 
   gContainerSelect = document.createElement("container-select");
   document.l10n.setAttributes(
@@ -127,45 +84,30 @@ function buildForm() {
     })
   );
 
-  if (gEditedAssociation) {
-    gSiteInput.value = Cc["@mozilla.org/network/idn-service;1"]
-      .getService(Ci.nsIIDNService)
-      .domainToDisplay(gEditedAssociation.site);
-    gContainerSelect.value = String(gEditedAssociation.userContextId);
-  }
-
   document
     .getElementById("siteContainerForm")
-    .append(siteField, gSubdomainsCheckbox, gContainerSelect);
-  updateSubdomainsCheckbox();
+    .append(siteField, gContainerSelect);
 }
 
 window.addEventListener("DOMContentLoaded", async () => {
   buildForm();
 
   let acceptButton = document.querySelector("dialog").getButton("accept");
-  acceptButton.disabled = !gSiteInput.value.trim();
   gSiteInput.addEventListener("input", () => {
     acceptButton.disabled = !gSiteInput.value.trim();
     setSiteError(null);
-    updateSubdomainsCheckbox();
-  });
-
-  gSubdomainsCheckbox.addEventListener("change", () => {
-    gIncludeSubdomains = gSubdomainsCheckbox.checked;
   });
 
   document.addEventListener("dialogaccept", event => {
     let site = siteFromInput(gSiteInput.value);
     if (!site) {
       event.preventDefault();
-      setSiteError("containers-site-invalid-error2");
+      setSiteError("containers-site-invalid-error");
       gSiteInput.focus();
       return;
     }
 
-    let renamed = site !== gEditedAssociation?.site;
-    if (renamed && ContextualIdentityService.getSiteAssociation(site)) {
+    if (ContextualIdentityService.getSiteAssociation(site)) {
       event.preventDefault();
       setSiteError("containers-site-duplicate-error");
       gSiteInput.focus();
@@ -174,13 +116,8 @@ window.addEventListener("DOMContentLoaded", async () => {
 
     ContextualIdentityService.setSiteAssociation(
       site,
-      parseInt(gContainerSelect.value, 10),
-      gSubdomainsCheckbox.checked
+      parseInt(gContainerSelect.value, 10)
     );
-
-    if (gEditedAssociation && renamed) {
-      ContextualIdentityService.removeSiteAssociation(gEditedAssociation.site);
-    }
   });
 
   await gSiteInput.updateComplete;

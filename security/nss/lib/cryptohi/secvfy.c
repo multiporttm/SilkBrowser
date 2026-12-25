@@ -461,7 +461,8 @@ sec_DecodeSigAlg(const SECKEYPublicKey *key, SECOidTag sigAlg,
      * We'll override it in the table below if necessary */
     *mechp = PK11_AlgtagToMechanism(sigAlg);
     if (mechparamsp) {
-        PORT_Memset(mechparamsp, 0, sizeof(*mechparamsp));
+        mechparamsp->data = NULL;
+        mechparamsp->len = 0;
     }
 
     switch (sigAlg) {

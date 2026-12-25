@@ -94,7 +94,7 @@ add_task(async function setURI() {
       secondURL: "https://example.org/test",
       initialSelectionStart: 0,
       initialSelectionEnd: "https://example.com/test".length,
-      expectedSelectionStart: 0,
+      expectedSelectionStart: "https://example.org/test".length,
       expectedSelectionEnd: "https://example.org/test".length,
     },
     {
@@ -118,7 +118,7 @@ add_task(async function setURI() {
       secondURL: "https://example.com/test",
       initialSelectionStart: 0,
       initialSelectionEnd: "https://example.com/longer".length,
-      expectedSelectionStart: 0,
+      expectedSelectionStart: "https://example.com/test".length,
       expectedSelectionEnd: "https://example.com/test".length,
     },
     {
@@ -183,8 +183,7 @@ add_task(async function setURI() {
       initialSelectionStart: 0,
       initialSelectionEnd: 0,
       expectedSelectionStart: 0,
-      expectedSelectionEnd: UrlbarTestUtils.trimURL("https://example.com/test")
-        .length,
+      expectedSelectionEnd: 0,
     },
     {
       firstURL: "about:blank",
@@ -192,7 +191,7 @@ add_task(async function setURI() {
       initialSelectionStart: 0,
       initialSelectionEnd: 0,
       expectedSelectionStart: 0,
-      expectedSelectionEnd: LARGE_DATA_URL.length,
+      expectedSelectionEnd: 0,
     },
     {
       firstURL: "about:telemetry",

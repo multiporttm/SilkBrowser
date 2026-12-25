@@ -788,7 +788,7 @@ void WebGPUParent::DeviceCreateSwapChain(
 
   if (!mRemoteTextureOwner) {
     mRemoteTextureOwner =
-        MakeRefPtr<layers::RemoteTextureOwnerClient>(OtherChildID());
+        MakeRefPtr<layers::RemoteTextureOwnerClient>(OtherPid());
   }
   mRemoteTextureOwner->RegisterTextureOwner(aOwnerId);
 

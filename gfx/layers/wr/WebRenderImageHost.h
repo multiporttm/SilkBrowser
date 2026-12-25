@@ -36,6 +36,8 @@ class WebRenderImageHost : public CompositableHost, public ImageComposite {
   void Dump(std::stringstream& aStream, const char* aPrefix = "",
             bool aDumpHtml = false) override;
 
+  void CleanupResources() override;
+
   void OnReleased() override;
 
   uint32_t GetDroppedFrames() override { return GetDroppedFramesAndReset(); }
@@ -44,7 +46,7 @@ class WebRenderImageHost : public CompositableHost, public ImageComposite {
 
   void PushPendingRemoteTexture(const RemoteTextureId aTextureId,
                                 const RemoteTextureOwnerId aOwnerId,
-                                const GeckoChildID aForChildID,
+                                const base::ProcessId aForPid,
                                 const gfx::IntSize aSize,
                                 const TextureFlags aFlags);
   void UseRemoteTexture(bool aCalledInCallback);
@@ -95,7 +97,7 @@ class WebRenderImageHost : public CompositableHost, public ImageComposite {
   // Identifies the pending ready check, so that stale callbacks are ignored.
   uint64_t mReadyCallbackGeneration = 0;
   RemoteTextureOwnerId mReadyCallbackOwnerId;
-  GeckoChildID mReadyCallbackForChildID = kInvalidGeckoChildID;
+  base::ProcessId mReadyCallbackForPid = 0;
   bool mWaitForRemoteTextureOwner = true;
 
   RefPtr<wr::RenderTextureHostUsageInfo> mRenderTextureHostUsageInfo;

@@ -80,10 +80,8 @@ class AudioIngress : public AudioMixer::Source {
   int GetOutputAudioLevel() const {
     return output_audio_level_.LevelFullRange();
   }
-  double GetOutputTotalEnergy() const {
-    return output_audio_level_.TotalEnergy();
-  }
-  double GetOutputTotalDuration() const {
+  double GetOutputTotalEnergy() { return output_audio_level_.TotalEnergy(); }
+  double GetOutputTotalDuration() {
     return output_audio_level_.TotalDuration();
   }
 

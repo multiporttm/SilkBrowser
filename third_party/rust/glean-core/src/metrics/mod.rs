@@ -92,14 +92,14 @@ pub struct DistributionData {
     /// A map containig the bucket index mapped to the accumulated count.
     ///
     /// This can contain buckets with a count of `0`.
-    pub values: HashMap<u64, u64>,
+    pub values: HashMap<i64, i64>,
 
     /// The accumulated sum of all the samples in the distribution.
-    pub sum: u64,
+    pub sum: i64,
 
     /// The total number of entries in the distribution.
     #[serde(skip)]
-    pub count: u64,
+    pub count: i64,
 }
 
 /// The available metrics.
@@ -117,7 +117,7 @@ pub enum Metric {
     /// A boolean metric. See [`BooleanMetric`] for more information.
     Boolean(bool),
     /// A counter metric. See [`CounterMetric`] for more information.
-    Counter(u32),
+    Counter(i32),
     /// A custom distribution with precomputed exponential bucketing.
     /// See [`CustomDistributionMetric`] for more information.
     CustomDistributionExponential(Histogram<PrecomputedExponential>),
@@ -129,7 +129,7 @@ pub enum Metric {
     /// An experiment metric. See `ExperimentMetric` for more information.
     Experiment(recorded_experiment::RecordedExperiment),
     /// A quantity metric. See [`QuantityMetric`] for more information.
-    Quantity(u64),
+    Quantity(i64),
     /// A string metric. See [`StringMetric`] for more information.
     String(String),
     /// A string list metric. See [`StringListMetric`] for more information.
@@ -147,7 +147,7 @@ pub enum Metric {
     /// serialization. This type has no underlying implementation anymore.
     Jwe(String),
     /// A rate metric. See [`RateMetric`] for more information.
-    Rate(u32, u32),
+    Rate(i32, i32),
     /// A URL metric. See [`UrlMetric`] for more information.
     Url(String),
     /// A Text metric. See [`TextMetric`] for more information.

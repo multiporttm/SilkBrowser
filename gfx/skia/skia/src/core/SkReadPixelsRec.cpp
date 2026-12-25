@@ -7,7 +7,7 @@
 #include "src/core/SkReadPixelsRec.h"
 
 #include "include/core/SkRect.h"
-#include "src/core/SkSafeMath.h"
+#include "src/base/SkSafeMath.h"
 
 bool SkReadPixelsRec::trim(int srcWidth, int srcHeight) {
     // fInfo.minRowBytes() returns 0 if the size doesn't fit in `size_t`.

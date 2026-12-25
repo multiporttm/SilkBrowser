@@ -39,9 +39,7 @@ promise_setup(async () => {
   mlContext = await navigator.ml.createContext(contextOptions);
 });
 
-add_completion_callback(() => mlContext && mlContext.destroy());
-
-promise_test(async (t) => {
+promise_test(async () => {
   const builder = new MLGraphBuilder(mlContext);
 
   // Rank-4 input with the large dimension on axis 2.
@@ -79,7 +77,6 @@ promise_test(async (t) => {
         // and compared against the gather result.
         builder.build({'resampled': resampled, 'gathered': gathered}),
       ]);
-  t.add_cleanup(() => mlGraph.destroy());
 
   // Distinct non-zero sentinels at kLastIndex and kLastIndex - 1. On a
   // correctly sized backend the gather reads kLastIndex in bounds, so

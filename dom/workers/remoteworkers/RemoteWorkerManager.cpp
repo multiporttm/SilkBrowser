@@ -27,7 +27,6 @@
 #include "nsImportModule.h"
 #include "nsTArray.h"
 #include "nsThreadUtils.h"
-#include "nsXULAppAPI.h"
 
 mozilla::LazyLogModule gRemoteWorkerManagerLog("RemoteWorkerManager");
 
@@ -214,11 +213,11 @@ void RemoteWorkerManager::UnregisterActor(RemoteWorkerServiceParent* aActor) {
 
 void RemoteWorkerManager::Launch(RemoteWorkerController* aController,
                                  const RemoteWorkerData& aData,
-                                 GeckoChildID aChildID) {
+                                 base::ProcessId aProcessId) {
   AssertIsInMainProcess();
   AssertIsOnBackgroundThread();
 
-  TargetActorAndKeepAlive target = SelectTargetActor(aData, aChildID);
+  TargetActorAndKeepAlive target = SelectTargetActor(aData, aProcessId);
 
   // If there is no available actor, try to start a process, and connect to it.
   if (!target.mActor) {
@@ -330,19 +329,19 @@ void RemoteWorkerManager::AsyncCreationFailed(
 }
 
 template <typename Callback>
-void RemoteWorkerManager::ForEachActor(Callback&& aCallback,
-                                       const RemoteType& aRemoteType,
-                                       Maybe<GeckoChildID> aChildID) const {
+void RemoteWorkerManager::ForEachActor(
+    Callback&& aCallback, const RemoteType& aRemoteType,
+    Maybe<base::ProcessId> aProcessId) const {
   AssertIsOnBackgroundThread();
 
   const auto length = mChildActors.Length();
 
   auto end = static_cast<uint32_t>(rand()) % length;
-  if (aChildID) {
-    // Start from the actor with the given child ID instead of starting from
+  if (aProcessId) {
+    // Start from the actor with the given processId instead of starting from
     // a random index.
     for (auto j = length - 1; j > 0; j--) {
-      if (mChildActors[j]->OtherChildID() == *aChildID) {
+      if (mChildActors[j]->OtherPid() == *aProcessId) {
         end = j;
         break;
       }
@@ -388,8 +387,8 @@ void RemoteWorkerManager::ForEachActor(Callback&& aCallback,
  * KeepAlive in that way.
  */
 RemoteWorkerManager::TargetActorAndKeepAlive
-RemoteWorkerManager::SelectTargetActorInternal(const RemoteWorkerData& aData,
-                                               GeckoChildID aChildID) const {
+RemoteWorkerManager::SelectTargetActorInternal(
+    const RemoteWorkerData& aData, base::ProcessId aProcessId) const {
   AssertIsOnBackgroundThread();
   MOZ_ASSERT(!mChildActors.IsEmpty());
 
@@ -406,7 +405,7 @@ RemoteWorkerManager::SelectTargetActorInternal(const RemoteWorkerData& aData,
         // remote worker.
         //
         // ForEachActor will start from the child actor coming from the child
-        // process with a child ID equal to aChildID if any, otherwise it would
+        // process with a pid equal to aProcessId if any, otherwise it would
         // start from a random actor in the mChildActors array, this guarantees
         // that we will choose that actor if it does also match the remote type.
         if ((keepAlive = aContentHandle->TryAddKeepAlive())) {
@@ -416,14 +415,14 @@ RemoteWorkerManager::SelectTargetActorInternal(const RemoteWorkerData& aData,
         MOZ_ASSERT(!actor);
         return true;
       },
-      workerRemoteType, IsServiceWorker(aData) ? Nothing() : Some(aChildID));
+      workerRemoteType, IsServiceWorker(aData) ? Nothing() : Some(aProcessId));
 
   return {actor, std::move(keepAlive)};
 }
 
 RemoteWorkerManager::TargetActorAndKeepAlive
 RemoteWorkerManager::SelectTargetActor(const RemoteWorkerData& aData,
-                                       GeckoChildID aChildID) {
+                                       base::ProcessId aProcessId) {
   AssertIsInMainProcess();
   AssertIsOnBackgroundThread();
 
@@ -435,7 +434,8 @@ RemoteWorkerManager::SelectTargetActor(const RemoteWorkerData& aData,
 
   // Extension principal workers are allowed to run on the parent process
   // when "extensions.webextensions.remote" pref is false.
-  if (aChildID == XRE_GetChildID() && aData.remoteType().IsNotRemote() &&
+  if (aProcessId == base::GetCurrentProcId() &&
+      aData.remoteType().IsNotRemote() &&
       !StaticPrefs::extensions_webextensions_remote() &&
       HasExtensionPrincipal(aData)) {
     MOZ_ASSERT(mParentActor);
@@ -449,13 +449,13 @@ RemoteWorkerManager::SelectTargetActor(const RemoteWorkerData& aData,
   }
 
   // We shouldn't have to worry about content-principal parent-process workers.
-  MOZ_ASSERT(aChildID != XRE_GetChildID());
+  MOZ_ASSERT(aProcessId != base::GetCurrentProcId());
 
   if (mChildActors.IsEmpty()) {
     return {nullptr, nullptr};
   }
 
-  return SelectTargetActorInternal(aData, aChildID);
+  return SelectTargetActorInternal(aData, aProcessId);
 }
 
 RefPtr<RemoteWorkerManager::LaunchProcessPromise>

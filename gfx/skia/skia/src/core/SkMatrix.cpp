@@ -12,21 +12,19 @@
 #include "include/core/SkRSXform.h"
 #include "include/core/SkSamplingOptions.h"
 #include "include/core/SkSize.h"
-#include "include/core/SkSpan.h"
 #include "include/core/SkString.h"
-#include "include/private/SkDebug.h"
-#include "include/private/SkFloatingPoint.h"
-#include "include/private/SkMalloc.h"
-#include "include/private/SkMath.h"
-#include "include/private/SkTo.h"
-#include "src/core/SkFloatBits.h"
+#include "include/private/base/SkDebug.h"
+#include "include/private/base/SkFloatingPoint.h"
+#include "include/private/base/SkMalloc.h"
+#include "include/private/base/SkMath.h"
+#include "include/private/base/SkTo.h"
+#include "src/base/SkFloatBits.h"
+#include "src/base/SkVx.h"
 #include "src/core/SkMatrixPriv.h"
 #include "src/core/SkMatrixUtils.h"
 #include "src/core/SkSamplingPriv.h"
-#include "src/core/SkVx.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 template <typename S, typename T> int min_count(SkSpan<S> a, SkSpan<T> b) {
@@ -563,8 +561,8 @@ std::optional<SkMatrix> SkMatrix::Rect2Rect(const SkRect& src, const SkRect& dst
         return {};
     }
 
-    float tx, sx = sk_ieee_float_divide(dst.width(), src.width());
-    float ty, sy = sk_ieee_float_divide(dst.height(), src.height());
+    SkScalar tx, sx = sk_ieee_float_divide(dst.width(), src.width());
+    SkScalar ty, sy = sk_ieee_float_divide(dst.height(), src.height());
     bool     xLarger = false;
 
     if (stf != kFill_ScaleToFit) {
@@ -579,7 +577,7 @@ std::optional<SkMatrix> SkMatrix::Rect2Rect(const SkRect& src, const SkRect& dst
     tx = dst.fLeft - src.fLeft * sx;
     ty = dst.fTop - src.fTop * sy;
     if (stf == kCenter_ScaleToFit || stf == kEnd_ScaleToFit) {
-        float diff;
+        SkScalar diff;
 
         if (xLarger) {
             diff = dst.width() - src.width() * sy;
@@ -588,7 +586,7 @@ std::optional<SkMatrix> SkMatrix::Rect2Rect(const SkRect& src, const SkRect& dst
         }
 
         if (stf == kCenter_ScaleToFit) {
-            diff = diff / 2.f;
+            diff = SkScalarHalf(diff);
         }
 
         if (xLarger) {
@@ -1310,9 +1308,9 @@ std::optional<SkMatrix> SkMatrix::PolyToPoly(SkSpan<const SkPoint> src, SkSpan<c
         return {};
     }
 
-    static constexpr auto gPolyMapProcs = std::to_array<PolyMapProc>({
+    const PolyMapProc gPolyMapProcs[] = {
         SkMatrix::Poly2Proc, SkMatrix::Poly3Proc, SkMatrix::Poly4Proc
-    });
+    };
 
     switch (src.size()) {
         case 0: return SkMatrix::I();
@@ -1348,8 +1346,8 @@ enum MinMaxOrBoth {
 };
 
 template <MinMaxOrBoth MIN_MAX_OR_BOTH> bool get_scale_factor(SkMatrix::TypeMask typeMask,
-                                                              SkSpan<const SkScalar, 9> m,
-                                                              SkSpan<SkScalar> results) {
+                                                              const SkScalar m[9],
+                                                              SkScalar results[/*1 or 2*/]) {
     if (typeMask & SkMatrix::kPerspective_Mask) {
         return false;
     }
@@ -1380,18 +1378,18 @@ template <MinMaxOrBoth MIN_MAX_OR_BOTH> bool get_scale_factor(SkMatrix::TypeMask
     // ignore the translation part of the matrix, just look at 2x2 portion.
     // compute singular values, take largest or smallest abs value.
     // [a b; b c] = A^T*A
-    float a = sdot(m[SkMatrix::kMScaleX], m[SkMatrix::kMScaleX],
-                   m[SkMatrix::kMSkewY],  m[SkMatrix::kMSkewY]);
-    float b = sdot(m[SkMatrix::kMScaleX], m[SkMatrix::kMSkewX],
-                   m[SkMatrix::kMScaleY], m[SkMatrix::kMSkewY]);
-    float c = sdot(m[SkMatrix::kMSkewX],  m[SkMatrix::kMSkewX],
-                   m[SkMatrix::kMScaleY], m[SkMatrix::kMScaleY]);
+    SkScalar a = sdot(m[SkMatrix::kMScaleX], m[SkMatrix::kMScaleX],
+                      m[SkMatrix::kMSkewY],  m[SkMatrix::kMSkewY]);
+    SkScalar b = sdot(m[SkMatrix::kMScaleX], m[SkMatrix::kMSkewX],
+                      m[SkMatrix::kMScaleY], m[SkMatrix::kMSkewY]);
+    SkScalar c = sdot(m[SkMatrix::kMSkewX],  m[SkMatrix::kMSkewX],
+                      m[SkMatrix::kMScaleY], m[SkMatrix::kMScaleY]);
     // eigenvalues of A^T*A are the squared singular values of A.
     // characteristic equation is det((A^T*A) - l*I) = 0
     // l^2 - (a + c)l + (ac-b^2)
     // solve using quadratic equation (divisor is non-zero since l^2 has 1 coeff
     // and roots are guaranteed to be pos and real).
-    float bSqd = b * b;
+    SkScalar bSqd = b * b;
     // if upper left 2x2 is orthogonal save some math
     if (bSqd <= SK_ScalarNearlyZero*SK_ScalarNearlyZero) {
         if (kMin_MinMaxOrBoth == MIN_MAX_OR_BOTH) {
@@ -1407,9 +1405,9 @@ template <MinMaxOrBoth MIN_MAX_OR_BOTH> bool get_scale_factor(SkMatrix::TypeMask
             }
         }
     } else {
-        float aminusc = a - c;
-        float apluscdiv2 = (a + c) / 2.f;
-        float x = std::sqrt(aminusc * aminusc + 4 * bSqd) / 2.f;
+        SkScalar aminusc = a - c;
+        SkScalar apluscdiv2 = SkScalarHalf(a + c);
+        SkScalar x = SkScalarHalf(SkScalarSqrt(aminusc * aminusc + 4 * bSqd));
         if (kMin_MinMaxOrBoth == MIN_MAX_OR_BOTH) {
             results[0] = apluscdiv2 - x;
         } else if (kMax_MinMaxOrBoth == MIN_MAX_OR_BOTH) {
@@ -1443,7 +1441,7 @@ template <MinMaxOrBoth MIN_MAX_OR_BOTH> bool get_scale_factor(SkMatrix::TypeMask
 
 SkScalar SkMatrix::getMinScale() const {
     SkScalar factor;
-    if (get_scale_factor<kMin_MinMaxOrBoth>(this->getType(), fMat, SkSpanFromRef(factor))) {
+    if (get_scale_factor<kMin_MinMaxOrBoth>(this->getType(), fMat, &factor)) {
         return factor;
     } else {
         return -1;
@@ -1452,20 +1450,15 @@ SkScalar SkMatrix::getMinScale() const {
 
 SkScalar SkMatrix::getMaxScale() const {
     SkScalar factor;
-    if (get_scale_factor<kMax_MinMaxOrBoth>(this->getType(), fMat, SkSpanFromRef(factor))) {
+    if (get_scale_factor<kMax_MinMaxOrBoth>(this->getType(), fMat, &factor)) {
         return factor;
     } else {
         return -1;
     }
 }
 
-bool SkMatrix::getMinMaxScales(SkSpan<SkScalar, 2> scaleFactors) const {
-    return get_scale_factor<kBoth_MinMaxOrBoth>(this->getType(), fMat, scaleFactors);
-}
-
 bool SkMatrix::getMinMaxScales(SkScalar scaleFactors[2]) const {
-    // TODO(crbug.com/582862856): Remove once callers migrate to the SkSpan overload.
-    return this->getMinMaxScales(SK_UNSAFE_TODO(SkSpan<SkScalar, 2>(scaleFactors, 2)));
+    return get_scale_factor<kBoth_MinMaxOrBoth>(this->getType(), fMat, scaleFactors);
 }
 
 const SkMatrix& SkMatrix::I() {
@@ -1755,7 +1748,7 @@ bool SkMatrixPriv::NearlyAffine(const SkMatrix& m,
     // that the transformation is nearly affine.
 
     // We can map the four points simultaneously.
-    std::array<SkPoint3, 4> xyw;
+    SkPoint3 xyw[4];
     m.mapPointsToHomogeneous(xyw, bounds.toQuad());
 
     // Since the Jacobian is a 3x3 matrix, the determinant is a scalar triple product,

@@ -193,39 +193,42 @@ PolicyContainer::CreateForFrameAncestorsCheck(nsIPrincipal* aPrincipal,
                             .mSuppressParserLogMessages = true});
 }
 
-Result<mozilla::ipc::PolicyContainerArgs, nsresult> PolicyContainer::ToArgs()
-    const {
-  mozilla::ipc::PolicyContainerArgs args;
-
-  if (mCSP) {
-    args.csp() = Some(MOZ_TRY(mozilla::ipc::CSPToCSPInfo(mCSP)));
+void PolicyContainer::ToArgs(const PolicyContainer* aPolicy,
+                             mozilla::ipc::PolicyContainerArgs& aArgs) {
+  if (!aPolicy) {
+    return;
   }
 
-  if (mIntegrityPolicy) {
+  if (aPolicy->mCSP) {
+    mozilla::ipc::CSPInfo cspInfo;
+    mozilla::ipc::CSPToCSPInfo(aPolicy->mCSP, &cspInfo);
+    aArgs.csp() = Some(cspInfo);
+  }
+
+  if (aPolicy->mIntegrityPolicy) {
     mozilla::ipc::IntegrityPolicyArgs integrityPolicyArgs;
-    IntegrityPolicy::ToArgs(IntegrityPolicy::Cast(mIntegrityPolicy),
+    IntegrityPolicy::ToArgs(IntegrityPolicy::Cast(aPolicy->mIntegrityPolicy),
                             integrityPolicyArgs);
-    args.integrityPolicy() = Some(integrityPolicyArgs);
+    aArgs.integrityPolicy() = Some(integrityPolicyArgs);
   }
 
-  if (mConnectionAllowlists) {
-    args.connectionAllowlists() =
-        Some(MOZ_TRY(mConnectionAllowlists->ToArgs()));
+  if (aPolicy->mConnectionAllowlists) {
+    mozilla::ipc::ConnectionAllowlistsArgs connectionAllowlistsArgs;
+    aPolicy->mConnectionAllowlists->ToArgs(connectionAllowlistsArgs);
+    aArgs.connectionAllowlists() = Some(std::move(connectionAllowlistsArgs));
   }
 
-  args.ipAddressSpace() = mIPAddressSpace;
-
-  return args;
+  aArgs.ipAddressSpace() = aPolicy->mIPAddressSpace;
 }
 
-Result<already_AddRefed<PolicyContainer>, nsresult> PolicyContainer::FromArgs(
-    const mozilla::ipc::PolicyContainerArgs& aArgs,
-    mozilla::dom::Document* aRequestingDocument) {
+void PolicyContainer::FromArgs(const mozilla::ipc::PolicyContainerArgs& aArgs,
+                               mozilla::dom::Document* aRequestingDocument,
+                               PolicyContainer** aPolicy) {
   RefPtr<PolicyContainer> policy = new PolicyContainer();
 
   if (aArgs.csp().isSome()) {
     nsCOMPtr<nsIContentSecurityPolicy> csp =
-        MOZ_TRY(mozilla::ipc::CSPInfoToCSP(*aArgs.csp(), aRequestingDocument));
+        mozilla::ipc::CSPInfoToCSP(*aArgs.csp(), aRequestingDocument);
     policy->SetCSP(nsCSPContext::Cast(csp));
   }
 
@@ -238,13 +241,13 @@ Result<already_AddRefed<PolicyContainer>, nsresult> PolicyContainer::FromArgs(
 
   if (aArgs.connectionAllowlists().isSome()) {
     RefPtr<ConnectionAllowlists> connectionAllowlists =
-        MOZ_TRY(ConnectionAllowlists::FromArgs(*aArgs.connectionAllowlists()));
+        ConnectionAllowlists::FromArgs(*aArgs.connectionAllowlists());
     policy->SetConnectionAllowlists(connectionAllowlists);
   }
 
   policy->SetIPAddressSpace(aArgs.ipAddressSpace());
 
-  return policy.forget();
+  policy.forget(aPolicy);
 }
 
 void PolicyContainer::InitFromOther(PolicyContainer* aOther) {

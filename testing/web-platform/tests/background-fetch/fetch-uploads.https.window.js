@@ -11,11 +11,10 @@ backgroundFetchTest(async (test, backgroundFetch) => {
   const request =
       new Request('resources/upload.py', {method: 'POST', body: uploadData});
 
-  const messagePromise = getMessageFromServiceWorker(test);
   const registration = await backgroundFetch.fetch(uniqueId(), request);
   assert_equals(registration.uploadTotal, uploadData.length);
 
-  const {type, eventRegistration, results} = await messagePromise;
+  const {type, eventRegistration, results} = await getMessageFromServiceWorker();
   assert_equals(type, 'backgroundfetchsuccess');
   assert_equals(results.length, 1);
   assert_equals(eventRegistration.result, 'success');
@@ -52,10 +51,9 @@ backgroundFetchTest(async (test, backgroundFetch) => {
   const uploadRequest2 =
       new Request('resources/upload.py', {method: 'POST', body: 'upload2'});
 
-  const messagePromise = getMessageFromServiceWorker(test);
   await backgroundFetch.fetch(uniqueId(), [uploadRequest1, uploadRequest2]);
 
-  const {type, eventRegistration, results} = await messagePromise;
+  const {type, eventRegistration, results} = await getMessageFromServiceWorker();
   assert_equals(type, 'backgroundfetchsuccess');
   assert_equals(results.length, 2);
   assert_equals(eventRegistration.result, 'success');

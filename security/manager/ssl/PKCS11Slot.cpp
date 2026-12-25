@@ -37,15 +37,15 @@ nsresult PKCS11Slot::refreshSlotInfo() {
   if (mIsInternalCryptoSlot) {
     nsresult rv;
     if (PK11_IsFIPS()) {
-      rv = GetPIPNSSString("pipnss-fips140-slot-description"_ns, mSlotDesc);
+      rv = GetPIPNSSBundleString("Fips140SlotDescription", mSlotDesc);
     } else {
-      rv = GetPIPNSSString("pipnss-slot-description"_ns, mSlotDesc);
+      rv = GetPIPNSSBundleString("SlotDescription", mSlotDesc);
     }
     if (NS_FAILED(rv)) {
       return rv;
     }
   } else if (mIsInternalKeySlot) {
-    rv = GetPIPNSSString("pipnss-private-slot-description"_ns, mSlotDesc);
+    rv = GetPIPNSSBundleString("PrivateSlotDescription", mSlotDesc);
     if (NS_FAILED(rv)) {
       return rv;
     }
@@ -58,7 +58,7 @@ nsresult PKCS11Slot::refreshSlotInfo() {
 
   // Set the Manufacturer field
   if (mIsInternalCryptoSlot || mIsInternalKeySlot) {
-    rv = GetPIPNSSString("pipnss-manufacturer-id"_ns, mSlotManufacturerID);
+    rv = GetPIPNSSBundleString("ManufacturerID", mSlotManufacturerID);
     if (NS_FAILED(rv)) {
       return rv;
     }
@@ -102,12 +102,12 @@ NS_IMETHODIMP
 PKCS11Slot::GetName(/*out*/ nsACString& name) {
   if (mIsInternalCryptoSlot) {
     if (PK11_IsFIPS()) {
-      return GetPIPNSSString("pipnss-fips140-token-description"_ns, name);
+      return GetPIPNSSBundleString("Fips140TokenDescription", name);
     }
-    return GetPIPNSSString("pipnss-token-description"_ns, name);
+    return GetPIPNSSBundleString("TokenDescription", name);
   }
   if (mIsInternalKeySlot) {
-    return GetPIPNSSString("pipnss-private-token-description"_ns, name);
+    return GetPIPNSSBundleString("PrivateTokenDescription", name);
   }
   name.Assign(PK11_GetSlotName(mSlot.get()));
 
@@ -161,12 +161,12 @@ PKCS11Slot::GetTokenName(/*out*/ nsACString& tokenName) {
 
   if (mIsInternalCryptoSlot) {
     if (PK11_IsFIPS()) {
-      return GetPIPNSSString("pipnss-fips140-token-description"_ns, tokenName);
+      return GetPIPNSSBundleString("Fips140TokenDescription", tokenName);
     }
-    return GetPIPNSSString("pipnss-token-description"_ns, tokenName);
+    return GetPIPNSSBundleString("TokenDescription", tokenName);
   }
   if (mIsInternalKeySlot) {
-    return GetPIPNSSString("pipnss-private-token-description"_ns, tokenName);
+    return GetPIPNSSBundleString("PrivateTokenDescription", tokenName);
   }
 
   tokenName.Assign(PK11_GetTokenName(mSlot.get()));
@@ -193,7 +193,7 @@ PKCS11Slot::GetStatus(uint32_t* _retval) {
   return NS_OK;
 }
 
-#if !defined(MOZ_NO_SMART_CARDS)
+#if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
 nsresult PKCS11Slot::GetSlotInfo(SlotInfo& slotInfo) {
   nsresult rv = GetName(slotInfo.name());
   if (NS_FAILED(rv)) {
@@ -291,4 +291,4 @@ RemotePKCS11Slot::GetStatus(uint32_t* status) {
   *status = mSlotInfo.status();
   return NS_OK;
 }
-#endif  // !MOZ_NO_SMART_CARDS
+#endif  // NIGHTLY_BUILD && !MOZ_NO_SMART_CARDS

@@ -10,8 +10,6 @@ const {
 } = require("resource://devtools/client/shared/vendor/react.mjs");
 const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
 const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-types.mjs");
-const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const Localized = createFactory(FluentReact.Localized);
 const {
   assert,
   safeErrorString,
@@ -44,7 +42,8 @@ const ShortestPaths = createFactory(
   require("resource://devtools/client/memory/components/ShortestPaths.js")
 );
 const {
-  getStatusL10nId,
+  getStatusTextFull,
+  L10N,
 } = require("resource://devtools/client/memory/utils.js");
 const {
   snapshotState: states,
@@ -125,21 +124,23 @@ function shouldDisplayStatus(state, view, snapshot) {
 }
 
 /**
- * Get the Fluent ID of the status to display for the given state.
+ * Get the status text to display for the given state.
  *
  * @param {snapshotState|diffingState|dominatorTreeState} state
  * @param {diffingModel} diffing
  *
- * @returns {string|null}
+ * @returns {string}
  */
-function getStateStatusL10nId(state, diffing) {
+function getStateStatusText(state, diffing) {
   if (state === diffingState.SELECTING) {
-    return diffing.firstSnapshotId === null
-      ? "memory-diffing-prompt-select-baseline"
-      : "memory-diffing-prompt-select-comparison";
+    return L10N.getStr(
+      diffing.firstSnapshotId === null
+        ? "diffing.prompt.selectBaseline"
+        : "diffing.prompt.selectComparison"
+    );
   }
 
-  return getStatusL10nId(state, "full");
+  return getStatusTextFull(state);
 }
 
 /**
@@ -270,17 +271,17 @@ class Heap extends Component {
   _renderInitial(onSnapshotClick) {
     return this._renderHeapView(
       "initial",
-      Localized(
-        { id: "memory-heap-take-snapshot" },
-        dom.button({
+      dom.button(
+        {
           className: "devtools-button devtools-button-standalone take-snapshot",
           onClick: onSnapshotClick,
-        })
+        },
+        L10N.getStr("take-snapshot")
       )
     );
   }
 
-  _renderStatus(state, status, diffing) {
+  _renderStatus(state, statusText, diffing) {
     let throbber = "";
     if (shouldDisplayThrobber(diffing)) {
       throbber = "devtools-throbber";
@@ -292,15 +293,15 @@ class Heap extends Component {
         {
           className: `snapshot-status ${throbber}`,
         },
-        status
+        statusText
       )
     );
   }
 
-  _renderError(state, status, error) {
+  _renderError(state, statusText, error) {
     return this._renderHeapView(
       state,
-      dom.span({ className: "snapshot-status error" }, status),
+      dom.span({ className: "snapshot-status error" }, statusText),
       dom.pre({}, safeErrorString(error))
     );
   }
@@ -319,13 +320,12 @@ class Heap extends Component {
 
     if (!census.report.children) {
       const censusFilterMsg = census.filter
-        ? "memory-heap-none-match"
-        : "memory-heap-empty";
-      const msg = diffing ? "memory-heap-no-difference" : censusFilterMsg;
-      return this._renderHeapView(
-        state,
-        Localized({ id: msg }, dom.div({ className: "empty" }))
-      );
+        ? L10N.getStr("heapview.none-match")
+        : L10N.getStr("heapview.empty");
+      const msg = diffing
+        ? L10N.getStr("heapview.no-difference")
+        : censusFilterMsg;
+      return this._renderHeapView(state, dom.div({ className: "empty" }, msg));
     }
 
     const contents = [];
@@ -337,9 +337,9 @@ class Heap extends Component {
       census.report.children[0].name === "noStack"
     ) {
       contents.push(
-        Localized(
-          { id: "memory-heap-no-allocation-stacks" },
-          dom.div({ className: "error no-allocation-stacks" })
+        dom.div(
+          { className: "error no-allocation-stacks" },
+          L10N.getStr("heapview.noAllocationStacks")
         )
       );
     }
@@ -402,19 +402,19 @@ class Heap extends Component {
         { className: "hbox devtools-toolbar" },
         dom.label(
           { id: "pop-view-button-label" },
-          Localized(
-            { id: "memory-toolbar-pop-view" },
-            dom.button({
+          dom.button(
+            {
               id: "pop-view-button",
               className: "devtools-button",
               onClick: this.props.onPopView,
-            })
+            },
+            L10N.getStr("toolbar.pop-view")
           ),
-          Localized({ id: "memory-toolbar-pop-view-label" })
+          L10N.getStr("toolbar.pop-view.label")
         ),
-        Localized(
-          { id: "memory-toolbar-viewing-individuals" },
-          dom.span({ className: "toolbar-text" })
+        dom.span(
+          { className: "toolbar-text" },
+          L10N.getStr("toolbar.viewing-individuals")
         )
       ),
       HSplitBox({
@@ -482,23 +482,22 @@ class Heap extends Component {
     }
 
     const state = getState(view, snapshot, diffing, individuals);
-    const statusL10nId = getStateStatusL10nId(state, diffing);
-    const status = statusL10nId && Localized({ id: statusL10nId });
+    const statusText = getStateStatusText(state, diffing);
 
     if (shouldDisplayStatus(state, view, snapshot)) {
-      return this._renderStatus(state, status, diffing);
+      return this._renderStatus(state, statusText, diffing);
     }
 
     const error = getError(snapshot, diffing, individuals);
     if (error) {
-      return this._renderError(state, status, error);
+      return this._renderError(state, statusText, error);
     }
 
     if (view.state === viewState.CENSUS || view.state === viewState.DIFFING) {
       const census =
         view.state === viewState.CENSUS ? snapshot.census : diffing.census;
       if (!census) {
-        return this._renderStatus(state, status, diffing);
+        return this._renderStatus(state, statusText, diffing);
       }
       return this._renderCensus(
         state,

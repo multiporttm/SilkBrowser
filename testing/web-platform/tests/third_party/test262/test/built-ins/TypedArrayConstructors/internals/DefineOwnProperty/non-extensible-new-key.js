@@ -41,4 +41,4 @@ testWithTypedArrayConstructors(function(TA, makeCtorArg) {
   );
 
   assert.sameValue(Object.getOwnPropertyDescriptor(sample, "bar"), undefined);
-}, null, null, ["resizable"]);
+}, null, ["passthrough"]);

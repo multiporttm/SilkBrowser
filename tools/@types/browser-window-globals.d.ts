@@ -19,33 +19,15 @@ declare namespace BrowserWindow {
 
   var gBrowser: Tabbrowser;
   var gCustomizeMode: import("moz-src:///browser/components/customizableui/CustomizeMode.sys.mjs").CustomizeMode;
-  var CustomizationHandler: import("moz-src:///browser/components/customizableui/BrowserCustomization.sys.mjs").CustomizationHandler;
   var gInitialPages: string[];
   var gMultiProcessBrowser: boolean;
   var gURLBar: import("chrome://browser/content/urlbar/UrlbarInput.mjs").UrlbarInput;
   var delayedStartupPromise: Promise<void>;
   var RTL_UI: boolean;
-  const gReduceMotion: boolean;
-  const TAB_DROP_TYPE: string;
 
   function isBlankPageURL(aURL: string): boolean;
-  function isElementVisible(aElement: Element | null): boolean;
   function isInitialPage(url: string | nsIURI): boolean;
   function CreateContainerTabMenu(event: Event): void;
-  function createUserContextMenu(
-    event: Event,
-    options?: {
-      target?: Element | null;
-      isContextMenu?: boolean;
-      isPanelList?: boolean;
-      excludeUserContextId?: number | string | null;
-      showDefaultTab?: boolean;
-      showAddContainer?: boolean;
-      showManageContainers?: boolean;
-      containerSource?: string;
-    }
-  ): void;
-  function showFullScreenViewContextMenuItems(popup: Element): void;
   function UpdatePopupNotificationsVisibility(): void;
   function openPreferences(
     paneID?: string,
@@ -63,12 +45,6 @@ declare namespace BrowserWindow {
   var gBrowserInit: {
     readonly delayedStartupFinished: boolean;
     readonly firstContentWindowPaintPromise: Promise<void>;
-    readonly uriToLoadPromise:
-      | string
-      | string[]
-      | null
-      | Promise<string | null>;
-    getTabToAdopt(): MozTabbrowserTab | null;
   };
 
   // browser-commands.js
@@ -77,41 +53,34 @@ declare namespace BrowserWindow {
     openTab(options?: { event?: Event; url?: string }): void;
   };
 
+  // browser-customtitlebar.js
+  var CustomTitlebar: {
+    readonly enabled: boolean;
+    allowedBy(condition: string, allow: boolean): void;
+  };
+
   // browser-sidebar.js
   type SidebarStateProps =
     import("moz-src:///browser/components/sidebar/SidebarState.sys.mjs").SidebarStateProps;
 
   var SidebarController: {
-    readonly positionStart: boolean;
+    readonly _positionStart: boolean;
     getUIState(): SidebarStateProps;
     markSessionRestoreStateReceived(): void;
     updateUIState(state?: SidebarStateProps): Promise<void>;
   };
 
-  // browser-sync.js
-  var gSync: {
-    updateTabContextMenu(
-      aPopupMenu: XULPopupElement,
-      aTargetTab: MozTabbrowserTab
-    ): void;
-  };
-
   // browser-webrtc.js
   var gSharedTabWarning: {
-    tabAdded(tab: MozTabbrowserTab): void;
     willShowSharedTabWarning(tab: MozTabbrowserTab): boolean;
   };
 
   // browser.js
   var gNavToolbox: XULElement;
 
-  var gNavigatorBundle: {
-    getFormattedString(id: string, args: string[]): string;
-  };
-
   const DynamicShortcutTooltip: {
     nodeToTooltipMap: Record<string, string>;
-    readonly l10n: Localization;
+    cache: Map<string, string>;
     getText(nodeId: string): string;
   };
 
@@ -126,18 +95,6 @@ declare namespace BrowserWindow {
 
   var FirefoxViewHandler: {
     tab: MozTabbrowserTab | null;
-    readonly button: Element | null;
-    openTab(section?: string): void;
-  };
-
-  // customizableui/content/panelUI.js
-  var PanelUI: {
-    showSubView(
-      aViewId: string,
-      aAnchor: Element,
-      aEvent?: Event
-    ): Promise<void>;
-    ensureShortcutsShown(view?: Element): void;
   };
 
   var XULBrowserWindow: {
@@ -163,30 +120,9 @@ declare namespace BrowserWindow {
     removeListener(listener: MousePosListener): void;
   };
 
-  // tabbrowser/content/all-tabs-menu.mjs
-  var gTabsPanel: typeof import("chrome://browser/content/tabbrowser/all-tabs-menu.mjs").gTabsPanel;
-
-  // tabbrowser/content/browser-ctrlTab.mjs
-  var ctrlTab: typeof import("chrome://browser/content/tabbrowser/browser-ctrlTab.mjs").ctrlTab;
-
   // tabbrowser/content/status-panel.mjs
   var StatusPanel: typeof import("chrome://browser/content/tabbrowser/status-panel.mjs").StatusPanel;
 
   // tabbrowser/content/tab-bar-visibility.mjs
   var TabBarVisibility: typeof import("chrome://browser/content/tabbrowser/tab-bar-visibility.mjs").TabBarVisibility;
-
-  // tabbrowser/content/tab-context-menu.mjs
-  var TabContextMenu: typeof import("chrome://browser/content/tabbrowser/tab-context-menu.mjs").TabContextMenu;
-
-  // toolkit/content/viewZoomOverlay.js
-  var ZoomManager: {
-    readonly MIN: number;
-    readonly MAX: number;
-    useFullZoom: boolean;
-    zoom: number;
-    getZoomForBrowser(aBrowser: MozBrowser): number;
-    setZoomForBrowser(aBrowser: MozBrowser, aVal: number): void;
-    enlargeForBrowser(aBrowser: MozBrowser): void;
-    reduceForBrowser(aBrowser: MozBrowser): void;
-  };
 }

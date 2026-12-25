@@ -4,10 +4,11 @@
 
 "use strict";
 
-loader.lazyGetter(this, "L10N", () => {
-  return new Localization(["devtools/client/font-inspector.ftl"], true);
-});
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+const L10N = new LocalizationHelper(
+  "devtools/client/locales/font-inspector.properties"
+);
 
 module.exports = {
-  getStr: id => L10N.formatValueSync(id),
+  getStr: (...args) => L10N.getStr(...args),
 };

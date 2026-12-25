@@ -8,9 +8,7 @@
 #include <utility>
 
 #include "mozilla/Logging.h"
-#include "mozilla/ResultExtensions.h"
 #include "mozilla/StaticPrefs_security.h"
-#include "mozilla/Try.h"
 #include "mozilla/dom/ConnectionAllowlistViolationReportBody.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/ReportingUtils.h"
@@ -33,19 +31,18 @@ static LazyLogModule sConnectionAllowlistsLog("ConnectionAllowlists");
 
 namespace mozilla::dom {
 
-bool ConnectionAllowlists::Allowlist::AppendPattern(
+void ConnectionAllowlists::Allowlist::AppendPattern(
     const nsACString& aSerializedPattern) {
   UrlPatternGlue pattern = nullptr;
   UrlPatternOptions options{};
   if (!urlpattern_parse_pattern_from_string(&aSerializedPattern, nullptr,
                                             options, &pattern)) {
     LOG("Failed to parse URLPattern: {}", aSerializedPattern);
-    return false;
+    return;
   }
 
   mPatterns.AppendElement(UrlPattern(std::move(pattern)));
   mSerializedPatterns.AppendElement(aSerializedPattern);
-  return true;
 }
 
 // https://w3c.github.io/connection-allowlists/#abstract-opdef-parse-a-connection-allowlist-header
@@ -114,7 +111,7 @@ ConnectionAllowlists::ParseConnectionAllowlistHeader(const nsACString& aHeader,
     // base URL. If this step throws an error, continue.
     //
     // 4.6. Append URL pattern to allowlist's allowlist.
-    (void)allowlist.AppendPattern(*serializedPattern);
+    allowlist.AppendPattern(*serializedPattern);
   }
 
   // 5. For each key → value in list[0]'s parameters:
@@ -394,11 +391,9 @@ void ConnectionAllowlists::ReportBlockedRequest(nsIURI* aURI,
   }
 
   // TODO: This will fail when blocking in the parent process for e.g.
-  // navigation, or off the main thread (bug 2105874).
+  // navigation.
   nsCOMPtr<nsPIDOMWindowInner> window =
-      NS_IsMainThread()
-          ? nsGlobalWindowInner::GetInnerWindowWithId(aInnerWindowID)
-          : nullptr;
+      nsGlobalWindowInner::GetInnerWindowWithId(aInnerWindowID);
   ReportViolation(resource, window, aAllowlist);
 }
 
@@ -505,17 +500,14 @@ void ConnectionAllowlists::Allowlist::ToEntryArgs(
 }
 
 /* static */
-Result<ConnectionAllowlists::Allowlist, nsresult>
-ConnectionAllowlists::Allowlist::FromEntryArgs(
+ConnectionAllowlists::Allowlist ConnectionAllowlists::Allowlist::FromEntryArgs(
     const mozilla::ipc::ConnectionAllowlistEntry& aEntry,
     Disposition aDisposition) {
   Allowlist allowlist;
   allowlist.mDisposition = aDisposition;
 
   for (const nsCString& serializedPattern : aEntry.patterns()) {
-    if (NS_WARN_IF(!allowlist.AppendPattern(serializedPattern))) {
-      return Err(NS_ERROR_INVALID_ARG);
-    }
+    allowlist.AppendPattern(serializedPattern);
   }
   allowlist.mMatchesResponseOrigin = aEntry.matchesResponseOrigin();
   allowlist.mReportingEndpoint = aEntry.reportingEndpoint();
@@ -526,53 +518,57 @@ ConnectionAllowlists::Allowlist::FromEntryArgs(
   return allowlist;
 }
 
-Result<mozilla::ipc::ConnectionAllowlistsArgs, nsresult>
-ConnectionAllowlists::ToArgs() const {
-  mozilla::ipc::ConnectionAllowlistsArgs args;
+void ConnectionAllowlists::ToArgs(
+    mozilla::ipc::ConnectionAllowlistsArgs& aArgs) const {
+  aArgs.enforcement() = Nothing();
+  aArgs.reportOnly() = Nothing();
+  aArgs.responseURISpec().Truncate();
 
   if (mEnforcement) {
     mozilla::ipc::ConnectionAllowlistEntry entry;
     mEnforcement->ToEntryArgs(entry);
-    args.enforcement() = Some(std::move(entry));
+    aArgs.enforcement() = Some(std::move(entry));
   }
 
   if (mReportOnly) {
     mozilla::ipc::ConnectionAllowlistEntry entry;
     mReportOnly->ToEntryArgs(entry);
-    args.reportOnly() = Some(std::move(entry));
+    aArgs.reportOnly() = Some(std::move(entry));
   }
 
-  if (mResponseURI) {
-    MOZ_TRY(mResponseURI->GetSpec(args.responseURISpec()));
+  if (mResponseURI &&
+      NS_WARN_IF(NS_FAILED(mResponseURI->GetSpec(aArgs.responseURISpec())))) {
+    aArgs.responseURISpec().Truncate();
   }
-
-  return args;
 }
 
 /* static */
-Result<already_AddRefed<ConnectionAllowlists>, nsresult>
-ConnectionAllowlists::FromArgs(
+already_AddRefed<ConnectionAllowlists> ConnectionAllowlists::FromArgs(
     const mozilla::ipc::ConnectionAllowlistsArgs& aArgs) {
-  if (NS_WARN_IF(aArgs.enforcement().isNothing() &&
-                 aArgs.reportOnly().isNothing())) {
-    return Err(NS_ERROR_INVALID_ARG);
+  if (aArgs.enforcement().isNothing() && aArgs.reportOnly().isNothing()) {
+    return nullptr;
   }
 
   RefPtr<ConnectionAllowlists> allowlists = new ConnectionAllowlists();
 
   if (aArgs.enforcement().isSome()) {
-    allowlists->mEnforcement.emplace(MOZ_TRY(
-        Allowlist::FromEntryArgs(*aArgs.enforcement(), Disposition::Enforce)));
+    allowlists->mEnforcement.emplace(
+        Allowlist::FromEntryArgs(*aArgs.enforcement(), Disposition::Enforce));
   }
 
   if (aArgs.reportOnly().isSome()) {
-    allowlists->mReportOnly.emplace(MOZ_TRY(
-        Allowlist::FromEntryArgs(*aArgs.reportOnly(), Disposition::Report)));
+    allowlists->mReportOnly.emplace(
+        Allowlist::FromEntryArgs(*aArgs.reportOnly(), Disposition::Report));
   }
 
   if (!aArgs.responseURISpec().IsEmpty()) {
-    MOZ_TRY(NS_NewURI(getter_AddRefs(allowlists->mResponseURI),
-                      aArgs.responseURISpec()));
+    nsCOMPtr<nsIURI> responseURI;
+    if (NS_SUCCEEDED(
+            NS_NewURI(getter_AddRefs(responseURI), aArgs.responseURISpec()))) {
+      allowlists->mResponseURI = std::move(responseURI);
+    } else {
+      LOG("Failed to parse responseURISpec: {}", aArgs.responseURISpec());
+    }
   }
 
   return allowlists.forget();

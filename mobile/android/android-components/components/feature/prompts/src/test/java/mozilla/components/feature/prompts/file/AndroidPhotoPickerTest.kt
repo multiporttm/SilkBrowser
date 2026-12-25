@@ -97,7 +97,7 @@ class AndroidPhotoPickerTest {
                 callbackCaptor.capture(),
             )
 
-        assertIs<PickVisualMedia>(contractCaptor.value)
+        assertIs<ActivityResultContracts.PickVisualMedia>(contractCaptor.value)
         assertNotNull(callbackCaptor.value)
     }
 

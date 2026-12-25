@@ -396,11 +396,11 @@ FinderParent.prototype = {
         !aFindNext &&
         !response.entireWord
       ) {
-        playSound("not-found", this._browser.documentGlobal);
+        playSound("not-found");
       }
 
       if (response.result == Ci.nsITypeAheadFind.FIND_WRAPPED) {
-        playSound("wrapped", this._browser.documentGlobal);
+        playSound("wrapped");
       }
     }
   },

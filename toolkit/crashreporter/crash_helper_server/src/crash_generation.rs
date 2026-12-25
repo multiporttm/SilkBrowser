@@ -4,7 +4,6 @@
 
 use super::{
     breakpad_crash_generator::{BreakpadCrashGenerator, BreakpadProcessId, OpaqueCrashGenerator},
-    memory_info::MemoryInfo,
     phc::{self, StackTrace},
 };
 
@@ -223,13 +222,11 @@ impl CrashGenerator {
         let crash_time = crash_time();
         let uptime_ts = process_uptime_ts(process);
 
-        let mut annotations = vec![
+        vec![
             make_annotation_str(CrashAnnotation::CrashEventID, &crash_event_id),
             make_annotation_str(CrashAnnotation::CrashTime, &crash_time),
             make_annotation_str(CrashAnnotation::UptimeTS, &uptime_ts),
-        ];
-        annotations.extend(MemoryInfo::collect().into_annotations());
-        annotations
+        ]
     }
 }
 
@@ -267,13 +264,6 @@ fn make_annotation_str(id: CrashAnnotation, data: &str) -> CAnnotation {
     }
 }
 
-pub(crate) fn make_annotation_u32(id: CrashAnnotation, data: u32) -> CAnnotation {
-    CAnnotation {
-        id: id as u32,
-        data: AnnotationData::ByteBuffer(data.to_ne_bytes().to_vec()),
-    }
-}
-
 fn make_annotation_u64(id: CrashAnnotation, data: u64) -> CAnnotation {
     CAnnotation {
         id: id as u32,
@@ -281,15 +271,8 @@ fn make_annotation_u64(id: CrashAnnotation, data: u64) -> CAnnotation {
     }
 }
 
-pub(crate) fn make_annotation_usize(id: CrashAnnotation, data: usize) -> CAnnotation {
-    CAnnotation {
-        id: id as u32,
-        data: AnnotationData::ByteBuffer(data.to_ne_bytes().to_vec()),
-    }
-}
-
 fn make_error_annotation(error: impl std::fmt::Display) -> CAnnotation {
-    make_annotation_str(CrashAnnotation::DumperError, &format!("{error:#}"))
+    make_annotation_str(CrashAnnotation::DumperError, &format!("{}", error))
 }
 
 static STATIC_ANNOTATIONS: OnceLock<Vec<CAnnotation>> = OnceLock::new();
@@ -543,8 +526,6 @@ fn write_extra_file(annotations: HashMap<u32, AnnotationData>, path: &Path) -> R
         file.seek(SeekFrom::Current(-1))?;
     }
     writeln!(&mut file, "}}")?;
-    // Best effort sync.
-    let _ = file.sync_all();
     Ok(())
 }
 

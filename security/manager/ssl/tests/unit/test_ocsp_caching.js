@@ -79,7 +79,7 @@ function run_test() {
     ++gFetchCount;
     responseFunction(request, response);
   });
-  startHttpServerOnOCSPPort(ocspResponder);
+  ocspResponder.start(8888);
 
   add_tests();
 

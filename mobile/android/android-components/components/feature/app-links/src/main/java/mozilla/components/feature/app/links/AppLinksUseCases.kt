@@ -285,8 +285,7 @@ class AppLinksUseCases(
                         is ActivityNotFoundException,
                         is SecurityException,
                         is NullPointerException,
-                        is AndroidRuntimeException,
-                        is IllegalArgumentException -> {
+                        is AndroidRuntimeException -> {
                             failedToLaunchAction(it.getStringExtra(EXTRA_BROWSER_FALLBACK_URL))
                             Logger.error("failed to start third party app activity", e)
                         }

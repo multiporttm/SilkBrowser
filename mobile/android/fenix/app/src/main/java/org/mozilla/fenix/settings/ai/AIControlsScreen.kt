@@ -49,13 +49,13 @@ import mozilla.components.compose.base.LinkTextState
 import mozilla.components.compose.base.PromoCard
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.TextButton
-import mozilla.components.compose.base.list.IconListItem
-import mozilla.components.compose.base.list.SwitchListItem
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.concept.ai.controls.AIControllableFeature
 import mozilla.components.concept.ai.controls.isEnabled
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.IconListItem
+import org.mozilla.fenix.compose.list.SwitchListItem
 import org.mozilla.fenix.compose.settings.SettingsSectionHeader
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.settings.settingssearch.PreferenceFileInformation
@@ -175,15 +175,7 @@ private fun AIControlsHeader(
             onClick = onBannerLearnMoreClick,
         )
         if (isBlocked) {
-            BlockedInfoCard(
-                modifier =
-                    Modifier.padding(
-                        start = FirefoxTheme.layout.space.static200,
-                        top = FirefoxTheme.layout.space.static100,
-                        end = FirefoxTheme.layout.space.static200,
-                        bottom = FirefoxTheme.layout.space.static200,
-                    )
-            )
+            BlockedInfoCard(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp))
         }
     }
 }
@@ -216,7 +208,7 @@ private fun AIFeaturesHeader() {
             modifier =
                 Modifier.padding(
                     horizontal = FirefoxTheme.layout.space.dynamic200,
-                    vertical = FirefoxTheme.layout.space.static100,
+                    vertical = 8.dp,
                 ),
         )
     }
@@ -261,10 +253,10 @@ private fun AIChoiceBanner(onLearnMoreClick: () -> Unit) {
         description = null,
         modifier =
             Modifier.padding(
-                start = FirefoxTheme.layout.space.static200,
-                end = FirefoxTheme.layout.space.static200,
-                top = FirefoxTheme.layout.space.static100,
-                bottom = FirefoxTheme.layout.space.static200,
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = 16.dp,
             ),
         title = stringResource(R.string.ai_controls_banner_headline, stringResource(R.string.app_name)),
         footer =
@@ -321,7 +313,7 @@ private fun BlockAIDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
                     text = whatBlocked,
@@ -329,7 +321,7 @@ private fun BlockAIDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 for (feature in registeredFeatures) {
                     IconListItem(
@@ -367,7 +359,7 @@ private fun NavLink(
                 .padding(
                     start = FirefoxTheme.layout.space.dynamic200,
                     end = FirefoxTheme.layout.space.dynamic200,
-                    top = FirefoxTheme.layout.space.static50,
+                    top = 4.dp,
                 )
                 .height(48.dp)
     ) {

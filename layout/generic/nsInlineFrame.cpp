@@ -13,7 +13,6 @@
 #include "mozilla/RestyleManager.h"
 #include "mozilla/SVGTextFrame.h"
 #include "mozilla/ServoStyleSet.h"
-#include "mozilla/StaticPrefs_layout.h"
 #include "nsBlockFrame.h"
 #include "nsDisplayList.h"
 #include "nsGkAtoms.h"
@@ -278,6 +277,10 @@ nsIFrame::SizeComputationResult nsInlineFrame::ComputeSize(
 }
 
 nsRect nsInlineFrame::ComputeTightBounds(DrawTarget* aDrawTarget) const {
+  // be conservative
+  if (Style()->HasTextDecorationLines()) {
+    return InkOverflowRect();
+  }
   return ComputeSimpleTightBounds(aDrawTarget);
 }
 
@@ -372,7 +375,14 @@ void nsInlineFrame::Reflow(nsPresContext* aPresContext,
   }
 
   ReflowFrames(aPresContext, aReflowInput, irs, aReflowOutput, aStatus);
-  MarkBlockAncestorHavingAbsoluteDescendants(aReflowInput);
+
+  if (!StaticPrefs::layout_abspos_fragment_aware_inline_cb_enabled()) {
+    // This is the legacy, spec-incompatible behavior to reflow abspos children
+    // using only the first inline fragment's rect.
+    ReflowAbsoluteFrames(aPresContext, aReflowOutput, aReflowInput, aStatus);
+  } else {
+    MarkBlockAncestorHavingAbsoluteDescendants(aReflowInput);
+  }
 
   // Note: the line layout code will properly compute our
   // overflow-rect state for us.
@@ -504,19 +514,6 @@ void nsInlineFrame::ReflowFrames(nsPresContext* aPresContext,
   // Subtract off inline axis border+padding from availableISize
   availableISize -= startEdge;
   availableISize -= framePadding.IEnd(frameWM);
-
-  // A negative end margin lets the content extend past the available size. We
-  // apply it optimistically, and lay the line out again without it if it turns
-  // out that this inline doesn't end on this line.
-  const nscoord negativeMargin =
-      StaticPrefs::layout_inline_improved_negative_margins_enabled() &&
-              !FrameIsNonLastInIBSplit() &&
-              lineLayout->CanApplyNegativeMargin(this)
-          ? std::min(0,
-                     aReflowInput.ComputedLogicalMargin(frameWM).IEnd(frameWM))
-          : 0;
-  const nscoord availableISizeWithoutNegativeMargin = availableISize;
-  availableISize -= negativeMargin;
   lineLayout->BeginSpan(this, &aReflowInput, startEdge,
                         startEdge + availableISize, &mBaseline);
 
@@ -632,12 +629,6 @@ void nsInlineFrame::ReflowFrames(nsPresContext* aPresContext,
 
   NS_ASSERTION(!aStatus.IsComplete() || !GetOverflowFrames(),
                "We can't be complete AND have overflow frames!");
-
-  if (negativeMargin && aStatus.IsIncomplete() && !boxDecorationBreakClone &&
-      lineLayout->CurrentSpanCanWrap() &&
-      lineLayout->GetCurrentSpanISize() > availableISizeWithoutNegativeMargin) {
-    lineLayout->DisableNegativeMargin(this);
-  }
 
   // If after reflowing our children they take up no area then make
   // sure that we don't either.
@@ -796,10 +787,6 @@ nsIFrame* nsInlineFrame::PullOneFrame(nsPresContext* aPresContext,
     }
 
     if (frame) {
-      // Make sure to reparent now if we are doing it lazily.
-      if (frame->GetParent() != nextInFlow) {
-        frame->SetParent(nextInFlow);
-      }
       // If our block has no next continuation, then any floats belonging to
       // the pulled frame must belong to our block already. This check ensures
       // we do no extra work in the common non-vertical-breaking case.
@@ -1102,8 +1089,8 @@ void nsFirstLineFrame::Reflow(nsPresContext* aPresContext,
   ReflowFrames(aPresContext, aReflowInput, irs, aReflowOutput, aStatus);
   aReflowInput.mLineLayout->SetInFirstLine(false);
 
-  // Per https://drafts.csswg.org/css-pseudo-4/#first-line-styling, a first-line
-  // frame cannot be an abspos containing block.
+  // If we could be an abspos containing block, then this is where we would call
+  // ReflowAbsoluteFrames. But we can't be, per bug 2036239 comment 1.
   MOZ_ASSERT(!IsAbsoluteContainer(),
              "None of the properties that apply to ::first-line could make it "
              "an abspos containing block!");

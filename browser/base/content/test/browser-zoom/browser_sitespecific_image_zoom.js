@@ -2,7 +2,7 @@ var tabElm, zoomLevel;
 function start_test_prefNotSet() {
   (async function () {
     is(ZoomManager.zoom, 1, "initial zoom level should be 1");
-    FullZoom.enlarge(gBrowser.selectedBrowser);
+    FullZoom.enlarge();
 
     // capture the zoom level to test later
     zoomLevel = ZoomManager.zoom;
@@ -18,7 +18,7 @@ function start_test_prefNotSet() {
 function continue_test_prefNotSet() {
   (async function () {
     is(ZoomManager.zoom, 1, "zoom level pref should not apply to an image");
-    await FullZoom.reset(gBrowser.selectedBrowser);
+    await FullZoom.reset();
 
     await FullZoomHelper.load(
       gBrowser.selectedTab,
@@ -32,7 +32,7 @@ function end_test_prefNotSet() {
     is(ZoomManager.zoom, zoomLevel, "the zoom level should have persisted");
 
     // Reset the zoom so that other tests have a fresh zoom level
-    await FullZoom.reset(gBrowser.selectedBrowser);
+    await FullZoom.reset();
     await FullZoomHelper.removeTabAndWaitForLocationChange();
     finish();
   })();

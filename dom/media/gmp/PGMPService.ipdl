@@ -5,7 +5,8 @@
 include protocol PGMPContent;
 include GMPTypes;
 
-using GeckoChildID from "mozilla/ProcessType.h";
+// FIXME: Should use GeckoChildID over ProcessId to identify processes.
+using base::ProcessId from "base/process.h";
 using GMPPluginType from "GMPNativeTypes.h";
 
 namespace mozilla {
@@ -14,7 +15,7 @@ namespace gmp {
 struct GMPLaunchResult {
   uint32_t pluginId;
   GMPPluginType pluginType;
-  GeckoChildID childID;
+  ProcessId pid;
   nsCString displayName;
   Endpoint<PGMPContentParent> endpoint;
   nsresult result;
@@ -28,7 +29,7 @@ parent:
   async LaunchGMP(NodeIdVariant nodeIdVariant,
                   nsCString api,
                   nsCString[] tags,
-                  GeckoChildID[] alreadyBridgedTo)
+                  ProcessId[] alreadyBridgedTo)
     returns (GMPLaunchResult aResult);
 
   async GetGMPNodeId(nsString origin, nsString topLevelOrigin, nsString gmpName)

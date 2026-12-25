@@ -12,24 +12,14 @@ function loadScript(path) {
 }
 
 // Waits for a single message received from a registered Service Worker.
-// Call this before triggering the action that causes the Service Worker to
-// post a message so the listener is registered before the message arrives.
-function getMessageFromServiceWorker(test, serviceWorker) {
+async function getMessageFromServiceWorker() {
   return new Promise(resolve => {
     function listener(event) {
-      if (serviceWorker && event.source !== serviceWorker) {
-        return;
-      }
       navigator.serviceWorker.removeEventListener('message', listener);
       resolve(event.data);
     }
 
     navigator.serviceWorker.addEventListener('message', listener);
-    if (test) {
-      test.add_cleanup(() => {
-        navigator.serviceWorker.removeEventListener('message', listener);
-      });
-    }
   });
 }
 
@@ -67,11 +57,9 @@ function backgroundFetchTest(func, description, workerName = 'sw.js') {
 
     const serviceWorkerRegistration =
         await registerAndActivateServiceWorker(t, workerName);
-    const readyPromise =
-        getMessageFromServiceWorker(t, serviceWorkerRegistration.active);
     serviceWorkerRegistration.active.postMessage(null);
 
-    assert_equals(await readyPromise, 'ready');
+    assert_equals(await getMessageFromServiceWorker(), 'ready');
 
     return func(t, serviceWorkerRegistration.backgroundFetch);
   }, description);

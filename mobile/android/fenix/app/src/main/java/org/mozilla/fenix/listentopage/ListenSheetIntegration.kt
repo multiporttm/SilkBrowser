@@ -225,9 +225,7 @@ private fun ListenSheetContent(
                 PlayerMode.Compact -> isArticleAtTop
             }
         }
-        onAction(
-            ListenAction.User.ModeChanged(if (mode == PlayerMode.Expanded) PlayerMode.Compact else PlayerMode.Expanded)
-        )
+        onAction(ListenAction.ModeChanged(if (mode == PlayerMode.Expanded) PlayerMode.Compact else PlayerMode.Expanded))
     }
 
     val cardContentDescription = stringResource(R.string.reader_mode_panel_media_player_content_description)
@@ -238,6 +236,7 @@ private fun ListenSheetContent(
         speed = uiState.speed,
         voiceState = uiState.voiceState,
         onAction = onAction,
+        onExpandClicked = { onAction(ListenAction.ModeChanged(PlayerMode.Expanded)) },
         expanded = mode == PlayerMode.Expanded,
         error = uiState.error,
         modifier =

@@ -10,13 +10,11 @@
 
 #include "include/core/SkColor.h"
 #include "include/core/SkRect.h"
-#include "include/private/SkAssert.h"
-#include "src/core/SkAutoMalloc.h"
+#include "include/private/base/SkAssert.h"
+#include "src/base/SkAutoMalloc.h"
 #include "src/core/SkBlitter.h"
 #include <cstdint>
-#include "include/private/SkDebug.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "include/private/SkTemplates.h"
+#include "include/private/base/SkDebug.h"
 
 class SkPath;
 class SkRegion;
@@ -93,9 +91,7 @@ private:
 
 class SkAAClipBlitter : public SkBlitter {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
-    SkAAClipBlitter() = default;
+    SkAAClipBlitter() : fScanlineScratch(nullptr) {}
     ~SkAAClipBlitter() override;
 
     void init(SkBlitter* blitter, const SkAAClip* aaclip) {
@@ -116,15 +112,15 @@ private:
     const SkAAClip* fAAClip;
     SkIRect         fAAClipBounds;
 
+    // point into fScanlineScratch
+    int16_t*        fRuns;
+    SkAlpha*        fAA;
+
     enum {
         kSize = 32 * 32
     };
-    SkAutoSMalloc<kSize>        fGrayMaskScratch;  // used for blitMask
-    skia_private::UniqueVoidPtr fScanlineScratch;  // enough for a mask at 32bit, or runs+aa
-
-    // point into fScanlineScratch.
-    int16_t*                    fRuns = nullptr;
-    SkAlpha*                    fAA = nullptr;
+    SkAutoSMalloc<kSize> fGrayMaskScratch;  // used for blitMask
+    void* fScanlineScratch;  // enough for a mask at 32bit, or runs+aa
 
     void ensureRunsAndAA();
 };

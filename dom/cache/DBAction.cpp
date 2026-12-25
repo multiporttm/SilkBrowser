@@ -120,9 +120,7 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> DBAction::OpenConnection(
   QM_TRY_INSPECT(const auto& dbFile,
                  CloneFileAndAppend(aDBDir, kCachesSQLiteFilename));
 
-  QM_TRY_RETURN(OpenDBConnection(aDirectoryMetadata, *dbFile, aMaybeCipherKey,
-                                 /* aAllowWipe */ mMode == Mode::Create,
-                                 CheckpointOnClose::Disabled));
+  QM_TRY_RETURN(OpenDBConnection(aDirectoryMetadata, *dbFile, aMaybeCipherKey));
 }
 
 SyncDBAction::SyncDBAction(Mode aMode) : DBAction(aMode) {}
@@ -139,29 +137,12 @@ void SyncDBAction::RunWithDBOnTarget(
   MOZ_DIAGNOSTIC_ASSERT(aConn);
 
   nsresult rv = RunSyncWithDBOnTarget(aDirectoryMetadata, aDBDir, aConn);
-
-#ifdef MOZ_DIAGNOSTIC_ASSERT_ENABLED
-  // Bug 2086172: every Action scopes its own transaction, so one left open
-  // here means this action's commit failed without a rollback and later
-  // "commits" on this connection are savepoint releases that will be lost.
-  {
-    bool transactionInProgress = false;
-    if (NS_SUCCEEDED(aConn->GetTransactionInProgress(&transactionInProgress)) &&
-        transactionInProgress) {
-      MOZ_CRASH_UNSAFE_PRINTF(
-          "Transaction left open after SyncDBAction: rv=0x%08x",
-          static_cast<uint32_t>(rv));
-    }
-  }
-#endif
-
   aResolver->Resolve(rv);
 }
 
 Result<nsCOMPtr<mozIStorageConnection>, nsresult> OpenDBConnection(
     const CacheDirectoryMetadata& aDirectoryMetadata, nsIFile& aDBFile,
-    const Maybe<CipherKey>& aMaybeCipherKey, bool aAllowWipe,
-    CheckpointOnClose aCheckpointOnClose) {
+    const Maybe<CipherKey>& aMaybeCipherKey) {
   GECKO_TRACE_SCOPE("dom::cache", "OpenDBConnection");
 
   MOZ_ASSERT(!NS_IsMainThread());
@@ -206,57 +187,45 @@ Result<nsCOMPtr<mozIStorageConnection>, nsresult> OpenDBConnection(
                                          MOZ_STORAGE_SERVICE_CONTRACTID),
                  Err(NS_ERROR_UNEXPECTED));
 
-  const auto openConnection =
-      [&]() -> Result<nsCOMPtr<mozIStorageConnection>, nsresult> {
-    QM_TRY_UNWRAP(auto conn,
-                  MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
-                      nsCOMPtr<mozIStorageConnection>, storageService,
-                      OpenDatabaseWithFileURL, dbFileUrl, ""_ns,
-                      mozIStorageService::CONNECTION_DEFAULT));
-    if (aCheckpointOnClose == CheckpointOnClose::Disabled) {
-      QM_TRY(MOZ_TO_RESULT(conn->DisableCheckpointOnClose()));
-    }
-    return conn;
-  };
-
   QM_TRY_UNWRAP(
       auto conn,
       QM_OR_ELSE_WARN_IF(
           // Expression.
-          openConnection(),
+          MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+              nsCOMPtr<mozIStorageConnection>, storageService,
+              OpenDatabaseWithFileURL, dbFileUrl, ""_ns,
+              mozIStorageService::CONNECTION_DEFAULT),
           // Predicate.
           IsDatabaseCorruptionError,
           // Fallback.
-          ([&aDirectoryMetadata, &aDBFile, &openConnection,
-            aAllowWipe](const nsresult rv)
+          ([&aDirectoryMetadata, &aDBFile, &storageService,
+            &dbFileUrl](const nsresult rv)
                -> Result<nsCOMPtr<mozIStorageConnection>, nsresult> {
-            if (!aAllowWipe) {
-              return Err(rv);
-            }
-
             NS_WARNING("Cache database corrupted. Recreating empty database.");
 
             // There is nothing else we can do to recover.  Also, this data
             // can be deleted by QuotaManager at any time anyways.
             QM_TRY(MOZ_TO_RESULT(WipeDatabase(aDirectoryMetadata, aDBFile)));
 
-            QM_TRY_RETURN(openConnection());
+            QM_TRY_RETURN(MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+                nsCOMPtr<mozIStorageConnection>, storageService,
+                OpenDatabaseWithFileURL, dbFileUrl, ""_ns,
+                mozIStorageService::CONNECTION_DEFAULT));
           })));
 
   // Check the schema to make sure it is not too old.
   QM_TRY_INSPECT(const int32_t& schemaVersion,
                  MOZ_TO_RESULT_INVOKE_MEMBER(conn, GetSchemaVersion));
   if (schemaVersion > 0 && schemaVersion < db::kFirstShippedSchemaVersion) {
-    if (!aAllowWipe) {
-      return Err(NS_ERROR_FILE_CORRUPTED);
-    }
-
     // Close existing connection before wiping database.
     conn = nullptr;
 
     QM_TRY(MOZ_TO_RESULT(WipeDatabase(aDirectoryMetadata, aDBFile)));
 
-    QM_TRY_UNWRAP(conn, openConnection());
+    QM_TRY_UNWRAP(conn, MOZ_TO_RESULT_INVOKE_MEMBER_TYPED(
+                            nsCOMPtr<mozIStorageConnection>, storageService,
+                            OpenDatabaseWithFileURL, dbFileUrl, ""_ns,
+                            mozIStorageService::CONNECTION_DEFAULT));
   }
 
   QM_TRY(MOZ_TO_RESULT(db::InitializeConnection(*conn)));

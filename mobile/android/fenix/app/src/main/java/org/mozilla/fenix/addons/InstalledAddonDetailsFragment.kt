@@ -42,14 +42,12 @@ import mozilla.components.support.base.log.logger.Logger
 import mozilla.components.support.ktx.android.content.appName
 import mozilla.components.support.ktx.android.content.appVersionName
 import org.mozilla.fenix.BuildConfig
-import org.mozilla.fenix.R
 import org.mozilla.fenix.addons.ui.RemoveAddonDialog
 import org.mozilla.fenix.databinding.FragmentInstalledAddOnDetailsBinding
 import org.mozilla.fenix.e2e.SystemInsetsPaddedFragment
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.requireComponents
 import org.mozilla.fenix.ext.runIfFragmentIsAttached
-import org.mozilla.fenix.ext.runIfFragmentViewIsNotDestroyed
 import org.mozilla.fenix.ext.showToolbar
 import org.mozilla.fenix.theme.FirefoxTheme
 
@@ -127,14 +125,17 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
             var breadcrumb: Breadcrumb? = null
             try {
                 val latestAddon = provideAddonManager().getAddonByID(addon.id)
-                if (latestAddon == null) {
-                    breadcrumb = Breadcrumb("Addon ${addon.id} not found, isInstalled: ${addon.isInstalled()}")
-                    throw AddonManagerException(Exception("Addon ${addon.id} not found"))
-                }
-                withContext(mainDispatcher) {
-                    addon = latestAddon
-                    runIfFragmentViewIsNotDestroyed {
-                        bindUI()
+                runIfFragmentIsAttached {
+                    if (latestAddon == null) {
+                        breadcrumb = Breadcrumb("Addon ${addon.id} not found, isInstalled: ${addon.isInstalled()}")
+                        throw AddonManagerException(Exception("Addon ${addon.id} not found"))
+                    } else {
+                        withContext(mainDispatcher) {
+                            addon = latestAddon
+                            bindUI()
+                        }
+                    }
+                    withContext(mainDispatcher) {
                         binding.addOnProgressBar.isVisible = false
                         binding.addonContainer.isVisible = true
                     }
@@ -155,7 +156,7 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
 
     @VisibleForTesting
     internal fun showUnableToQueryAddonsMessage() {
-        runIfFragmentViewIsNotDestroyed {
+        runIfFragmentIsAttached {
             showSnackBar(
                 binding.root,
                 getString(addonsR.string.mozac_feature_addons_failed_to_load_extensions),
@@ -214,8 +215,8 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
 
     @VisibleForTesting internal fun providePrivateBrowsingSwitch() = binding.allowInPrivateBrowsingSwitch
 
-    private val onEnableSwitchCheckedChange = CompoundButton.OnCheckedChangeListener { _, isChecked ->
-        toggleAddon(isChecked)
+    private val onEnableSwitchCheckedChange = CompoundButton.OnCheckedChangeListener { buttonView, isChecked ->
+        toggleAddon(buttonView as MaterialSwitch, providePrivateBrowsingSwitch(), isChecked)
     }
 
     @VisibleForTesting
@@ -236,37 +237,53 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
     }
 
     @VisibleForTesting
-    internal fun toggleAddon(isChecked: Boolean) {
+    internal fun toggleAddon(
+        switch: MaterialSwitch,
+        privateBrowsingSwitch: MaterialSwitch,
+        isChecked: Boolean,
+    ) {
         val addonManager = provideAddonManager()
-        val switch = provideEnableSwitch()
         switch.isClickable = false
         // Re-enabled from onToggleSuccess/onToggleError once the operation completes.
         disableButtons()
         if (isChecked) {
             enableAddon(
                 addonManager,
-                onSuccess = { onToggleSuccess(it, isEnabling = true) },
-                onError = { onToggleError(addonsR.string.mozac_feature_addons_failed_to_enable, isChecked) },
+                onSuccess = { onToggleSuccess(it, switch, privateBrowsingSwitch, isEnabling = true) },
+                onError = {
+                    onToggleError(
+                        addonsR.string.mozac_feature_addons_failed_to_enable,
+                        switch,
+                        privateBrowsingSwitch,
+                        isChecked,
+                    )
+                },
             )
         } else {
             binding.settings.isVisible = false
             addonManager.disableAddon(
                 addon,
-                onSuccess = { onToggleSuccess(it, isEnabling = false) },
-                onError = { onToggleError(addonsR.string.mozac_feature_addons_failed_to_disable, isChecked) },
+                onSuccess = { onToggleSuccess(it, switch, privateBrowsingSwitch, isEnabling = false) },
+                onError = {
+                    onToggleError(
+                        addonsR.string.mozac_feature_addons_failed_to_disable,
+                        switch,
+                        privateBrowsingSwitch,
+                        isChecked,
+                    )
+                },
             )
         }
     }
 
     private fun onToggleSuccess(
         updatedAddon: Addon,
+        switch: MaterialSwitch,
+        privateBrowsingSwitch: MaterialSwitch,
         isEnabling: Boolean,
     ) {
-        this.addon = updatedAddon
-
-        runIfFragmentViewIsNotDestroyed {
-            val switch = provideEnableSwitch()
-            val privateBrowsingSwitch = providePrivateBrowsingSwitch()
+        runIfFragmentIsAttached {
+            this.addon = updatedAddon
             switch.isClickable = true
             switch.setCheckedSilently(updatedAddon.isEnabled())
             privateBrowsingSwitch.isVisible = updatedAddon.isEnabled()
@@ -281,10 +298,11 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
 
     private fun onToggleError(
         @StringRes messageRes: Int,
+        switch: MaterialSwitch,
+        privateBrowsingSwitch: MaterialSwitch,
         isChecked: Boolean,
     ) {
-        runIfFragmentViewIsNotDestroyed {
-            val switch = provideEnableSwitch()
+        runIfFragmentIsAttached {
             switch.isClickable = true
             switch.setCheckedSilently(addon.isEnabled())
             if (!isChecked) {
@@ -296,7 +314,7 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
                     // If the addon state is already updated by another action,
                     // we don't need this retry anymore, so skip it.
                     if (addon.isEnabled() != isChecked) {
-                        toggleAddon(isChecked)
+                        toggleAddon(switch, privateBrowsingSwitch, isChecked)
                     }
                 }
             }
@@ -311,12 +329,12 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
 
     @VisibleForTesting
     internal fun showAddonFailureSnackbar(message: String, onRetry: () -> Unit) {
-        showRetryableSnackBar(binding.root, message, retryIfFragmentViewIsNotDestroyed(onRetry))
+        showRetryableSnackBar(binding.root, message, retryIfFragmentIsAttached(onRetry))
     }
 
     @VisibleForTesting
-    internal fun retryIfFragmentViewIsNotDestroyed(onRetry: () -> Unit): () -> Unit = {
-        runIfFragmentViewIsNotDestroyed { onRetry() }
+    internal fun retryIfFragmentIsAttached(onRetry: () -> Unit): () -> Unit = {
+        runIfFragmentIsAttached { onRetry() }
     }
 
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
@@ -325,9 +343,9 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
         onSuccess: (Addon) -> Unit,
         onError: (Throwable) -> Unit,
     ) {
-        // If the addon was disabled as unsupported by the Fennec migration, for the addon to be enabled,
+        // If the addon is migrated from Fennec and supported in Fenix, for the addon to be enabled,
         // we need to also request the addon to be enabled as supported by the app
-        if (addon.isDisabledAsUnsupported()) {
+        if (addon.isSupported() && addon.isDisabledAsUnsupported()) {
             addonManager.enableAddon(
                 addon,
                 EnableSource.APP_SUPPORT,
@@ -364,18 +382,16 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
                 addon,
                 isChecked,
                 onSuccess = {
-                    this.addon = it
-                    runIfFragmentViewIsNotDestroyed {
-                        providePrivateBrowsingSwitch().isClickable = true
+                    runIfFragmentIsAttached {
+                        this.addon = it
+                        switch.isClickable = true
                         enableButtons()
                     }
                 },
-                onError = { _ ->
-                    runIfFragmentViewIsNotDestroyed {
-                        providePrivateBrowsingSwitch().let {
-                            it.isChecked = addon.isAllowedInPrivateBrowsing()
-                            it.isClickable = true
-                        }
+                onError = {
+                    runIfFragmentIsAttached {
+                        switch.isChecked = addon.isAllowedInPrivateBrowsing()
+                        switch.isClickable = true
                         enableButtons()
                     }
                 },
@@ -489,15 +505,13 @@ class InstalledAddonDetailsFragment : Fragment(), SystemInsetsPaddedFragment {
             .uninstallAddon(
                 addon,
                 onSuccess = {
-                    runIfFragmentViewIsNotDestroyed {
-                        setAllInteractiveViewsClickable(binding, true)
-                    }
                     runIfFragmentIsAttached {
-                        findNavController().popBackStack(R.id.installedAddonDetailsFragment, inclusive = true)
+                        setAllInteractiveViewsClickable(binding, true)
+                        binding.root.findNavController().popBackStack()
                     }
                 },
                 onError = { _, _ ->
-                    runIfFragmentViewIsNotDestroyed {
+                    runIfFragmentIsAttached {
                         setAllInteractiveViewsClickable(binding, true)
                         context?.let { ctx ->
                             showAddonFailureSnackbar(

@@ -533,19 +533,14 @@ void XULButtonElement::PostHandleEventForMenus(
   }
 }
 
-void XULButtonElement::GetEventTargetParent(EventChainPreVisitor& aVisitor) {
-  aVisitor.mWantsPostHandleEvent = true;
-  nsXULElement::GetEventTargetParent(aVisitor);
-}
-
 nsresult XULButtonElement::PostHandleEvent(EventChainPostVisitor& aVisitor) {
   if (aVisitor.mEventStatus == nsEventStatus_eConsumeNoDefault) {
-    return NS_OK;
+    return nsXULElement::PostHandleEvent(aVisitor);
   }
 
   if (IsMenu()) {
     PostHandleEventForMenus(aVisitor);
-    return NS_OK;
+    return nsXULElement::PostHandleEvent(aVisitor);
   }
 
   auto* event = aVisitor.mEvent;
@@ -627,7 +622,7 @@ nsresult XULButtonElement::PostHandleEvent(EventChainPostVisitor& aVisitor) {
       break;
   }
 
-  return NS_OK;
+  return nsXULElement::PostHandleEvent(aVisitor);
 }
 
 void XULButtonElement::Blurred() {

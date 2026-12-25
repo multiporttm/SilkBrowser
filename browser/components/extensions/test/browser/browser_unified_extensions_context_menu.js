@@ -272,8 +272,8 @@ add_task(
 
     await EnterprisePolicyTesting.setupPolicyEngineWithJson({
       policies: {
-        ExtensionSettings: {
-          [extension.id]: { installation_mode: "force_installed" },
+        Extensions: {
+          Locked: [extension.id],
         },
       },
     });

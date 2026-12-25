@@ -1020,9 +1020,9 @@ fn set_pipeline(
 
     state.pipeline = Some(pipeline.clone());
 
-    if state.binder.change_pipeline_layout(pipeline.layout()?) {
-        state.immediate_state.immediates_dirty = true;
-    }
+    state
+        .binder
+        .change_pipeline_layout(pipeline.layout()?, &pipeline.late_sized_buffer_groups);
 
     state.vertex.update_limits(&pipeline.vertex_steps);
 
@@ -1214,11 +1214,6 @@ fn draw_indexed(
         .vertex
         .limits
         .validate_instance_limit(first_instance, instance_count)?;
-    if base_vertex != 0 {
-        state
-            .device
-            .require_downlevel_flags(wgt::DownlevelFlags::BASE_VERTEX)?;
-    }
 
     if instance_count > 0 && index_count > 0 {
         state.flush_index();
@@ -1868,12 +1863,12 @@ impl State {
     }
 
     fn flush_immediates(&mut self) {
-        let layout = self.pipeline.as_ref().unwrap().layout().unwrap();
-        if let Some(data) = self.immediate_state.take_dirty(layout) {
+        if !self.immediate_state.immediates.is_empty() && self.immediate_state.immediates_dirty {
             self.commands.push(ArcRenderCommand::SetImmediate {
                 offset: 0,
-                data: data.to_vec(),
+                data: self.immediate_state.immediates.clone(),
             });
+            self.immediate_state.immediates_dirty = false;
         }
     }
 
@@ -1902,8 +1897,8 @@ impl State {
     /// This should be further deduplicated with similar validation on render/compute passes.
     fn is_ready(&mut self, family: DrawCommandFamily) -> Result<(), DrawError> {
         if let Some(pipeline) = self.pipeline.as_ref() {
-            self.binder
-                .check_compatibility(pipeline.as_ref(), &pipeline.late_sized_buffer_groups)?;
+            self.binder.check_compatibility(pipeline.as_ref())?;
+            self.binder.check_late_buffer_bindings()?;
 
             self.vertex.validate(pipeline.as_ref(), &self.binder)?;
 

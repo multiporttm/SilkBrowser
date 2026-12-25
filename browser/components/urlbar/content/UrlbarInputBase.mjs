@@ -164,6 +164,18 @@ function parseMarkupToFragment(markup) {
 }
 
 /**
+ * The address a built-in page is shown under, from "browser.pageAlias".
+ *
+ * @param {string} spec
+ */
+const shownAddress = spec =>
+  Services.prefs
+    .getStringPref("browser.pageAlias", "")
+    .split(",")
+    .map(entry => entry.split("="))
+    .find(([, target]) => spec == target)?.[0];
+
+/**
  * Implements the text input part of search access points. Each access point
  * extends this class (e.g. `UrlbarInput`, `SearchbarInput`).
  */
@@ -247,15 +259,6 @@ ${
     return document.importNode(UrlbarInputBase.#fragment, true);
   }
 
-  /**
-   * The markup this input populates itself with on its first connect.
-   *
-   * @type {DocumentFragment}
-   */
-  get markupFragment() {
-    return UrlbarInputBase.fragment;
-  }
-
   static get observedAttributes() {
     return ["open"];
   }
@@ -309,12 +312,7 @@ ${
    * @type {UrlbarSapName}
    */
   #sapName;
-  /**
-   * Whether connectedCallback ran past the connectPref check and
-   * disconnectedCallback has not run since.
-   */
-  #connected = false;
-  _overrideValue = "";
+  _userTypedValue = "";
   _actionOverrideKeyCount = 0;
   _lastValidURLStr = "";
   _valueOnLastSearch = "";
@@ -444,7 +442,7 @@ ${
 
     this.#addStylesheet();
 
-    this.appendChild(this.markupFragment);
+    this.appendChild(UrlbarInputBase.fragment);
 
     // Make sure all children have been parsed before calling #populateSlots.
     if (document.readyState === "loading") {
@@ -531,7 +529,7 @@ ${
     // reflect value of keyword.enabled or set the searchbar placeholder.
     this._setPlaceholder(null);
 
-    if (typeof ChromeUtils != "undefined") {
+    if (this.sapName != "newtab_searchbar") {
       if (this.controller.maybeInitEngineStore()) {
         // Engine store is initialized now and placeholder with
         // engine name will be set in connectedCallback.
@@ -544,10 +542,10 @@ ${
         );
       }
     } else {
-      // In content, we don't wait before initializing the search service and
-      // don't use #deferUpdatePlaceholder. This could cause flicker, but it
-      // should be rare because of newtab preloading and it allows us to never
-      // show the magnifying glass placeholder.
+      // In newtab, we don't wait before initializing the search service.
+      // We also don't use #deferUpdatePlaceholder in newtab. This causes
+      // flicker but it should be less often because of newtab preloading
+      // and it allows us to never show the magnifying glass placeholder.
       this.controller.engineStore.init().then(
         () => {
           this.searchModeSwitcher.updateSearchIcon();
@@ -588,28 +586,7 @@ ${
    */
   sapDisconnectedCallback() {}
 
-  /**
-   * The pref controlling whether this element is enabled or null if
-   * it is always enabled.
-   *
-   * @type {?string}
-   */
-  get connectPref() {
-    if (this.getAttribute("sap-name") == "private_newtab_searchbar") {
-      return "aboutprivatebrowsing.featureGate";
-    }
-    return null;
-  }
-
-  #shouldConnect() {
-    return !this.connectPref || UrlbarPrefs.get(this.connectPref);
-  }
-
   connectedCallback() {
-    if (!this.#shouldConnect()) {
-      return;
-    }
-    this.#connected = true;
     if (!this.controller) {
       this.#init();
     }
@@ -648,10 +625,6 @@ ${
       window.addEventListener("draggableregionleftmousedown", this);
     }
     this.addEventListener("mousedown", this);
-    if (this.#isAddressbar) {
-      this.addEventListener("focusout", this);
-      this.addEventListener("hidden", this);
-    }
 
     // This listener handles clicks from our children too, included the search mode
     // indicator close button.
@@ -693,10 +666,6 @@ ${
   }
 
   disconnectedCallback() {
-    if (!this.#connected) {
-      return;
-    }
-    this.#connected = false;
     this.sapDisconnectedCallback();
 
     this.searchModeSwitcher.disconnect();
@@ -719,10 +688,6 @@ ${
       window.removeEventListener("draggableregionleftmousedown", this);
     }
     this.removeEventListener("mousedown", this);
-    if (this.#isAddressbar) {
-      this.removeEventListener("focusout", this);
-      this.removeEventListener("hidden", this);
-    }
 
     // This listener handles clicks from our children too, included the search mode
     // indicator close button.
@@ -959,16 +924,6 @@ ${
    */
   onPrefChanged(pref) {
     switch (pref) {
-      case this.connectPref: {
-        if (this.isConnected && this.#shouldConnect() != this.#connected) {
-          if (this.#connected) {
-            this.disconnectedCallback();
-          } else {
-            this.connectedCallback();
-          }
-        }
-        break;
-      }
       case "keyword.enabled":
         this.updatePlaceholder();
         break;
@@ -1069,25 +1024,21 @@ ${
   }
 
   /**
-   * @typedef {object} SetURIOptions
-   * @property {?nsIURI} [uri]
-   *   If this is unspecified, the current URI will be used.
-   * @property {boolean} [dueToTabSwitch=false]
-   *   Whether this is being called due to switching tabs.
-   * @property {boolean} [dueToSessionRestore=false]
-   *   Whether this is being called due to session restore.
-   * @property {boolean} [hideSearchTerms=false]
-   *   True if overrideValue should not be overridden by search terms and false
-   *   otherwise.
-   * @property {boolean} [isSameDocument=false]
-   *   Whether the caller loaded a new document or not (e.g. location change
-   *   from an anchor scroll or a pushState event).
-   */
-
-  /**
    * Sets the URI to display in the location bar.
    *
-   * @param {SetURIOptions} [options]
+   * @param {object} [options]
+   * @param {?nsIURI} [options.uri]
+   *        If this is unspecified, the current URI will be used.
+   * @param {boolean} [options.dueToTabSwitch=false]
+   *        Whether this is being called due to switching tabs.
+   * @param {boolean} [options.dueToSessionRestore=false]
+   *        Whether this is being called due to session restore.
+   * @param {boolean} [options.hideSearchTerms=false]
+   *        True if userTypedValue should not be overidden by search terms
+   *        and false otherwise.
+   * @param {boolean} [options.isSameDocument=false]
+   *        Whether the caller loaded a new document or not (e.g. location
+   *        change from an anchor scroll or a pushState event).
    */
   setURI({
     uri = null,
@@ -1110,25 +1061,11 @@ ${
       throw new Error("Document PiP should show its opener URL");
     }
 
-    if (
-      this.#maybeDeferLocationChange({
-        uri,
-        dueToTabSwitch,
-        dueToSessionRestore,
-        hideSearchTerms,
-        isSameDocument,
-      })
-    ) {
-      return;
-    }
-
     // A load finishing behind the open view must not overwrite the value the
     // user's selection put in the input, otherwise Enter won't pick it.
     if (uri && !dueToTabSwitch && this.view.selectedResult) {
       return;
     }
-
-    this.#updateEditSessionForLocationChange({ uri, dueToTabSwitch });
 
     // We only need to update the searchModeUI on tab switch conditionally
     // as we only persist searchMode with ScotchBonnet enabled.
@@ -1150,94 +1087,9 @@ ${
       isSameDocument,
     });
 
-    let isReverting = !uri;
-    let { value, valid } = this.#getValueForLocationChange({
-      uri,
-      dueToTabSwitch,
-      dueToSessionRestore,
-    });
-
-    const previousUntrimmedValue = this.untrimmedValue;
-    // When calculating the selection indices we must take into account any
-    // trimmed prefix (protocol and potentially "www.").
-    let offset =
-      (this._protocolIsTrimmed
-        ? lazy.BrowserUIUtils.trimURLProtocol.length
-        : 0) + (this._wwwIsTrimmed ? "www.".length : 0);
-    const previousSelectionStart = this.selectionStart + offset;
-    const previousSelectionEnd = this.selectionEnd + offset;
-    const wasAllSelected = this.#allTextSelected;
-
-    this.setValue(value, { allowTrim: true, valueIsTyped: !valid });
-    this.toggleAttribute("usertyping", !valid && !!value);
-
-    if (this.focused && value != previousUntrimmedValue) {
-      if (wasAllSelected && !isReverting && !dueToTabSwitch) {
-        // If all text was previously selected, select the new text too. This
-        // behavior is consistent with other browsers. Notably this is the case
-        // when a custom new-tab page loads a new URL.
-        this.inputField.select();
-      } else if (
-        previousSelectionStart != previousSelectionEnd &&
-        value.substring(previousSelectionStart, previousSelectionEnd) ===
-          previousUntrimmedValue.substring(
-            previousSelectionStart,
-            previousSelectionEnd
-          )
-      ) {
-        // If the same text is in the same place as the previously selected text,
-        // the selection is kept.
-        this.inputField.setSelectionRange(
-          previousSelectionStart - offset,
-          previousSelectionEnd - offset
-        );
-      } else if (
-        previousSelectionEnd &&
-        (previousUntrimmedValue.length === previousSelectionEnd ||
-          value.length <= previousSelectionEnd)
-      ) {
-        // If the previous end caret is not 0 and the caret is at the end of the
-        // input or its position is beyond the end of the new value, keep the
-        // position at the end.
-        this.inputField.setSelectionRange(value.length, value.length);
-      } else {
-        // Otherwise clear selection and set the caret position to the previous
-        // caret end position.
-        this.inputField.setSelectionRange(
-          previousSelectionEnd - offset,
-          previousSelectionEnd - offset
-        );
-      }
-    }
-
-    // The proxystate must be set before setting search mode below because
-    // search mode depends on it.
-    this.setPageProxyState(
-      valid ? "valid" : "invalid",
-      dueToTabSwitch,
-      !isReverting &&
-        dueToTabSwitch &&
-        this.getBrowserState(this.browserWindow.gBrowser.selectedBrowser)
-          .isUnifiedSearchButtonAvailable
-    );
-
-    this.#updateSearchModeForLocationChange(state, valid, dueToTabSwitch);
-
-    // Dispatch URIUpdate event to synchronize the tab status when switching.
-    let event = new CustomEvent("SetURI", { bubbles: true });
-    this.inputField.dispatchEvent(event);
-  }
-
-  /**
-   * Computes the value to display for a location change and whether it is the
-   * valid page address.
-   *
-   * @param {SetURIOptions} options
-   * @returns {{ value: string, valid: boolean }}
-   */
-  #getValueForLocationChange({ uri, dueToTabSwitch, dueToSessionRestore }) {
-    let value = this.overrideValue;
+    let value = this.userTypedValue;
     let valid = false;
+    let isReverting = !uri;
 
     // If `value` is null or if it's an empty string and we're switching tabs
     // set value to the browser's current URI. When a user empties the input,
@@ -1285,6 +1137,13 @@ ${
         if (alias && uri.schemeIs("about")) {
           value = alias + value.slice("about:".length);
         }
+        let [shown, real] = Services.prefs
+          .getStringPref("browser.siteAlias", "")
+          .split("=");
+        if (real && uri.schemeIs("https") && uri.asciiHost == real) {
+          value = value.replace(real, shown);
+        }
+        value = shownAddress(uri.spec) ?? value;
       }
       valid =
         // If we update the URI while restoring a session, set the proxyState to
@@ -1294,6 +1153,8 @@ ${
         // If we are showing the URI of a pending load, set proxystate to
         // invalid because the site identity refers to the currently loaded site.
         !showingPendingLoad &&
+        // An add-on's new tab page shows no "Extension (name)" label.
+        !(!value && uri.spec == this.browserWindow.BROWSER_NEW_TAB_URL) &&
         (!this.#canHandleAsBlankPage(uri.spec) ||
           lazy.ExtensionUtils.isExtensionUrl(uri) ||
           isInitialPageControlledByWebContent);
@@ -1306,19 +1167,65 @@ ${
       value = "";
       valid = true;
     }
-    return { value, valid };
-  }
 
-  /**
-   * Updates search mode for a location change, after the page proxy state.
-   *
-   * @param {object} state
-   *   The browser state of the selected browser.
-   * @param {boolean} valid
-   *   Whether the value is the valid page address.
-   * @param {boolean} dueToTabSwitch
-   */
-  #updateSearchModeForLocationChange(state, valid, dueToTabSwitch) {
+    const previousUntrimmedValue = this.untrimmedValue;
+    // When calculating the selection indices we must take into account any
+    // trimmed prefix (protocol and potentially "www.").
+    let offset =
+      (this._protocolIsTrimmed
+        ? lazy.BrowserUIUtils.trimURLProtocol.length
+        : 0) + (this._wwwIsTrimmed ? "www.".length : 0);
+    const previousSelectionStart = this.selectionStart + offset;
+    const previousSelectionEnd = this.selectionEnd + offset;
+
+    this.setValue(value, { allowTrim: true, valueIsTyped: !valid });
+    this.toggleAttribute("usertyping", !valid && value);
+
+    if (this.focused && value != previousUntrimmedValue) {
+      if (
+        previousSelectionStart != previousSelectionEnd &&
+        value.substring(previousSelectionStart, previousSelectionEnd) ===
+          previousUntrimmedValue.substring(
+            previousSelectionStart,
+            previousSelectionEnd
+          )
+      ) {
+        // If the same text is in the same place as the previously selected text,
+        // the selection is kept.
+        this.inputField.setSelectionRange(
+          previousSelectionStart - offset,
+          previousSelectionEnd - offset
+        );
+      } else if (
+        previousSelectionEnd &&
+        (previousUntrimmedValue.length === previousSelectionEnd ||
+          value.length <= previousSelectionEnd)
+      ) {
+        // If the previous end caret is not 0 and the caret is at the end of the
+        // input or its position is beyond the end of the new value, keep the
+        // position at the end.
+        this.inputField.setSelectionRange(value.length, value.length);
+      } else {
+        // Otherwise clear selection and set the caret position to the previous
+        // caret end position.
+        this.inputField.setSelectionRange(
+          previousSelectionEnd - offset,
+          previousSelectionEnd - offset
+        );
+      }
+    }
+
+    // The proxystate must be set before setting search mode below because
+    // search mode depends on it.
+    this.setPageProxyState(
+      valid ? "valid" : "invalid",
+      dueToTabSwitch,
+      !isReverting &&
+        dueToTabSwitch &&
+        this.getBrowserState(this.browserWindow.gBrowser.selectedBrowser)
+          .isUnifiedSearchButtonAvailable
+    );
+
     if (
       state.persist?.shouldPersist &&
       !lazy.UrlbarSearchTermsPersistence.searchModeMatchesState(
@@ -1342,201 +1249,14 @@ ${
       // If we're switching tabs, restore the tab's search mode.
       this.restoreSearchModeState();
     } else if (valid) {
-      // If the URI is valid, exit search mode.
+      // If the URI is valid, exit search mode.  This must happen
+      // after setting proxystate above because search mode depends on it.
       this.searchMode = null;
     }
-  }
 
-  /**
-   * A location change must not replace the value while the user is editing it,
-   * so it is applied once focus leaves the input and its popups. Until then,
-   * the value no longer describes the loaded page.
-   *
-   * @param {SetURIOptions} options
-   * @returns {boolean}
-   *   Whether the location change was deferred.
-   */
-  #maybeDeferLocationChange({
-    uri,
-    dueToTabSwitch,
-    dueToSessionRestore,
-    hideSearchTerms,
-    isSameDocument,
-  }) {
-    if (
-      !uri ||
-      dueToTabSwitch ||
-      !this.#isAddressbar ||
-      !this.willDeferLocationChange(
-        this.browserWindow.gBrowser.selectedBrowser,
-        { isSameDocument, dueToSessionRestore }
-      )
-    ) {
-      return false;
-    }
-    this.#setDeferredLocationChange({
-      hideSearchTerms,
-      isSameDocument:
-        isSameDocument &&
-        (this.#deferredLocationChange?.isSameDocument ?? true),
-    });
-    this.setPageProxyState("invalid", true);
-    return true;
-  }
-
-  /**
-   * Ends the edit session for a location change that setURI() applies.
-   *
-   * @param {SetURIOptions} options
-   */
-  #updateEditSessionForLocationChange({ uri, dueToTabSwitch }) {
-    if (
-      uri &&
-      !dueToTabSwitch &&
-      this.#deferredLocationChange &&
-      !this.#focusWithin
-    ) {
-      // The edit session ended without us noticing, so this location change
-      // applies.
-      this.overrideValue = null;
-    }
-    // Like setURI(), show the page address when switching back to a tab where
-    // the user emptied the input.
-    if (
-      dueToTabSwitch &&
-      this.overrideValue === "" &&
-      UrlbarPrefs.get("stickyEdit.featureGate")
-    ) {
-      this.overrideValue = null;
-    }
-    if (this.overrideValue === null) {
-      this.#setDeferredLocationChange(null);
-    }
-  }
-
-  /**
-   * Whether a location change in a browser waits until the user is done
-   * editing the value they typed into the address bar, so that it must not
-   * replace the value. Tabbrowser asks this to keep the value for the tab.
-   *
-   * @param {MozBrowser} browser
-   * @param {SetURIOptions} options
-   * @returns {boolean}
-   */
-  willDeferLocationChange(browser, { isSameDocument, dueToSessionRestore }) {
-    return (
-      !dueToSessionRestore &&
-      this.#isAddressbar &&
-      browser == this.browserWindow.gBrowser.selectedBrowser &&
-      browser.urlbarOverrideValueTyped &&
-      this.#focusWithin &&
-      UrlbarPrefs.get("stickyEdit.featureGate") &&
-      // Tabbrowser keeps the typed value for a same-document change, unless a
-      // load is pending, so only then does such a change wait.
-      !(
-        isSameDocument &&
-        this.overrideValue &&
-        !this.#deferredLocationChange &&
-        !browser.loadStartedSinceUrlbarOverride &&
-        !browser.isNavigating
-      )
-    );
-  }
-
-  /**
-   * Whether focus is in the input or in one of its popups.
-   */
-  get #focusWithin() {
-    return this.#isInEditSession(document.activeElement);
-  }
-
-  /**
-   * Whether a node is in the input or in one of its popups, e.g. the result
-   * menu or the search mode switcher. Other buttons in the address bar, e.g.
-   * the page actions, are outside of the edit session.
-   *
-   * @param {?EventTarget} node
-   */
-  #isInEditSession(node) {
-    let element = /** @type {?Element} */ (node);
-    return (
-      !!element &&
-      (this.inputField.contains(element) ||
-        this.panel.contains(element) ||
-        (this.contains(element) &&
-          !!element.closest(
-            ".searchmode-switcher, .searchmode-switcher-panel-list"
-          )))
-    );
-  }
-
-  /**
-   * Ends the edit session if focus has left the input and its popups. Focus
-   * moving into or out of a popup has no related target, so a popup's hidden
-   * event repeats the check.
-   *
-   * @param {?EventTarget} [newFocus]
-   *   The element receiving focus, if known.
-   */
-  #maybeEndEditSession(newFocus = null) {
-    if (
-      !this.#isInEditSession(newFocus) &&
-      // A window deactivation doesn't move focus.
-      !this.#focusWithin &&
-      !this.querySelector("panel-list[open]")
-    ) {
-      this.#endEditSession();
-    }
-  }
-
-  /**
-   * Ends the edit session after focus left the input and its popups. A
-   * location change deferred during the session replaces the typed value.
-   */
-  #endEditSession() {
-    let change = this.#deferredLocationChange;
-    if (change) {
-      this.overrideValue = null;
-      // The user is done with the selection, so it must not keep setURI()
-      // from applying the location change.
-      this.view.clearSelection();
-      this.setURI({
-        ...change,
-        uri: this.browserWindow.gBrowser.currentURI,
-      });
-    }
-  }
-
-  /**
-   * The setURI() options of the latest location change in the selected tab
-   * that arrived while the user was editing the value, to be applied on blur
-   * with the tab's current URI.
-   *
-   * @returns {?SetURIOptions}
-   */
-  get #deferredLocationChange() {
-    if (!this.#isAddressbar) {
-      return null;
-    }
-    return (
-      this.getBrowserState(this.browserWindow.gBrowser.selectedBrowser)
-        .deferredLocationChange ?? null
-    );
-  }
-
-  /**
-   * Stores a deferred location change for the selected tab. While there is
-   * one, the page address shows in a footer of the tab's panel.
-   *
-   * @param {?SetURIOptions} change
-   */
-  #setDeferredLocationChange(change) {
-    let gBrowser = this.browserWindow.gBrowser;
-    let state = this.getBrowserState(gBrowser.selectedBrowser);
-    if (!state.deferredLocationChange != !change) {
-      gBrowser.toggleAddressFooter(gBrowser.selectedTab, !!change);
-    }
-    state.deferredLocationChange = change;
+    // Dispatch URIUpdate event to synchronize the tab status when switching.
+    let event = new CustomEvent("SetURI", { bubbles: true });
+    this.inputField.dispatchEvent(event);
   }
 
   /**
@@ -1664,6 +1384,13 @@ ${
     ) {
       return null;
     }
+    if (
+      !result &&
+      this._resultForCurrentValue?.type == UrlbarShared.RESULT_TYPE.URL &&
+      UrlbarShared.navigationInSearchModeEnabled(this.#sapName)
+    ) {
+      return null;
+    }
     return this.controller.engineStore.getEngineByName(
       this.searchMode.engineName
     );
@@ -1758,7 +1485,7 @@ ${
       triggeringSource: this.#sapName,
       triggeringSearchEngine: engine.name,
     };
-    this.loadURL({
+    this.#loadURL({
       loadRequest: {
         engineSearch: { engineName: engine.name, query: searchString },
       },
@@ -1768,25 +1495,6 @@ ${
       browserId: this.#selectedBrowserId,
       searchData,
     });
-  }
-
-  /**
-   * Whether a result is safe to pick on submit. It isn't when the user has
-   * been editing the value after selecting it, unless the result is the
-   * heuristic, a tip, or its value still matches the input.
-   *
-   * @param {UrlbarResult} [result]
-   *   The result for the selected element.
-   * @returns {boolean}
-   */
-  isSafeToPickResult(result) {
-    return !!(
-      result &&
-      (result.heuristic ||
-        !this.valueIsTyped ||
-        result.type == UrlbarShared.RESULT_TYPE.TIP ||
-        this.value == this.#getValueFromResult(result))
-    );
   }
 
   /**
@@ -1823,7 +1531,15 @@ ${
       result.payload.inPrivateWindow;
     let selectedPrivateEngineResult =
       selectedPrivateResult && result.payload.isPrivateEngine;
-    let safeToPickResult = this.isSafeToPickResult(result);
+    // Whether the user has been editing the value in the URL bar after selecting
+    // the result. However, if the result type is tip, pick as it is. The result
+    // heuristic is also kept the behavior as is for safety.
+    let safeToPickResult =
+      result &&
+      (result.heuristic ||
+        !this.valueIsTyped ||
+        result.type == UrlbarShared.RESULT_TYPE.TIP ||
+        this.value == this.#getValueFromResult(result));
 
     // In an engine search mode the selected engine is authoritative at Enter
     // (see #searchModeEngineForEnterKey); a stale heuristic must not be picked.
@@ -1906,15 +1622,11 @@ ${
       return;
     }
 
-    // When the user hits enter in a local search mode where navigation isn't
-    // enabled and there's no selected result or one-off, don't do anything.
+    // When the user hits enter in a local search mode and there's no selected
+    // result or one-off, don't do anything.
     if (
       this.searchMode &&
       !this.searchMode.engineName &&
-      !UrlbarShared.navigationInSearchModeEnabled(
-        this.#sapName,
-        this.searchMode
-      ) &&
       !result &&
       !oneOffParams
     ) {
@@ -1952,7 +1664,7 @@ ${
       openParams.schemelessInput = this.#getSchemelessInput(
         this.untrimmedValue
       );
-      this.loadURL({
+      this.#loadURL({
         loadRequest: { urlLoad: { url, postData: null } },
         event,
         where,
@@ -2003,7 +1715,7 @@ ${
               this.untrimmedValue
             );
           }
-          this.loadURL({
+          this.#loadURL({
             loadRequest: {
               urlLoad: { url: fixup.url, postData: fixup.postData },
             },
@@ -2029,7 +1741,7 @@ ${
   handleEmptyValueNavigation(_event) {}
 
   handleRevert() {
-    this.overrideValue = null;
+    this.userTypedValue = null;
     // Nullify search mode before setURI so it won't try to restore it.
     this.searchMode = null;
     if (!this.#isAddressbar) {
@@ -2197,6 +1909,12 @@ ${
 
     let resultUrl = element?.dataset.url;
     let originalUntrimmedValue = this.untrimmedValue;
+    let isCanonized = this.setValueFromResult({
+      result,
+      event,
+      element,
+      urlOverride: resultUrl,
+    });
 
     let where;
     let openParams = {
@@ -2256,15 +1974,6 @@ ${
     );
     openParams.avoidBrowserFocus = keepViewOpen;
 
-    let isCanonized =
-      !keepViewOpen &&
-      this.setValueFromResult({
-        result,
-        event,
-        element,
-        urlOverride: resultUrl,
-      });
-
     if (!this.#providesSearchMode(result) && !keepViewOpen) {
       this.view.close({ elementPicked: true });
     }
@@ -2278,7 +1987,7 @@ ${
         searchSource: this.getSearchSource(event),
         windowMode: this.windowMode,
       });
-      this.loadURL({
+      this.#loadURL({
         loadRequest: {
           urlLoad: { url: this._untrimmedValue, postData: null },
         },
@@ -2310,7 +2019,7 @@ ${
           // would involve sharing the docshell logic with the provider, along
           // with the dns lookup.
           // For now, in this specific case, we'll override the result's url
-          // with the input value, and let it pass through to loadURL(), and
+          // with the input value, and let it pass through to #loadURL(), and
           // finally to the docshell.
           // This also means that in some cases the heuristic result will show a
           // Visit entry, but the docshell will instead execute a search. It's a
@@ -2632,7 +2341,7 @@ ${
       windowMode: this.windowMode,
     });
 
-    this.loadURL({
+    this.#loadURL({
       loadRequest,
       event,
       where,
@@ -2887,7 +2596,7 @@ ${
       !this.value.endsWith(" ")
     ) {
       this._autofillPlaceholder = null;
-      this.setValue(this.overrideValue);
+      this.setValue(this.userTypedValue);
     }
   }
 
@@ -3329,9 +3038,9 @@ ${
     ) {
       this._updateSearchModeUI(newSearchMode);
       if (newSearchMode) {
-        // Set overrideValue to the query string so that it's properly restored
+        // Set userTypedValue to the query string so that it's properly restored
         // when switching back to the current tab and across sessions.
-        this.#replaceOverrideValue(this.untrimmedValue);
+        this.userTypedValue = this.untrimmedValue;
         this.valueIsTyped = true;
         this._autofillPlaceholder = null;
         if (!newSearchMode.isPreview && !areSearchModesSame) {
@@ -3459,49 +3168,17 @@ ${
     return this._untrimmedValue;
   }
 
-  get overrideValue() {
+  get userTypedValue() {
     return this.#isAddressbar
-      ? this.browserWindow.gBrowser.urlbarOverrideValue
-      : this._overrideValue;
+      ? this.browserWindow.gBrowser.userTypedValue
+      : this._userTypedValue;
   }
 
-  set overrideValue(val) {
+  set userTypedValue(val) {
     if (this.#isAddressbar) {
-      this.browserWindow.gBrowser.urlbarOverrideValue = val;
+      this.browserWindow.gBrowser.userTypedValue = val;
     } else {
-      this._overrideValue = val;
-    }
-  }
-
-  /**
-   * Sets the override value to a value the user typed.
-   *
-   * @param {string} value
-   */
-  #setTypedOverrideValue(value) {
-    if (this.#isAddressbar) {
-      this.browserWindow.gBrowser.selectedBrowser.urlbarOverride = {
-        value,
-        typed: true,
-      };
-    } else {
-      this._overrideValue = value;
-    }
-  }
-
-  /**
-   * Replaces the override value, keeping whether the user typed it.
-   *
-   * @param {string} value
-   */
-  #replaceOverrideValue(value) {
-    if (
-      this.#isAddressbar &&
-      this.browserWindow.gBrowser.selectedBrowser.urlbarOverrideValueTyped
-    ) {
-      this.#setTypedOverrideValue(value);
-    } else {
-      this.overrideValue = value;
+      this._userTypedValue = val;
     }
   }
 
@@ -3638,20 +3315,6 @@ ${
   afterTabSwitchFocusChange() {
     this._gotFocusChange = true;
     this._afterTabSelectAndFocusChange();
-    if (!this.#deferredLocationChange) {
-      return;
-    }
-    // Focus doesn't always come back to the input after switching to a tab
-    // with a deferred location change, e.g. when it lands in the tab strip or
-    // a tab dialog. Tabbrowser may decide whether to focus the input only
-    // later, so check once it has.
-    let gBrowser = this.browserWindow.gBrowser;
-    let pendingFocus = gBrowser.getPendingUrlbarFocus(gBrowser.selectedBrowser);
-    if (pendingFocus) {
-      pendingFocus.then(() => this.#maybeEndEditSession());
-    } else {
-      this.#maybeEndEditSession();
-    }
   }
 
   /**
@@ -3706,7 +3369,7 @@ ${
     if (startQuery) {
       // Search mode stores the value to restore on tab switch. For a confirmed
       // mode that's the query string, not the keyword that entered it.
-      this.#replaceOverrideValue(this.untrimmedValue);
+      this.userTypedValue = this.untrimmedValue;
 
       // The query has to run in the search mode we just entered.
       this.#searchModeApplied.then(() =>
@@ -4004,8 +3667,8 @@ ${
       this.#isAddressbar &&
       result.heuristic &&
       result.payload.url.startsWith("http://") &&
-      this.overrideValue &&
-      this.#getSchemelessInput(this.overrideValue) ==
+      this.userTypedValue &&
+      this.#getSchemelessInput(this.userTypedValue) ==
         SCHEMELESS_INPUT_SCHEMELESS;
     if (!stripHttp) {
       return url;
@@ -4534,7 +4197,7 @@ ${
 
     this.view.close({ elementPicked: true });
 
-    this.loadURL({
+    this.#loadURL({
       loadRequest: { urlLoad: { url, postData: null } },
       event,
       where,
@@ -4582,7 +4245,7 @@ ${
    * @param {?UrlbarSearchData} [options.searchData]
    *   For a search, the data the parent records once the load has gone ahead.
    */
-  async loadURL({
+  async #loadURL({
     loadRequest,
     event,
     where,
@@ -4611,10 +4274,8 @@ ${
       keyDownEnterDeferred = this._keyDownEnterDeferred;
     }
 
-    let urlbarOverrideValue;
+    let userTypedValue;
     if (this.#isAddressbar && where == "current") {
-      // The user is done editing, so the location change of this load applies.
-      this.#setDeferredLocationChange(null);
       if (loadRequest.engineSearch) {
         this.value = loadRequest.engineSearch.query;
       } else {
@@ -4626,7 +4287,7 @@ ${
           this.value = url;
         }
       }
-      urlbarOverrideValue = this.value;
+      userTypedValue = this.value;
     }
 
     params.allowThirdPartyFixup = true;
@@ -4663,7 +4324,7 @@ ${
       where,
       params,
       browserId,
-      urlbarOverrideValue,
+      userTypedValue,
       searchData,
     });
     // Hand the loaded browser's id to the deferred-Enter key up handler so it
@@ -4902,7 +4563,6 @@ ${
         let pasteAndGo = document.createXULElement("menuitem");
         pasteAndGo.id = "paste-and-go";
         pasteAndGo.setAttribute("anonid", "paste-and-go");
-        document.l10n.setAttributes(pasteAndGo, "urlbar-menuitem-paste-and-go");
         pasteAndGo.addEventListener("command", () => {
           this._suppressStartQuery = true;
 
@@ -4938,17 +4598,15 @@ ${
         } else if (!UrlbarShared.keywordEnabled(this.#sapName)) {
           l10nId = "urlbar-menuitem-paste-and-go";
         } else {
-          let text = await lazy.UrlbarUtils.getClipboardTextIfSmallerThan(
+          let text = await UrlbarContentUtils.getClipboardTextIfSmallerThan(
             UrlbarShared.MAX_TEXT_LENGTH,
             window
           );
           let fixup =
             text && UrlbarContentUtils.getFixupPrimitives(text, this.isPrivate);
-          l10nId =
-            fixup?.keywordAsSent ||
-            (text && UrlbarShared.shouldSearchEmailAddress(text))
-              ? "urlbar-menuitem-paste-and-search"
-              : "urlbar-menuitem-paste-and-go";
+          l10nId = fixup?.keywordAsSent
+            ? "urlbar-menuitem-paste-and-search"
+            : "urlbar-menuitem-paste-and-go";
         }
         pasteAndGo.ownerDocument.l10n.setAttributes(pasteAndGo, l10nId);
       },
@@ -5258,8 +4916,8 @@ ${
 
     this.toggleAttribute("searchmode", true);
     // Clear autofill.
-    if (this._autofillPlaceholder && this.overrideValue) {
-      this.value = this.overrideValue;
+    if (this._autofillPlaceholder && this.userTypedValue) {
+      this.value = this.userTypedValue;
     }
     // Search mode should only be active when pageproxystate is invalid.
     if (this.getAttribute("pageproxystate") == "valid") {
@@ -5332,19 +4990,19 @@ ${
       lazy.UrlbarSearchTermsPersistence.shouldPersist(state, {
         isSameDocument,
         uri: uri ?? this.browserWindow.gBrowser.currentURI,
-        urlbarOverrideValue: this.overrideValue,
+        userTypedValue: this.userTypedValue,
         firstView,
       });
-    // When persisting, urlbarOverrideValue should have a value consistent with the
+    // When persisting, userTypedValue should have a value consistent with the
     // search terms to mimic a user typing the search terms.
-    // When turning off persist, check if the urlbarOverrideValue needs to be
+    // When turning off persist, check if the userTypedValue needs to be
     // removed in order for the URL to return to the address bar. Single page
     // application SERPs will load secondary search pages (e.g. Maps, Images)
-    // with the same document, which won't unset urlbarOverrideValue.
+    // with the same document, which won't unset userTypedValue.
     if (shouldPersist) {
-      this.overrideValue = state.persist.searchTerms;
+      this.userTypedValue = state.persist.searchTerms;
     } else if (wasPersisting && !shouldPersist) {
-      this.overrideValue = null;
+      this.userTypedValue = null;
     }
 
     state.persist.shouldPersist = shouldPersist;
@@ -5592,13 +5250,13 @@ ${
     // when they focus and select the address bar.
     this.#preventClickSelectsAll = false;
 
-    if (this._autofillPlaceholder && this.overrideValue) {
+    if (this._autofillPlaceholder && this.userTypedValue) {
       // If we were autofilling, remove the autofilled portion, by restoring
       // the value to the last typed one.
-      this.value = this.overrideValue;
+      this.value = this.userTypedValue;
     } else if (
       this.value == this._untrimmedValue &&
-      !this.overrideValue &&
+      !this.userTypedValue &&
       !this.focused
     ) {
       // If the value was untrimmed by _on_focus and didn't change, trim it.
@@ -5704,20 +5362,6 @@ ${
     }
 
     this.#maybeSelectAll();
-  }
-
-  _on_focusout(event) {
-    // Focus leaves a popup while it hides, before settling, so the check waits
-    // for the popup's hidden event.
-    if (!(/** @type {Element} */ (event.target).closest("panel-list"))) {
-      this.#maybeEndEditSession(event.relatedTarget);
-    }
-  }
-
-  _on_hidden(event) {
-    if (event.target.localName == "panel-list") {
-      this.#maybeEndEditSession();
-    }
   }
 
   _on_focus(event) {
@@ -5890,7 +5534,7 @@ ${
     this.#inputEpoch++;
     if (
       this._autofillPlaceholder &&
-      this.value === this.overrideValue &&
+      this.value === this.userTypedValue &&
       (event.inputType === "deleteContentBackward" ||
         event.inputType === "deleteContentForward")
     ) {
@@ -5903,7 +5547,7 @@ ${
       event.inputType?.startsWith("deleteContent") &&
       !this.isPrivate &&
       this._autofillPlaceholder &&
-      this.value === this.overrideValue &&
+      this.value === this.userTypedValue &&
       this._resultForCurrentValue?.payload?.url
     ) {
       this.parentController.recordAutofillBackspace(
@@ -5918,7 +5562,7 @@ ${
     this._wwwIsTrimmed = false;
     this._resultForCurrentValue = null;
 
-    this.#setTypedOverrideValue(value);
+    this.userTypedValue = value;
     // Unset userSelectionBehavior because the user is modifying the search
     // string, thus there's no valid selection. This is also used by the view
     // to set "aria-activedescendant", thus it should never get stale.
@@ -6026,7 +5670,7 @@ ${
         this._autofillPlaceholder.selectionEnd != this.selectionEnd)
     ) {
       this._autofillPlaceholder = null;
-      this.#setTypedOverrideValue(this.value);
+      this.userTypedValue = this.value;
     }
   }
 
@@ -6110,7 +5754,7 @@ ${
 
       const value = oldStart + pasteData + oldEnd;
       this.setValue(value, { valueIsTyped: true });
-      this.#setTypedOverrideValue(value);
+      this.userTypedValue = value;
 
       // Since we prevent the default paste event, we have to ensure the
       // pageproxystate is updated. The paste event replaces the actual current
@@ -6420,12 +6064,12 @@ ${
       // We're closing the view, but we want to retain search mode if the
       // selected result was previewing it.
       if (this.searchMode) {
-        // If we entered search mode with an empty string, clear overrideValue,
+        // If we entered search mode with an empty string, clear userTypedValue,
         // otherwise confirmSearchMode may try to set it as value.
         // This can happen for example if we entered search mode typing a
         // a partial engine domain and selecting a tab-to-search result.
         if (!this.value) {
-          this.overrideValue = null;
+          this.userTypedValue = null;
         }
         this.confirmSearchMode();
       }
@@ -6576,7 +6220,7 @@ ${
     // the dropped value, instead we want to keep showing the current page
     // url until an onLocationChange happens.
     // See the handling in `setURI` for further details.
-    this.overrideValue = null;
+    this.userTypedValue = null;
     this.setURI({ dueToTabSwitch: true });
   }
 

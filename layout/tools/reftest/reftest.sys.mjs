@@ -724,10 +724,8 @@ async function StartCurrentTest() {
   g.testLog = [];
   g.currentTestStatus = "PASS";
 
-  const stopOnFailure = g.runUntilFailure && HasUnexpectedResult();
-
   // make sure we don't run tests that are expected to kill the browser
-  while (g.urls.length && !stopOnFailure) {
+  while (g.urls.length) {
     var test = g.urls[0];
     logger.testStart(test.identifier);
     if (test.skip) {
@@ -749,7 +747,10 @@ async function StartCurrentTest() {
     }
   }
 
-  if ((!g.urls.length && g.repeat == 0) || stopOnFailure) {
+  if (
+    (!g.urls.length && g.repeat == 0) ||
+    (g.runUntilFailure && HasUnexpectedResult())
+  ) {
     await RestoreChangedPreferences();
     DoneTests();
   } else if (!g.urls.length && g.repeat > 0) {
@@ -1320,13 +1321,11 @@ function RecordResult(testRunTime, errorMsg, typeSpecificResults) {
             output = outputs[expected].false;
             extra = { status_msg: output.n };
             ++g.testResults[output.n];
-            g.currentTestStatus = output.s[0];
-            logger.testStatus(
+            logger.testEnd(
               g.urls[0].identifier,
-              error.message,
               output.s[0],
               output.s[1],
-              null,
+              error.message,
               null,
               extra
             );
@@ -1345,25 +1344,21 @@ function RecordResult(testRunTime, errorMsg, typeSpecificResults) {
               // (else, we expected a failure but got none!
               // Leave results untouched so we can log them.)
             }
-            if (results.some(result => !result.passed)) {
-              g.currentTestStatus = "FAIL";
-            }
             results.forEach(function (result) {
               output = outputPair[result.passed];
               let extraOpt = { status_msg: output.n };
               ++g.testResults[output.n];
-              logger.testStatus(
+              logger.testEnd(
                 g.urls[0].identifier,
-                result.description,
                 output.s[0],
                 output.s[1],
-                null,
+                result.description,
                 null,
                 extraOpt
               );
             });
           }
-          FinishTestItem();
+          FinishTestItem(true);
         });
         break;
       }
@@ -1802,14 +1797,16 @@ function CleanUpCrashDumpFiles() {
   g.expectingProcessCrash = false;
 }
 
-function FinishTestItem() {
-  let expectedStatus = "PASS";
-  if (g.urls[0].expected == EXPECTED_FAIL) {
-    expectedStatus = "FAIL";
-  } else if (g.urls[0].expected == EXPECTED_RANDOM) {
-    expectedStatus = g.currentTestStatus;
+function FinishTestItem(skipTestEndLogging = false) {
+  if (!skipTestEndLogging) {
+    let expectedStatus = "PASS";
+    if (g.urls[0].expected == EXPECTED_FAIL) {
+      expectedStatus = "FAIL";
+    } else if (g.urls[0].expected == EXPECTED_RANDOM) {
+      expectedStatus = g.currentTestStatus;
+    }
+    logger.testEnd(g.urls[0].identifier, g.currentTestStatus, expectedStatus);
   }
-  logger.testEnd(g.urls[0].identifier, g.currentTestStatus, expectedStatus);
 
   // Replace document with BLANK_URL_FOR_CLEARING in case there are
   // assertions when unloading.
@@ -2228,20 +2225,6 @@ function OnProcessCrashed(subject, topic) {
     for (const name of additionalDumps.split(",")) {
       g.expectedCrashDumpFiles.push(id + "-" + name + ".dmp");
     }
-  }
-
-  // Desktop quits from ContentCrashHandlers.sys.mjs. GeckoView only reports
-  // crashes of a session's browser, which ours is not, so quit here instead.
-  // Without a dump it is no crash: Android kills processes Gecko is done with.
-  if (
-    id &&
-    Services.appinfo.OS == "Android" &&
-    Services.env.exists("MOZ_CRASHREPORTER_SHUTDOWN")
-  ) {
-    logger.info(
-      "A content process crashed and MOZ_CRASHREPORTER_SHUTDOWN is set, shutting down"
-    );
-    Services.startup.quit(Ci.nsIAppStartup.eForceQuit);
   }
 }
 

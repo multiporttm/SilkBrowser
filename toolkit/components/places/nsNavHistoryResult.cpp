@@ -2762,26 +2762,20 @@ nsresult nsNavHistoryFolderResultNode::FillChildrenInternal(
 
   // Select all children of a given folder, sorted by position.
   // This is a LEFT JOIN because not all bookmarks types have a place.
-  // Columns are read by name in AppendRowAsChild and nsNavHistory::RowToResult.
+  // We construct a result where the first columns exactly match those returned
+  // by mDBGetURLPageInfo, and additionally contains columns for position,
+  // item_child, and folder_child from moz_bookmarks.
   bool isAsync = !!aPendingStmt;
-  // Tags are fetched per child, as pre-aggregating all the tags of the profile
-  // would be expensive for the common small folders.
-  bool fetchTags = !isAsync && !mOptions->ExcludeItems();
   nsCString sql =
       "SELECT "
-      "  h.url, b.title AS page_title, h.visit_count, h.last_visit_date, "
-      "  b.id AS item_id, b.dateAdded, b.lastModified, "_ns +
-      nsCString(fetchTags ? " (SELECT group_concat(p.title ORDER BY p.title) "
-                            "  FROM moz_bookmarks bt "
-                            "  JOIN moz_bookmarks p ON p.id = bt.parent "
-                            "  WHERE bt.fk = h.id AND p.parent = ( "
-                            "    SELECT id FROM moz_bookmarks "
-                            "    WHERE guid = " SQL_QUOTE(TAGS_ROOT_GUID) " "
-                            "  ) "
-                            " ) AS tags, "
-                          : "") +
-      "  h.frecency, h.hidden, h.guid, b.guid AS bm_guid, b.type, "
-      "  t.guid AS target_guid, t.id AS target_id, t.title AS target_title "
+      "  h.id, h.url, b.title, h.rev_host, h.visit_count, h.last_visit_date, "
+      "  null, b.id, b.dateAdded, b.lastModified, b.parent, "_ns +
+      nsCString(
+          isAsync
+              ? " null, "
+              : " (SELECT tags FROM tagged WHERE place_id = h.id) AS tags, ") +
+      "  h.frecency, h.hidden, h.guid, null, null, null, b.guid, b.position, "
+      "  b.type, b.fk, t.guid, t.id, t.title "
       "FROM moz_bookmarks b "
       "LEFT JOIN moz_places h ON b.fk = h.id "
       "LEFT JOIN moz_bookmarks t ON t.guid = target_folder_guid(h.url) "
@@ -2801,7 +2795,10 @@ nsresult nsNavHistoryFolderResultNode::FillChildrenInternal(
     stmt = db->GetAsyncStatement(sql);
     NS_ENSURE_STATE(stmt);
   } else {
-    stmt = db->GetStatement(sql);
+    stmt = db->GetStatement(nsNavHistory::GetTagsSqlFragment(
+                                nsINavHistoryQueryOptions::QUERY_TYPE_BOOKMARKS,
+                                mOptions->ExcludeItems()) +
+                            sql);
     NS_ENSURE_STATE(stmt);
   }
 
@@ -2825,7 +2822,8 @@ nsresult nsNavHistoryFolderResultNode::FillChildrenInternal(
     nsCOMPtr<mozIStorageStatement> sync = do_QueryInterface(stmt, &rv);
     NS_ENSURE_SUCCESS(rv, rv);
     mozStorageStatementScoper scoper(sync);
-    ResultRowReader row(sync);
+    nsCOMPtr<mozIStorageValueArray> row = do_QueryInterface(sync, &rv);
+    NS_ENSURE_SUCCESS(rv, rv);
 
     int32_t index = -1;
     bool hasResult;
@@ -2839,21 +2837,28 @@ nsresult nsNavHistoryFolderResultNode::FillChildrenInternal(
 }
 
 nsresult nsNavHistoryFolderResultNode::AppendRowAsChild(
-    ResultRowReader& aRow, int32_t& aCurrentIndex) {
+    mozIStorageValueArray* aRow, int32_t& aCurrentIndex) {
+  NS_ENSURE_ARG_POINTER(aRow);
+
   // The results will be in order of aCurrentIndex. Even if we don't add a node
   // because it was excluded, we need to count its index, so do that before
   // doing anything else.
   aCurrentIndex++;
 
-  int32_t itemType = aRow.AsInt32("type"_ns);
-  int64_t id = aRow.AsInt64("item_id"_ns);
+  int32_t itemType;
+  nsresult rv =
+      aRow->GetInt32(nsNavBookmarks::kGetChildrenIndex_Type, &itemType);
+  NS_ENSURE_SUCCESS(rv, rv);
+  int64_t id;
+  rv = aRow->GetInt64(nsNavHistory::kGetInfoIndex_ItemId, &id);
+  NS_ENSURE_SUCCESS(rv, rv);
 
   RefPtr<nsNavHistoryResultNode> node;
 
   if (itemType == nsINavBookmarksService::TYPE_BOOKMARK) {
     nsNavHistory* history = nsNavHistory::GetHistoryService();
     NS_ENSURE_TRUE(history, NS_ERROR_OUT_OF_MEMORY);
-    nsresult rv = history->RowToResult(aRow, mOptions, getter_AddRefs(node));
+    rv = history->RowToResult(aRow, mOptions, getter_AddRefs(node));
     NS_ENSURE_SUCCESS(rv, rv);
     uint32_t nodeType;
     node->GetType(&nodeType);
@@ -2861,30 +2866,45 @@ nsresult nsNavHistoryFolderResultNode::AppendRowAsChild(
         mOptions->ExcludeQueries()) {
       return NS_OK;
     }
-  } else {
+  } else if (itemType == nsINavBookmarksService::TYPE_FOLDER) {
+    nsAutoCString title;
+    bool isNull;
+    rv = aRow->GetIsNull(nsNavHistory::kGetInfoIndex_Title, &isNull);
+    NS_ENSURE_SUCCESS(rv, rv);
+    if (!isNull) {
+      rv = aRow->GetUTF8String(nsNavHistory::kGetInfoIndex_Title, title);
+      NS_ENSURE_SUCCESS(rv, rv);
+    }
+
     nsAutoCString guid;
-    nsresult rv = aRow.GetUTF8String("bm_guid"_ns, guid);
+    rv = aRow->GetUTF8String(nsNavBookmarks::kGetChildrenIndex_Guid, guid);
     NS_ENSURE_SUCCESS(rv, rv);
 
-    if (itemType == nsINavBookmarksService::TYPE_FOLDER) {
-      nsAutoCString title;
-      if (!aRow.IsNull("page_title"_ns)) {
-        rv = aRow.GetUTF8String("page_title"_ns, title);
-        NS_ENSURE_SUCCESS(rv, rv);
-      }
+    // Don't use options from the parent to build the new folder node, it will
+    // inherit those later when it's inserted in the result.
+    node = new nsNavHistoryFolderResultNode(id, guid, id, guid, title,
+                                            new nsNavHistoryQueryOptions());
 
-      // Don't use options from the parent to build the new folder node, it
-      // will inherit those later when it's inserted in the result.
-      node = new nsNavHistoryFolderResultNode(id, guid, id, guid, title,
-                                              new nsNavHistoryQueryOptions());
-    } else {
-      // This is a separator.
-      node = new nsNavHistorySeparatorResultNode();
-      node->mItemId = id;
-      node->mBookmarkGuid = guid;
-    }
-    node->mDateAdded = aRow.AsInt64("dateAdded"_ns);
-    node->mLastModified = aRow.AsInt64("lastModified"_ns);
+    rv = aRow->GetInt64(nsNavHistory::kGetInfoIndex_ItemDateAdded,
+                        reinterpret_cast<int64_t*>(&node->mDateAdded));
+    NS_ENSURE_SUCCESS(rv, rv);
+    rv = aRow->GetInt64(nsNavHistory::kGetInfoIndex_ItemLastModified,
+                        reinterpret_cast<int64_t*>(&node->mLastModified));
+    NS_ENSURE_SUCCESS(rv, rv);
+  } else {
+    // This is a separator.
+    node = new nsNavHistorySeparatorResultNode();
+
+    node->mItemId = id;
+    rv = aRow->GetUTF8String(nsNavBookmarks::kGetChildrenIndex_Guid,
+                             node->mBookmarkGuid);
+    NS_ENSURE_SUCCESS(rv, rv);
+    rv = aRow->GetInt64(nsNavHistory::kGetInfoIndex_ItemDateAdded,
+                        reinterpret_cast<int64_t*>(&node->mDateAdded));
+    NS_ENSURE_SUCCESS(rv, rv);
+    rv = aRow->GetInt64(nsNavHistory::kGetInfoIndex_ItemLastModified,
+                        reinterpret_cast<int64_t*>(&node->mLastModified));
+    NS_ENSURE_SUCCESS(rv, rv);
   }
 
   // Store the index of the node within this container.  Note that this is not
@@ -2907,15 +2927,9 @@ nsNavHistoryFolderResultNode::HandleResult(mozIStorageResultSet* aResultSet) {
   NS_ENSURE_ARG_POINTER(aResultSet);
 
   // Consume all the currently available rows of the result set.
-  Maybe<ResultRowReader> reader;
   nsCOMPtr<mozIStorageRow> row;
   while (NS_SUCCEEDED(aResultSet->GetNextRow(getter_AddRefs(row))) && row) {
-    if (reader) {
-      reader->SetRow(row);
-    } else {
-      reader.emplace(row);
-    }
-    nsresult rv = AppendRowAsChild(*reader, mAsyncBookmarkIndex);
+    nsresult rv = AppendRowAsChild(row, mAsyncBookmarkIndex);
     if (NS_FAILED(rv)) {
       CancelAsyncOpen(false);
       return rv;
@@ -4122,9 +4136,8 @@ nsresult nsNavHistoryResult::OnVisit(nsIURI* aURI, int64_t aVisitId,
   if (!added || todayIsMissing) {
     // None of registered query observers has accepted our URI.  This means,
     // that a matching query either was not expanded or it does not exist.
-    if (mRootNode->IsQuery() &&
-        (resultType == nsINavHistoryQueryOptions::RESULTS_AS_DATE_QUERY ||
-         resultType == nsINavHistoryQueryOptions::RESULTS_AS_DATE_SITE_QUERY)) {
+    if (resultType == nsINavHistoryQueryOptions::RESULTS_AS_DATE_QUERY ||
+        resultType == nsINavHistoryQueryOptions::RESULTS_AS_DATE_SITE_QUERY) {
       // If the visit falls into the Today bucket and the bucket exists, it was
       // just not expanded, thus there's no reason to update.
       int64_t beginOfToday = nsNavHistory::NormalizeTime(
@@ -4135,8 +4148,7 @@ nsresult nsNavHistoryResult::OnVisit(nsIURI* aURI, int64_t aVisitId,
       return NS_OK;
     }
 
-    if (mRootNode->IsQuery() &&
-        resultType == nsINavHistoryQueryOptions::RESULTS_AS_SITE_QUERY) {
+    if (resultType == nsINavHistoryQueryOptions::RESULTS_AS_SITE_QUERY) {
       (void)mRootNode->GetAsQuery()->Refresh();
       return NS_OK;
     }

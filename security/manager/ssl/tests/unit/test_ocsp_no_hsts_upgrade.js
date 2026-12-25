@@ -25,7 +25,7 @@ function run_test() {
     response.setHeader("Content-Type", "application/ocsp-response");
     response.write(goodOCSPResponse);
   });
-  startHttpServerOnOCSPPort(ocspResponder);
+  ocspResponder.start(8888);
 
   // ocsp-stapling-none.example.com does not staple an OCSP response in the
   // handshake, so the revocation checking code will attempt to fetch one.

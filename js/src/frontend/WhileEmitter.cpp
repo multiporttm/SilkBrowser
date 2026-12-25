@@ -46,16 +46,12 @@ bool WhileEmitter::emitCond(uint32_t whilePos, uint32_t condPos,
   return true;
 }
 
-JumpList* WhileEmitter::condFalseJumps() {
-  MOZ_ASSERT(state_ == State::Cond);
-  return &loopInfo_->breaks;
-}
-
 bool WhileEmitter::emitBody() {
   MOZ_ASSERT(state_ == State::Cond);
 
-  // The caller must have emitted a jump to condFalseJumps() for the condition.
-  MOZ_ASSERT(loopInfo_->breaks.offset.valid());
+  if (!bce_->emitJump(JSOp::JumpIfFalse, &loopInfo_->breaks)) {
+    return false;
+  }
 
   tdzCacheForBody_.emplace(bce_);
 
@@ -74,7 +70,7 @@ bool WhileEmitter::emitEnd() {
     return false;
   }
 
-  if (!loopInfo_->emitLoopEnd(bce_, TryNoteKind::Loop)) {
+  if (!loopInfo_->emitLoopEnd(bce_, JSOp::Goto, TryNoteKind::Loop)) {
     return false;
   }
 
@@ -99,11 +95,4 @@ bool InternalWhileEmitter::emitCond() {
   state_ = State::Cond;
 #endif
   return true;
-}
-
-bool InternalWhileEmitter::emitBody() {
-  if (!bce_->emitJump(JSOp::JumpIfFalse, condFalseJumps())) {
-    return false;
-  }
-  return WhileEmitter::emitBody();
 }

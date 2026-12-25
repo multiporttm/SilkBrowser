@@ -64,6 +64,83 @@ NS_INTERFACE_MAP_BEGIN(HappyEyeballsConnectionAttempt)
   NS_INTERFACE_MAP_ENTRY_CONCRETE(HappyEyeballsConnectionAttempt)
 NS_INTERFACE_MAP_END
 
+// Production delegate: forwards verbatim to the connection manager / entry.
+// Friended by nsHttpConnectionMgr to reach its private dispatch helpers.
+class DefaultHappyEyeballsConnMgrDelegate final
+    : public HappyEyeballsConnMgrDelegate {
+ public:
+  already_AddRefed<PendingTransactionInfo> FindTransaction(
+      bool aRemoveWhenFound, ConnectionEntry* aEntry,
+      nsAHttpTransaction* aTrans) override {
+    return gHttpHandler->ConnMgr()->FindTransactionHelper(aRemoveWhenFound,
+                                                          aEntry, aTrans);
+  }
+  nsresult DispatchTransaction(ConnectionEntry* aEntry,
+                               nsHttpTransaction* aTrans,
+                               HttpConnectionBase* aConn) override {
+    return gHttpHandler->ConnMgr()->DispatchTransaction(aEntry, aTrans, aConn);
+  }
+  void AddTransaction(nsHttpTransaction* aTrans, int32_t aPriority) override {
+    gHttpHandler->ConnMgr()->AddTransaction(aTrans, aPriority);
+  }
+  void ReportSpdyConnection(HttpConnectionBase* aConn, bool aUsingSpdy,
+                            bool aDisallowHttp3,
+                            ConnectionEntry* aEntry) override {
+    if (RefPtr<nsHttpConnection> h1 = do_QueryObject(aConn)) {
+      gHttpHandler->ConnMgr()->ReportSpdyConnection(h1, aUsingSpdy,
+                                                    aDisallowHttp3, aEntry);
+    }
+  }
+  void ReportHttp3Connection(HttpConnectionBase* aConn,
+                             ConnectionEntry* aEntry) override {
+    gHttpHandler->ConnMgr()->ReportHttp3Connection(aConn, aEntry);
+  }
+  void ReclaimConnection(HttpConnectionBase* aConn) override {
+    gHttpHandler->ConnMgr()->OnMsgReclaimConnection(aConn);
+  }
+  void ProcessSpdyPendingQ(ConnectionEntry* aEntry) override {
+    gHttpHandler->ConnMgr()->ProcessSpdyPendingQ(aEntry);
+  }
+  already_AddRefed<ConnectionEntry> HandOffHttp3OnlyConnection(
+      HttpConnectionBase* aConn, ConnectionEntry* aFromEnt) override {
+    return gHttpHandler->ConnMgr()->HandOffHttp3OnlyConnection(aConn, aFromEnt);
+  }
+  void InsertIntoActiveConns(ConnectionEntry* aEntry,
+                             HttpConnectionBase* aConn) override {
+    aEntry->InsertIntoActiveConns(aConn);
+  }
+  void RemoveConnectionAttempt(ConnectionEntry* aEntry,
+                               ConnectionAttempt* aAttempt,
+                               bool aAbandon) override {
+    aEntry->RemoveConnectionAttempt(aAttempt, aAbandon);
+  }
+  void RecordIPFamilyPreference(ConnectionEntry* aEntry,
+                                uint16_t aFamily) override {
+    aEntry->RecordIPFamilyPreference(aFamily);
+  }
+  void ResetIPFamilyPreference(ConnectionEntry* aEntry) override {
+    aEntry->ResetIPFamilyPreference();
+  }
+  bool MaybeProcessCoalescingKeys(ConnectionEntry* aEntry,
+                                  const nsTArray<NetAddr>& aAddresses,
+                                  bool aIsHttp3) override {
+    return aEntry->MaybeProcessCoalescingKeys(aAddresses, aIsHttp3);
+  }
+  bool RemoveTransFromPendingQ(ConnectionEntry* aEntry,
+                               nsHttpTransaction* aTrans) override {
+    return aEntry->RemoveTransFromPendingQ(aTrans);
+  }
+  nsresult StartRetry(ConnectionEntry* aEntry, nsHttpTransaction* aTrans,
+                      uint32_t aCaps, bool aSpeculative, bool aUrgentStart,
+                      bool aAllow1918, bool aRetryWithoutTRR) override {
+    RefPtr<PendingTransactionInfo> pendingTransInfo =
+        new PendingTransactionInfo(aTrans);
+    return aEntry->CreateDnsAndConnectSocket(
+        aTrans, aCaps, aSpeculative, aUrgentStart, aAllow1918, pendingTransInfo,
+        aRetryWithoutTRR);
+  }
+};
+
 HappyEyeballsConnectionAttempt::HappyEyeballsConnectionAttempt(
     nsHttpConnectionInfo* ci, nsAHttpTransaction* trans, uint32_t caps,
     bool speculative, bool urgentStart, bool retryWithoutTRR)
@@ -124,8 +201,6 @@ nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(
     ipPref = happy_eyeballs::IpPreference::Ipv4Only;
   } else if (mConnInfo->GetIPv4Disabled()) {
     ipPref = happy_eyeballs::IpPreference::Ipv6Only;
-  } else if (StaticPrefs::network_dns_disableIPv6()) {
-    ipPref = happy_eyeballs::IpPreference::Ipv4Only;
   } else if (ent->PreferenceKnown() && ent->mPreferIPv4) {
     ipPref = happy_eyeballs::IpPreference::DualStackPreferV4;
   } else if (!ent->PreferenceKnown() &&
@@ -579,7 +654,7 @@ nsresult HappyEyeballsConnectionAttempt::ProcessHappyEyeballsOutput() {
       }
 
       case happy_eyeballs::Output::Tag::Timer: {
-        SetupAttemptTimer(event.timer.duration_us, this);
+        SetupTimer(event.timer.duration_us);
         return NS_OK;
       }
 
@@ -968,6 +1043,10 @@ void HappyEyeballsConnectionAttempt::HandleConnectionResult(
   mConnectionEstablisherTable.Remove(aId);
   NetAddr addr = establisher->Addr();
 
+  // A local establisher refuses synchronously in Start() and never reaches
+  // here, so this means an establisher actually attempted a connection.
+  mAllAttemptsRefusedLocal = false;
+
   LOG((
       "HappyEyeballsConnectionAttempt::HandleConnectionResult %p addr=[%s] "
       "family=[%d] id=%" PRIu64 " isUDP=%d",
@@ -1212,6 +1291,8 @@ nsresult HappyEyeballsConnectionAttempt::EstablishTCPConnection(
     if (establisher->RefusedForLocalAddress()) {
       mLocalAddrRefused = true;
       reason = NS_ERROR_CONNECTION_REFUSED;
+    } else {
+      mAllAttemptsRefusedLocal = false;
     }
     ProcessConnectionResult(
         aTarget.is<NetAddr>() ? aTarget.as<NetAddr>() : NetAddr{}, reason, aId);
@@ -1265,6 +1346,8 @@ nsresult HappyEyeballsConnectionAttempt::EstablishUDPConnection(
     if (establisher->RefusedForLocalAddress()) {
       mLocalAddrRefused = true;
       reason = NS_ERROR_CONNECTION_REFUSED;
+    } else {
+      mAllAttemptsRefusedLocal = false;
     }
     ProcessConnectionResult(aAddr, reason, aId);
   }
@@ -1427,23 +1510,23 @@ void HappyEyeballsConnectionAttempt::RetryWithoutTRR() {
 
 bool HappyEyeballsConnectionAttempt::ShouldRetryForLocalAddress(
     happy_eyeballs::FailureReason aReason) const {
-  // A speculative attempt refuses local (RFC1918) peers so preconnects can't
-  // probe the local network. If it is claimed after such a refusal, retry with
-  // local addresses allowed; the retry can't refuse again, so it can't loop.
-  if (aReason != happy_eyeballs::FailureReason::Connection) {
-    return false;
-  }
-  // A local peer was refused. Other addresses may also have been tried
-  // (bug 2104185).
-  if (!mLocalAddrRefused) {
-    return false;
-  }
-  // Only true once claimed, so a non-speculative attempt never retries.
-  if (!mAllow1918) {
-    return false;
-  }
-  // Nothing to reconnect without a real transaction.
-  return !!RealHttpTransaction();
+  // A speculative attempt must not open a connection to a local (RFC1918) peer:
+  // that would let a remote origin use a preconnect/speculative connection to
+  // probe the user's local network before any real navigation (Local Network
+  // Access). So while speculative the establisher refuses local peers outright
+  // rather than "just connecting" -- there is no safe way to speculatively
+  // reach a local address. Claim() lifts that restriction (mAllow1918 becomes
+  // true) once a real transaction takes over, but an establisher may already
+  // have refused the peer before the claim raced in, leaving the attempt
+  // terminally failed. This retry recovers that case.
+  //
+  // Retry only when every attempt was a local-peer refusal and the attempt has
+  // since been claimed (mAllow1918 true, so a non-speculative attempt never
+  // qualifies) with a real transaction to reconnect. The fresh retry allows
+  // local addresses, so it can't refuse again or loop.
+  return aReason == happy_eyeballs::FailureReason::Connection &&
+         mLocalAddrRefused && mAllAttemptsRefusedLocal && mAllow1918 &&
+         RealHttpTransaction();
 }
 
 void HappyEyeballsConnectionAttempt::RetryForLocalAddress() {
@@ -1775,11 +1858,6 @@ void HappyEyeballsConnectionAttempt::OnTimeout() {
 void HappyEyeballsConnectionAttempt::EnterTimedOut() {
   LOG(("HappyEyeballsConnectionAttempt::EnterTimedOut %p", this));
   MOZ_ASSERT(mState == State::TimedOut);
-  for (const auto& establisher : mConnectionEstablisherTable.Values()) {
-    if (RefPtr<HttpConnectionBase> conn = establisher->ResultConn()) {
-      conn->NoteHandshakeTimeout();
-    }
-  }
   RefPtr<ConnectionEntry> entry(mEntry);
   ReleaseRealTransaction(NS_ERROR_NET_TIMEOUT, entry);
   Abandon();
@@ -2071,36 +2149,10 @@ bool HappyEyeballsConnectionAttempt::Claim(nsHttpTransaction* newTransaction) {
       mTransaction = newTransaction;
       ReplayTransportStatuses(mTransaction);
     }
-    ScheduleRetryForLocalAddressAfterClaim();
     return true;
   }
 
   return false;
-}
-
-void HappyEyeballsConnectionAttempt::ScheduleRetryForLocalAddressAfterClaim() {
-  // A peer refused while speculative never reached mConnectionEstablisherTable,
-  // so ResetSpeculativeFlags() above cannot revive it, and waiting for the
-  // attempt to fail means waiting out any other candidate's connect timeout
-  // first. Dispatched because Claim() runs while FindConnToClaim iterates the
-  // attempts this removes.
-  if (!mLocalAddrRefused || mLocalAddrRetryScheduled) {
-    return;
-  }
-  if (!mEntry || !RealHttpTransaction()) {
-    return;
-  }
-  mLocalAddrRetryScheduled = true;
-  DispatchToCurrent(NS_NewRunnableFunction(
-      "HappyEyeballsConnectionAttempt::RetryForLocalAddressAfterClaim",
-      [self = RefPtr{this}]() {
-        if (self->IsTerminal() || !self->mEntry ||
-            !self->RealHttpTransaction()) {
-          return;
-        }
-        self->DoRetry(/* aRetryWithoutTRR = */ false,
-                      "RetryForLocalAddressAfterClaim");
-      }));
 }
 
 NS_IMETHODIMP
@@ -2490,6 +2542,28 @@ NS_IMETHODIMP  // method for nsINamed
 HappyEyeballsConnectionAttempt::GetName(nsACString& aName) {
   aName.AssignLiteral("HappyEyeballsConnectionAttempt");
   return NS_OK;
+}
+
+void HappyEyeballsConnectionAttempt::SetupTimer(uint64_t aTimeoutUs) {
+  if (!aTimeoutUs) {
+    MOZ_ASSERT(false, "aTimeoutUs should not be 0");
+    return;
+  }
+
+  LOG(("HappyEyeballsConnectionAttempt::SetupTimer to %" PRIu64 "us [this=%p].",
+       aTimeoutUs, this));
+
+  if (!mTimer) {
+    // This can only fail on OOM and we'd crash.
+    mTimer = NS_NewTimer();
+  }
+
+  DebugOnly<nsresult> rv = mTimer->InitHighResolutionWithCallback(
+      this, TimeDuration::FromMicroseconds(static_cast<double>(aTimeoutUs)),
+      nsITimer::TYPE_ONE_SHOT);
+  // There is no meaningful error handling we can do here. But an error here
+  // should only be possible if the timer thread did already shut down.
+  MOZ_ASSERT(NS_SUCCEEDED(rv));
 }
 
 }  // namespace mozilla::net

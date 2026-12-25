@@ -16,6 +16,7 @@ import mozilla.components.support.test.mock
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.support.utils.cache.CacheDirectoryMigration
 import org.junit.After
+import org.junit.Assert
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -99,11 +100,11 @@ class ThumbnailDiskCacheTest {
 
         val bitmap: Bitmap = mock()
         `when`(bitmap.compress(any(), ArgumentMatchers.anyInt(), any())).thenAnswer {
-            assertEquals(
+            Assert.assertEquals(
                 Bitmap.CompressFormat.JPEG,
                 it.arguments[0] as Bitmap.CompressFormat,
             )
-            assertEquals(90, it.arguments[1] as Int) // Quality
+            Assert.assertEquals(90, it.arguments[1] as Int) // Quality
 
             val stream = it.arguments[2] as OutputStream
             stream.write("Hello World".toByteArray())
@@ -114,7 +115,7 @@ class ThumbnailDiskCacheTest {
 
         val data = cache.getThumbnailData(testContext, request)
         assertNotNull(data)
-        assertEquals("Hello World", String(data))
+        Assert.assertEquals("Hello World", String(data))
     }
 
     @Test

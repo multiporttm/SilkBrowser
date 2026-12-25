@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/* import-globals-from extensionControlled.js */
 /* import-globals-from preferences.js */
 
 // A tweak to the standard <button> CE to use textContent on the <label>
@@ -470,6 +471,16 @@ var gSearchResultsPane = {
         }
         if (childMatched) {
           child.classList.remove("visually-hidden");
+
+          // Show the preceding search-header if one exists.
+          let groupbox =
+            child.closest("groupbox") || child.closest("[data-category]");
+          let groupHeader =
+            groupbox && groupbox.querySelector(".search-header");
+          if (groupHeader) {
+            groupHeader.hidden = false;
+          }
+
           resultsFound = true;
         } else {
           child.classList.add("visually-hidden");
@@ -527,12 +538,21 @@ var gSearchResultsPane = {
         window.history.back();
         await paneRestored;
       } else {
-        await gotoPref("paneSync");
+        let redesignEnabled = Services.prefs.getBoolPref(
+          "browser.settings-redesign.enabled"
+        );
+        let defaultPane = redesignEnabled ? "paneSync" : "paneGeneral";
+        await gotoPref(defaultPane);
       }
       if (signal.aborted) {
         return;
       }
       srHeader.hidden = true;
+
+      // Hide some special second level headers in normal view
+      for (let element of document.querySelectorAll(".search-header")) {
+        element.hidden = true;
+      }
     }
 
     this.searchCompleted = true;

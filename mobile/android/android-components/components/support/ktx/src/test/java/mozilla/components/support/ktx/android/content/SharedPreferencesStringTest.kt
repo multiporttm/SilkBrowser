@@ -6,7 +6,6 @@ package mozilla.components.support.ktx.android.content
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.After
@@ -30,7 +29,7 @@ class SharedPreferencesStringTest {
 
     @After
     fun tearDown() {
-        testPreferences.edit { clear() }
+        testPreferences.edit().clear().apply()
     }
 
     @Test
@@ -55,7 +54,7 @@ class SharedPreferencesStringTest {
 
     @Test
     fun `GIVEN string exists and asked to persist the default WHEN asked for it THEN return the existing string and don't persist the default`() {
-        testPreferences.edit { putString(key, "test") }
+        testPreferences.edit().putString(key, "test").apply()
         preferencesHolder = StringTestPreferenceHolder(persistDefaultIfNotExists = true)
 
         val result = preferencesHolder.string
@@ -65,7 +64,7 @@ class SharedPreferencesStringTest {
 
     @Test
     fun `GIVEN string exists and not asked to persist the default WHEN asked for it THEN return the existing string and don't persist the default`() {
-        testPreferences.edit { putString(key, "test") }
+        testPreferences.edit().putString(key, "test").apply()
         preferencesHolder = StringTestPreferenceHolder(persistDefaultIfNotExists = true)
 
         val result = preferencesHolder.string
@@ -75,7 +74,7 @@ class SharedPreferencesStringTest {
 
     @Test
     fun `GIVEN a value exists WHEN asked to persist a new value THEN update the persisted value`() {
-        testPreferences.edit { putString(key, "test") }
+        testPreferences.edit().putString(key, "test").apply()
         preferencesHolder = StringTestPreferenceHolder()
 
         preferencesHolder.string = "update"

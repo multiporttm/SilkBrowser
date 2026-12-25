@@ -5,9 +5,8 @@
 package org.mozilla.fenix.ui.efficiency.selectors
 
 import org.mozilla.fenix.R
-import org.mozilla.fenix.exceptions.trackingprotection.ui.TRACKING_PROTECTION_EXCEPTIONS_ITEM_TEST_TAG
-import org.mozilla.fenix.exceptions.trackingprotection.ui.TRACKING_PROTECTION_EXCEPTIONS_LIST_TEST_TAG
 import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
+import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessProfiles
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
 import org.mozilla.fenix.ui.efficiency.helpers.SelectorContainer
 import org.mozilla.fenix.ui.efficiency.helpers.SelectorStrategy
@@ -20,24 +19,25 @@ object SettingsEnhancedTrackingProtectionExceptionsSelectors : SelectorContainer
             description = "Tracking Protection exceptions toolbar title",
         )
 
+    val EXCEPTIONS_ROOT =
+        Selector(
+            strategy = SelectorStrategy.ESPRESSO_BY_ID,
+            value = "exceptionsLayout",
+            description = "Tracking Protection exceptions content",
+            readiness = PageReadinessProfiles.IDENTITY_ANCHOR,
+        )
+
     val EMPTY_MESSAGE =
         Selector(
-            strategy = SelectorStrategy.COMPOSE_BY_TEXT,
+            strategy = SelectorStrategy.ESPRESSO_BY_TEXT,
             value = getStringResource(R.string.exceptions_empty_message_description),
             description = "Exceptions empty state message",
         )
 
-    val EXCEPTIONS_LIST =
-        Selector(
-            strategy = SelectorStrategy.COMPOSE_BY_TAG,
-            value = TRACKING_PROTECTION_EXCEPTIONS_LIST_TEST_TAG,
-            description = "Tracking Protection exceptions list",
-        )
-
     val LEARN_MORE_LINK =
         Selector(
-            strategy = SelectorStrategy.COMPOSE_BY_CONTENT_DESCRIPTION_SUBSTRING,
-            value = getStringResource(R.string.exceptions_empty_message_learn_more_link),
+            strategy = SelectorStrategy.ESPRESSO_BY_TEXT,
+            value = "Learn more",
             description = "Learn more link",
         )
 
@@ -51,22 +51,21 @@ object SettingsEnhancedTrackingProtectionExceptionsSelectors : SelectorContainer
             description = "Enhanced tracking protection SUMO article URL",
         )
 
-    // A site row in the populated exceptions list, identified by its site URL.
+    // A site row in the populated exceptions list, identified by its host. Mirrors the legacy
+    // verifySiteExceptionExists (itemContainingText(siteHost)).
     @Suppress("FunctionName")
-    fun EXCEPTION_ROW(siteUrl: String) =
+    fun EXCEPTION_ROW(host: String = "") =
         Selector(
-            strategy = SelectorStrategy.COMPOSE_BY_TAG,
-            value = "$TRACKING_PROTECTION_EXCEPTIONS_ITEM_TEST_TAG.$siteUrl",
-            description = "Exceptions list entry for '$siteUrl'",
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT_CONTAINS,
+            value = host,
+            description = "Exceptions list entry for '$host'",
         )
 
-    // The delete button of the row for siteUrl.
-    @Suppress("FunctionName")
-    fun REMOVE_SITE_BUTTON(siteUrl: String) =
+    // Per-row delete button (one row = one match);
+    val REMOVE_SITE_BUTTON =
         Selector(
-            strategy = SelectorStrategy.COMPOSE_BY_CONTENT_DESCRIPTION_UNDER_TAG,
+            strategy = SelectorStrategy.ESPRESSO_BY_CONTENT_DESC,
             value = getStringResource(R.string.history_delete_item),
-            secondaryValue = "$TRACKING_PROTECTION_EXCEPTIONS_ITEM_TEST_TAG.$siteUrl",
-            description = "Remove the site exception for '$siteUrl'",
+            description = "Remove one site exception button",
         )
 }

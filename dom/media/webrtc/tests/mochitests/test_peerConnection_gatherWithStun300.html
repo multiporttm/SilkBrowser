@@ -51,10 +51,9 @@
      ALTERNATE-DOMAIN.
   */
 
-  // This is the ":port" of the test TURN server ("" for the default port), and
-  // these are the ports it will respond with redirects on. The test TURN server
-  // tells us what these are in the JSON it spits out when we start it.
-  let turnPortSuffix;
+  // These are the ports the test TURN server will respond with redirects on.
+  // The test TURN server tells us what these are in the JSON it spits out when
+  // we start it.
   let turnRedirectPort;
   let turnsRedirectPort;
 
@@ -77,10 +76,10 @@
 
   const tests = [
     async function baselineV4Cases() {
-      await checkSrflx([{urls:[`stun:${redirectTargetV4}${turnPortSuffix}`]}]);
-      await checkRelayUdp([{urls:[`turn:${redirectTargetV4}${turnPortSuffix}`], username, credential}]);
-      await checkRelayTcp([{urls:[`turn:${redirectTargetV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
-      await checkRelayUdpTcp([{urls:[`turn:${redirectTargetV4}${turnPortSuffix}`, `turn:${redirectTargetV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
+      await checkSrflx([{urls:[`stun:${redirectTargetV4}`]}]);
+      await checkRelayUdp([{urls:[`turn:${redirectTargetV4}`], username, credential}]);
+      await checkRelayTcp([{urls:[`turn:${redirectTargetV4}?transport=tcp`], username, credential}]);
+      await checkRelayUdpTcp([{urls:[`turn:${redirectTargetV4}`, `turn:${redirectTargetV4}?transport=tcp`], username, credential}]);
     },
 
     async function stunV4Redirect() {
@@ -109,7 +108,7 @@
       await pushPrefs(
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', `${redirectTargetV4}`]);
-      await checkRelayUdp([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}`], username, credential}]);
+      await checkRelayUdp([{urls:[`turn:${redirectAddressV4}`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -117,7 +116,7 @@
       await pushPrefs(
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', `${redirectTargetV4}`]);
-      await checkRelayTcp([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
+      await checkRelayTcp([{urls:[`turn:${redirectAddressV4}?transport=tcp`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -125,7 +124,7 @@
       await pushPrefs(
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', `${redirectTargetV4}`]);
-      await checkRelayUdpTcp([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}`, `turn:${redirectAddressV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
+      await checkRelayUdpTcp([{urls:[`turn:${redirectAddressV4}`, `turn:${redirectAddressV4}?transport=tcp`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -133,7 +132,7 @@
       await pushPrefs(
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', '']);
-      await checkNoRelay([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}`], username, credential}]);
+      await checkNoRelay([{urls:[`turn:${redirectAddressV4}`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -141,7 +140,7 @@
       await pushPrefs(
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', '']);
-      await checkNoRelay([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
+      await checkNoRelay([{urls:[`turn:${redirectAddressV4}?transport=tcp`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -149,7 +148,7 @@
       await pushPrefs(
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', '']);
-      await checkNoRelay([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}`, `turn:${redirectAddressV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
+      await checkNoRelay([{urls:[`turn:${redirectAddressV4}`, `turn:${redirectAddressV4}?transport=tcp`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -188,7 +187,7 @@
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', `${redirectAddressV4}`]);
       // If we don't detect the loop, gathering will not finish
-      await checkNoRelay([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}`], username, credential}]);
+      await checkNoRelay([{urls:[`turn:${redirectAddressV4}`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -197,7 +196,7 @@
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', `${redirectAddressV4}`]);
       // If we don't detect the loop, gathering will not finish
-      await checkNoRelay([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
+      await checkNoRelay([{urls:[`turn:${redirectAddressV4}?transport=tcp`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -206,7 +205,7 @@
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', `${redirectAddressV4}`]);
       // If we don't detect the loop, gathering will not finish
-      await checkNoRelay([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}`, `turn:${redirectAddressV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
+      await checkNoRelay([{urls:[`turn:${redirectAddressV4}`, `turn:${redirectAddressV4}?transport=tcp`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -214,7 +213,7 @@
       await pushPrefs(
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', `${redirectAddressV4},${redirectTargetV4}`]);
-      await checkRelayUdp([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}`], username, credential}]);
+      await checkRelayUdp([{urls:[`turn:${redirectAddressV4}`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -222,7 +221,7 @@
       await pushPrefs(
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', `${redirectAddressV4},${redirectTargetV4}`]);
-      await checkRelayTcp([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
+      await checkRelayTcp([{urls:[`turn:${redirectAddressV4}?transport=tcp`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
 
@@ -230,7 +229,7 @@
       await pushPrefs(
           ['media.peerconnection.nat_simulator.redirect_address', `${redirectAddressV4}`],
           ['media.peerconnection.nat_simulator.redirect_targets', `${redirectAddressV4},${redirectTargetV4}`]);
-      await checkRelayUdpTcp([{urls:[`turn:${redirectAddressV4}${turnPortSuffix}`, `turn:${redirectAddressV4}${turnPortSuffix}?transport=tcp`], username, credential}]);
+      await checkRelayUdpTcp([{urls:[`turn:${redirectAddressV4}`, `turn:${redirectAddressV4}?transport=tcp`], username, credential}]);
       await SpecialPowers.popPrefEnv();
     },
   ];
@@ -246,7 +245,6 @@
     // since that will always use a hostname, but on CI we don't have TURNS
     // support anyway (see bug 1323439).
     const turnHostname = getTurnHostname(turnServer.urls[0]);
-    turnPortSuffix = getTurnPortSuffix(turnServer.urls[0]);
     redirectTargetV4 = await dnsLookupV4(turnHostname);
 
     await pushPrefs(

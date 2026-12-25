@@ -3,34 +3,23 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
-  classMap,
-  guard,
   html,
-  ifDefined,
   nothing,
+  classMap,
 } from "chrome://global/content/vendor/lit.all.mjs";
 import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-button.mjs";
-import { createPreviewFavicons } from "chrome://browser/content/aiwindow/preview-favicons.mjs";
 
-/**
- * @param {object} [swPrompt]
- * @returns {string|undefined} A key that stays the same across re-renders of
- *   the same prompt.
- */
-function promptKey(swPrompt) {
-  return swPrompt && `${swPrompt.type}:${swPrompt.id ?? swPrompt.text}`;
-}
+// The favicon cluster shows at most this many icons; beyond that, the
+// last slot becomes a "+N" overflow badge instead of an icon.
+const MAX_VISIBLE_FAVICONS = 3;
 
 /**
  * A component for displaying conversation starter prompts.
  * Renders a list of prompt buttons that can be clicked to start a conversation.
  *
- * @property {Array<{text: string, type: string, iconSrc?: string, popup?: string, previewIcons?: Array<{iconSrc: string}>, memory?: object, content?: object, id?: string, highlightExpiresAt?: number}>} prompts
- *   - Array of prompt objects to display. "digest" prompts render as
- *   smartwindow-digest-prompt, and a "digest-create" prompt renders as
- *   smartwindow-digest-create-menu with its `suggestions`.
+ * @property {Array<{text: string, type: string, previewIcons?: Array<{iconSrc: string}>, memory?: object, content?: object}>} prompts - Array of prompt objects to display
  */
 export class SmartWindowPrompts extends MozLitElement {
   static properties = {
@@ -72,14 +61,6 @@ export class SmartWindowPrompts extends MozLitElement {
       this.#observedContainer = container;
     }
 
-    if (
-      container &&
-      changedProperties.has("prompts") &&
-      promptKey(changedProperties.get("prompts")?.[0]) !==
-        promptKey(this.prompts[0])
-    ) {
-      container.scrollTo({ left: 0, behavior: "instant" });
-    }
     if (changedProperties.has("prompts") || changedProperties.has("mode")) {
       this.#updateScrollState();
     }
@@ -148,23 +129,17 @@ export class SmartWindowPrompts extends MozLitElement {
     pills[targetIndex].scrollIntoView({ inline: "start", block: "nearest" });
   }
 
-  /**
-   * @param {object} swPrompt
-   * @param {MouseEvent} click - The click choosing it.
-   */
-  #promptSelected(swPrompt, click) {
+  #promptSelected(swPrompt) {
     const { text, type } = swPrompt;
-    let detail = { text, type };
-    if (type === "resume") {
-      detail = {
-        text,
-        type,
-        memory: swPrompt.memory,
-        content: swPrompt.content,
-      };
-    } else if (type === "action") {
-      detail = { text, type, run: () => swPrompt.run(click) };
-    }
+    const detail =
+      type === "resume"
+        ? {
+            text,
+            type,
+            memory: swPrompt.memory,
+            content: swPrompt.content,
+          }
+        : { text, type };
 
     const event = new CustomEvent("SmartWindowPrompt:prompt-selected", {
       detail,
@@ -176,6 +151,59 @@ export class SmartWindowPrompts extends MozLitElement {
 
   #hasInteracted(e) {
     e.currentTarget.classList.add("has-interacted");
+  }
+
+  #promptDismissed(e, swPrompt) {
+    e.stopPropagation();
+    this.dispatchEvent(
+      new CustomEvent("SmartWindowPrompt:prompt-dismissed", {
+        detail: { memory: swPrompt.memory },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  /**
+   * Renders a decorative favicon cluster for a prompt's previewIcons, if
+   * any. Shows up to MAX_VISIBLE_FAVICONS icons; beyond that, the last
+   * slot becomes a "+N" badge for the remaining count.
+   *
+   * @param {Array<{iconSrc: string}>} [previewIcons]
+   */
+  #renderFavicons(previewIcons) {
+    if (!previewIcons?.length) {
+      return nothing;
+    }
+
+    const showOverflow = previewIcons.length > MAX_VISIBLE_FAVICONS;
+    const visibleIcons = previewIcons.slice(
+      0,
+      showOverflow ? MAX_VISIBLE_FAVICONS - 1 : MAX_VISIBLE_FAVICONS
+    );
+    const overflowCount = previewIcons.length - visibleIcons.length;
+
+    return html`
+      <span class="sw-prompt-favicons">
+        ${visibleIcons.map(
+          icon => html`
+            <img
+              class="sw-prompt-favicon"
+              src=${icon.iconSrc}
+              alt=""
+              @error=${e => {
+                e.target.src = "chrome://global/skin/icons/defaultFavicon.svg";
+              }}
+            />
+          `
+        )}
+        ${showOverflow
+          ? html`<span class="sw-prompt-favicon-overflow"
+              >+${overflowCount}</span
+            >`
+          : nothing}
+      </span>
+    `;
   }
 
   /**
@@ -225,60 +253,44 @@ export class SmartWindowPrompts extends MozLitElement {
   }
 
   /**
+   * Renders a starter pill with a sibling dismiss button for resume pills.
+   *
    * @param {object} swPrompt
    */
   #renderPrompt(swPrompt) {
-    return html`
+    const pillButton = html`
       <moz-button
-        aria-label=${swPrompt.text}
-        .ariaHasPopup=${swPrompt.popup ?? null}
         class="sw-prompt-button"
-        @click=${event => this.#promptSelected(swPrompt, event)}
-        @focusin=${this.#hasInteracted}
-        iconsrc=${ifDefined(swPrompt.iconSrc)}
+        @click=${() => this.#promptSelected(swPrompt)}
         @mouseenter=${this.#hasInteracted}
+        @focusin=${this.#hasInteracted}
+        aria-label=${swPrompt.text}
       >
-        ${guard([swPrompt.previewIcons], () =>
-          createPreviewFavicons(this.ownerDocument, swPrompt.previewIcons)
-        )}${swPrompt.text}
+        ${this.#renderFavicons(swPrompt.previewIcons)}${swPrompt.text}
       </moz-button>
     `;
-  }
 
-  /**
-   * @param {object} swPrompt
-   */
-  #renderDigestPrompt(swPrompt) {
-    return html`
-      <smartwindow-digest-prompt
-        .prompt=${swPrompt}
-        .highlightExpiresAt=${swPrompt.highlightExpiresAt ?? 0}
-      ></smartwindow-digest-prompt>
-    `;
-  }
-
-  /**
-   * @param {object} swPrompt
-   */
-  #renderDigestCreateMenu(swPrompt) {
-    return html`
-      <smartwindow-digest-create-menu
-        .suggestions=${swPrompt.suggestions}
-      ></smartwindow-digest-create-menu>
-    `;
-  }
-
-  #renderPromptItem(swPrompt) {
-    switch (swPrompt.type) {
-      case "skeleton":
-        return this.#renderSkeletonPrompt();
-      case "digest":
-        return this.#renderDigestPrompt(swPrompt);
-      case "digest-create":
-        return this.#renderDigestCreateMenu(swPrompt);
-      default:
-        return this.#renderPrompt(swPrompt);
+    if (swPrompt.type !== "resume" || this.mode !== "fullpage") {
+      return pillButton;
     }
+
+    return html`
+      <span class="sw-prompt">
+        ${pillButton}
+        <button
+          class="sw-prompt-dismiss"
+          @click=${e => this.#promptDismissed(e, swPrompt)}
+          data-l10n-id="aiwindow-starter-dismiss"
+          data-l10n-args=${JSON.stringify({ text: swPrompt.text })}
+        >
+          <img
+            class="sw-prompt-dismiss-icon"
+            src="chrome://global/skin/icons/close.svg"
+            alt=""
+          />
+        </button>
+      </span>
+    `;
   }
 
   render() {
@@ -291,14 +303,6 @@ export class SmartWindowPrompts extends MozLitElement {
         rel="stylesheet"
         href="chrome://browser/content/aiwindow/components/smartwindow-prompts.css"
       />
-      <link
-        rel="stylesheet"
-        href="chrome://browser/content/aiwindow/components/smartwindow-digest-prompt.css"
-      />
-      <link
-        rel="stylesheet"
-        href="chrome://browser/content/aiwindow/components/smartwindow-digest-create-menu.css"
-      />
       <div class="sw-prompts-wrapper">
         <!-- TODO : TODO a11y translations? -->
         <div
@@ -310,7 +314,11 @@ export class SmartWindowPrompts extends MozLitElement {
           role="group"
           @scroll=${() => this.#updateScrollState()}
         >
-          ${this.prompts.map(swPrompt => this.#renderPromptItem(swPrompt))}
+          ${this.prompts.map(swPrompt =>
+            swPrompt.type === "skeleton"
+              ? this.#renderSkeletonPrompt()
+              : this.#renderPrompt(swPrompt)
+          )}
         </div>
         ${this.#renderScrollButtons()}
       </div>

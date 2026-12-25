@@ -45,7 +45,7 @@ RefPtr<MediaDataEncoder::InitPromise> AndroidDataEncoder::Init() {
                      &AndroidDataEncoder::ProcessInit);
 }
 
-const char* AndroidEncoderMimeType(CodecType aCodec) {
+static const char* MimeTypeOf(CodecType aCodec) {
   switch (aCodec) {
     case CodecType::H264:
       return "video/avc";
@@ -128,9 +128,9 @@ using FormatResult = Result<java::sdk::MediaFormat::LocalRef, MediaResult>;
 FormatResult ToMediaFormat(const EncoderConfig& aConfig) {
   nsresult rv = NS_OK;
   java::sdk::MediaFormat::LocalRef format;
-  rv = java::sdk::MediaFormat::CreateVideoFormat(
-      AndroidEncoderMimeType(aConfig.mCodec), aConfig.mSize.width,
-      aConfig.mSize.height, &format);
+  rv = java::sdk::MediaFormat::CreateVideoFormat(MimeTypeOf(aConfig.mCodec),
+                                                 aConfig.mSize.width,
+                                                 aConfig.mSize.height, &format);
   NS_ENSURE_SUCCESS(
       rv, FormatResult(MediaResult(NS_ERROR_DOM_MEDIA_FATAL_ERR,
                                    "fail to create Java MediaFormat object")));
@@ -227,18 +227,6 @@ RefPtr<MediaDataEncoder::InitPromise> AndroidDataEncoder::ProcessInit() {
   }
 
   mIsHardwareAccelerated = mJavaEncoder->IsHardwareAccelerated();
-  if (mConfig.mHardwarePreference == HardwarePreference::RequireHardware &&
-      !mIsHardwareAccelerated) {
-    // The preference doesn't reach MediaCodec, which may pick a software codec
-    // even though AndroidEncoderModule saw hardware support. A failed Init() is
-    // not necessarily followed by Shutdown(), so release the codec here.
-    AND_ENC_LOGE("Hardware encoder required but got a software one");
-    (void)ProcessShutdown();
-    return InitPromise::CreateAndReject(
-        MediaResult(NS_ERROR_DOM_MEDIA_NOT_SUPPORTED_ERR,
-                    "hardware encoder required but codec is software"),
-        __func__);
-  }
   mDrainState = DrainState::DRAINABLE;
 
   return InitPromise::CreateAndResolve(true, __func__);

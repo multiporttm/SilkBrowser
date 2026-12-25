@@ -6,7 +6,6 @@
 
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
-import { SAVE_PASSWORDS } from "chrome://browser/content/preferences/settings/passwords.mjs";
 
 const XPCOMUtils = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
@@ -17,7 +16,7 @@ const FormAutofill = ChromeUtils.importESModule(
 ).FormAutofill;
 
 const FormAutofillUtils = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs"
+  "resource://gre/modules/shared/FormAutofillUtils.sys.mjs"
 ).FormAutofillUtils;
 
 const { AppConstants } = ChromeUtils.importESModule(
@@ -30,8 +29,7 @@ const lazy = XPCOMUtils.declareLazy({
   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
   FormAutofillPreferences:
     "resource://autofill/FormAutofillPreferences.sys.mjs",
-  AutofillDataTypes:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs",
+  AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "AboutLoginsL10n", () => {
@@ -280,9 +278,11 @@ Preferences.addAll([
   { id: "network.http.windows-sso.enabled", type: "bool" },
 
   // Passwords
+  { id: "signon.rememberSignons", type: "bool" },
   { id: "signon.generation.enabled", type: "bool" },
   { id: "signon.autofillForms", type: "bool" },
   { id: "signon.management.page.breach-alerts.enabled", type: "bool" },
+  { id: "signon.firefoxRelay.feature", type: "string" },
 ]);
 
 Preferences.addSetting({
@@ -723,6 +723,15 @@ Preferences.addSetting(
 );
 
 Preferences.addSetting({
+  id: "savePasswords",
+  pref: "signon.rememberSignons",
+  controllingExtensionInfo: {
+    storeId: "services.passwordSavingEnabled",
+    l10nId: "extension-controlling-password-saving",
+  },
+});
+
+Preferences.addSetting({
   id: "managePasswordExceptions",
   disabled: () =>
     Services.prefs.prefIsLocked(
@@ -876,7 +885,7 @@ SettingGroupManager.registerGroups({
     headingLevel: 2,
     items: [
       {
-        id: SAVE_PASSWORDS,
+        id: "savePasswords",
         l10nId: "forms-ask-to-save-passwords",
         items: [
           {

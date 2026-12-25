@@ -5,10 +5,8 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { getKeepSidebarOpenState } from "moz-src:///browser/components/aiwindow/ui/modules/ChatUtils.sys.mjs";
 
-const SIDEBAR_EMPTY_CLOSE_COUNT_PREF =
-  "browser.smartwindow.sidebar.emptyCloseCount";
-
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   AIWINDOW_URL:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AIWindowUI:
@@ -19,9 +17,23 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowTelemetry.sys.mjs",
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
-  sidebarOpenByDefault: { pref: "browser.smartwindow.sidebar.openByDefault" },
-  sidebarEmptyCloseCount: { pref: SIDEBAR_EMPTY_CLOSE_COUNT_PREF },
 });
+
+const SIDEBAR_EMPTY_CLOSE_COUNT_PREF =
+  "browser.smartwindow.sidebar.emptyCloseCount";
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "sidebarOpenByDefault",
+  "browser.smartwindow.sidebar.openByDefault"
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "sidebarEmptyCloseCount",
+  SIDEBAR_EMPTY_CLOSE_COUNT_PREF,
+  0
+);
 
 /**
  * At which count the empty close prompt should be shown.
@@ -306,11 +318,6 @@ export class AIWindowTabStatesManager {
     this.#window.removeEventListener(
       "ai-window:model-changed",
       this.#onModelChanged
-    );
-
-    this.#window.removeEventListener(
-      "ai-window:context-chips-changed",
-      this.#onContextChipsChanged
     );
 
     this.#window.removeEventListener(
@@ -935,7 +942,7 @@ export class AIWindowTabStatesManager {
       return;
     }
 
-    lazy.AIWindowUI.updateNewChatContent(this.#window, false, mode, tab);
+    lazy.AIWindowUI.updateStarterPrompts(this.#window, false, mode, tab);
   };
 
   /**
@@ -1089,7 +1096,7 @@ export class AIWindowTabStatesManager {
         const tab = this.#window.gBrowser.selectedTab;
         let tabState = this.#tabStates.get(tab);
 
-        lazy.AIWindowUI.updateNewChatContent(this.#window, true);
+        lazy.AIWindowUI.updateStarterPrompts(this.#window, true);
 
         if (!tabState || !tabState.state?.conversationId) {
           return;

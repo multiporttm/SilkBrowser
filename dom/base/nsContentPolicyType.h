@@ -72,7 +72,6 @@
   NAME(TYPE_INTERNAL_JSON_PRELOAD)                \
   NAME(TYPE_TEXT)                                 \
   NAME(TYPE_INTERNAL_TEXT_PRELOAD)                \
-  NAME(TYPE_INTERNAL_SPECULATION_RULES)           \
-  NAME(TYPE_INTERNAL_IMAGESET_PRELOAD)
+  NAME(TYPE_INTERNAL_SPECULATION_RULES)
 
 #endif  // nsContentPolicyType_h

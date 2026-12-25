@@ -23,11 +23,11 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 import mozilla.components.compose.base.InfoCard
 import mozilla.components.compose.base.InfoType
-import mozilla.components.compose.base.list.TextListItem
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.concept.engine.translate.Language
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.TextListItem
 import org.mozilla.fenix.theme.FirefoxTheme
 
 /**
@@ -93,12 +93,7 @@ fun AutomaticTranslationPreference(
 private fun CouldNotLoadLanguagesErrorWarning() {
     val modifier =
         Modifier.fillMaxWidth()
-            .padding(
-                start = 72.dp,
-                end = FirefoxTheme.layout.space.static200,
-                bottom = FirefoxTheme.layout.space.static200,
-                top = FirefoxTheme.layout.space.static200,
-            )
+            .padding(start = 72.dp, end = 16.dp, bottom = 16.dp, top = 16.dp)
             .defaultMinSize(minHeight = 56.dp)
             .wrapContentHeight()
 

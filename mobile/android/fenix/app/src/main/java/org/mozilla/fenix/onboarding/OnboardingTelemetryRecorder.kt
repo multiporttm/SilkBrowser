@@ -419,7 +419,7 @@ class OnboardingTelemetryRecorder(
                 touVersion = TOU_VERSION,
             )
         )
-        TermsOfUse.version.set(TOU_VERSION.toULong())
+        TermsOfUse.version.set(TOU_VERSION.toLong())
         TermsOfUse.date.set()
     }
 

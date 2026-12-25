@@ -15,7 +15,6 @@ import signal
 import time
 import typing
 from collections import defaultdict
-from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlparse
 
 from mitmproxy import ctx, exceptions, http, io
@@ -155,15 +154,15 @@ class AlternateServerPlayback:
                 paths = paths[0].split(",")
             for path in paths:
                 ctx.log.info("Loading flows from %s" % path)
-                if not Path(path).exists():
+                if not os.path.exists(path):
                     raise Exception("File does not exist!")
                 try:
                     flows = io.read_flows_from_paths([path])
                 except exceptions.FlowReadException as e:
                     raise exceptions.CommandError(str(e))
                 self.load_flows(flows)
-                proto = Path(path).parent / "metadata.json"
-                if proto.exists():
+                proto = os.path.join(os.path.dirname(path), "metadata.json")
+                if os.path.exists(proto):
                     ctx.log.info("Loading proto info from %s" % proto)
                     with open(proto) as f:
                         recording_info = json.loads(f.read())
@@ -242,8 +241,11 @@ class AlternateServerPlayback:
             "replay-confidence": int(replay_confidence * 100),
             "recording-proportion-used": int(recording_proportion_used * 100),
         }
-        file_name = f"mitm_netlocs_{Path(ctx.options.server_replay_files[0]).stem}.json"
-        path = os.path.normpath(Path(ctx.options.upload_dir, file_name))
+        file_name = (
+            "mitm_netlocs_%s.json"
+            % os.path.splitext(os.path.basename(ctx.options.server_replay_files[0]))[0]
+        )
+        path = os.path.normpath(os.path.join(ctx.options.upload_dir, file_name))
         try:
             with open(path, "w") as f:
                 f.write(json.dumps(stats, indent=2, sort_keys=True))

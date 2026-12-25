@@ -768,6 +768,7 @@ reftest.Runner = class {
       await this.loadTestUrl(win, url, timeout);
 
       canvas = await lazy.capture.canvas(
+        win,
         win.docShell.browsingContext,
         0, // left
         0, // top

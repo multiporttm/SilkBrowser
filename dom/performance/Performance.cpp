@@ -19,6 +19,7 @@
 #include "PerformanceMeasure.h"
 #include "PerformanceObserver.h"
 #include "PerformanceResourceTiming.h"
+#include "PerformanceService.h"
 #include "PerformanceWorker.h"
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/ErrorResult.h"
@@ -136,13 +137,10 @@ DOMHighResTimeStamp Performance::TimeStampToDOMHighResForRendering(
 
 DOMHighResTimeStamp Performance::GetReducedTimePrecisionDOMHighRes(
     const TimeStamp& aTimeStamp) {
-  return ReduceTimePrecision(GetDOMTiming()->TimeStampToDOMHighRes(aTimeStamp));
-}
-
-DOMHighResTimeStamp Performance::ReduceTimePrecision(
-    DOMHighResTimeStamp aTime) {
+  DOMHighResTimeStamp rawValue =
+      GetDOMTiming()->TimeStampToDOMHighRes(aTimeStamp);
   return nsRFPService::ReduceTimePrecisionAsMSecs(
-      aTime, GetRandomTimelineSeed(), GetRTPCallerType());
+      rawValue, GetRandomTimelineSeed(), GetRTPCallerType());
 }
 
 DOMHighResTimeStamp Performance::Now() {
@@ -166,18 +164,15 @@ DOMHighResTimeStamp Performance::NowUnclamped() const {
 }
 
 DOMHighResTimeStamp Performance::TimeOrigin() {
-  // Each global uses its own wall-clock/monotonic pair rather than one shared
-  // epoch per process.  TimeStamp might not advance while the system is
-  // suspended, so a shared pair makes every later global's timeOrigin lag real
-  // time by the accumulated sleep.  The cost is that globals created on
-  // opposite sides of a sleep disagree by the sleep duration.  Chromium made
-  // the same choice; see https://crbug.com/955532 and
-  // https://chromium.googlesource.com/chromium/src/+/a6161cdac6f21c3599af78e10bc0136daebca0d2
-  // (a shared epoch was tried and reverted in
-  // https://chromium.googlesource.com/chromium/src/+/fb1ed95f726fc52b0d5b8a6d2fcc8e79d7aebd34).
-  //
+  if (!mPerformanceService) {
+    mPerformanceService = PerformanceService::GetOrCreate();
+  }
+
+  MOZ_ASSERT(mPerformanceService);
+  DOMHighResTimeStamp rawTimeOrigin =
+      mPerformanceService->TimeOrigin(CreationTimeStamp());
   // Time Origin is an absolute timestamp, so we supply a 0 context mix-in
-  return nsRFPService::ReduceTimePrecisionAsMSecs(CreationTime(), 0,
+  return nsRFPService::ReduceTimePrecisionAsMSecs(rawTimeOrigin, 0,
                                                   mRTPCallerType);
 }
 
@@ -1053,10 +1048,6 @@ void Performance::InsertResourceEntry(PerformanceEntry* aEntry) {
     return;
   }
 
-  // Entries in the secondary buffer only reach the primary buffer if a
-  // resourcetimingbufferfull listener makes room, so count them as dropped.
-  IncrementDroppedEntriesCount(kResourceTimingName);
-
   /*
    * If resource timing buffer full event pending flag is
    * false ...
@@ -1082,15 +1073,6 @@ void Performance::InsertResourceEntry(PerformanceEntry* aEntry) {
    */
   mSecondaryResourceEntries.InsertElementSorted(aEntry,
                                                 PerformanceEntryComparator());
-}
-
-void Performance::IncrementDroppedEntriesCount(const nsAString& aEntryType) {
-  mDroppedEntriesCount.LookupOrInsert(aEntryType, 0)++;
-}
-
-uint64_t Performance::GetDroppedEntriesCount(
-    const nsAString& aEntryType) const {
-  return mDroppedEntriesCount.Get(aEntryType);
 }
 
 void Performance::AddObserver(PerformanceObserver* aObserver) {

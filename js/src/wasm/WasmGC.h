@@ -539,8 +539,7 @@ static inline size_t AlignStackArgAreaSize(size_t unalignedSize) {
 // Before storing a GC pointer value in memory, skip to `skipBarrier` if the
 // prebarrier is not needed.  Will clobber `scratch`.
 //
-// It is OK for `instance` and `scratch` to be the same register, except on
-// platforms that keep the JSContext in a register.
+// It is OK for `instance` and `scratch` to be the same register.
 //
 // If `trapSiteDesc` is something, then metadata to catch a null access and
 // emit a null pointer exception will be emitted. This will only catch a null

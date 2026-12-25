@@ -8,10 +8,10 @@
  */
 
 import { FormAutofill } from "resource://autofill/FormAutofill.sys.mjs";
-import { FormAutofillUtils } from "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs";
+import { FormAutofillUtils } from "resource://gre/modules/shared/FormAutofillUtils.sys.mjs";
 
-import { AutofillTelemetry } from "moz-src:///toolkit/components/formautofill/shared/AutofillTelemetry.sys.mjs";
-import { AutofillDataTypes } from "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs";
+import { AutofillTelemetry } from "resource://gre/modules/shared/AutofillTelemetry.sys.mjs";
+import { AutofillDataTypes } from "resource://gre/modules/shared/AutofillDataTypes.sys.mjs";
 import { showConfirmation } from "resource://gre/modules/FillHelpers.sys.mjs";
 
 const lazy = {};
@@ -41,16 +41,16 @@ let CONTENT = {};
 
 // The card details message for each combination of the details a card has.
 const CARD_DETAILS_L10N_IDS = {
-  name: "credit-card-doorhanger-card-details-name-2",
+  name: "credit-card-doorhanger-card-details-name",
   expiration: "credit-card-doorhanger-card-details-expiration",
   "security-code": "credit-card-doorhanger-card-details-security-code",
-  "name-expiration": "credit-card-doorhanger-card-details-name-expiration-2",
+  "name-expiration": "credit-card-doorhanger-card-details-name-expiration",
   "name-security-code":
-    "credit-card-doorhanger-card-details-name-security-code-2",
+    "credit-card-doorhanger-card-details-name-security-code",
   "expiration-security-code":
     "credit-card-doorhanger-card-details-expiration-security-code",
   "name-expiration-security-code":
-    "credit-card-doorhanger-card-details-name-expiration-security-code-2",
+    "credit-card-doorhanger-card-details-name-expiration-security-code",
 };
 
 /**
@@ -906,7 +906,7 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
   // Subclasses set it to null to hide the toggle.
   static securityCodeToggleSource = "save_prompt";
 
-  static preferenceURL = "privacy-credit-card-autofill";
+  static spotlightURL = "about:preferences#privacy-credit-card-autofill";
 
   // The cvv_prompt_action action recorded for each button's callbackState.
   static cvvPromptActions = {
@@ -1131,30 +1131,29 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
       lazy.log.error(`No card details message for "${key}"`);
       return;
     }
-    if (name && !line.querySelector(".card-name")) {
-      // Lets a long name be cut off on its own.
-      const nameItem = this.doc.createElement("span");
-      nameItem.className = "card-name";
-      nameItem.setAttribute("data-l10n-name", "name");
-      line.replaceChildren(nameItem);
-    }
     this.doc.l10n.setAttributes(line, l10nId, args);
   }
 
   appendSecurityCodeToggle() {
     const toggle = this.doc.createElement("moz-toggle");
-    this.doc.l10n.setAttributes(
-      toggle,
-      "credit-card-doorhanger-always-save-security-codes-toggle"
-    );
+    const updateLabel = () => {
+      this.doc.l10n.setAttributes(
+        toggle,
+        toggle.pressed
+          ? "credit-card-doorhanger-always-save-security-codes-toggle"
+          : "credit-card-doorhanger-dont-save-security-codes-toggle"
+      );
+    };
     toggle.pressed = Services.prefs.getBoolPref(
       FormAutofill.ENABLED_AUTOFILL_CREDITCARDS_CVV_PREF
     );
+    updateLabel();
     toggle.addEventListener("toggle", () => {
       Services.prefs.setBoolPref(
         FormAutofill.ENABLED_AUTOFILL_CREDITCARDS_CVV_PREF,
         toggle.pressed
       );
+      updateLabel();
       this.onSecurityCodeToggled();
       lazy.FormAutofillPreferences.recordCvvSavingToggled(
         toggle.pressed,
@@ -1175,25 +1174,19 @@ export class CreditCardSaveDoorhanger extends AutofillDoorhanger {
   }
 
   createPrivacyPanelButton() {
-    // A XUL toolbarbutton rather than an icon-only moz-button: an HTML button
-    // with no text exposes empty IAccessibleText on Windows, so NVDA reads
-    // nothing when the mouse hovers it.
-    const button = this.doc.createXULElement("toolbarbutton");
-    button.className = "payments-doorhanger-options-button tabbable";
+    const button = this.doc.createElement("moz-button");
+    button.className = "payments-doorhanger-options-button";
+    button.setAttribute("type", "icon");
+    button.setAttribute("iconsrc", "chrome://global/skin/icons/edit.svg");
     this.doc.l10n.setAttributes(
       button,
-      "credit-card-doorhanger-options-button-2"
+      "credit-card-doorhanger-options-button"
     );
-    button.addEventListener("command", event => {
-      event.stopPropagation();
-      this.onMenuItemClick("open-pref");
-    });
-    // XUL buttons ignore Return on macOS.
-    button.addEventListener("keypress", event => {
-      if (event.key == "Enter") {
-        event.preventDefault();
-        this.onMenuItemClick("open-pref");
-      }
+    button.addEventListener("click", () => {
+      this.chromeWin.openTrustedLinkIn(
+        CreditCardSaveDoorhanger.spotlightURL,
+        "tab"
+      );
     });
     return button;
   }
@@ -1734,7 +1727,11 @@ CONTENT = {
       },
       secondaryActions: [
         {
-          l10nId: "credit-card-capture-cancel-button",
+          get l10nId() {
+            return FormAutofill.isAutofillCreditCardCVVSupported
+              ? "credit-card-capture-dismiss-button"
+              : "credit-card-capture-cancel-button";
+          },
           callbackState: "cancel",
         },
         {
@@ -1856,7 +1853,7 @@ CONTENT = {
         {
           get l10nId() {
             return FormAutofill.isAutofillCreditCardCVVEnabled
-              ? "credit-card-capture-cancel-button"
+              ? "credit-card-capture-dismiss-button"
               : "credit-card-capture-save-as-new-payment-method-button";
           },
           get callbackState() {

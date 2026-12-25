@@ -22,10 +22,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "chrome://remote/content/shared/messagehandler/WindowGlobalMessageHandler.sys.mjs",
 });
 
+// Hidden pref, until the restriction is tested enough to always enable it.
 XPCOMUtils.defineLazyPreferenceGetter(
   lazy,
   "containerIsolationEnabled",
-  "remote.experimental.dynamicstart.containerisolation.enabled",
+  "remote.experimental.dynamicstart.container-isolation-enabled",
   false
 );
 

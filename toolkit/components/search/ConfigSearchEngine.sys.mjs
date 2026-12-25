@@ -130,43 +130,7 @@ class IconHandler {
    *   An object URL that can be used to reference the contents of the specified
    *   source object or null of there is no icon with the supplied width.
    */
-  async createIconObjectURL(iconRecord) {
-    let iconData = await this.#getIconData(iconRecord);
-    if (!iconData) {
-      return null;
-    }
-    return URL.createObjectURL(
-      new Blob([iconData.buffer], { type: iconRecord.attachment.mimetype })
-    );
-  }
-
-  /**
-   * Creates a data URL for the icon of the given record.
-   *
-   * @param {object} iconRecord
-   *   The record of the icon.
-   * @returns {Promise<?string>}
-   *   A data URL of the icon, or null if the icon is not available.
-   */
-  async createIconDataURL(iconRecord) {
-    let iconData = await this.#getIconData(iconRecord);
-    if (!iconData) {
-      return null;
-    }
-    return `data:${iconRecord.attachment.mimetype};base64,${new Uint8Array(
-      iconData.buffer
-    ).toBase64()}`;
-  }
-
-  /**
-   * Gets the stored attachment for the icon record, queuing an update if it
-   * is missing or out of date.
-   *
-   * @param {object} iconRecord
-   *   The record of the icon.
-   * @returns {Promise<?{buffer: ArrayBuffer, record: object}>}
-   */
-  async #getIconData(iconRecord) {
+  async createIconURL(iconRecord) {
     let iconData;
     try {
       iconData = await this.#iconCollection.attachments.get(iconRecord);
@@ -187,7 +151,9 @@ class IconHandler {
       this.#pendingUpdatesMap.set(iconRecord.id, iconRecord);
       this.#maybeQueueIdle();
     }
-    return iconData;
+    return URL.createObjectURL(
+      new Blob([iconData.buffer], { type: iconRecord.attachment.mimetype })
+    );
   }
 
   QueryInterface = ChromeUtils.generateQI(["nsIObserver"]);
@@ -443,12 +409,6 @@ export class ConfigSearchEngine extends SearchEngine {
   static iconHandler = new IconHandler();
 
   /**
-   * The attribute that is set in the saved settings of a deprecated engine,
-   * once it has been checked for migration to a user search engine.
-   */
-  static DEPRECATION_CHECKED_ATTRIBUTE = "deprecationChecked";
-
-  /**
    * Promises for the blob URL of the icon by icon width.
    * We save the promises to avoid reentrancy issues.
    *
@@ -635,7 +595,7 @@ export class ConfigSearchEngine extends SearchEngine {
     }
 
     let record = availableRecords.find(r => r.imageSize == width);
-    let promise = ConfigSearchEngine.iconHandler.createIconObjectURL(record);
+    let promise = ConfigSearchEngine.iconHandler.createIconURL(record);
     this.#blobURLPromises.set(width, promise);
     return promise;
   }
@@ -700,75 +660,6 @@ export class ConfigSearchEngine extends SearchEngine {
       _isConfigEngine: true,
       _metaData: this._metaData,
     };
-  }
-
-  /**
-   * Creates a JavaScript object that can be used to create a UserSearchEngine
-   * with the same details as this engine. Only the user's alias and order
-   * settings are carried across.
-   *
-   * @returns {Promise<object>}
-   *   An object suitable for passing as the JSON for a UserSearchEngine.
-   */
-  async toUserEngineJSON() {
-    let iconMapObj = {};
-    let records = await ConfigSearchEngine.iconHandler.getAvailableRecords(
-      this.id
-    );
-    for (let record of records) {
-      let dataURL =
-        await ConfigSearchEngine.iconHandler.createIconDataURL(record);
-      if (dataURL) {
-        iconMapObj[record.imageSize] = dataURL;
-      }
-    }
-
-    let metaData = {};
-    for (let attribute of ["alias", "order"]) {
-      if (attribute in this._metaData) {
-        metaData[attribute] = this._metaData[attribute];
-      }
-    }
-
-    let json = {
-      _name: this.name,
-      _iconMapObj: Object.keys(iconMapObj).length ? iconMapObj : null,
-      _metaData: metaData,
-      _urls: this.#urlsToUserEngineJSON(),
-      _definedAliases: [...this._definedAliases],
-    };
-    if (this.queryCharset != lazy.SearchUtils.DEFAULT_QUERY_CHARSET) {
-      json.queryCharset = this.queryCharset;
-    }
-    return json;
-  }
-
-  /**
-   * Serializes the URLs of this engine for a UserSearchEngine. Parameters for
-   * partner codes and preference based parameters are dropped, as they are
-   * only supported for config engines.
-   *
-   * @returns {object[]}
-   */
-  #urlsToUserEngineJSON() {
-    return this._urls.map(url => {
-      let params = url.params.filter(param => {
-        let isConfigOnly =
-          param instanceof QueryPreferenceParameter ||
-          param.value.includes("{partnerCode}");
-        if (isConfigOnly) {
-          lazy.logConsole.warn(
-            "Dropping config only parameter when converting to a user engine",
-            this.id,
-            param.name
-          );
-        }
-        return !isConfigOnly;
-      });
-      // Use JSON serialization so that the toJSON functions of the URLs and
-      // their parameters are invoked.
-      return JSON.parse(JSON.stringify({ ...url.toJSON(), params }));
-    });
   }
 
   /**
@@ -949,38 +840,16 @@ export class AppProvidedConfigEngine extends ConfigSearchEngine {
  */
 export class UserInstalledConfigEngine extends ConfigSearchEngine {
   /**
-   * Whether the configuration for this engine is deprecated. Only set for
-   * engines offered via contextual search that have not been installed yet.
-   *
-   * @type {boolean}
-   */
-  #deprecated = false;
-
-  /**
    * @param {object} options
    *   The options for this search engine.
    * @param {SearchEngineDefinition|SearchEngineDefinitionV3} options.config
    *   The engine config from Remote Settings.
    * @param {object} [options.settings]
    *   The saved settings for the user.
-   * @param {boolean} [options.deprecated]
-   *   Whether the configuration for this engine is deprecated.
    */
   constructor(options) {
     super(options);
     this.setAttr("user-installed", true);
-    this.#deprecated = !!options.deprecated;
-  }
-
-  /**
-   * Whether the configuration for this engine is deprecated.
-   *
-   * @returns {boolean}
-   */
-  get deprecated() {
-    // Engines downgraded from an AppProvidedConfigEngine do not have the
-    // private field.
-    return #deprecated in this && this.#deprecated;
   }
 
   /**

@@ -156,7 +156,7 @@ class AnimationListContainer extends PureComponent {
       const distance = timeScale.distanceToRelativeTime(position);
       const label =
         isAllDurationInfinity && i === tickCount
-          ? getStr("animation-inspector-infinity")
+          ? getStr("player.infiniteTimeLabel")
           : timeScale.formatTime(distance);
       ticks.push({ position, label, width: intervalWidth });
     }

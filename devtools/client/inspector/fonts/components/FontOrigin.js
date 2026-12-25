@@ -52,7 +52,7 @@ class FontOrigin extends PureComponent {
         {
           className: "font-origin system",
         },
-        getStr("font-inspector-system")
+        getStr("fontinspector.system")
       );
     }
 
@@ -70,7 +70,7 @@ class FontOrigin extends PureComponent {
       dom.button({
         className: "copy-icon",
         onClick: this.onCopyURL,
-        title: getStr("font-inspector-copy-url-title"),
+        title: getStr("fontinspector.copyURL"),
       })
     );
   }

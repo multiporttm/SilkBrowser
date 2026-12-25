@@ -15,13 +15,7 @@ function add_read_only_cert_override(aHost, aSecurityInfo) {
   ].getService(Ci.nsICertOverrideService);
   // Setting the last argument to false here ensures that we attempt to store a
   // permanent override (which is what was failing in bug 1427273).
-  certOverrideService.rememberValidityOverride(
-    aHost,
-    gTLSServerPort,
-    {},
-    cert,
-    false
-  );
+  certOverrideService.rememberValidityOverride(aHost, 8443, {}, cert, false);
 }
 
 // Given a host and an expected error code, tests that an initial connection to
@@ -73,7 +67,7 @@ function run_test() {
   fakeOCSPResponder.registerPrefixHandler("/", function (request, response) {
     response.setStatusLine(request.httpVersion, 500, "Internal Server Error");
   });
-  startHttpServerOnOCSPPort(fakeOCSPResponder);
+  fakeOCSPResponder.start(8888);
 
   // Since we can't add the root CA to the (read-only) trust db, all of these
   // will result in an "unknown issuer error" and need the "untrusted" error bit

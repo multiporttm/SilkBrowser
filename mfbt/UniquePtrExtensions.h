@@ -15,16 +15,16 @@
 #include "mozilla/UniquePtr.h"
 #include "mozilla/fallible.h"
 
-#ifdef _WIN32
+#ifdef XP_WIN
 #  include <cstdint>
 #endif
-#if defined(__APPLE__) && defined(__MACH__)
+#if defined(XP_DARWIN)
 #  include <mach/mach.h>
 
 #  include "mozilla/Assertions.h"
 #  include "mozilla/DebugOnly.h"
 #endif
-#if !defined(_WIN32) && (defined(DEBUG) || defined(FUZZING))
+#if defined(XP_UNIX) && (defined(DEBUG) || defined(FUZZING))
 #  include "mozilla/Assertions.h"
 #endif
 
@@ -98,17 +98,19 @@ struct FreePolicy {
   void operator()(const void* ptr) { free(const_cast<void*>(ptr)); }
 };
 
-#ifdef _WIN32
+#if defined(XP_WIN)
 // Can't include <windows.h> to get the actual definition of HANDLE
 // because of namespace pollution.
 typedef void* FileHandleType;
-#else
+#elif defined(XP_UNIX)
 typedef int FileHandleType;
+#else
+#  error "Unsupported OS?"
 #endif
 
 struct FileHandleHelper {
   MOZ_IMPLICIT FileHandleHelper(FileHandleType aHandle) : mHandle(aHandle) {
-#if !defined(_WIN32) && (defined(DEBUG) || defined(FUZZING))
+#if defined(XP_UNIX) && (defined(DEBUG) || defined(FUZZING))
     MOZ_RELEASE_ASSERT(aHandle == kInvalidHandle || aHandle > 2);
 #endif
   }
@@ -119,7 +121,7 @@ struct FileHandleHelper {
       : FileHandleHelper() {}
 
   static bool IsValid(FileHandleType aHandle) {
-#ifdef _WIN32
+#ifdef XP_WIN
     // Windows uses both nullptr and INVALID_HANDLE_VALUE (-1 cast to
     // HANDLE) in different situations, but nullptr is more reliably
     // null while -1 is also valid input to some calls that take
@@ -136,7 +138,7 @@ struct FileHandleHelper {
 
   operator FileHandleType() const { return mHandle; }
 
-#ifdef _WIN32
+#ifdef XP_WIN
   // NSPR uses an integer type for PROsfd, so this conversion is
   // provided for working with it without needing reinterpret casts
   // everywhere.
@@ -147,13 +149,13 @@ struct FileHandleHelper {
 
   // When there's only one user-defined conversion operator, the
   // compiler will use that to derive equality, but that doesn't work
-  // when the conversion is ambiguous (the _WIN32 case above).
+  // when the conversion is ambiguous (the XP_WIN case above).
   bool operator==(const FileHandleHelper& aOther) const = default;
 
  private:
   FileHandleType mHandle{kInvalidHandle};
 
-#ifdef _WIN32
+#ifdef XP_WIN
   // See above for why this is nullptr.  (Also, INVALID_HANDLE_VALUE
   // can't be expressed as a constexpr.)
   static constexpr FileHandleType kInvalidHandle = nullptr;
@@ -168,7 +170,7 @@ struct FileHandleDeleter {
   MFBT_API void operator()(FileHandleHelper aHelper);
 };
 
-#if defined(__APPLE__) && defined(__MACH__)
+#if defined(XP_DARWIN)
 struct MachPortHelper {
   MOZ_IMPLICIT MachPortHelper(mach_port_t aPort) : mPort(aPort) {}
 
@@ -235,7 +237,7 @@ inline UniqueFileHandle DuplicateFileHandle(const UniqueFileHandle& aFile) {
 }
 #endif  // not wasm
 
-#ifndef _WIN32
+#ifdef XP_UNIX
 // For systems that don't have the full set of POSIX atomic cloexec APIs.
 MFBT_API void SetCloseOnExec(detail::FileHandleType aFile);
 inline void SetCloseOnExec(const UniqueFileHandle& aFile) {
@@ -250,7 +252,7 @@ inline bool FileHandleIsValid(const UniqueFileHandle& aFile) {
   return aFile != nullptr;
 }
 
-#if defined(__APPLE__) && defined(__MACH__)
+#if defined(XP_DARWIN)
 // A RAII class for a Mach port that names a send right.
 using UniqueMachSendRight =
     UniquePtr<mach_port_t, detail::MachSendRightDeleter>;

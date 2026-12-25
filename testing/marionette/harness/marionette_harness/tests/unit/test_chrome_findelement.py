@@ -22,14 +22,14 @@ PAGE_XUL = "test_xul.xhtml"
 
 class TestElementsChrome(ChromeHandlerMixin, WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestElementsChrome, self).setUp()
 
         self.marionette.set_context("chrome")
 
     def tearDown(self):
         self.close_all_windows()
 
-        super().tearDown()
+        super(TestElementsChrome, self).tearDown()
 
     @parameterized("XUL", PAGE_XUL)
     @parameterized("XHTML", PAGE_XHTML)

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - multiport/hopeful-heisenberg-yulvgx
+      - multiport/silk-stable
     paths:
       - .github/workflows/oneprivada-silk.yml
       - browser/branding/oneprivada-silk/**
@@ -22,12 +23,14 @@ concurrency:
 
 env:
   MOZCONFIG: browser/config/mozconfigs/oneprivada-silk-ci
+  # mach's "Build complete" desktop notification hangs on GitHub's Macs.
+  MOZ_NOSPAM: 1
 
 jobs:
   windows:
     name: Windows .exe
     if: >-
-      github.repository == 'multiporttm/firefox' &&
+      github.repository == 'multiporttm/SilkBrowser' &&
       !contains(github.event.head_commit.message, '[mac only]')
     runs-on: windows-latest
     timeout-minutes: 355
@@ -69,50 +72,106 @@ jobs:
 
   macos:
     name: macOS .dmg (Apple Silicon)
-    if: github.repository == 'multiporttm/firefox'
-    runs-on: macos-26
+    if: github.repository == 'multiporttm/SilkBrowser'
+    # GitHub's Intel Mac, building for Apple Silicon: its Apple Silicon machines
+    # have not been picking up jobs.
+    runs-on: macos-26-intel
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - name: Update Rust
-        run: rustup update stable && rustup default stable
-      # The image does not ship the SDK the tree needs, so take it from Apple as
-      # Mozilla's own macos-sdk toolchain does.
-      - name: Download the macOS SDK
         run: |
-          task=macosx64-sdk-27.2
-          args=$(sed -n "/^$task:/,/toolchain-artifact:/p" taskcluster/kinds/toolchain/macos-sdk.yml |
-            sed -n '/arguments:/,$p' | sed -n 's/^ *- //p')
-          ./mach python taskcluster/scripts/misc/unpack-sdk.py $args "$PWD/MacOSX.sdk"
+          rustup update stable && rustup default stable
+          rustup target add aarch64-apple-darwin
+      # The image does not ship the SDK the tree needs, so take it from Apple.
+      # Apple removes old releases: the 27.2 one in
+      # taskcluster/kinds/toolchain/macos-sdk.yml now answers 403.
+      - name: Download the macOS SDK
+        env:
+          SDK_URL: https://swcdn.apple.com/content/downloads/08/36/142-28105-A_F0FG4R1Z8A/izhlhjech0hbdntjjczgxtbxekul3hbw4l/CLTools_macOSNMOS_SDK.pkg
+          SDK_SHA512: 7f35eb3f73b74a8ec729568a4df39e68d7d917da2be21c96c518308c7da9cf3cc10dc20160b00558462423a5040fcac66988b0457c05aaa101df700d45390998
+        run: |
+          ./mach python taskcluster/scripts/misc/unpack-sdk.py "$SDK_URL" "$SDK_SHA512" \
+            Library/Developer/CommandLineTools/SDKs/MacOSX27.3.sdk "$PWD/MacOSX.sdk"
           test -f MacOSX.sdk/SDKSettings.plist
       - name: Build and package
         run: |
           echo "mk_add_options MOZ_OBJDIR=$PWD/obj-ls" > mozconfig.ci
           echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci
           echo "ac_add_options --with-macos-sdk=$PWD/MacOSX.sdk" >> mozconfig.ci
+          echo "ac_add_options --target=aarch64-apple-darwin" >> mozconfig.ci
           export MOZCONFIG=$PWD/mozconfig.ci
           ./mach --no-interactive build
           ./mach --no-interactive package
-      - name: Keep the unsigned package in case a later step fails
+      - name: Keep the unsigned disk image in case a later step fails
         uses: actions/upload-artifact@v4
         with:
-          name: oneprivada-silk-macos-unsigned-tar
-          path: obj-ls/dist/*.mac.tar
+          name: oneprivada-silk-macos-unsigned
+          path: obj-ls/dist/*.mac.dmg
           if-no-files-found: error
-      # Apple Silicon reports an app bundle with no signature at all as damaged.
-      # An ad-hoc signature is free and needs no Apple account.
-      - name: Ad-hoc sign and make the dmg
+      # With a Developer ID in the secrets (tools/silk/mac-signing.md) the app is
+      # signed and notarized. Without one it gets a free ad-hoc signature, since
+      # Apple Silicon reports an unsigned app as damaged.
+      - name: Sign and make the dmg
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
-          mkdir unpacked stage
-          tar -xf obj-ls/dist/*.mac.tar -C unpacked
-          app=$(find unpacked -maxdepth 3 -type d -name '*.app' | head -1)
+          set -eo pipefail
+          mkdir mounted stage
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mounted" obj-ls/dist/*.mac.dmg
+          app=$(find mounted -maxdepth 1 -type d -name '*.app' | head -1)
           test -n "$app"
-          cp -R "$app" stage/
-          codesign --force --deep --sign - stage/*.app
-          codesign --verify --deep --strict stage/*.app
+          ditto "$app" "stage/$(basename "$app")"
+          hdiutil detach "$PWD/mounted"
+          app=$(echo stage/*.app)
+
+          notarize() {
+            xcrun notarytool submit "$1" --key "$RUNNER_TEMP/api.p8" \
+              --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" \
+              --wait --timeout 1h | tee "$RUNNER_TEMP/notary.log"
+            grep -q "status: Accepted" "$RUNNER_TEMP/notary.log"
+          }
+
+          if [ -n "$MAC_CERT_P12" ]; then
+            keychain=$RUNNER_TEMP/signing.keychain-db
+            password=$(openssl rand -hex 24)
+            trap 'security delete-keychain "$keychain"; rm -f "$RUNNER_TEMP"/{cert.p12,api.p8}' EXIT
+            (umask 077
+              printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+              printf '%s\n' "$APPLE_API_KEY" > "$RUNNER_TEMP/api.p8")
+            security create-keychain -p "$password" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            security import "$RUNNER_TEMP/cert.p12" -k "$keychain" \
+              -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: \
+              -s -k "$password" "$keychain" > /dev/null
+            security list-keychains -d user -s "$keychain" login.keychain-db
+            identity=$(security find-identity -v -p codesigning "$keychain" |
+              sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)
+            test -n "$identity"
+            MOZCONFIG=$PWD/mozconfig.ci ./mach macos-sign -v -a "$app" -s "$identity" \
+              -c release -e production-without-restricted
+            ditto -c -k --keepParent "$app" "$RUNNER_TEMP/app.zip"
+            notarize "$RUNNER_TEMP/app.zip"
+            xcrun stapler staple "$app"
+          else
+            codesign --force --deep --sign - "$app"
+          fi
+          codesign --verify --deep --strict "$app"
+
           tar -C stage -cf silk-mac-app.tar .
           ln -s /Applications stage/Applications
           hdiutil create -volname "OnePrivada Silk" -srcfolder stage -format UDZO OnePrivadaSilk-arm64.dmg
+          if [ -n "$MAC_CERT_P12" ]; then
+            codesign --sign "$identity" --timestamp OnePrivadaSilk-arm64.dmg
+            notarize OnePrivadaSilk-arm64.dmg
+            xcrun stapler staple OnePrivadaSilk-arm64.dmg
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: oneprivada-silk-macos

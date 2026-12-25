@@ -59,7 +59,6 @@ SOURCE_HEADERS += [
     "LanguageId.h",
     "Memory.h",
     "NativeStack.h",
-    "PointerAuthentication.h",
     "Poison.h",
     "PolicyAllocator.h",
     "PortableMath.h",
@@ -72,11 +71,3 @@ SOURCE_HEADERS += [
     "UnicodeNonBMP.h",
     "WindowsWrapper.h",
 ]
-
-if CONFIG["JS_HW_SHADOW_STACK"]:
-    UNIFIED_SOURCES += [
-        "HardwareShadowStack.cpp",
-    ]
-    SOURCE_HEADERS += [
-        "HardwareShadowStack.h",
-    ]

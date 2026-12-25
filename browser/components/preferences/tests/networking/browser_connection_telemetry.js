@@ -17,7 +17,7 @@ const PROXY_TYPES_MAP_REVERSE = new Map([
 
 add_task(async function testProxyTelemetry() {
   // Open settings dialog
-  await openPreferencesViaOpenPreferencesAPI("sync", { leaveOpen: true });
+  await openPreferencesViaOpenPreferencesAPI("general", { leaveOpen: true });
   const connectionURL =
     "chrome://browser/content/preferences/dialogs/connection.xhtml";
   let dialog = await openAndLoadSubDialog(connectionURL);

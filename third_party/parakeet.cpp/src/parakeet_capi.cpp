@@ -7,7 +7,6 @@
 #include "ced_tagger.hpp" // pk::CedTagger
 #include "sound_stream.hpp" // pk::SoundStream
 #include "mel.hpp"        // pk::MelFrontend
-#include "ggml_graph.hpp" // pk::BackendUse
 #include "sas_merge.hpp"  // pk::merge_asr_diarization, pk::group_speaker_words
 #include "diar_pcm_stream.hpp" // pk::DiarPcmStream
 #include "scene_stream.hpp" // pk::SceneStream
@@ -54,8 +53,6 @@
 // `model`, diarization models (Sortformer) use `diar`, CED sound-event
 // taggers use `tagger`.
 struct parakeet_ctx {
-    // First, so it is destroyed last, after the model's device buffers.
-    pk::BackendUse backend_use;
     std::unique_ptr<pk::Model> model;
     std::unique_ptr<pk::DiarizationModel> diar;
     std::unique_ptr<pk::CedTagger> tagger;
@@ -191,14 +188,15 @@ extern "C" int parakeet_capi_abi_version(void) {
 extern "C" parakeet_ctx* parakeet_capi_load(const char* gguf_path) {
     if (!gguf_path) return nullptr;
     try {
-        std::unique_ptr<parakeet_ctx> ctx(new (std::nothrow) parakeet_ctx());
+        auto* ctx = new (std::nothrow) parakeet_ctx();
         if (!ctx) return nullptr;
 
         // A CED GGUF (general.architecture "ced") is a sound tagger. Check the
         // header first: the ASR loader would misread it.
         if (pk::gguf_is_ced(gguf_path)) {
             ctx->tagger = pk::CedTagger::load(gguf_path);
-            if (ctx->tagger) return ctx.release();
+            if (ctx->tagger) return ctx;
+            delete ctx;
             return nullptr;
         }
 
@@ -208,17 +206,18 @@ extern "C" parakeet_ctx* parakeet_capi_load(const char* gguf_path) {
         std::unique_ptr<pk::Model> model = pk::Model::load(gguf_path);
         if (model) {
             ctx->model = std::move(model);
-            return ctx.release();
+            return ctx;
         }
 
         // Not an ASR model — try diarization.
         std::unique_ptr<pk::DiarizationModel> diar = pk::DiarizationModel::load(gguf_path);
         if (diar) {
             ctx->diar = std::move(diar);
-            return ctx.release();
+            return ctx;
         }
 
         // Neither — load failed entirely.
+        delete ctx;
         return nullptr;
     } catch (...) {
         // Never let an exception cross the boundary.
@@ -235,12 +234,12 @@ extern "C" size_t parakeet_capi_weights_bytes(const parakeet_ctx* ctx) {
 extern "C" parakeet_ctx* parakeet_capi_load_fd(int fd) {
     if (fd < 0) return nullptr;
     try {
-        // Created before loading, so its BackendUse covers the load too.
-        std::unique_ptr<parakeet_ctx> ctx(new (std::nothrow) parakeet_ctx());
+        std::unique_ptr<pk::Model> model = pk::Model::load_fd(fd);
+        if (!model) return nullptr;
+        auto* ctx = new (std::nothrow) parakeet_ctx();
         if (!ctx) return nullptr;
-        ctx->model = pk::Model::load_fd(fd);
-        if (!ctx->model) return nullptr;
-        return ctx.release();
+        ctx->model = std::move(model);
+        return ctx;
     } catch (...) {
         return nullptr;
     }

@@ -11,11 +11,10 @@ const {
 const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
 const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-types.mjs");
 const {
+  L10N,
   formatNumber,
   formatPercent,
 } = require("resource://devtools/client/memory/utils.js");
-const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const Localized = createFactory(FluentReact.Localized);
 const Frame = createFactory(
   require("resource://devtools/client/shared/components/Frame.js")
 );
@@ -66,22 +65,19 @@ class CensusTreeItem extends Component {
       });
     }
 
-    let id;
-    switch (name) {
-      case null:
-        id = "memory-tree-item-root";
-        break;
-      case "noStack":
-        id = "memory-tree-item-no-stack";
-        break;
-      case "noFilename":
-        id = "memory-tree-item-no-filename";
-        break;
-      default:
-        return String(name);
+    if (name === null) {
+      return L10N.getStr("tree-item.root");
     }
 
-    return Localized({ id }, id);
+    if (name === "noStack") {
+      return L10N.getStr("tree-item.nostack");
+    }
+
+    if (name === "noFilename") {
+      return L10N.getStr("tree-item.nofilename");
+    }
+
+    return String(name);
   }
 
   render() {
@@ -127,26 +123,21 @@ class CensusTreeItem extends Component {
     if (!diffing) {
       let individualsButton;
       if (item.reportLeafIndex !== undefined) {
-        individualsButton = Localized(
+        individualsButton = dom.button(
           {
             key: `individuals-button-${item.id}`,
-            id: "memory-tree-item-view-individuals-button",
-            attrs: { title: true },
-          },
-          dom.button(
-            {
-              className: "devtools-button individuals-button",
-              onClick: e => {
-                // Don't let the event bubble up to cause this item to focus after
-                // we have switched views, which would lead to assertion failures.
-                e.preventDefault();
-                e.stopPropagation();
+            title: L10N.getStr("tree-item.view-individuals.tooltip"),
+            className: "devtools-button individuals-button",
+            onClick: e => {
+              // Don't let the event bubble up to cause this item to focus after
+              // we have switched views, which would lead to assertion failures.
+              e.preventDefault();
+              e.stopPropagation();
 
-                onViewIndividuals(item);
-              },
+              onViewIndividuals(item);
             },
-            "⁂"
-          )
+          },
+          "⁂"
         );
       }
       individualsCell = dom.span(

@@ -13,7 +13,6 @@
 
 #include <optional>
 
-#include "modules/sframe/sframe_decryption_config.h"
 #include "modules/sframe/sframe_encryption_config.h"
 
 namespace webrtc {
@@ -34,9 +33,8 @@ struct SframeSendOptions {
 // Once required, decryption is enforced and cannot be disabled.
 struct SframeReceiveOptions {
   bool required = false;
-  // Set once the receiver has created a decryptor. Until then media on a
-  // stream with `required` set is dropped rather than decoded as unencrypted.
-  std::optional<SframeDecryptionConfig> decryption_config;
+  // TODO(bugs.webrtc.org/479862368): Add Sframe decryptor once the type is
+  // defined.
 };
 
 }  // namespace webrtc

@@ -1,6 +1,6 @@
-use crate::arch::ArchRules;
+use crate::arch::Arch;
 
-pub trait InstructionAnalysis: ArchRules {
+pub trait InstructionAnalysis: Arch {
     /// Caller guarantees pc_offset <= text_bytes.len()
     fn rule_from_prologue_analysis(text_bytes: &[u8], pc_offset: usize)
         -> Option<Self::UnwindRule>;

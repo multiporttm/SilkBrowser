@@ -10,12 +10,11 @@
 #include "include/core/SkRRect.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkSize.h"
-#include "include/private/SkAssert.h"
+#include "include/private/base/SkAssert.h"
+#include "src/base/SkTLazy.h"
 #include "src/core/SkCachedData.h"
 #include "src/core/SkMask.h"
 #include "src/core/SkResourceCache.h"
-#include "src/core/SkTLazy.h"
-#include "src/partition_alloc/raw_ptr.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -27,8 +26,8 @@ enum SkBlurStyle : int;
     ((localCache) ? localCache->localName(__VA_ARGS__) : SkResourceCache::globalName(__VA_ARGS__))
 
 struct MaskValue {
-    SkMask                                   fMask;
-    raw_ptr<SkCachedData, DanglingUntriaged> fData;
+    SkMask          fMask;
+    SkCachedData*   fData;
 };
 
 namespace {
@@ -86,10 +85,8 @@ struct RRectBlurRec : public SkResourceCache::Rec {
 };
 } // namespace
 
-sk_sp<SkCachedData> SkMaskCache::Find(SkScalar sigma,
-                                      SkBlurStyle style,
-                                      const SkRRect& rrect,
-                                      SkTLazy<SkMask>* mask,
+SkCachedData* SkMaskCache::FindAndRef(SkScalar sigma, SkBlurStyle style,
+                                      const SkRRect& rrect, SkTLazy<SkMask>* mask,
                                       SkResourceCache* localCache) {
     SkTLazy<MaskValue> result;
     RRectBlurKey key(sigma, rrect, style);
@@ -99,17 +96,14 @@ sk_sp<SkCachedData> SkMaskCache::Find(SkScalar sigma,
 
     mask->init(static_cast<const uint8_t*>(result->fData->data()),
                result->fMask.fBounds, result->fMask.fRowBytes, result->fMask.fFormat);
-    return sk_sp<SkCachedData>(result->fData);
+    return result->fData;
 }
 
-void SkMaskCache::Add(SkScalar sigma,
-                      SkBlurStyle style,
-                      const SkRRect& rrect,
-                      const SkMask& mask,
-                      sk_sp<SkCachedData> data,
+void SkMaskCache::Add(SkScalar sigma, SkBlurStyle style,
+                      const SkRRect& rrect, const SkMask& mask, SkCachedData* data,
                       SkResourceCache* localCache) {
     RRectBlurKey key(sigma, rrect, style);
-    return CHECK_LOCAL(localCache, add, Add, new RRectBlurRec(key, mask, data.get()));
+    return CHECK_LOCAL(localCache, add, Add, new RRectBlurRec(key, mask, data));
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -179,7 +173,7 @@ struct RectsBlurRec : public SkResourceCache::Rec {
 };
 } // namespace
 
-sk_sp<SkCachedData> SkMaskCache::Find(SkScalar sigma,
+SkCachedData* SkMaskCache::FindAndRef(SkScalar sigma,
                                       SkBlurStyle style,
                                       SkSpan<const SkRect> rects,
                                       SkTLazy<SkMask>* mask,
@@ -192,15 +186,15 @@ sk_sp<SkCachedData> SkMaskCache::Find(SkScalar sigma,
 
     mask->init(static_cast<const uint8_t*>(result->fData->data()),
                result->fMask.fBounds, result->fMask.fRowBytes, result->fMask.fFormat);
-    return sk_sp<SkCachedData>(result->fData);
+    return result->fData;
 }
 
 void SkMaskCache::Add(SkScalar sigma,
                       SkBlurStyle style,
                       SkSpan<const SkRect> rects,
                       const SkMask& mask,
-                      sk_sp<SkCachedData> data,
+                      SkCachedData* data,
                       SkResourceCache* localCache) {
     RectsBlurKey key(sigma, style, rects);
-    return CHECK_LOCAL(localCache, add, Add, new RectsBlurRec(key, mask, data.get()));
+    return CHECK_LOCAL(localCache, add, Add, new RectsBlurRec(key, mask, data));
 }

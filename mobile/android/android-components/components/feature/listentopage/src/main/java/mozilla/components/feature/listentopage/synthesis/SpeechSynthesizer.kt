@@ -17,16 +17,14 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import mozilla.components.feature.listentopage.Voice
 import mozilla.components.feature.listentopage.playback.AudioFileCache
-import mozilla.components.feature.listentopage.voices.Voice
 
 /** Type that is used to manage the synthesis of speech from text. */
 interface SpeechSynthesizer {
@@ -68,8 +66,6 @@ interface SpeechSynthesizer {
             AndroidTtsSpeechSynthesizer(context, audioCache)
     }
 }
-
-internal val SYNTHESIS_TIMEOUT = 60.seconds
 
 /**
  * Thrown when the speech engine fails.
@@ -149,16 +145,7 @@ internal class AndroidTtsSpeechSynthesizer(
         val utteranceId = UUID.randomUUID().toString()
         val file = audioCache.create(utteranceId)
         return try {
-            withContext(ioDispatcher) {
-                val synthesized =
-                    withTimeoutOrNull(SYNTHESIS_TIMEOUT) {
-                        awaitSynthesis(text, file, utteranceId)
-                    }
-                if (synthesized == null) {
-                    throw SpeechSynthesisException(TextToSpeech.ERROR_SERVICE)
-                }
-                synthesized
-            }
+            withContext(ioDispatcher) { awaitSynthesis(text, file, utteranceId) }
         } catch (e: SpeechSynthesisException) {
             audioCache.delete(file)
             when (e.errorCode) {

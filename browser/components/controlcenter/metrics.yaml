@@ -3,7 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 # Adding a new metric? We have docs for that!
-# https://source.firefox.dev/docs/toolkit/components/glean/user/new_definitions_file.html
+# https://firefox-source-docs.mozilla.org/toolkit/components/glean/user/new_definitions_file.html
 
 ---
 $schema: moz://mozilla.org/schemas/glean/metrics/2-0-0
@@ -267,20 +267,6 @@ trustpanel:
     data_sensitivity:
       - interaction
     expires: never
-  site_issue_opened:
-    type: event
-    description: |
-      Event to record when a user opens the redesigned Trust Panel's
-      "Site not working?" subview through the "Fix site issue" button of the
-      main view.
-    bugs:
-      - https://bugzil.la/2094742
-    data_reviews:
-      - https://bugzil.la/2094742
-    notification_emails: *trustpanel_emails
-    data_sensitivity:
-      - interaction
-    expires: never
   closed:
     type: event
     description: |
@@ -290,10 +276,8 @@ trustpanel:
       with trustpanel.opened
     bugs:
       - https://bugzil.la/2069506
-      - https://bugzil.la/2094742
     data_reviews:
       - https://bugzil.la/2069506
-      - https://bugzil.la/2094742
     data_sensitivity:
       - interaction
     notification_emails: *trustpanel_emails
@@ -311,9 +295,8 @@ trustpanel:
           acting on it, "navigated" when the page navigated away, or the action
           taken, one of "etpToggled", "siteDataCleared",
           "clearSiteDataCancelled", "pageInfoOpened", "certExceptionRemoved",
-          "httpsOnlyChanged", "privacySettingsOpened", "smartblockToggled",
-          "monitorOpened" and "reportSent" (a Report Broken Site report was
-          sent from the panel).
+          "httpsOnlyChanged", "privacySettingsOpened", "smartblockToggled" and
+          "monitorOpened".
         type: string
       duration_ms:
         description: >

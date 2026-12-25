@@ -13,7 +13,6 @@
 #include "mozilla/dom/DocumentFragmentBinding.h"
 #include "mozilla/dom/Element.h"  // for NS_IMPL_ELEMENT_CLONE
 #include "mozilla/dom/NodeInfo.h"
-#include "mozilla/dom/ShadowRoot.h"
 #include "nsContentUtils.h"  // for NS_INTERFACE_MAP_ENTRY_TEAROFF
 #include "nsDOMString.h"
 #include "nsError.h"
@@ -26,13 +25,6 @@ namespace mozilla::dom {
 JSObject* DocumentFragment::WrapNode(JSContext* aCx,
                                      JS::Handle<JSObject*> aGivenProto) {
   return DocumentFragment_Binding::Wrap(aCx, this, aGivenProto);
-}
-
-Element* DocumentFragment::GetElementById(const nsAString& aId) {
-  if (auto* shadowRoot = ShadowRoot::FromNode(this)) {
-    return shadowRoot->GetElementById(aId);
-  }
-  return nsINode::GetElementById(aId);
 }
 
 #ifdef MOZ_DOM_LIST

@@ -14,15 +14,6 @@ interface Performance : EventTarget {
     [Default] object toJSON();
 };
 
-[Exposed=AudioWorklet]
-interface WorkletPerformance {
-    DOMHighResTimeStamp now();
-};
-
 partial interface mixin WindowOrWorkerGlobalScope {
   [Replaceable] readonly attribute Performance performance;
-};
-
-partial interface AudioWorkletGlobalScope {
-  [Replaceable] readonly attribute WorkletPerformance performance;
 };

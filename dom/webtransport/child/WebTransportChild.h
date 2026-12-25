@@ -16,15 +16,13 @@ class WebTransport;
 
 class WebTransportChild : public PWebTransportChild {
  public:
-  NS_INLINE_DECL_REFCOUNTING(WebTransportChild, override)
+  NS_INLINE_DECL_REFCOUNTING(WebTransportChild)
   explicit WebTransportChild(WebTransport* aTransport)
       : mTransport(aTransport) {}
 
   virtual void CloseAll();
 
   void Shutdown(bool aClose);
-
-  void ActorDestroy(ActorDestroyReason aWhy) override;
 
   void SetAnticipatedConcurrentIncomingUnidirectionalStreams(
       const Nullable<uint16_t>& aValue);
@@ -46,13 +44,10 @@ class WebTransportChild : public PWebTransportChild {
       const uint64_t& aStreamId,
       const RefPtr<mozilla::ipc::DataPipeReceiver>& aStream);
 
-  ::mozilla::ipc::IPCResult RecvIncomingDatagrams(
-      nsTArray<IncomingDatagram>&& aDatagrams);
+  ::mozilla::ipc::IPCResult RecvIncomingDatagram(
+      nsTArray<uint8_t>&& aData, const TimeStamp& aRecvTimeStamp);
 
-  ::mozilla::ipc::IPCResult RecvDatagramCapacity(
-      const uint64_t& aCumulativeDatagrams, const uint64_t& aCumulativeBytes,
-      const uint64_t& aSentDelta, const uint64_t& aExpiredDelta,
-      const uint64_t& aDroppedDelta, const uint64_t& aDatagramPrefixBytes);
+  ::mozilla::ipc::IPCResult RecvDatagramReady(const uint64_t& aDatagramId);
 
   ::mozilla::ipc::IPCResult RecvDraining();
 

@@ -293,58 +293,35 @@ add_task(async function pressAndReleaseChoosesAnEngine() {
   BrowserTestUtils.removeTab(tab);
 });
 
-add_task(async function urlInSearchModeSearchesAndOffersVisit() {
-  for (let visit of [false, true]) {
-    let tab = await NewtabSearchbarTestUtils.openNewTabPage();
-    let browser = tab.linkedBrowser;
+add_task(async function urlInSearchModeNavigates() {
+  let tab = await NewtabSearchbarTestUtils.openNewTabPage();
+  let browser = tab.linkedBrowser;
 
-    await NewtabSearchbarTestUtils.spawn(browser, [], async () => {
-      let utils = NewtabSearchbarContentTestUtils;
-      await utils.activateSearchModeSwitcherItem(
-        content,
-        "panel-item[data-engine-id=engine2]"
-      );
-      await utils.search(content, { value: "example.org" });
-      Assert.equal(
-        utils.getUrlbar(content).searchMode?.engineName,
-        "engine2",
-        "the bar is still in search mode"
-      );
-    });
-
-    let heuristic = await NewtabSearchbarTestUtils.getDetailsOfResultAt(
-      browser,
-      0
+  await NewtabSearchbarTestUtils.spawn(browser, [], async () => {
+    let utils = NewtabSearchbarContentTestUtils;
+    await utils.activateSearchModeSwitcherItem(
+      content,
+      "panel-item[data-engine-id=engine2]"
     );
+    await utils.search(content, { value: "example.org" });
     Assert.equal(
-      heuristic.type,
-      UrlbarShared.RESULT_TYPE.SEARCH,
-      "the heuristic is a search"
+      utils.getUrlbar(content).searchMode?.engineName,
+      "engine2",
+      "the bar is still in search mode"
     );
-    Assert.ok(heuristic.heuristic, "the result is the heuristic");
-    let visitResult = await NewtabSearchbarTestUtils.getDetailsOfResultAt(
-      browser,
-      1
-    );
-    Assert.equal(
-      visitResult.type,
-      UrlbarShared.RESULT_TYPE.URL,
-      "the second result visits the URL"
-    );
+  });
 
-    if (visit) {
-      await BrowserTestUtils.synthesizeKey("KEY_ArrowDown", {}, browser);
-    }
-    let loaded = BrowserTestUtils.browserLoaded(browser);
-    await BrowserTestUtils.synthesizeKey("KEY_Enter", {}, browser);
-    await loaded;
-    // Schemeless HTTPS-First may upgrade the load, so check only the host.
-    Assert.equal(
-      browser.currentURI.host,
-      visit ? "example.org" : "www.example.com",
-      visit ? "the URL loaded" : "the engine's results page loaded"
-    );
+  let details = await NewtabSearchbarTestUtils.getDetailsOfResultAt(browser, 0);
+  Assert.equal(
+    details.type,
+    UrlbarShared.RESULT_TYPE.URL,
+    "the heuristic is a URL"
+  );
+  Assert.ok(details.heuristic, "the result is the heuristic");
 
-    BrowserTestUtils.removeTab(tab);
-  }
+  // Schemeless HTTPS-First may upgrade the load, so check only the host.
+  await doEnter(browser);
+  Assert.equal(browser.currentURI.host, "example.org", "the URL loaded");
+
+  BrowserTestUtils.removeTab(tab);
 });

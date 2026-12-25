@@ -11,14 +11,8 @@
 #include "mozilla/ToString.h"
 #include "mozilla/Utf16.h"
 #include "mozilla/WritingModes.h"
-#include "mozilla/dom/ContentChild.h"
-#include "nsIWidget.h"
 #include "nsPrintfCString.h"
 #include "nsString.h"
-
-#ifdef XP_WIN
-#  include <minwindef.h>  // for LONG
-#endif
 
 namespace mozilla {
 
@@ -196,39 +190,6 @@ std::ostream& operator<<(std::ostream& aStream,
   return aStream << format_as(aDetails);
 }
 
-template <typename IntType>
-std::string format_as(const OffsetAndData<IntType>& aOffsetAndData) {
-  const auto maxDataLength =
-      aOffsetAndData.mFor == OffsetAndDataFor::CompositionString
-          ? PrintStringDetail::kMaxLengthForCompositionString
-          : (aOffsetAndData.mFor == OffsetAndDataFor::SelectedString
-                 ? PrintStringDetail::kMaxLengthForSelectedString
-                 : PrintStringDetail::kMaxLengthForEditor);
-  return fmt::format(
-      "{{ mOffset={}, mData={}, Length()={}, EndOffset()={} }}",
-      aOffsetAndData.mOffset,
-      PrintStringDetail(aOffsetAndData.mData, maxDataLength).get(),
-      aOffsetAndData.Length(), aOffsetAndData.EndOffset());
-}
-
-template std::string format_as(const OffsetAndData<uint32_t>&);
-#ifdef XP_WIN
-template std::string format_as(const OffsetAndData<LONG>&);
-#endif
-
-template <typename IntType>
-std::string format_as(const StartAndEndOffsets<IntType>& aStartAndEndOffsets) {
-  return fmt::format("{{ mStartOffset={}, mEndOffset={}, Length()={} }}",
-                     aStartAndEndOffsets.mStartOffset,
-                     aStartAndEndOffsets.mEndOffset,
-                     aStartAndEndOffsets.Length());
-}
-
-template std::string format_as(const StartAndEndOffsets<uint32_t>&);
-#ifdef XP_WIN
-template std::string format_as(const StartAndEndOffsets<LONG>&);
-#endif
-
 namespace widget {
 
 std::ostream& operator<<(std::ostream& aStream, const IMEEnabled& aEnabled) {
@@ -284,32 +245,6 @@ std::ostream& operator<<(std::ostream& aStream,
       break;
   }
   return aStream;
-}
-
-bool InputContext::HasSameURI(nsIURI* aURI) const {
-  if (mURI == aURI) {
-    return true;
-  }
-  if (!mURI || !aURI) {
-    return false;
-  }
-  bool same = false;
-  return NS_SUCCEEDED(mURI->Equals(aURI, &same)) && same;
-}
-
-bool InputContext::Equals(const InputContext& aOther) const {
-  if (mIMEState.mEnabled != aOther.mIMEState.mEnabled ||
-      mOrigin != aOther.mOrigin ||
-      mInPrivateBrowsing != aOther.mInPrivateBrowsing ||
-      mHasHandledUserInput != aOther.mHasHandledUserInput ||
-      !HasSameURI(aOther.mURI) || mHTMLInputType != aOther.mHTMLInputType ||
-      mHTMLInputMode != aOther.mHTMLInputMode ||
-      mActionHint != aOther.mActionHint ||
-      mAutocapitalize != aOther.mAutocapitalize ||
-      mAutocorrect != aOther.mAutocorrect) {
-    return false;
-  }
-  return !mIMEState.IsEditable() || mIMEState.mOpen == aOther.mIMEState.mOpen;
 }
 
 std::ostream& operator<<(std::ostream& aStream, const InputContext& aContext) {
@@ -387,123 +322,60 @@ std::ostream& operator<<(std::ostream& aStream,
   return aStream;
 }
 
-std::string format_as(const IMENotification::SelectionChangeData& aData) {
+std::ostream& operator<<(
+    std::ostream& aStream,
+    const IMENotification::SelectionChangeDataBase& aData) {
   if (!aData.IsInitialized()) {
-    return "{ IsInitialized()=false }";
+    aStream << "{ IsInitialized()=false }";
+    return aStream;
   }
   if (!aData.HasRange()) {
-    return "{ HasRange()=false }";
+    aStream << "{ HasRange()=false }";
+    return aStream;
   }
-  return fmt::format(
-      "{{ mOffset={}, {}, GetWritingMode()={}, mReversed={}, "
-      "mCausedByComposition={}, mCausedBySelectionEvent={}, "
-      "mOccurredDuringComposition={} }}",
-      aData.mOffset,
-      aData.mString.Length() > 20
-          ? fmt::format("mString.Length()={}", aData.mString.Length())
-          : fmt::format("mString=\"{}\" (Length()={})",
-                        NS_ConvertUTF16toUTF8(aData.mString),
-                        aData.mString.Length()),
-      aData.GetWritingMode(), aData.mReversed, aData.mCausedByComposition,
-      aData.mCausedBySelectionEvent, aData.mOccurredDuringComposition);
+  aStream << "{ mOffset=" << aData.mOffset;
+  if (aData.mString->Length() > 20) {
+    aStream << ", mString.Length()=" << aData.mString->Length();
+  } else {
+    aStream << ", mString=\"" << NS_ConvertUTF16toUTF8(*aData.mString)
+            << "\" (Length()=" << aData.mString->Length() << ")";
+  }
+
+  aStream << ", GetWritingMode()=" << aData.GetWritingMode()
+          << ", mReversed=" << (aData.mReversed ? "true" : "false")
+          << ", mCausedByComposition="
+          << (aData.mCausedByComposition ? "true" : "false")
+          << ", mCausedBySelectionEvent="
+          << (aData.mCausedBySelectionEvent ? "true" : "false")
+          << ", mOccurredDuringComposition="
+          << (aData.mOccurredDuringComposition ? "true" : "false") << " }";
+  return aStream;
 }
 
 std::ostream& operator<<(std::ostream& aStream,
-                         const IMENotification::SelectionChangeData& aData) {
-  return aStream << format_as(aData);
-}
-
-std::string format_as(const IMENotification::TextChangeData& aData) {
+                         const IMENotification::TextChangeDataBase& aData) {
   if (!aData.IsValid()) {
-    return "{ IsValid()=false }";
+    aStream << "{ IsValid()=false }";
+    return aStream;
   }
-  return fmt::format(
-      "{{ mStartOffset={}, mRemoveEndOffset={}, mAddedEndOffset={}, "
-      "mCausedOnlyByComposition={}, mIncludingChangesDuringComposition={}, "
-      "mIncludingChangesWithoutComposition={} }}",
-      aData.mStartOffset, aData.mRemovedEndOffset, aData.mAddedEndOffset,
-      aData.mCausedOnlyByComposition, aData.mIncludingChangesDuringComposition,
-      aData.mIncludingChangesWithoutComposition);
-}
-
-std::ostream& operator<<(std::ostream& aStream,
-                         const IMENotification::TextChangeData& aData) {
-  return aStream << format_as(aData);
-}
-
-const char* ToChar(InputContext::Origin aOrigin) {
-  switch (aOrigin) {
-    case InputContext::ORIGIN_MAIN:
-      return "ORIGIN_MAIN";
-    case InputContext::ORIGIN_CONTENT:
-      return "ORIGIN_CONTENT";
-    default:
-      return "Unexpected value";
-  }
-}
-
-const char* ToChar(IMEMessage aIMEMessage) {
-  switch (aIMEMessage) {
-    case NOTIFY_IME_OF_NOTHING:
-      return "NOTIFY_IME_OF_NOTHING";
-    case NOTIFY_IME_OF_FOCUS:
-      return "NOTIFY_IME_OF_FOCUS";
-    case NOTIFY_IME_OF_BLUR:
-      return "NOTIFY_IME_OF_BLUR";
-    case NOTIFY_IME_OF_CONTENT_CHANGE:
-      return "NOTIFY_IME_OF_CONTENT_CHANGE";
-    case NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED:
-      return "NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED";
-    case NOTIFY_IME_OF_MOUSE_BUTTON_EVENT:
-      return "NOTIFY_IME_OF_MOUSE_BUTTON_EVENT";
-    case REQUEST_TO_COMMIT_COMPOSITION:
-      return "REQUEST_TO_COMMIT_COMPOSITION";
-    case REQUEST_TO_CANCEL_COMPOSITION:
-      return "REQUEST_TO_CANCEL_COMPOSITION";
-    default:
-      return "Unexpected value";
-  }
+  aStream << "{ mStartOffset=" << aData.mStartOffset
+          << ", mRemoveEndOffset=" << aData.mRemovedEndOffset
+          << ", mAddedEndOffset=" << aData.mAddedEndOffset
+          << ", mCausedOnlyByComposition="
+          << (aData.mCausedOnlyByComposition ? "true" : "false")
+          << ", mIncludingChangesDuringComposition="
+          << (aData.mIncludingChangesDuringComposition ? "true" : "false")
+          << ", mIncludingChangesWithoutComposition="
+          << (aData.mIncludingChangesWithoutComposition ? "true" : "false")
+          << " }";
+  return aStream;
 }
 
 /******************************************************************************
- * NativeIMEContext
+ * IMENotification::SelectionChangeDataBase
  ******************************************************************************/
 
-void NativeIMEContext::Init(nsIWidget* aWidget) {
-  if (!aWidget) {
-    mRawNativeIMEContext = reinterpret_cast<uintptr_t>(nullptr);
-    mOriginProcessID = static_cast<uint64_t>(-1);
-    return;
-  }
-  if (!XRE_IsContentProcess()) {
-    mRawNativeIMEContext = reinterpret_cast<uintptr_t>(
-        aWidget->GetNativeData(NS_RAW_NATIVE_IME_CONTEXT));
-    mOriginProcessID = 0;
-    return;
-  }
-  // If this is created in a child process, aWidget is an instance of
-  // PuppetWidget which doesn't support NS_RAW_NATIVE_IME_CONTEXT.
-  // Instead of that PuppetWidget::GetNativeIMEContext() returns cached
-  // native IME context of the parent process.
-  *this = aWidget->GetNativeIMEContext();
-}
-
-void NativeIMEContext::InitWithRawNativeIMEContext(void* aRawNativeIMEContext) {
-  if (NS_WARN_IF(!aRawNativeIMEContext)) {
-    mRawNativeIMEContext = reinterpret_cast<uintptr_t>(nullptr);
-    mOriginProcessID = static_cast<uint64_t>(-1);
-    return;
-  }
-  mRawNativeIMEContext = reinterpret_cast<uintptr_t>(aRawNativeIMEContext);
-  mOriginProcessID =
-      XRE_IsContentProcess() ? dom::ContentChild::GetSingleton()->GetID() : 0;
-}
-
-/******************************************************************************
- * IMENotification::SelectionChangeData
- ******************************************************************************/
-
-void IMENotification::SelectionChangeData::Assign(
+void IMENotification::SelectionChangeDataBase::Assign(
     const WidgetQueryContentEvent& aQuerySelectedTextEvent) {
   MOZ_ASSERT(aQuerySelectedTextEvent.mMessage == eQuerySelectedText);
   MOZ_ASSERT(aQuerySelectedTextEvent.Succeeded());
@@ -514,28 +386,28 @@ void IMENotification::SelectionChangeData::Assign(
   }
   if ((mHasRange = aQuerySelectedTextEvent.FoundSelection())) {
     mOffset = aQuerySelectedTextEvent.mReply->StartOffset();
-    mString = aQuerySelectedTextEvent.mReply->DataRef();
+    *mString = aQuerySelectedTextEvent.mReply->DataRef();
     mReversed = aQuerySelectedTextEvent.mReply->mReversed;
     SetWritingMode(aQuerySelectedTextEvent.mReply->WritingModeRef());
   } else {
     mOffset = UINT32_MAX;
-    mString.Truncate();
+    mString->Truncate();
     mReversed = false;
     // Let's keep the writing mode for avoiding temporarily changing the
     // writing mode at no selection range.
   }
 }
 
-void IMENotification::SelectionChangeData::SetWritingMode(
+void IMENotification::SelectionChangeDataBase::SetWritingMode(
     const WritingMode& aWritingMode) {
   mWritingModeBits = aWritingMode.GetBits();
 }
 
-WritingMode IMENotification::SelectionChangeData::GetWritingMode() const {
+WritingMode IMENotification::SelectionChangeDataBase::GetWritingMode() const {
   return WritingMode(mWritingModeBits);
 }
 
-bool IMENotification::SelectionChangeData::EqualsRange(
+bool IMENotification::SelectionChangeDataBase::EqualsRange(
     const ContentSelection& aContentSelection) const {
   if (aContentSelection.HasRange() != HasRange()) {
     return false;
@@ -544,226 +416,13 @@ bool IMENotification::SelectionChangeData::EqualsRange(
     return true;
   }
   return mOffset == aContentSelection.OffsetAndDataRef().StartOffset() &&
-         mString == aContentSelection.OffsetAndDataRef().DataRef();
+         *mString == aContentSelection.OffsetAndDataRef().DataRef();
 }
 
-bool IMENotification::SelectionChangeData::EqualsRangeAndWritingMode(
+bool IMENotification::SelectionChangeDataBase::EqualsRangeAndWritingMode(
     const ContentSelection& aContentSelection) const {
   return EqualsRange(aContentSelection) &&
          mWritingModeBits == aContentSelection.WritingModeRef().GetBits();
-}
-
-/******************************************************************************
- * IMENotification::TextChangeData
- ******************************************************************************/
-
-void IMENotification::TextChangeData::MergeWith(
-    const IMENotification::TextChangeData& aOther) {
-  MOZ_ASSERT(aOther.IsValid(), "Merging data must store valid data");
-  MOZ_ASSERT(aOther.mStartOffset <= aOther.mRemovedEndOffset,
-             "end of removed text must be same or larger than start");
-  MOZ_ASSERT(aOther.mStartOffset <= aOther.mAddedEndOffset,
-             "end of added text must be same or larger than start");
-
-  if (!IsValid()) {
-    *this = aOther;
-    return;
-  }
-
-  // |mStartOffset| and |mRemovedEndOffset| represent all replaced or removed
-  // text ranges.  I.e., mStartOffset should be the smallest offset of all
-  // modified text ranges in old text.  |mRemovedEndOffset| should be the
-  // largest end offset in old text of all modified text ranges.
-  // |mAddedEndOffset| represents the end offset of all inserted text ranges.
-  // I.e., only this is an offset in new text.
-  // In other words, between mStartOffset and |mRemovedEndOffset| of the
-  // premodified text was already removed.  And some text whose length is
-  // |mAddedEndOffset - mStartOffset| is inserted to |mStartOffset|.  I.e.,
-  // this allows IME to mark dirty the modified text range with |mStartOffset|
-  // and |mRemovedEndOffset| if IME stores all text of the focused editor and
-  // to compute new text length with |mAddedEndOffset| and |mRemovedEndOffset|.
-  // Additionally, IME can retrieve only the text between |mStartOffset| and
-  // |mAddedEndOffset| for updating stored text.
-
-  // For comparing new and old |mStartOffset|/|mRemovedEndOffset| values, they
-  // should be adjusted to be in same text. The |newData.mStartOffset| and
-  // |newData.mRemovedEndOffset| should be computed as in old text because
-  // |mStartOffset| and |mRemovedEndOffset| represent the modified text range
-  // in the old text but even if some text before the values of the newData
-  // has already been modified, the values don't include the changes.
-
-  // For comparing new and old |mAddedEndOffset| values, they should be
-  // adjusted to be in same text.  The |oldData.mAddedEndOffset| should be
-  // computed as in the new text because |mAddedEndOffset| indicates the end
-  // offset of inserted text in the new text but |oldData.mAddedEndOffset|
-  // doesn't include any changes of the text before |newData.mAddedEndOffset|.
-
-  const TextChangeData& newData = aOther;
-  const TextChangeData oldData = *this;
-
-  // mCausedOnlyByComposition should be true only when all changes are caused
-  // by composition.
-  mCausedOnlyByComposition =
-      newData.mCausedOnlyByComposition && oldData.mCausedOnlyByComposition;
-
-  // mIncludingChangesWithoutComposition should be true if at least one of
-  // merged changes occurred without composition.
-  mIncludingChangesWithoutComposition =
-      newData.mIncludingChangesWithoutComposition ||
-      oldData.mIncludingChangesWithoutComposition;
-
-  // mIncludingChangesDuringComposition should be true when at least one of
-  // the merged non-composition changes occurred during the latest composition.
-  if (!newData.mCausedOnlyByComposition &&
-      !newData.mIncludingChangesDuringComposition) {
-    MOZ_ASSERT(newData.mIncludingChangesWithoutComposition);
-    MOZ_ASSERT(mIncludingChangesWithoutComposition);
-    // If new change is neither caused by composition nor occurred during
-    // composition, set mIncludingChangesDuringComposition to false because
-    // IME doesn't want outdated text changes as text change during current
-    // composition.
-    mIncludingChangesDuringComposition = false;
-  } else {
-    // Otherwise, set mIncludingChangesDuringComposition to true if either
-    // oldData or newData includes changes during composition.
-    mIncludingChangesDuringComposition =
-        newData.mIncludingChangesDuringComposition ||
-        oldData.mIncludingChangesDuringComposition;
-  }
-
-  if (newData.mStartOffset >= oldData.mAddedEndOffset) {
-    // Case 1:
-    // If new start is after old end offset of added text, it means that text
-    // after the modified range is modified.  Like:
-    // added range of old change:             +----------+
-    // removed range of new change:                           +----------+
-    // So, the old start offset is always the smaller offset.
-    mStartOffset = oldData.mStartOffset;
-    // The new end offset of removed text is moved by the old change and we
-    // need to cancel the move of the old change for comparing the offsets in
-    // same text because it doesn't make sensce to compare offsets in different
-    // text.
-    uint32_t newRemovedEndOffsetInOldText =
-        newData.mRemovedEndOffset - oldData.Difference();
-    mRemovedEndOffset =
-        std::max(newRemovedEndOffsetInOldText, oldData.mRemovedEndOffset);
-    // The new end offset of added text is always the larger offset.
-    mAddedEndOffset = newData.mAddedEndOffset;
-    return;
-  }
-
-  if (newData.mStartOffset >= oldData.mStartOffset) {
-    // If new start is in the modified range, it means that new data changes
-    // a part or all of the range.
-    mStartOffset = oldData.mStartOffset;
-    if (newData.mRemovedEndOffset >= oldData.mAddedEndOffset) {
-      // Case 2:
-      // If new end of removed text is greater than old end of added text, it
-      // means that all or a part of modified range modified again and text
-      // after the modified range is also modified.  Like:
-      // added range of old change:             +----------+
-      // removed range of new change:                   +----------+
-      // So, the new removed end offset is moved by the old change and we need
-      // to cancel the move of the old change for comparing the offsets in the
-      // same text because it doesn't make sense to compare the offsets in
-      // different text.
-      uint32_t newRemovedEndOffsetInOldText =
-          newData.mRemovedEndOffset - oldData.Difference();
-      mRemovedEndOffset =
-          std::max(newRemovedEndOffsetInOldText, oldData.mRemovedEndOffset);
-      // The old end of added text is replaced by new change. So, it should be
-      // same as the new start.  On the other hand, the new added end offset is
-      // always same or larger.  Therefore, the merged end offset of added
-      // text should be the new end offset of added text.
-      mAddedEndOffset = newData.mAddedEndOffset;
-      return;
-    }
-
-    // Case 3:
-    // If new end of removed text is less than old end of added text, it means
-    // that only a part of the modified range is modified again.  Like:
-    // added range of old change:             +------------+
-    // removed range of new change:               +-----+
-    // So, the new end offset of removed text should be same as the old end
-    // offset of removed text.  Therefore, the merged end offset of removed
-    // text should be the old text change's |mRemovedEndOffset|.
-    mRemovedEndOffset = oldData.mRemovedEndOffset;
-    // The old end of added text is moved by new change.  So, we need to cancel
-    // the move of the new change for comparing the offsets in same text.
-    uint32_t oldAddedEndOffsetInNewText =
-        oldData.mAddedEndOffset + newData.Difference();
-    mAddedEndOffset =
-        std::max(newData.mAddedEndOffset, oldAddedEndOffsetInNewText);
-    return;
-  }
-
-  if (newData.mRemovedEndOffset >= oldData.mStartOffset) {
-    // If new end of removed text is greater than old start (and new start is
-    // less than old start), it means that a part of modified range is modified
-    // again and some new text before the modified range is also modified.
-    MOZ_ASSERT(newData.mStartOffset < oldData.mStartOffset,
-               "new start offset should be less than old one here");
-    mStartOffset = newData.mStartOffset;
-    if (newData.mRemovedEndOffset >= oldData.mAddedEndOffset) {
-      // Case 4:
-      // If new end of removed text is greater than old end of added text, it
-      // means that all modified text and text after the modified range is
-      // modified.  Like:
-      // added range of old change:             +----------+
-      // removed range of new change:        +------------------+
-      // So, the new end of removed text is moved by the old change.  Therefore,
-      // we need to cancel the move of the old change for comparing the offsets
-      // in same text because it doesn't make sense to compare the offsets in
-      // different text.
-      uint32_t newRemovedEndOffsetInOldText =
-          newData.mRemovedEndOffset - oldData.Difference();
-      mRemovedEndOffset =
-          std::max(newRemovedEndOffsetInOldText, oldData.mRemovedEndOffset);
-      // The old end of added text is replaced by new change.  So, the old end
-      // offset of added text is same as new text change's start offset.  Then,
-      // new change's end offset of added text is always same or larger than
-      // it.  Therefore, merged end offset of added text is always the new end
-      // offset of added text.
-      mAddedEndOffset = newData.mAddedEndOffset;
-      return;
-    }
-
-    // Case 5:
-    // If new end of removed text is less than old end of added text, it
-    // means that only a part of the modified range is modified again.  Like:
-    // added range of old change:             +----------+
-    // removed range of new change:      +----------+
-    // So, the new end of removed text should be same as old end of removed
-    // text for preventing end of removed text to be modified.  Therefore,
-    // merged end offset of removed text is always the old end offset of removed
-    // text.
-    mRemovedEndOffset = oldData.mRemovedEndOffset;
-    // The old end of added text is moved by this change.  So, we need to
-    // cancel the move of the new change for comparing the offsets in same text
-    // because it doesn't make sense to compare the offsets in different text.
-    uint32_t oldAddedEndOffsetInNewText =
-        oldData.mAddedEndOffset + newData.Difference();
-    mAddedEndOffset =
-        std::max(newData.mAddedEndOffset, oldAddedEndOffsetInNewText);
-    return;
-  }
-
-  // Case 6:
-  // Otherwise, i.e., both new end of added text and new start are less than
-  // old start, text before the modified range is modified.  Like:
-  // added range of old change:                  +----------+
-  // removed range of new change: +----------+
-  MOZ_ASSERT(newData.mStartOffset < oldData.mStartOffset,
-             "new start offset should be less than old one here");
-  mStartOffset = newData.mStartOffset;
-  MOZ_ASSERT(newData.mRemovedEndOffset < oldData.mRemovedEndOffset,
-             "new removed end offset should be less than old one here");
-  mRemovedEndOffset = oldData.mRemovedEndOffset;
-  // The end of added text should be adjusted with the new difference.
-  uint32_t oldAddedEndOffsetInNewText =
-      oldData.mAddedEndOffset + newData.Difference();
-  mAddedEndOffset =
-      std::max(newData.mAddedEndOffset, oldAddedEndOffsetInNewText);
 }
 
 }  // namespace widget

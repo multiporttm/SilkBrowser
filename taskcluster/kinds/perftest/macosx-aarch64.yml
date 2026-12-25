@@ -10,7 +10,7 @@ task-defaults:
             - artifact: target.mozinfo.json
             - artifact: target.common.tests.tar.zst
             - artifact: target.condprof.tests.tar.zst
-            - artifact: target.mochitest-perftest.tests.tar.zst
+            - artifact: target.mochitest.tests.tar.zst
             - artifact: target.xpcshell.tests.tar.zst
             - artifact: target.perftests.tests.tar.zst
             - artifact: target.dmg
@@ -162,27 +162,6 @@ http3:
             --xpcshell-mozinfo ${MOZ_FETCHES_DIR}/target.mozinfo.json
             --xpcshell-nodejs ${MOZ_FETCHES_DIR}/node/bin/node
             --xpcshell-cycles 13
-            --xpcshell-xre-path ${MOZ_FETCHES_DIR}/target.dmg
-
-
-webtransport-datagrams:
-    description: Run WebTransport datagram test
-    treeherder:
-        symbol: perftest(wt-dgram)
-    attributes:
-        batch: false
-    run:
-        command: >-
-            mkdir -p $MOZ_FETCHES_DIR/../artifacts &&
-            cd $MOZ_FETCHES_DIR &&
-            python3 -m venv . &&
-            bin/python3 python/mozperftest/mozperftest/runner.py
-            xpcshell/tests/dom/webtransport/test/xpcshell/test_datagram_perf.js
-            --flavor xpcshell
-            --output $MOZ_FETCHES_DIR/../artifacts
-            --xpcshell-binary ${MOZ_FETCHES_DIR}/bin/xpcshell
-            --xpcshell-mozinfo ${MOZ_FETCHES_DIR}/target.mozinfo.json
-            --xpcshell-nodejs ${MOZ_FETCHES_DIR}/node/bin/node
             --xpcshell-xre-path ${MOZ_FETCHES_DIR}/target.dmg
 
 
@@ -424,7 +403,7 @@ speech-recognition-perf:
             --output $MOZ_FETCHES_DIR/../artifacts
             dom/media/webspeech/recognition/test/browser_speech_recognition_perf.js
 
-ml-llama-summarizer-perf:
+ml-llama-summarizer-perf: &ml-llama-summarizer-perf
     fetches:
         fetch:
             - smollm2-360-instruct-gguf
@@ -448,7 +427,17 @@ ml-llama-summarizer-perf:
             --hooks toolkit/components/ml/tests/tools/hooks_local_hub.py
             toolkit/components/ml/tests/browser/browser_ml_llama_summarizer_perf.js
 
-linkpreview-perf:
+ml-llama-summarizer-perf-hwinference:
+    <<: *ml-llama-summarizer-perf
+    description: Run ML Summarizer Model Using llama.cpp in the HWInference utility process
+    treeherder:
+        symbol: perftest(ml-llama-sum-perf-hw)
+        tier: 2
+    worker:
+        env:
+            MOZ_ML_LLAMA_HWINFERENCE: "1"
+
+linkpreview-perf: &linkpreview-perf
     description: Run the Link Preview key points end-to-end performance test
     treeherder:
         symbol: perftest(linkpreview)
@@ -466,6 +455,16 @@ linkpreview-perf:
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
             browser/components/genai/tests/browser/browser_link_preview_perf.js
+
+linkpreview-perf-hwinference:
+    <<: *linkpreview-perf
+    description: Run the Link Preview key points end-to-end performance test in the HWInference utility process
+    treeherder:
+        symbol: perftest(linkpreview-hw)
+        tier: 2
+    worker:
+        env:
+            MOZ_ML_LLAMA_HWINFERENCE: "1"
 
 pdfjs-alttext-perf:
     description: Run the PDF.js alt-text end-to-end performance test (native ONNX backend)
@@ -1089,27 +1088,7 @@ perftest-accessibility:
             --mochitest-binary ${MOZ_FETCHES_DIR}/target.dmg
             --flavor mochitest
             --output $MOZ_FETCHES_DIR/../artifacts
-            accessible/tests/browser/performance/browser_shadowHostManyChildren.js
-            && python3 python/mozperftest/mozperftest/runner.py
-            --mochitest-binary ${MOZ_FETCHES_DIR}/target.dmg
-            --flavor mochitest
-            --output $MOZ_FETCHES_DIR/../artifacts
             accessible/tests/browser/performance/browser_testCSSVisibilityChange.js
-            && python3 python/mozperftest/mozperftest/runner.py
-            --mochitest-binary ${MOZ_FETCHES_DIR}/target.dmg
-            --flavor mochitest
-            --output $MOZ_FETCHES_DIR/../artifacts
-            accessible/tests/browser/performance/browser_addClickListenersToHiddenNodes.js
-            && python3 python/mozperftest/mozperftest/runner.py
-            --mochitest-binary ${MOZ_FETCHES_DIR}/target.dmg
-            --flavor mochitest
-            --output $MOZ_FETCHES_DIR/../artifacts
-            accessible/tests/browser/performance/browser_deepFocusableTree.js
-            && python3 python/mozperftest/mozperftest/runner.py
-            --mochitest-binary ${MOZ_FETCHES_DIR}/target.dmg
-            --flavor mochitest
-            --output $MOZ_FETCHES_DIR/../artifacts
-            accessible/tests/browser/performance/browser_ariaSelectedRowAndCells.js
 
 perftest-places:
     description: Run Places related performance tests

@@ -41,22 +41,15 @@ uint32_t PageloadEventData::sPageLoadEventCounter = 0;
 // sample taken first.
 //
 // Nightly: page_load_domain every 10 pageloads, page_load for the rest.
-// Beta and Dev Edition: page_load_domain every 1000 pageloads, page_load for
-// the rest.
+// Dev edition: page_load_domain every 1000 pageloads, page_load for the rest.
 // Release: page_load_domain every 1000 pageloads, page_load every 3 of the
 // rest.
 
-static constexpr std::string_view kUpdateChannel =
-    MOZ_STRINGIFY(MOZ_UPDATE_CHANNEL);
-
 // Normal sampling
-#ifdef NIGHTLY_BUILD
+#if defined(NIGHTLY_BUILD) || defined(MOZ_DEV_EDITION)
 static constexpr uint64_t kNormalSamplingInterval = 1;  // Every pageload.
 #else
-static constexpr uint64_t kNormalSamplingInterval =
-    (kUpdateChannel == "beta" || kUpdateChannel == "aurora")
-        ? 1   // Every pageload.
-        : 3;  // Every 3 pageloads.
+static constexpr uint64_t kNormalSamplingInterval = 3;  // Every 3 pageloads.
 #endif
 
 // Domain sampling
@@ -479,11 +472,11 @@ void PageloadEventData::SendAsPageLoadEvent() {
 
   // Send the PageLoadPing after every 10 page loads, or on startup.
   if (++sPageLoadEventCounter >= 10) {
-    (void)NS_DispatchToMainThreadQueue(
+    NS_SUCCEEDED(NS_DispatchToMainThreadQueue(
         NS_NewRunnableFunction(
             "PageLoadPingIdleTask",
             [] { mozilla::glean_pings::Pageload.Submit("threshold"_ns); }),
-        EventQueuePriority::Idle);
+        EventQueuePriority::Idle));
     sPageLoadEventCounter = 0;
   }
 }
@@ -541,7 +534,8 @@ void PageloadEventData::SendAsPageLoadDomainEvent() {
     extra.appVersionMajor = mozilla::Some(static_cast<uint32_t>(majorVersion));
   }
 
-  if constexpr (kUpdateChannel == "release") {
+  if constexpr (std::string_view(MOZ_STRINGIFY(MOZ_UPDATE_CHANNEL)) ==
+                "release") {
     nsAutoCString country;
     if (NS_SUCCEEDED(mozilla::Preferences::GetCString("browser.search.region",
                                                       country)) &&
@@ -564,13 +558,13 @@ void PageloadEventData::SendAsPageLoadDomainEvent() {
 
   // The etld events must be sent by themselves for privacy preserving
   // reasons.
-  (void)NS_DispatchToMainThreadQueue(
+  NS_SUCCEEDED(NS_DispatchToMainThreadQueue(
       NS_NewRunnableFunction("PageloadBaseDomainPingIdleTask",
                              [] {
                                mozilla::glean_pings::PageloadBaseDomain.Submit(
                                    "pageload"_ns);
                              }),
-      EventQueuePriority::Idle);
+      EventQueuePriority::Idle));
 }
 
 }  // namespace mozilla::performance::pageload_event

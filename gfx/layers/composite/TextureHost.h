@@ -9,6 +9,7 @@
 #include <stdint.h>  // for uint64_t, uint32_t, uint8_t
 
 #include "mozilla/Assertions.h"  // for MOZ_ASSERT, etc
+#include "mozilla/Attributes.h"  // for override
 #include "mozilla/Range.h"
 #include "mozilla/RefPtr.h"               // for RefPtr, already_AddRefed, etc
 #include "mozilla/UniquePtr.h"            // for UniquePtr
@@ -83,6 +84,22 @@ class WrappingTextureSourceYCbCrBasic;
 class TextureHostWrapperD3D11;
 
 /**
+ * A view on a TextureHost where the texture is internally represented as tiles
+ * (contrast with a tiled buffer, where each texture is a tile). For iteration
+ * by the texture's buffer host. This is only useful when the underlying surface
+ * is too big to fit in one device texture, which forces us to split it in
+ * smaller parts. Tiled Compositable is a different thing.
+ */
+class BigImageIterator {
+ public:
+  virtual void BeginBigImageIteration() = 0;
+  virtual void EndBigImageIteration() {};
+  virtual gfx::IntRect GetTileRect() = 0;
+  virtual size_t GetTileCount() = 0;
+  virtual bool NextTile() = 0;
+};
+
+/**
  * TextureSource is the interface for texture objects that can be composited
  * by a given compositor backend. Since the drawing APIs are different
  * between backends, the TextureSource interface is split into different
@@ -94,6 +111,8 @@ class TextureHostWrapperD3D11;
 class TextureSource : public RefCounted<TextureSource> {
  public:
   MOZ_DECLARE_REFCOUNTED_VIRTUAL_TYPENAME(TextureSource)
+
+  TextureSource();
 
   virtual ~TextureSource();
 
@@ -133,6 +152,14 @@ class TextureSource : public RefCounted<TextureSource> {
    */
   virtual DataTextureSource* AsDataTextureSource() { return nullptr; }
 
+  /**
+   * Overload this if the TextureSource supports big textures that don't fit in
+   * one device texture and must be tiled internally.
+   */
+  virtual BigImageIterator* AsBigImageIterator() { return nullptr; }
+
+  virtual void Unbind() {}
+
   void SetNextSibling(TextureSource* aTexture) { mNextSibling = aTexture; }
 
   TextureSource* GetNextSibling() const { return mNextSibling; }
@@ -153,8 +180,32 @@ class TextureSource : public RefCounted<TextureSource> {
     return nullptr;
   }
 
+  void AddCompositableRef() { ++mCompositableCount; }
+
+  void ReleaseCompositableRef() {
+    --mCompositableCount;
+    MOZ_ASSERT(mCompositableCount >= 0);
+  }
+
+  // When iterating as a BigImage, this creates temporary TextureSources
+  // wrapping individual tiles.
+  virtual RefPtr<TextureSource> ExtractCurrentTile() {
+    NS_WARNING("Implementation does not expose tile sources");
+    return nullptr;
+  }
+
+  int NumCompositableRefs() const { return mCompositableCount; }
+
+  // The direct-map cpu buffer should be alive when gpu uses it. And it
+  // should not be updated while gpu reads it. This Sync() function
+  // implements this synchronized behavior by allowing us to check if
+  // the GPU is done with the texture, and block on it if aBlocking is
+  // true.
+  virtual bool Sync(bool aBlocking) { return true; }
+
  protected:
   RefPtr<TextureSource> mNextSibling;
+  int mCompositableCount;
 };
 
 /// Equivalent of a RefPtr<TextureSource>, that calls AddCompositableRef and
@@ -231,6 +282,7 @@ class CompositableTextureRef {
   RefPtr<T> mRef;
 };
 
+typedef CompositableTextureRef<TextureSource> CompositableTextureSourceRef;
 typedef CompositableTextureRef<TextureHost> CompositableTextureHostRef;
 
 /**
@@ -240,7 +292,7 @@ typedef CompositableTextureRef<TextureHost> CompositableTextureHostRef;
  */
 class DataTextureSource : public TextureSource {
  public:
-  DataTextureSource() : mUpdateSerial(0) {}
+  DataTextureSource() : mOwner(0), mUpdateSerial(0) {}
 
   const char* Name() const override { return "DataTextureSource"; }
 
@@ -284,7 +336,24 @@ class DataTextureSource : public TextureSource {
   };
 #endif
 
+  void SetOwner(TextureHost* aOwner) {
+    auto newOwner = (uintptr_t)aOwner;
+    if (newOwner != mOwner) {
+      mOwner = newOwner;
+      SetUpdateSerial(0);
+    }
+  }
+
+  bool IsOwnedBy(TextureHost* aOwner) const {
+    return mOwner == (uintptr_t)aOwner;
+  }
+
+  bool HasOwner() const { return !IsOwnedBy(nullptr); }
+
  private:
+  // We store mOwner as an integer rather than as a pointer to make it clear
+  // it is not intended to be dereferenced.
+  uintptr_t mOwner;
   uint32_t mUpdateSerial;
 };
 
@@ -299,6 +368,7 @@ enum class TextureHostType : int8_t {
   AndroidSurfaceTexture,
   AndroidHardwareBuffer,
   EGLImage,
+  GLTexture,
   Last
 };
 
@@ -357,11 +427,25 @@ class TextureHost : public AtomicRefCountedWithFinalize<TextureHost> {
       TextureFlags aFlags, wr::MaybeExternalImageId& aExternalImageId);
 
   /**
+   * Lock the texture host for compositing without using compositor.
+   */
+  virtual bool LockWithoutCompositor() { return true; }
+  /**
+   * Similar to Unlock(), but it should be called with LockWithoutCompositor().
+   */
+  virtual void UnlockWithoutCompositor() {}
+
+  /**
    * Note that the texture host format can be different from its corresponding
    * texture source's. For example a ShmemTextureHost can have the ycbcr
    * format and produce 3 "alpha" textures sources.
    */
   virtual gfx::SurfaceFormat GetFormat() const = 0;
+  /**
+   * Return the format used for reading the texture.
+   * Apple's YCBCR_422 is R8G8B8X8.
+   */
+  virtual gfx::SurfaceFormat GetReadFormat() const { return GetFormat(); }
 
   /**
    * Return the transfer function used for reading the texture, this makes the
@@ -420,6 +504,11 @@ class TextureHost : public AtomicRefCountedWithFinalize<TextureHost> {
   virtual void ForgetSharedData() {}
 
   virtual gfx::IntSize GetSize() const = 0;
+
+  /**
+   * Should be overridden if TextureHost supports crop rect.
+   */
+  virtual void SetCropRect(nsIntRect aCropRect) {}
 
   /**
    * Return TextureHost's data as DataSourceSurface.
@@ -481,6 +570,13 @@ class TextureHost : public AtomicRefCountedWithFinalize<TextureHost> {
    */
   PTextureParent* GetIPDLActor();
 
+  // If a texture host holds a reference to shmem, it should override this
+  // method to forget about the shmem _without_ releasing it.
+  virtual void OnShutdown() {}
+
+  // Forget buffer actor. Used only for hacky fix for bug 966446.
+  virtual void ForgetBufferActor() {}
+
   virtual const char* Name() { return "TextureHost"; }
 
   /**
@@ -523,7 +619,15 @@ class TextureHost : public AtomicRefCountedWithFinalize<TextureHost> {
   }
   virtual WebRenderTextureHost* AsWebRenderTextureHost() { return nullptr; }
   virtual SurfaceTextureHost* AsSurfaceTextureHost() { return nullptr; }
+  virtual AndroidHardwareBufferTextureHost*
+  AsAndroidHardwareBufferTextureHost() {
+    return nullptr;
+  }
   virtual RemoteTextureHostWrapper* AsRemoteTextureHostWrapper() {
+    return nullptr;
+  }
+
+  virtual TextureHostWrapperD3D11* AsTextureHostWrapperD3D11() {
     return nullptr;
   }
 
@@ -659,6 +763,9 @@ class TextureHost : public AtomicRefCountedWithFinalize<TextureHost> {
    */
   virtual void NotifyNotUsed();
 
+  // for Compositor.
+  void CallNotifyNotUsed();
+
   TextureHostType mTextureHostType;
   RefPtr<TextureParent> mActor;
   RefPtr<TextureReadLock> mReadLock;
@@ -767,9 +874,6 @@ class BufferTextureHost : public TextureHost {
   int32_t GetCbCrStride() const;
 
  protected:
-  // Called before aRenderTexture, which reads from GetBuffer(), is registered.
-  virtual void OnRenderTextureCreated(wr::RenderTextureHost* aRenderTexture) {}
-
   bool UseExternalTextures() const { return mUseExternalTextures; }
 
   BufferDescriptor mDescriptor;
@@ -808,11 +912,13 @@ class ShmemTextureHost : public BufferTextureHost {
 
   const char* Name() override { return "ShmemTextureHost"; }
 
+  void OnShutdown() override;
+
   ShmemTextureHost* AsShmemTextureHost() override { return this; }
 
- protected:
-  void OnRenderTextureCreated(wr::RenderTextureHost* aRenderTexture) override;
+  void OnRenderTextureCreated(wr::RenderTextureHost* aRenderTexture);
 
+ protected:
   class ShmemDeallocRunnable final : public Runnable {
    public:
     ShmemDeallocRunnable(ISurfaceAllocator* aDeallocator,
@@ -858,14 +964,27 @@ class MemoryTextureHost : public BufferTextureHost {
   const char* Name() override { return "MemoryTextureHost"; }
 
  protected:
-  void OnRenderTextureCreated(wr::RenderTextureHost* aRenderTexture) override;
-
-  // Frees a host-owned buffer once the host and all of its render textures
-  // are done with it.
-  class BufferOwner;
-
   uint8_t* mBuffer;
-  RefPtr<BufferOwner> mBufferOwner;
+};
+
+class MOZ_STACK_CLASS AutoLockTextureHostWithoutCompositor {
+ public:
+  explicit AutoLockTextureHostWithoutCompositor(TextureHost* aTexture)
+      : mTexture(aTexture) {
+    mLocked = mTexture ? mTexture->LockWithoutCompositor() : false;
+  }
+
+  ~AutoLockTextureHostWithoutCompositor() {
+    if (mTexture && mLocked) {
+      mTexture->UnlockWithoutCompositor();
+    }
+  }
+
+  bool Failed() { return mTexture && !mLocked; }
+
+ private:
+  RefPtr<TextureHost> mTexture;
+  bool mLocked;
 };
 
 /**

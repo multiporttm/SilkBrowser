@@ -167,10 +167,6 @@ add_task(async function () {
   BrowserTestUtils.removeTab(tab);
 });
 
-// Web progress only holds weak references to its listeners, so this keeps
-// them alive until they are removed.
-const gProgressListeners = new Set();
-
 function waitForNextLocationChange(webProgress, onlyTopLevel = false) {
   return new Promise(resolve => {
     const wpl = {
@@ -184,7 +180,6 @@ function waitForNextLocationChange(webProgress, onlyTopLevel = false) {
           return;
         }
         webProgress.removeProgressListener(wpl, Ci.nsIWebProgress.NOTIFY_ALL);
-        gProgressListeners.delete(wpl);
         resolve({
           browsingContext: progress.browsingContext,
           location,
@@ -193,7 +188,8 @@ function waitForNextLocationChange(webProgress, onlyTopLevel = false) {
         });
       },
     };
-    gProgressListeners.add(wpl);
+    // Add a strong reference to the progress listener.
+    resolve.wpl = wpl;
     webProgress.addProgressListener(wpl, Ci.nsIWebProgress.NOTIFY_ALL);
   });
 }
@@ -211,12 +207,12 @@ function waitForNextDocumentStart(webProgress) {
           flags & Ci.nsIWebProgressListener.STATE_START
         ) {
           webProgress.removeProgressListener(wpl, Ci.nsIWebProgress.NOTIFY_ALL);
-          gProgressListeners.delete(wpl);
           resolve({ browsingContext: progress.browsingContext, request });
         }
       },
     };
-    gProgressListeners.add(wpl);
+    // Add a strong reference to the progress listener.
+    resolve.wpl = wpl;
     webProgress.addProgressListener(wpl, Ci.nsIWebProgress.NOTIFY_ALL);
   });
 }

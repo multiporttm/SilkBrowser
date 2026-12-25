@@ -125,7 +125,7 @@ ${getRuleCSS(layers.prefersContrast)}
 }`);
     }
     if (layers.forcedColors.size) {
-      rules.push(`@media (forced-colors) {
+      rules.push(`@media (forced-colors: active) {
 ${getRuleCSS(layers.forcedColors)}
 }`);
     }

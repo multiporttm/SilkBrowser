@@ -123,7 +123,6 @@ open class Nimbus(
                         reason = extra.reason,
                         errorString = extra.errorString,
                         conflictSlug = extra.conflictSlug,
-                        language = extra.language,
                     ),
                 )
             }
@@ -362,7 +361,7 @@ open class Nimbus(
                 val time = measureTimeMillis {
                     enrollmentChangeEvents = nimbusClient.applyPendingExperiments()
                 }
-                NimbusHealth.applyPendingExperimentsTime.accumulateSingleSample(time.toULong())
+                NimbusHealth.applyPendingExperimentsTime.accumulateSingleSample(time)
 
                 // SAFETY: events is only null at declaration time and is
                 // immediately assigned a non-null value inside the
@@ -665,7 +664,6 @@ open class Nimbus(
                         NimbusEvents.DisqualificationExtra(
                             experiment = event.experimentSlug,
                             branch = event.branchSlug,
-                            language = event.language,
                         ),
                     )
 

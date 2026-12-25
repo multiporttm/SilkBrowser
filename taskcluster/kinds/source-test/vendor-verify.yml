@@ -36,7 +36,7 @@ task-defaults:
     run:
         using: run-task
         cwd: '{checkout}'
-    # Some libraries' vendoring actions need tooling the image doesn't have: gfx/angle
+    # Some libraries' update-actions need tooling the image doesn't have: gfx/angle
     # runs gn, and dom/webgpu/tests/cts runs cargo, which in turn runs npm. Fetching
     # gn also stops the build system bootstrapping it at runtime, which fails in a
     # task that sets no UPLOAD_DIR. Fetch these for every group rather than tracking
@@ -54,7 +54,6 @@ algorithms:
     members:
         - dom/webauthn/winwebauthn/moz.yaml
         - mfbt/double-conversion/moz.yaml
-        - mfbt/zmij/moz.yaml
         - modules/brotli/moz.yaml
         - modules/fdlibm/moz.yaml
         - modules/xz-embedded/moz.yaml
@@ -76,8 +75,6 @@ data:
     treeherder:
         symbol: vendor(data)
     members:
-        - intl/icu/moz.yaml
-        - intl/tzdata/moz.yaml
         - mozglue/misc/decimal/moz.yaml
         - parser/expat/moz.yaml
         - third_party/msgpack/moz.yaml
@@ -105,6 +102,8 @@ gfx:
         - dom/canvas/test/webgl-conf/moz.yaml
         - dom/webgpu/tests/cts/moz.yaml
         - gfx/angle/moz.yaml
+        - gfx/cairo/moz.yaml
+        - gfx/pixman/moz.yaml
         - gfx/vr/service/openvr/moz.yaml
         - media/libjpeg/moz.yaml
         - media/libpng/moz.yaml
@@ -149,6 +148,7 @@ media:
         symbol: vendor(media)
     members:
         - dom/media/gmp/widevine-adapter/moz.yaml
+        - dom/media/webrtc/transport/third_party/nICEr/moz.yaml
         - media/libaom/moz.yaml
         - media/libcubeb/moz.yaml
         - media/libdav1d/moz.yaml
@@ -160,7 +160,6 @@ media:
         - media/libvorbis/moz.yaml
         - media/libvpx/moz.yaml
         - media/libyuv/moz.yaml
-        - third_party/jni_zero/moz.yaml
         - third_party/libsrtp/moz.yaml
         - third_party/pipewire/moz.yaml
 
@@ -183,7 +182,6 @@ misc:
         - toolkit/components/content-classifier/etp_engine/moz.yaml
         - toolkit/components/ml/vendor/openai/moz.yaml
         - toolkit/components/nimbus/schemas/moz.yaml
-        - toolkit/crashreporter/google-breakpad/moz.yaml
         - tools/lint/eslint/eslint-plugin-sdl-vendored/moz.yaml
 
 sandbox:

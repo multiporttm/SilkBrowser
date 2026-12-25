@@ -24,8 +24,6 @@ const lazy = XPCOMUtils.declareLazy({
   RemoteSettingsExperimentLoader:
     "resource://nimbus/lib/RemoteSettingsExperimentLoader.sys.mjs",
   UnenrollmentCause: "resource://nimbus/lib/ExperimentManager.sys.mjs",
-  clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  setTimeout: "resource://gre/modules/Timer.sys.mjs",
 
   log: () => {
     const { Logger } = ChromeUtils.importESModule(
@@ -45,8 +43,6 @@ const CRASHREPORTER_ENABLED =
 
 const IS_MAIN_PROCESS =
   Services.appinfo.processType === Services.appinfo.PROCESS_TYPE_DEFAULT;
-
-const UI_STARTUP_TIMEOUT_MS = 5 * 60 * 1000;
 
 const Prefs = Object.freeze({
   AI_FEATURES_ENABLED: "browser.ai.control.default",
@@ -270,20 +266,6 @@ export const ExperimentAPI = new (class {
 
     await (this.#initializedPromise = this.#init({ extraContext, forceSync }));
     return true;
-  }
-
-  async initAfterUIStartup() {
-    const { promise, resolve } = Promise.withResolvers();
-    const observer = () => resolve();
-    Services.obs.addObserver(observer, "sessionstore-windows-restored");
-    const timer = lazy.setTimeout(resolve, UI_STARTUP_TIMEOUT_MS);
-
-    await promise;
-
-    lazy.clearTimeout(timer);
-    Services.obs.removeObserver(observer, "sessionstore-windows-restored");
-
-    await this.init();
   }
 
   async #init({ extraContext, forceSync }) {
@@ -1152,7 +1134,7 @@ export class _ExperimentFeature {
     if (missingIds?.size) {
       throw new ExperimentLocalizationError(
         lazy.NimbusTelemetry.ValidationFailureReason.L10N_MISSING_ENTRY,
-        Services.locale.appLocale
+        Services.locale.appLocaleAsBCP47
       );
     }
 
@@ -1208,7 +1190,7 @@ export class _ExperimentFeature {
           } else {
             throw new ExperimentLocalizationError(
               lazy.NimbusTelemetry.ValidationFailureReason.L10N_MISSING_ENTRY,
-              Services.locale.appLocale
+              Services.locale.appLocaleAsBCP47
             );
           }
         }
@@ -1237,7 +1219,7 @@ export class _ExperimentFeature {
    */
   _getLocalizedValue(enrollment, variable = undefined) {
     if (enrollment) {
-      const locale = Services.locale.appLocale;
+      const locale = Services.locale.appLocaleAsBCP47;
 
       if (
         typeof enrollment.localizations === "object" &&

@@ -28,17 +28,11 @@ bool BranchEmitterBase::emitThenInternal(ConditionKind conditionKind) {
     tdzCache_.reset();
   }
 
-  if (conditionKind == ConditionKind::Emitted) {
-    // The caller must have emitted a jump to condFalseJumps().
-    MOZ_ASSERT(jumpAroundThen_.offset.valid());
-  } else {
-    // Emit a jump around the then part.
-    MOZ_ASSERT(!jumpAroundThen_.offset.valid());
-    JSOp op = conditionKind == ConditionKind::Positive ? JSOp::JumpIfFalse
-                                                       : JSOp::JumpIfTrue;
-    if (!bce_->emitJump(op, &jumpAroundThen_)) {
-      return false;
-    }
+  // Emit a jump around the then part.
+  JSOp op = conditionKind == ConditionKind::Positive ? JSOp::JumpIfFalse
+                                                     : JSOp::JumpIfTrue;
+  if (!bce_->emitJump(op, &jumpAroundThen_)) {
+    return false;
   }
 
   // To restore stack depth in else part (if present), save depth of the then
@@ -139,11 +133,6 @@ bool IfEmitter::emitIf(const Maybe<uint32_t>& ifPos) {
   state_ = State::If;
 #endif
   return true;
-}
-
-JumpList* IfEmitter::condFalseJumps() {
-  MOZ_ASSERT(state_ == State::If || state_ == State::ElseIf);
-  return &jumpAroundThen_;
 }
 
 bool IfEmitter::emitThen(
@@ -255,14 +244,10 @@ bool CondEmitter::emitCond() {
   return true;
 }
 
-JumpList* CondEmitter::condFalseJumps() {
+bool CondEmitter::emitThenElse(
+    ConditionKind conditionKind /* = ConditionKind::Positive */) {
   MOZ_ASSERT(state_ == State::Cond);
-  return &jumpAroundThen_;
-}
-
-bool CondEmitter::emitThenElse() {
-  MOZ_ASSERT(state_ == State::Cond);
-  if (!emitThenInternal(ConditionKind::Emitted)) {
+  if (!emitThenInternal(conditionKind)) {
     return false;
   }
 

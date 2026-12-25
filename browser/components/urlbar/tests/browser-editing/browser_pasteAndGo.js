@@ -34,18 +34,6 @@ add_task(async function () {
   }
 });
 
-add_task(async function test_initial_value() {
-  let win = await BrowserTestUtils.openNewBrowserWindow();
-  let menu = win.EditContextMenu.popup;
-  let pasteAndGo = menu.querySelector('[anonid="paste-and-go"]:not([hidden])');
-  Assert.equal(
-    win.document.l10n.getAttributes(pasteAndGo).id,
-    "urlbar-menuitem-paste-and-go",
-    "Uses 'Paste and Go' label before opening the context menu"
-  );
-  await BrowserTestUtils.closeWindow(win);
-});
-
 add_task(async function test_invisible_char() {
   const url = "http://example.com/4\u2028";
   await BrowserTestUtils.withNewTab("about:blank", async function (browser) {
@@ -128,30 +116,6 @@ add_task(async function test_label_search_mode() {
   } finally {
     gURLBar.handleRevert();
   }
-});
-
-add_task(async function test_label_email_address() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.urlbar.searchEmailAddresses", false]],
-  });
-  await assertLabelForClipboard("user@example.com", PASTE_AND_GO_L10N_ID);
-  await SpecialPowers.popPrefEnv();
-
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.urlbar.searchEmailAddresses", true]],
-  });
-  await assertLabelForClipboard(
-    "user@example.com",
-    AppConstants.platform == "win"
-      ? PASTE_AND_GO_L10N_ID
-      : PASTE_AND_SEARCH_L10N_ID
-  );
-  await assertLabelForClipboard(
-    "http://user@example.com/",
-    PASTE_AND_GO_L10N_ID
-  );
-  await assertLabelForClipboard("admin@192.168.1.1", PASTE_AND_GO_L10N_ID);
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function test_label_keyword_disabled() {

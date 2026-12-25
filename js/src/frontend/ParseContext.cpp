@@ -78,8 +78,7 @@ bool UsedNameTracker::noteUse(FrontendContext* fc, TaggedParserAtomIndex name,
   if (UsedNameMap::AddPtr p = map_.lookupForAdd(name)) {
     p->value().maybeUpdatePos(tokenPosition);
 
-    if (!p->value().noteUsedInScope(scriptId, scopeId,
-                                    &unboundPrivateCounter_)) {
+    if (!p->value().noteUsedInScope(scriptId, scopeId)) {
       return false;
     }
   } else {
@@ -87,9 +86,14 @@ bool UsedNameTracker::noteUse(FrontendContext* fc, TaggedParserAtomIndex name,
     MOZ_ASSERT(tokenPosition.isSome() ==
                (visibility == NameVisibility::Private));
 
+    if (visibility == NameVisibility::Private) {
+      // We have seen at least one private name
+      hasPrivateNames_ = true;
+    }
+
     UsedNameInfo info(fc, visibility, tokenPosition);
 
-    if (!info.noteUsedInScope(scriptId, scopeId, &unboundPrivateCounter_)) {
+    if (!info.noteUsedInScope(scriptId, scopeId)) {
       return false;
     }
     if (!map_.add(p, name, std::move(info))) {
@@ -102,8 +106,8 @@ bool UsedNameTracker::noteUse(FrontendContext* fc, TaggedParserAtomIndex name,
 
 bool UsedNameTracker::getUnboundPrivateNames(
     Vector<UnboundPrivateName, 8>& unboundPrivateNames) {
-  // Avoid a linear scan over identifiers when there are no unbound names.
-  if (unboundPrivateCounter_ == 0) {
+  // We never saw any private names, so can just return early
+  if (!hasPrivateNames_) {
     return true;
   }
 
@@ -136,8 +140,8 @@ bool UsedNameTracker::getUnboundPrivateNames(
 
 bool UsedNameTracker::hasUnboundPrivateNames(
     FrontendContext* fc, mozilla::Maybe<UnboundPrivateName>& maybeUnboundName) {
-  // Avoid a linear scan over identifiers when there are no unbound names.
-  if (unboundPrivateCounter_ == 0) {
+  // We never saw any private names, so can just return early
+  if (!hasPrivateNames_) {
     return true;
   }
 
@@ -146,22 +150,24 @@ bool UsedNameTracker::hasUnboundPrivateNames(
     return false;
   }
 
-  MOZ_ASSERT(!unboundPrivateNames.empty());
+  if (unboundPrivateNames.empty()) {
+    return true;
+  }
 
   // GetUnboundPrivateNames returns the list sorted.
   maybeUnboundName.emplace(unboundPrivateNames[0]);
   return true;
 }
 
-void UsedNameTracker::UsedNameInfo::resetToScope(
-    uint32_t scriptId, uint32_t scopeId, size_t* unboundPrivateCounter) {
+void UsedNameTracker::UsedNameInfo::resetToScope(uint32_t scriptId,
+                                                 uint32_t scopeId) {
   while (!uses_.empty()) {
     Use& innermost = uses_.back();
     if (innermost.scopeId < scopeId) {
       break;
     }
     MOZ_ASSERT(innermost.scriptId >= scriptId);
-    popUse(unboundPrivateCounter);
+    uses_.popBack();
   }
 }
 
@@ -170,8 +176,7 @@ void UsedNameTracker::rewind(RewindToken token) {
   scopeCounter_ = token.scopeId;
 
   for (auto iter = map_.iter(); !iter.done(); iter.next()) {
-    iter.get().value().resetToScope(token.scriptId, token.scopeId,
-                                    &unboundPrivateCounter_);
+    iter.get().value().resetToScope(token.scriptId, token.scopeId);
   }
 }
 
@@ -406,26 +411,6 @@ bool ParseContext::init() {
   }
 
   return true;
-}
-
-bool ParseContext::isInNestedClassBody() {
-  if (sc()->inNestedClassBody()) {
-    return true;
-  }
-  auto isClassBody = [](Statement* stmt) {
-    return stmt->is<ClassStatement>() && stmt->as<ClassStatement>().inBody;
-  };
-  return findInnermostStatement(isClassBody);
-}
-
-bool ParseContext::isInNestedClassHeritage() {
-  if (sc()->inNestedClassHeritage()) {
-    return true;
-  }
-  auto isClassHeritage = [](Statement* stmt) {
-    return stmt->is<ClassStatement>() && !stmt->as<ClassStatement>().inBody;
-  };
-  return findInnermostStatement(isClassHeritage);
 }
 
 bool ParseContext::computeAnnexBAppliesToLexicalFunctionInInnermostScope(

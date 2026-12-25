@@ -30,7 +30,7 @@ class FontWeight extends PureComponent {
   render() {
     return FontPropertyValue({
       disabled: this.props.disabled,
-      label: getStr("font-inspector-font-weight-label"),
+      label: getStr("fontinspector.fontWeightLabel"),
       min: 100,
       max: 900,
       name: "font-weight",

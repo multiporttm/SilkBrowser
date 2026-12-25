@@ -18,6 +18,8 @@ import { OrderedSlots } from "content-src/lib/OrderedSlots.jsx";
 // path (@nova-cleanup) is gone and all widgets render via WIDGET_ROW_COMPONENTS.
 import { Lists } from "./Lists/Lists";
 import { FocusTimer } from "./FocusTimer/FocusTimer";
+import { WeatherForecast } from "./WeatherForecast/WeatherForecast";
+import { Weather as WeatherWidget } from "./Weather/Weather";
 import { MessageWrapper } from "content-src/components/MessageWrapper/MessageWrapper";
 import { WidgetsFeatureHighlight } from "../DiscoveryStreamComponents/FeatureHighlight/WidgetsFeatureHighlight";
 import { WidgetsRowFeatureHighlight } from "../DiscoveryStreamComponents/FeatureHighlight/WidgetsRowFeatureHighlight";
@@ -29,7 +31,6 @@ import {
   getWidgets,
   isWidgetAddable,
   isWidgetEnabled,
-  isWidgetUserEnabled,
   resolveWidgetSize,
   resolveWidgetDisplaySize,
   resolveWidgetOrder,
@@ -37,9 +38,8 @@ import {
   resolveWidgetFrame,
   resolveSidebarWidget,
   getHideAllTargets,
-  setWidgetEnabled,
-  setWidgetSize,
   PREF_HOME_WIDGETS,
+  WIDGET_SOURCES,
 } from "common/WidgetsRegistry.mjs";
 import {
   isAutoMinimizeWidgetsAssigned,
@@ -75,6 +75,9 @@ const CONTAINER_ACTION_TYPES = {
   AUTO_MINIMIZE: "auto_minimize",
 };
 
+const PREF_NOVA_ENABLED = "nova.enabled";
+const PREF_WIDGETS_SYSTEM_WEATHER_FORECAST_ENABLED =
+  "widgets.system.weatherForecast.enabled";
 const PREF_WIDGETS_MAXIMIZED = "widgets.maximized";
 const PREF_WIDGETS_SYSTEM_MAXIMIZED = "widgets.system.maximized";
 const PREF_WIDGETS_ROW_EXPANDED = "widgets.row.expanded";
@@ -120,6 +123,36 @@ export function resetTimerToDefaults(dispatch, timerType) {
   );
 }
 
+function renderWeather({
+  novaEnabled,
+  weatherEnabled,
+  weatherForecastEnabled,
+  weatherSize,
+  dispatch,
+  handleUserInteraction,
+  isMaximized,
+  widgetsMayBeMaximized,
+}) {
+  if (novaEnabled) {
+    return (
+      weatherEnabled &&
+      weatherSize !== "small" && (
+        <WeatherWidget dispatch={dispatch} size={weatherSize || "medium"} />
+      )
+    );
+  }
+  return (
+    weatherForecastEnabled && (
+      <WeatherForecast
+        dispatch={dispatch}
+        handleUserInteraction={handleUserInteraction}
+        isMaximized={isMaximized}
+        widgetsMayBeMaximized={widgetsMayBeMaximized}
+      />
+    )
+  );
+}
+
 // eslint-disable-next-line complexity, max-statements
 function Widgets({ widgetIds, placement }) {
   const prefs = useSelector(state => state.Prefs.values);
@@ -151,8 +184,7 @@ function Widgets({ widgetIds, placement }) {
     selectWidgetsRowAd(prefs, state.DiscoveryStream.spocs)
   );
 
-  // @nova-cleanup(remove-conditional): Nova is always on; delete this const and collapse every novaEnabled branch below.
-  const novaEnabled = true;
+  const novaEnabled = prefs[PREF_NOVA_ENABLED];
   const slotted = novaEnabled && !isForStartupCache;
   const isMaximized = prefs[PREF_WIDGETS_MAXIMIZED];
   const spacesActive = isSpacesActive(prefs);
@@ -202,7 +234,7 @@ function Widgets({ widgetIds, placement }) {
     prefs["widgets.enabled"] || isSpaceOverridden(SPACE_IDS.WIDGETS, prefs);
 
   // Bug 2034542: these per-widget lookups and all the derived consts below
-  // (listsEnabled, timerEnabled, weatherBase, weatherEnabled,
+  // (listsEnabled, timerEnabled, weatherBase, weatherEnabled, weatherSize,
   // widgetEnabledMap) can be replaced with a single
   // registry-driven loop once weather's extra enabled conditions
   // (weatherData.initialized, isWeatherEnabled) are either folded into the
@@ -214,6 +246,18 @@ function Widgets({ widgetIds, placement }) {
   const listsEnabled = isWidgetEnabled(listsWidget, prefs, widgetsEnabled);
   const timerEnabled = isWidgetEnabled(timerWidget, prefs, widgetsEnabled);
 
+  // This weather forecast widget will only show when the following are true:
+  // - The weather view is set to "detailed" (can be checked with the weather.display pref)
+  // - Weather is displayed on New Tab (system.showWeather)
+  // - The weather forecast widget is enabled (system.weatherForecast.enabled)
+  // Note that if the view is set to "detailed" but the weather forecast widget is not enabled,
+  // then the mini weather widget will display with the "detailed" view
+  const weatherForecastSystemEnabled =
+    prefs.trainhopConfig?.widgets?.weatherForecastEnabled ||
+    prefs[PREF_WIDGETS_SYSTEM_WEATHER_FORECAST_ENABLED];
+
+  const showDetailedView = prefs["weather.display"] === "detailed";
+
   // Check if weather is enabled (browser.newtabpage.activity-stream.showWeather)
   const { showWeather } = prefs;
   const systemShowWeather = prefs["system.showWeather"];
@@ -221,10 +265,18 @@ function Widgets({ widgetIds, placement }) {
   const isWeatherEnabled =
     showWeather && (systemShowWeather || weatherExperimentEnabled);
 
+  const weatherForecastEnabled =
+    widgetsEnabled &&
+    weatherForecastSystemEnabled &&
+    showDetailedView &&
+    weatherData?.initialized &&
+    isWeatherEnabled;
+
   const weatherBase = isWidgetEnabled(weatherWidget, prefs, widgetsEnabled);
   const weatherEnabled =
     weatherBase && weatherData?.initialized && isWeatherEnabled;
 
+  const weatherSize = resolveWidgetSize(weatherWidget, prefs);
   const frameById = {};
   const widgetEnabledMap = {};
   for (const widget of widgets) {
@@ -272,15 +324,17 @@ function Widgets({ widgetIds, placement }) {
     enabled: novaEnabled,
   });
 
-  const anyWidgetInRow = widgets.some(w => widgetEnabledMap[w.id]);
+  const anyWidgetInRow =
+    WIDGET_REGISTRY.some(w => widgetEnabledMap[w.id]) ||
+    (!novaEnabled && weatherForecastEnabled);
 
   const allWidgetsAdded = widgets
-    .filter(w => isWidgetAddable(w, prefs) && w.enabledPref)
-    .every(w => isWidgetUserEnabled(w, prefs));
+    .filter(w => isWidgetAddable(w, prefs))
+    .every(w => prefs[w.enabledPref]);
 
-  const renderedWidgetSizes = widgets
-    .filter(w => widgetEnabledMap[w.id])
-    .map(w => resolveWidgetSize(w, prefs));
+  const renderedWidgetSizes = WIDGET_REGISTRY.filter(
+    w => widgetEnabledMap[w.id]
+  ).map(w => resolveWidgetSize(w, prefs));
   const addButtonSize = renderedWidgetSizes.includes("large")
     ? "large"
     : "medium";
@@ -403,7 +457,9 @@ function Widgets({ widgetIds, placement }) {
 
   const showsMozWidget =
     novaEnabled &&
-    widgets.some(w => widgetEnabledMap[w.id] && !WIDGET_ROW_COMPONENTS[w.id]);
+    WIDGET_REGISTRY.some(
+      w => widgetEnabledMap[w.id] && !WIDGET_ROW_COMPONENTS[w.id]
+    );
 
   useEffect(() => {
     if (showsMozWidget) {
@@ -430,17 +486,34 @@ function Widgets({ widgetIds, placement }) {
     }
     const targets = getHideAllTargets(widgets, prefs, widgetEnabledMap);
     for (const target of targets) {
-      dispatch(setWidgetEnabled(target.widget, false));
+      dispatch(ac.SetPref(target.enabledPref, false));
     }
+    // @nova-cleanup(remove-conditional): Remove the !novaEnabled guard and this branch
+    if (!novaEnabled && weatherForecastEnabled) {
+      dispatch(ac.SetPref("showWeather", false));
+    }
+
     dispatch(
       ac.OnlyToMain({
         type: at.WIDGETS_HIDE_ALL,
-        data: {
-          targets: targets.map(({ widget: _widget, ...target }) => target),
-          widget_size: widgetSize,
-        },
+        data: { targets, widget_size: widgetSize },
       })
     );
+    // @nova-cleanup(remove-conditional): Remove once weatherForecastEnabled path is removed
+    if (!novaEnabled && weatherForecastEnabled) {
+      dispatch(
+        ac.OnlyToMain({
+          type: at.WIDGETS_ENABLED,
+          data: {
+            widget_name: "weather",
+            widget_source: WIDGET_SOURCES.WIDGET,
+            enabled: false,
+            widget_size: widgetSize,
+          },
+        })
+      );
+    }
+
     if (hideAllToastEnabled) {
       dispatch(
         ac.OnlyToOneContent(
@@ -474,7 +547,6 @@ function Widgets({ widgetIds, placement }) {
     // Batch into one SET_MULTIPLE_PREFS so the sizes return in a single broadcast,
     // not one staggered round-trip per widget.
     const prefUpdates = { [PREF_WIDGETS_MAXIMIZED]: newMaximizedState };
-    let extensionSizeActions = [];
 
     // When Nova is enabled, treat the shared header control as a toggle
     // between the default/full widget presentation and the compact one.
@@ -487,21 +559,13 @@ function Widgets({ widgetIds, placement }) {
     // the display state directly and the pre-maximize size isn't retained.
     if (novaEnabled) {
       const targetSize = newMaximizedState ? "large" : "medium";
-      for (const widget of widgets) {
+      for (const widget of WIDGET_REGISTRY) {
         const keepsSmall =
           resolveWidgetHasSidebar(widget, prefs) &&
           resolveWidgetSize(widget, prefs) === "small" &&
-          (widget.id === sidebarWidget?.id ||
+          (widget === sidebarWidget ||
             !isWidgetEnabled(widget, prefs, widgetsEnabled));
-        if (keepsSmall) {
-          continue;
-        }
-        if (widget.extensionID && !isWidgetAddable(widget, prefs)) {
-          continue;
-        }
-        if (widget.extensionID) {
-          extensionSizeActions.push(setWidgetSize(widget, targetSize));
-        } else {
+        if (!keepsSmall) {
           prefUpdates[widget.sizePref] = targetSize;
         }
       }
@@ -514,9 +578,6 @@ function Widgets({ widgetIds, placement }) {
     };
 
     dispatch(ac.SetMultiplePrefs(prefUpdates));
-    for (let action of extensionSizeActions) {
-      dispatch(action);
-    }
     dispatch(
       ac.OnlyToMain({
         type: at.WIDGETS_CONTAINER_ACTION,
@@ -540,16 +601,6 @@ function Widgets({ widgetIds, placement }) {
   function handleManageWidgetsClick(e) {
     e.preventDefault();
     openWidgetsPanel(CUSTOMIZE_PANEL_SOURCES.MANAGE_WIDGETS);
-  }
-
-  function handleCreateWidgetClick() {
-    dispatch(
-      ac.UserEvent({
-        event: "CUSTOM_WIDGETS_CLICK",
-        button: "widgets_header_create_widget",
-      })
-    );
-    dispatch(ac.OnlyToMain({ type: at.OPEN_WIDGET_STUDIO }));
   }
 
   function toggleRowExpanded() {
@@ -685,16 +736,6 @@ function Widgets({ widgetIds, placement }) {
             data-l10n-id="newtab-widget-add-widgets-button"
             iconsrc="chrome://global/skin/icons/plus.svg"
             onClick={handleManageWidgetsClick}
-          />
-        ) : null}
-        {prefs.widgetStudioAvailable ? (
-          <moz-button
-            id="create-widget-button"
-            type="primary"
-            size="small"
-            data-l10n-id="newtab-widget-section-create-widget-button"
-            iconsrc="chrome://newtab/content/data/content/assets/sparkles-16.svg"
-            onClick={handleCreateWidgetClick}
           />
         ) : null}
       </div>
@@ -843,7 +884,7 @@ function Widgets({ widgetIds, placement }) {
         key="widgets-add-button"
         type="button"
         className={`widgets-add-button col-4 ${addButtonSize}-widget`}
-        style={{ order: effectiveOrder.length + 1 }}
+        style={{ order: WIDGET_REGISTRY.length + 1 }}
         data-l10n-id="newtab-widget-add-widgets-button"
         onClick={handleManageWidgetsClick}
         tabIndex={-1}
@@ -933,6 +974,20 @@ function Widgets({ widgetIds, placement }) {
                   isMaximized={isMaximized}
                   widgetsMayBeMaximized={widgetsMayBeMaximized}
                 />
+              </ErrorBoundary>
+            )}
+            {id === "weather" && weatherForecastEnabled && (
+              <ErrorBoundary className="widget-error-fallback">
+                {renderWeather({
+                  novaEnabled,
+                  weatherEnabled,
+                  weatherForecastEnabled,
+                  weatherSize,
+                  dispatch,
+                  handleUserInteraction,
+                  isMaximized,
+                  widgetsMayBeMaximized,
+                })}
               </ErrorBoundary>
             )}
           </React.Fragment>

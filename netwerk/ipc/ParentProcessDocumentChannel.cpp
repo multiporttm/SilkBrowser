@@ -30,9 +30,10 @@ NS_IMPL_ISUPPORTS_INHERITED(ParentProcessDocumentChannel, DocumentChannel,
 
 ParentProcessDocumentChannel::ParentProcessDocumentChannel(
     nsDocShellLoadState* aLoadState, class LoadInfo* aLoadInfo,
-    nsLoadFlags aLoadFlags, uint32_t aCacheKey, bool aUriModified)
+    nsLoadFlags aLoadFlags, uint32_t aCacheKey, bool aUriModified,
+    bool aIsEmbeddingBlockedError)
     : DocumentChannel(aLoadState, aLoadInfo, aLoadFlags, aCacheKey,
-                      aUriModified) {
+                      aUriModified, aIsEmbeddingBlockedError) {
   LOG(("ParentProcessDocumentChannel ctor [this=%p]", this));
 }
 
@@ -174,7 +175,7 @@ NS_IMETHODIMP ParentProcessDocumentChannel::AsyncOpen(
     promise = mDocumentLoadListener->OpenDocument(
         mLoadState, mLoadFlags, mCacheKey, Some(mChannelId), TimeStamp::Now(),
         mTiming, std::move(initialClientInfo), mUriModified,
-        nullptr /* ContentParent */, &rv);
+        Some(mIsEmbeddingBlockedError), nullptr /* ContentParent */, &rv);
   } else {
     promise = mDocumentLoadListener->OpenObject(
         mLoadState, mCacheKey, Some(mChannelId), TimeStamp::Now(), mTiming,

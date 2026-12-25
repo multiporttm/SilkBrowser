@@ -7,7 +7,7 @@ from marionette_harness import MarionetteTestCase
 
 class TestWindowMaximize(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        MarionetteTestCase.setUp(self)
         self.max = self.marionette.execute_script(
             """
             return {

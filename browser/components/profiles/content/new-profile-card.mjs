@@ -19,8 +19,14 @@ export class NewProfileCard extends EditProfileCard {
       return;
     }
 
-    let { currentProfile, profiles, profileCreated, themes, isInAutomation } =
-      await RPMSendQuery("Profiles:GetNewProfileContent");
+    let {
+      currentProfile,
+      profiles,
+      profileCreated,
+      themes,
+      isInAutomation,
+      novaEnabled,
+    } = await RPMSendQuery("Profiles:GetNewProfileContent");
 
     if (isInAutomation) {
       this.updateNameDebouncer.timeout = 50;
@@ -33,8 +39,12 @@ export class NewProfileCard extends EditProfileCard {
     this.setProfile(currentProfile);
     this.profiles = profiles;
     this.themes = themes;
+    this.novaEnabled = novaEnabled;
 
-    await Promise.all([this.setInitialInput(), this.setRandomTheme()]);
+    await Promise.all([
+      this.setInitialInput(),
+      this.setRandomTheme(isInAutomation),
+    ]);
   }
 
   /**
@@ -54,23 +64,31 @@ export class NewProfileCard extends EditProfileCard {
     }
   }
 
-  async setRandomTheme() {
+  async setRandomTheme(isInAutomation) {
     if (this.profile.themeId !== DEFAULT_THEME_ID) {
       return;
     }
 
     let possibleThemes = this.themes;
+    if (isInAutomation && !this.novaEnabled) {
+      possibleThemes = possibleThemes.filter(t => t.useInAutomation);
+    }
     let newTheme =
       possibleThemes[Math.floor(Math.random() * possibleThemes.length)];
 
-    await this.updateComplete;
-    this.themesPicker.dispatchEvent(
-      new CustomEvent("themechange", {
-        bubbles: true,
-        composed: true,
-        detail: { property: "theme", value: newTheme.id },
-      })
-    );
+    if (this.novaEnabled) {
+      await this.updateComplete;
+      this.themesPicker.dispatchEvent(
+        new CustomEvent("themechange", {
+          bubbles: true,
+          composed: true,
+          detail: { property: "theme", value: newTheme.id },
+        })
+      );
+      return;
+    }
+
+    await super.updateTheme(newTheme.id);
   }
 
   async setInitialInput() {

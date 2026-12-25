@@ -128,6 +128,9 @@ GfxInfo::GetWindowProtocol(nsAString& aWindowProtocol) {
   return NS_ERROR_NOT_IMPLEMENTED;
 }
 
+NS_IMETHODIMP
+GfxInfo::GetTestType(nsAString& aTestType) { return NS_ERROR_NOT_IMPLEMENTED; }
+
 static nsresult GetKeyValue(const WCHAR* keyLocation, const WCHAR* keyName,
                             uint32_t& destValue, int type) {
   MOZ_ASSERT(type == REG_DWORD || type == REG_QWORD);
@@ -1728,12 +1731,6 @@ const nsTArray<RefPtr<GfxDriverInfo>>& GfxInfo::GetGfxDriverInfo() {
         nsIGfxInfo::FEATURE_REUSE_DECODER_DEVICE,
         nsIGfxInfo::FEATURE_BLOCKED_DRIVER_VERSION, DRIVER_GREATER_THAN,
         V(32, 0, 101, 5972), "FEATURE_FAILURE_BUG_1933755");
-
-    APPEND_TO_DRIVER_BLOCKLIST2(
-        OperatingSystem::Windows, DeviceFamily::IntelAlchemist,
-        nsIGfxInfo::FEATURE_REUSE_DECODER_DEVICE,
-        nsIGfxInfo::FEATURE_BLOCKED_DRIVER_VERSION, DRIVER_GREATER_THAN,
-        V(32, 0, 101, 5972), "FEATURE_FAILURE_BUG_2086938");
 
     ////////////////////////////////////
     // FEATURE_OVERLAY_VP_AUTO_HDR

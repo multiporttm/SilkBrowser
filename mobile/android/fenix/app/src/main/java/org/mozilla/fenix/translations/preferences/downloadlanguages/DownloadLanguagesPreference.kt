@@ -187,12 +187,7 @@ fun DownloadLanguagesPreference(
                     pivotLanguage?.languageModel?.status == ModelState.DOWNLOADED || allLanguagesItemDownloaded != null
                 ) {
                     item {
-                        HorizontalDivider(
-                            Modifier.padding(
-                                top = FirefoxTheme.layout.space.static100,
-                                bottom = FirefoxTheme.layout.space.static100,
-                            )
-                        )
+                        HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 8.dp))
                     }
                 }
 
@@ -223,7 +218,7 @@ fun DownloadLanguagesPreference(
 private fun DownloadLanguagesErrorWarning(title: String) {
     val modifier =
         Modifier.fillMaxWidth()
-            .padding(start = 72.dp, end = FirefoxTheme.layout.space.static200)
+            .padding(start = 72.dp, end = 16.dp)
             .defaultMinSize(minHeight = 56.dp)
             .wrapContentHeight()
 
@@ -249,7 +244,7 @@ private fun DownloadLanguagesHeader(title: String) {
         text = title,
         modifier =
             Modifier.fillMaxWidth()
-                .padding(start = 72.dp, end = FirefoxTheme.layout.space.static200)
+                .padding(start = 72.dp, end = 16.dp)
                 .defaultMinSize(minHeight = 36.dp)
                 .wrapContentHeight(),
     )
@@ -351,7 +346,7 @@ private fun DownloadLanguagesHeaderPreference(
                     start = 72.dp,
                     top = 6.dp,
                     bottom = 6.dp,
-                    end = FirefoxTheme.layout.space.static200,
+                    end = 16.dp,
                 )
                 .semantics { heading() }
     ) {
@@ -367,7 +362,7 @@ private fun DownloadLanguagesHeaderPreference(
         )
     }
 
-    Spacer(modifier = Modifier.size(FirefoxTheme.layout.space.static100))
+    Spacer(modifier = Modifier.size(8.dp))
 }
 
 @Composable
@@ -476,7 +471,7 @@ private fun TextListItemInlineDescription(
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(modifier = modifier.padding(horizontal = FirefoxTheme.layout.space.static200, vertical = 6.dp).weight(1f)) {
+        Row(modifier = modifier.padding(horizontal = 16.dp, vertical = 6.dp).weight(1f)) {
             val text =
                 stringResource(
                     R.string.download_languages_language_item_preference,
@@ -501,7 +496,7 @@ private fun TextListItemInlineDescription(
             onClick = { onClick.invoke() },
             contentDescription = null,
             enabled = enabled,
-            modifier = Modifier.padding(end = FirefoxTheme.layout.space.static200).size(30.dp).clearAndSetSemantics {},
+            modifier = Modifier.padding(end = 16.dp).size(30.dp).clearAndSetSemantics {},
         ) {
             icon()
         }

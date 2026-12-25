@@ -8,10 +8,9 @@
 #ifndef SKSL_SPECIALIZATION
 #define SKSL_SPECIALIZATION
 
-#include "include/private/SkTArray.h"
+#include "include/private/base/SkTArray.h"
 #include "src/core/SkChecksum.h"
 #include "src/core/SkTHash.h"
-#include "src/partition_alloc/raw_ptr.h"
 #include "src/utils/SkBitSet.h"
 
 #include <cstddef>
@@ -51,7 +50,7 @@ using SpecializationMap = skia_private::THashMap<const FunctionDeclaration*, Spe
 struct SpecializedFunctionKey {
     struct Hash {
         size_t operator()(const SpecializedFunctionKey& entry) {
-            return SkGoodHash()(entry.fDeclaration.get()) ^
+            return SkGoodHash()(entry.fDeclaration) ^
                    SkGoodHash()(entry.fSpecializationIndex);
         }
     };
@@ -61,7 +60,7 @@ struct SpecializedFunctionKey {
                fSpecializationIndex == other.fSpecializationIndex;
     }
 
-    raw_ptr<const FunctionDeclaration> fDeclaration = nullptr;
+    const FunctionDeclaration* fDeclaration = nullptr;
     SpecializationIndex fSpecializationIndex = Analysis::kUnspecialized;
 };
 
@@ -79,7 +78,7 @@ struct SpecializedCallKey {
                fParentSpecializationIndex == other.fParentSpecializationIndex;
     }
 
-    uintptr_t fStablePointer = 0;
+    const FunctionCall* fStablePointer = nullptr;
     SpecializationIndex fParentSpecializationIndex = Analysis::kUnspecialized;
 };
 

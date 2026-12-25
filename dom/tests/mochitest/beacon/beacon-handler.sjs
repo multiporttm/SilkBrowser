@@ -51,7 +51,7 @@ function handleRequest(request, response) {
       mimetype,
     };
     response.write(JSON.stringify(result));
-    delete beacons[id];
+    beacons[id] = {};
     setOurState(beacons);
   }
 

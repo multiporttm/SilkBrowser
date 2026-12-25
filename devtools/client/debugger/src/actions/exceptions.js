@@ -13,7 +13,6 @@ export function addExceptionFromResources(resources) {
       const stacktrace = pageError.stacktrace || [];
 
       const exception = {
-        targetFront: resource.targetFront,
         columnNumber,
         lineNumber,
         sourceActorId: sourceId,

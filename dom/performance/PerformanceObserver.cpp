@@ -110,41 +110,12 @@ void PerformanceObserver::Notify() {
 
   mQueuedEntries.Clear();
 
-  PerformanceObserverCallbackOptions options;
-  if (mRequiresDroppedEntries) {
-    options.mDroppedEntriesCount.Construct(
-        DroppedEntriesCountForObservedTypes());
-    mRequiresDroppedEntries = false;
-  }
-
   ErrorResult rv;
   RefPtr<PerformanceObserverCallback> callback(mCallback);
-  callback->Call(this, *list, *this, options, rv);
+  callback->Call(this, *list, *this, rv);
   if (NS_WARN_IF(rv.Failed())) {
     rv.SuppressException();
   }
-}
-
-uint64_t PerformanceObserver::DroppedEntriesCountForObservedTypes() const {
-  AutoTArray<nsString, 4> types;
-  for (const auto& option : mOptions) {
-    if (option.mType.WasPassed() && !types.Contains(option.mType.Value())) {
-      types.AppendElement(option.mType.Value());
-    }
-    if (option.mEntryTypes.WasPassed()) {
-      for (const nsString& type : option.mEntryTypes.Value()) {
-        if (!types.Contains(type)) {
-          types.AppendElement(type);
-        }
-      }
-    }
-  }
-
-  uint64_t count = 0;
-  for (const nsString& type : types) {
-    count += mPerformance->GetDroppedEntriesCount(type);
-  }
-  return count;
 }
 
 void PerformanceObserver::QueueEntry(PerformanceEntry* aEntry) {
@@ -214,8 +185,6 @@ void PerformanceObserver::Observe(const PerformanceObserverInit& aOptions,
     return;
   }
 
-  mRequiresDroppedEntries = true;
-
   bool needQueueNotificationObserverTask = false;
   /* 3.3.1.5 */
   if (mObserverType == ObserverTypeMultiple) {
@@ -266,19 +235,18 @@ void PerformanceObserver::Observe(const PerformanceObserverInit& aOptions,
     }
 
     if (!invalidTypesJoined.IsEmpty()) {
-      AutoTArray<intl::FluentArg, 1> args = {
-          {"entryTypes"_ns, invalidTypesJoined}};
-      mGlobal->ReportToConsole(
-          nsIScriptError::warningFlag, "DOM"_ns, FluentResourceFile::DOM,
-          "dom-performance-observer-unsupported-entry-types"_ns, args);
+      AutoTArray<nsString, 1> params = {std::move(invalidTypesJoined)};
+      mGlobal->ReportToConsole(nsIScriptError::warningFlag, "DOM"_ns,
+                               PropertiesFile::DOM_PROPERTIES,
+                               "UnsupportedEntryTypesIgnored"_ns, params);
       // (we don't return because we're ignoring and we keep going)
     }
 
     /* 3.3.1.5.3 */
     if (validEntryTypes.IsEmpty()) {
-      mGlobal->ReportToConsole(
-          nsIScriptError::warningFlag, "DOM"_ns, FluentResourceFile::DOM,
-          "dom-performance-observer-no-valid-entry-types"_ns, {});
+      mGlobal->ReportToConsole(nsIScriptError::warningFlag, "DOM"_ns,
+                               PropertiesFile::DOM_PROPERTIES,
+                               "AllEntryTypesIgnored"_ns);
       return;
     }
 
@@ -323,10 +291,10 @@ void PerformanceObserver::Observe(const PerformanceObserverInit& aOptions,
     }
 
     if (!typeValid) {
-      AutoTArray<intl::FluentArg, 1> args = {{"entryTypes"_ns, type}};
-      mGlobal->ReportToConsole(
-          nsIScriptError::warningFlag, "DOM"_ns, FluentResourceFile::DOM,
-          "dom-performance-observer-unsupported-entry-types"_ns, args);
+      AutoTArray<nsString, 1> params = {std::move(type)};
+      mGlobal->ReportToConsole(nsIScriptError::warningFlag, "DOM"_ns,
+                               PropertiesFile::DOM_PROPERTIES,
+                               "UnsupportedEntryTypesIgnored"_ns, params);
       return;
     }
 

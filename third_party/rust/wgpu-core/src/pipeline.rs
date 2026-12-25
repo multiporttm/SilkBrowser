@@ -36,7 +36,7 @@ use crate::{
 /// at draw time as opposed to initialization time.
 #[derive(Debug, Default)]
 pub(crate) struct LateSizedBufferGroup {
-    /// Shader-required sizes of `BindGroupLayout::late_sized_bindings`, in the same order.
+    // The order has to match `BindGroup::late_buffer_binding_sizes`.
     pub(crate) shader_sizes: Vec<wgt::BufferAddress>,
 }
 
@@ -697,19 +697,6 @@ impl ComputePipeline {
         };
         bgl
     }
-
-    pub fn get_subgroup_size(self: &Arc<Self>) -> Option<u32> {
-        if !self
-            .device
-            .features
-            .contains(wgt::Features::COMPUTE_PIPELINE_SUBGROUP_SIZE)
-        {
-            return None;
-        }
-        self.raw()
-            .ok()
-            .and_then(hal::DynComputePipeline::get_subgroup_size)
-    }
 }
 
 #[derive(Clone, Debug, Error)]
@@ -1067,7 +1054,7 @@ pub enum ColorStateError {
         factor: wgt::BlendFactor,
         target: u32,
     },
-    #[error("The {which} blend factor {factor:?} is not valid because the shader output does not have an alpha channel.")]
+    #[error("The {which} blend factor {factor:?} is not valid because the shader output does have an alpha channel.")]
     InvalidAlphaBlend {
         which: &'static str,
         factor: wgt::BlendFactor,
@@ -1306,7 +1293,7 @@ impl RenderPipeline {
         Ok(())
     }
 
-    pub fn invalid(device: Arc<Device>, label: String) -> Arc<Self> {
+    pub(crate) fn invalid(device: Arc<Device>, label: String) -> Arc<Self> {
         Arc::new(Self {
             tracking_data: TrackingData::new(device.tracker_indices.render_pipelines.clone()),
             state: ResourceState::Invalid,

@@ -3,7 +3,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "nsPageContentFrame.h"
 
-#include "StickyScrollContainer.h"
 #include "mozilla/AbsoluteContainingBlock.h"
 #include "mozilla/PresShell.h"
 #include "mozilla/PresShellInlines.h"
@@ -173,10 +172,6 @@ void nsPageContentFrame::Reflow(nsPresContext* aPresContext,
                   cbRect.GetPhysicalRect(wm, aReflowOutput.PhysicalSize()),
                   flags,
                   /* aOverflowAreas */ nullptr);
-
-    if (StickyScrollContainer* ssc = GetStickyContainer()) {
-      ssc->UpdatePositions(nsPoint(), this);
-    }
   }
   NS_ASSERTION(fixedStatus.IsComplete(),
                "fixed frames can be truncated, but not incomplete");

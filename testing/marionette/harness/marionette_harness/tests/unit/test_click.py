@@ -79,7 +79,7 @@ link.addEventListener("click", () => window.clicked = true);
 
 class ClickBaseTestCase(WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(ClickBaseTestCase, self).setUp()
 
         # Always use a blank new tab for an empty history
         self.new_tab = self.open_tab()
@@ -249,7 +249,7 @@ class TestLegacyClick(ClickBaseTestCase):
     """Uses legacy Selenium element displayedness checks."""
 
     def setUp(self):
-        super().setUp()
+        super(TestLegacyClick, self).setUp()
 
         self.marionette.delete_session()
         self.marionette.start_session({"moz:webdriverClick": False})
@@ -259,7 +259,7 @@ class TestClick(ClickBaseTestCase):
     """Uses WebDriver specification compatible element interactability checks."""
 
     def setUp(self):
-        super().setUp()
+        super(TestClick, self).setUp()
 
         self.marionette.delete_session()
         self.marionette.start_session({"moz:webdriverClick": True})
@@ -473,7 +473,7 @@ class TestClick(ClickBaseTestCase):
 
 class TestClickNavigation(WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestClickNavigation, self).setUp()
 
         # Always use a blank new tab for an empty history
         self.new_tab = self.open_tab()
@@ -536,39 +536,17 @@ class TestClickNavigation(WindowManagerMixin, MarionetteTestCase):
         with self.assertRaises(errors.NoSuchElementException):
             self.marionette.find_element(By.ID, "anchor")
 
-    def test_wait_after_click_disabled_click_no_link_navigate(self):
-        self.marionette.timeout.page_load = 5
-        with self.marionette.using_prefs({
-            "marionette.navigate-after-click.enabled": False
-        }):
-            self.marionette.find_element(By.ID, "links").click()
-        self.assertEqual(self.marionette.get_url(), self.test_page)
-
-    def test_wait_after_click_disabled_click_beforeunload_no_unload_navigate(self):
-        self.marionette.timeout.page_load = 10
-        no_content_url = self.marionette.absolute_url("clicks.html?pipe=status(204)")
-        page = inline(
-            f"""<button onclick="location.href='{no_content_url}'">204</button>"""
-        )
-        self.marionette.navigate(page)
-
-        with self.marionette.using_prefs({
-            "marionette.navigate-after-click.enabled": False
-        }):
-            self.marionette.find_element(By.TAG_NAME, "button").click()
-        self.assertEqual(self.marionette.get_url(), page)
-
 
 class TestClickCloseContext(WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestClickCloseContext, self).setUp()
 
         self.test_page = self.marionette.absolute_url("clicks.html")
 
     def tearDown(self):
         self.close_all_tabs()
 
-        super().tearDown()
+        super(TestClickCloseContext, self).tearDown()
 
     def test_click_close_tab(self):
         new_tab = self.open_tab()

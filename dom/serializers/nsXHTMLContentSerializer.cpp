@@ -155,7 +155,7 @@ bool nsXHTMLContentSerializer::SerializeAttributes(
 
   int32_t contentNamespaceID = aElement->GetNameSpaceID();
 
-  NS_ENSURE_TRUE(MaybeSerializeIsValue(aElement, aStr), false);
+  MaybeSerializeIsValue(aElement, aStr);
 
   // this method is not called by nsHTMLContentSerializer
   // so we don't have to check HTML element, just XHTML

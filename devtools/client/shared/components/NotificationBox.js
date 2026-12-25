@@ -10,7 +10,11 @@ const {
 } = require("resource://devtools/client/shared/vendor/react.mjs");
 const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-types.mjs");
 const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
-const COMPONENTS_L10N = require("resource://devtools/client/shared/components-l10n.js");
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+
+const l10n = new LocalizationHelper(
+  "devtools/client/locales/components.properties"
+);
 const { div, span, button } = dom;
 loader.lazyGetter(this, "MDNLink", function () {
   return createFactory(
@@ -101,9 +105,7 @@ class NotificationBox extends Component {
 
   static get defaultProps() {
     return {
-      closeButtonTooltip: COMPONENTS_L10N.getStr(
-        "notification-box-close-button-tooltip"
-      ),
+      closeButtonTooltip: l10n.getStr("notificationBox.closeTooltip"),
       displayBorderTop: false,
       displayBorderBottom: true,
       displayCloseButton: true,

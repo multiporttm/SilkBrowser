@@ -25,7 +25,7 @@ internal class MerinoSportsUpdaterWorker(
         withContext(Dispatchers.IO) {
             try {
                 when {
-                    GlobalMerinoSportsDependencyProvider.requireUseCases().refreshMatches() -> Result.success()
+                    MerinoSportsUseCases().refreshMatches.invoke() -> Result.success()
                     runAttemptCount < MAX_RETRIES -> Result.retry()
                     else -> Result.failure()
                 }

@@ -35,11 +35,7 @@ fun BetaLabel(modifier: Modifier = Modifier) {
     ) {
         Text(
             text = stringResource(R.string.beta_feature),
-            modifier =
-                Modifier.padding(
-                    horizontal = FirefoxTheme.layout.space.static150,
-                    vertical = FirefoxTheme.layout.space.static50,
-                ),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             color = MaterialTheme.colorScheme.onSurface,
             style = FirefoxTheme.typography.body2,
         )

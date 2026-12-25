@@ -1522,25 +1522,7 @@ void Disassembler::VisitSystem(const Instruction* instr) {
   const char *mnemonic = "unimplemented";
   const char *form = "(System)";
 
-  if (instr->InstructionBits() == XPACLRI) {
-    mnemonic = "xpaclri";
-    form = NULL;
-  } else if (instr->IsPAuth()) {
-    switch (instr->Mask(SystemPAuthMask)) {
-      case PACIA1716: mnemonic = "pacia1716"; form = NULL; break;
-      case PACIB1716: mnemonic = "pacib1716"; form = NULL; break;
-      case AUTIA1716: mnemonic = "autia1716"; form = NULL; break;
-      case AUTIB1716: mnemonic = "autib1716"; form = NULL; break;
-      case PACIAZ: mnemonic = "paciaz"; form = NULL; break;
-      case PACIASP: mnemonic = "paciasp"; form = NULL; break;
-      case PACIBZ: mnemonic = "pacibz"; form = NULL; break;
-      case PACIBSP: mnemonic = "pacibsp"; form = NULL; break;
-      case AUTIAZ: mnemonic = "autiaz"; form = NULL; break;
-      case AUTIASP: mnemonic = "autiasp"; form = NULL; break;
-      case AUTIBZ: mnemonic = "autibz"; form = NULL; break;
-      case AUTIBSP: mnemonic = "autibsp"; form = NULL; break;
-    }
-  } else if (instr->Mask(SystemExclusiveMonitorFMask) == SystemExclusiveMonitorFixed) {
+  if (instr->Mask(SystemExclusiveMonitorFMask) == SystemExclusiveMonitorFixed) {
     switch (instr->Mask(SystemExclusiveMonitorMask)) {
       case CLREX: {
         mnemonic = "clrex";
@@ -1579,16 +1561,6 @@ void Disassembler::VisitSystem(const Instruction* instr) {
       case CSDB: {
         mnemonic = "csdb";
         form = NULL;
-        break;
-      }
-      case BTI_c: {
-        mnemonic = "bti";
-        form = "c";
-        break;
-      }
-      case BTI_j: {
-        mnemonic = "bti";
-        form = "j";
         break;
       }
     }
@@ -1656,6 +1628,7 @@ void Disassembler::VisitException(const Instruction* instr) {
     case SVC: mnemonic = "svc"; break;
     case HVC: mnemonic = "hvc"; break;
     case SMC: mnemonic = "smc"; break;
+    case DCPS0: mnemonic = "dcps0"; form = "{'IDebug} (Wasm Trap)"; break;
     case DCPS1: mnemonic = "dcps1"; form = "{'IDebug}"; break;
     case DCPS2: mnemonic = "dcps2"; form = "{'IDebug}"; break;
     case DCPS3: mnemonic = "dcps3"; form = "{'IDebug}"; break;
@@ -2907,16 +2880,6 @@ void Disassembler::VisitNEONPerm(const Instruction* instr) {
 }
 
 
-void Disassembler::VisitReserved(const Instruction* instr) {
-  VIXL_ASSERT(instr->Mask(ReservedMask) == UDF);
-  switch (instr->ImmUdf()) {
-    case kWasmTrapUdfCode: Format(instr, "udf", "'IUdf (Wasm Trap)"); break;
-    case kCrashUdfCode: Format(instr, "udf", "'IUdf (Crash)"); break;
-    default: Format(instr, "udf", "'IUdf");
-  }
-}
-
-
 void Disassembler::VisitUnimplemented(const Instruction* instr) {
   Format(instr, "unimplemented", "(Unimplemented)");
 }
@@ -3387,10 +3350,6 @@ int Disassembler::SubstituteImmediateField(const Instruction* instr,
     case 'D': {  // IDebug - HLT and BRK instructions.
       AppendToOutput("#0x%" PRIx32, instr->ImmException());
       return 6;
-    }
-    case 'U': {  // IUdf - UDF immediate.
-      AppendToOutput("#0x%" PRIx32, instr->ImmUdf());
-      return 4;
     }
     case 'V': {  // Immediate Vector.
       switch (format[2]) {

@@ -9,7 +9,6 @@
 #define SkOTUtils_DEFINED
 
 #include "include/core/SkTypeface.h"
-#include "src/partition_alloc/raw_ptr.h"
 #include "src/sfnt/SkOTTableTypes.h"
 #include "src/sfnt/SkOTTable_OS_2_V4.h"
 #include "src/sfnt/SkOTTable_name.h"
@@ -70,7 +69,7 @@ struct SkOTUtils {
     private:
         static SK_OT_USHORT familyNameTypes[3];
 
-        raw_ptr<SK_OT_USHORT, AllowPtrArithmetic> fTypes;
+        SK_OT_USHORT* fTypes;
         int fTypesCount;
         int fTypesIndex;
         std::unique_ptr<uint8_t[]> fNameTableData;

@@ -3,9 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 "use strict";
 
-const COMPONENTS_L10N = require("resource://devtools/client/shared/components-l10n.js");
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
 
-const UNKNOWN_SOURCE_STRING = COMPONENTS_L10N.getStr("frame-unknown-source");
+const l10n = new LocalizationHelper(
+  "devtools/client/locales/components.properties"
+);
+const UNKNOWN_SOURCE_STRING = l10n.getStr("frame.unknownSource");
 
 // Character codes used in various parsing helper functions.
 const CHAR_CODE_A = "a".charCodeAt(0);

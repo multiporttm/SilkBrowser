@@ -7,6 +7,7 @@
 #include "WebrtcGlobal.h"
 #include "libwebrtcglue/SystemTime.h"
 #include "mozilla/dom/Performance.h"
+#include "mozilla/dom/PerformanceService.h"
 #include "mozilla/dom/WorkerPrivate.h"
 #include "mozilla/dom/WorkerScope.h"
 #include "nsRFPService.h"
@@ -62,8 +63,11 @@ DOMHighResTimeStamp RTCStatsTimestamp::ToDom() const {
   // We are very careful to do exactly what Performance does, to avoid timestamp
   // discrepancies.
 
-  // Performance::TimeOrigin reduces the precision of the time origin separately
-  // from now(), so do the same to stay consistent with JS timeOrigin + now().
+  // Ugh. Performance::TimeOrigin is not constant, which means we need to
+  // emulate this weird behavior so our time stamps are consistent with JS
+  // timeOrigin. This is based on the code here:
+  // https://searchfox.org/mozilla-central/rev/
+  // 053826b10f838f77c27507e5efecc96e34718541/dom/performance/Performance.cpp#111-117
   DOMHighResTimeStamp start = nsRFPService::ReduceTimePrecisionAsMSecs(
       mState.mStartWallClockRaw, 0, mState.mRTPCallerType);
 
@@ -117,16 +121,13 @@ RTCStatsTimestampMaker::RTCStatsTimestampMaker(RTCStatsTimestampState aState)
 
 /* static */
 RTCStatsTimestampMaker RTCStatsTimestampMaker::Create() {
-  const TimeStamp base = WebrtcSystemTimeBase();
-  const TimeDuration sinceBase = TimeStamp::Now() - base;
-  const DOMHighResTimeStamp baseWallClock =
-      static_cast<double>(PR_Now()) / PR_USEC_PER_MSEC -
-      sinceBase.ToMilliseconds();
   return RTCStatsTimestampMaker(RTCStatsTimestampState(
-      0, base,
+      0, WebrtcSystemTimeBase(),
       WebrtcSystemTime() -
-          webrtc::TimeDelta::Micros(sinceBase.ToMicroseconds()),
-      RTPCallerType::Normal, baseWallClock));
+          webrtc::TimeDelta::Micros(
+              (TimeStamp::Now() - WebrtcSystemTimeBase()).ToMicroseconds()),
+      RTPCallerType::Normal,
+      PerformanceService::GetOrCreate()->TimeOrigin(WebrtcSystemTimeBase())));
 }
 
 /* static */
@@ -141,7 +142,8 @@ RTCStatsTimestampMaker RTCStatsTimestampMaker::Create(
       WebrtcSystemTime() -
           webrtc::TimeDelta::Micros(
               (TimeStamp::Now() - startDomRealtime).ToMicroseconds()),
-      aPerformance->GetRTPCallerType(), aPerformance->CreationTime()));
+      aPerformance->GetRTPCallerType(),
+      PerformanceService::GetOrCreate()->TimeOrigin(startDomRealtime)));
 }
 
 /* static */

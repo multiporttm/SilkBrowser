@@ -144,9 +144,6 @@ function assertBackForwardState(canGoBack, canGoForward) {
 }
 
 class SHListener {
-  // Session history only holds weak references to its listeners, so this keeps
-  // the waitForHistory listeners alive until they get notified.
-  static #listeners = new Set();
   static NewEntry = 0;
   static Reload = 1;
   static GotoIndex = 2;
@@ -171,7 +168,6 @@ class SHListener {
 
       function finish() {
         history.removeSHistoryListener(listener);
-        SHListener.#listeners.delete(listener);
         resolve();
       }
       switch (event) {
@@ -195,7 +191,6 @@ class SHListener {
           break;
       }
 
-      SHListener.#listeners.add(listener);
       history.addSHistoryListener(listener);
     });
   }

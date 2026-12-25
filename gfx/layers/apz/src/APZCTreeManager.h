@@ -52,6 +52,7 @@ namespace layers {
 
 class Layer;
 class AsyncPanZoomController;
+class APZCTreeManagerParent;
 class APZSampler;
 class APZTestData;
 class APZUpdater;
@@ -78,7 +79,7 @@ struct ZoomTarget;
  *
  * Please see the "Threading / Locking Overview" section of
  * gfx/docs/AsyncPanZoom.rst (hosted in rendered form at
- * https://source.firefox.dev/docs/gfx/gfx/AsyncPanZoom.html#threading-locking-overview)
+ * https://firefox-source-docs.mozilla.org/gfx/gfx/AsyncPanZoom.html#threading-locking-overview)
  * for what the ordering is, and what are the rules for respecting it.
  * **************************************************************************
  */

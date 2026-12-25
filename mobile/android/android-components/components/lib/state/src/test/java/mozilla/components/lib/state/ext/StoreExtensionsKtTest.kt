@@ -5,6 +5,7 @@
 package mozilla.components.lib.state.ext
 
 import android.app.Activity
+import android.os.Looper
 import android.os.Looper.getMainLooper
 import android.view.View
 import android.view.WindowManager
@@ -597,7 +598,7 @@ class StoreExtensionsKtTest {
         assertFalse(stateObserved)
 
         activity.windowManager.addView(view, WindowManager.LayoutParams(100, 100))
-        shadowOf(getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idle()
         assertTrue(view.isAttachedToWindow)
         assertTrue(stateObserved)
 
@@ -610,7 +611,7 @@ class StoreExtensionsKtTest {
         assertTrue(stateObserved)
 
         activity.windowManager.removeView(view)
-        shadowOf(getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idle()
 
         assertFalse(view.isAttachedToWindow)
 

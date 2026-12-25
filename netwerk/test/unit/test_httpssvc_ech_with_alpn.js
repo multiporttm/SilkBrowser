@@ -174,7 +174,7 @@ async function testWrapper(alpnAdvertisement) {
           name: "ech-private.example.com",
           values: [
             { key: "alpn", value: alpnAdvertisement },
-            { key: "port", value: gTLSServerPort },
+            { key: "port", value: 8443 },
             {
               key: "echconfig",
               value: ECH_CONFIG_FIXED,

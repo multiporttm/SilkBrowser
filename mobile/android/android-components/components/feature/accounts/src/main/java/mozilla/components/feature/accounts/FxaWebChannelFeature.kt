@@ -22,8 +22,6 @@ import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.webextension.MessageHandler
 import mozilla.components.concept.engine.webextension.Port
 import mozilla.components.concept.engine.webextension.WebExtensionRuntime
-import mozilla.components.concept.fxa.FxaScope
-import mozilla.components.concept.fxa.FxaService
 import mozilla.components.concept.sync.AuthType
 import mozilla.components.concept.sync.FxAEntryPoint
 import mozilla.components.feature.accounts.FxaWebChannelFeature.Companion.COMMAND_CAN_LINK_ACCOUNT
@@ -37,6 +35,8 @@ import mozilla.components.feature.accounts.FxaWebChannelFeature.Companion.COMMAN
 import mozilla.components.feature.accounts.FxaWebChannelFeature.Companion.COMMAND_SYNC_PREFERENCES
 import mozilla.components.lib.state.ext.flowScoped
 import mozilla.components.service.fxa.FxaAuthData
+import mozilla.components.service.fxa.FxaScope
+import mozilla.components.service.fxa.FxaService
 import mozilla.components.service.fxa.ServerConfig
 import mozilla.components.service.fxa.manager.FxaAccountManager
 import mozilla.components.service.fxa.manager.SCOPE_PROFILE
@@ -526,7 +526,7 @@ class FxaWebChannelFeature(
 
             try {
                 val data = payload.getJSONObject("data")
-                authType = data.getString("action").toAuthType(data.getServices())
+                authType = data.getString("action").toAuthType()
                 code = data.getString("code")
                 state = data.getString("state")
                 declinedEngines = data.optJSONArray("declinedSyncEngines")?.toStringList()
@@ -548,17 +548,6 @@ class FxaWebChannelFeature(
             }
 
             return null
-        }
-
-        /**
-         * Support for identifying which service is being authenticated into added in
-         * [FXA-14892](https://mozilla-hub.atlassian.net/browse/FXA-14892)
-         *
-         * The "services" JSON object uses service identifiers as keys and empty objects as values.
-         */
-        private fun JSONObject.getServices(): Set<FxaService> {
-            val services = optJSONObject("services") ?: return emptySet()
-            return services.keys().asSequence().mapNotNull { FxaService.fromString(it) }.toSet()
         }
 
         /**

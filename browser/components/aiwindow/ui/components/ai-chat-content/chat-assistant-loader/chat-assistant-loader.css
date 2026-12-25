@@ -24,12 +24,9 @@
 }
 
 .chat-assistant-loader__spinner {
+  animation: 0.9s spinLoader infinite linear;
   background-image: url("chrome://browser/content/aiwindow/assets/loader.svg");
-
-  @media (prefers-reduced-motion: no-preference) {
-    animation: 0.9s spinLoader infinite linear;
-    will-change: transform;
-  }
+  will-change: transform;
 }
 
 @keyframes spinLoader {
@@ -67,7 +64,7 @@
   );
 }
 
-@media (forced-colors) {
+@media (forced-colors: active) {
   .chat-assistant-loader__text,
   .chat-assistant-loader__nl-text {
     color: var(--link-color);

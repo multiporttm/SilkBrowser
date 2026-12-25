@@ -658,8 +658,6 @@ void nsGenericHTMLElement::GetEventTargetParentForAnchors(
   nsGenericHTMLElementBase::GetEventTargetParent(aVisitor);
 
   if (!CheckHandleEventForAnchorsPreconditions(aVisitor)) {
-    // Listeners may still connect us, let PostHandleEventForAnchors decide.
-    aVisitor.mWantsPostHandleEvent = true;
     return;
   }
 
@@ -2060,9 +2058,6 @@ void nsGenericHTMLFormElement::AfterSetAttr(
       } else if (aValue && aValue->GetAtomValue()->IsEmpty()) {
         // Ensure that empty @form value clears the form owner.
         ClearForm(true, false);
-      } else if (aOldValue && !aValue) {
-        // Removing an empty @form value resets the form owner.
-        UpdateFormOwner(false, nullptr);
       }
     } else if (HTMLFormElement* form = GetFormIfRegistered()) {
       // add the control to the hashtable as needed
@@ -3864,22 +3859,14 @@ void nsGenericHTMLElement::FocusPreviousElementAfterHidingPopover() {
     return;
   }
 
-  // Step 20.2 at
+  // Step 14.2 at
   // https://html.spec.whatwg.org/multipage/popover.html#hide-popover-algorithm
   // If focusPreviousElement is true and document's focused area of the
   // document's DOM anchor is a shadow-including inclusive descendant of
   // element, then run the focusing steps for previouslyFocusedElement;
   nsIContent* currentFocus = OwnerDoc()->GetUnretargetedFocusedContent();
-  if (!currentFocus) {
-    return;
-  }
-  // The picker for customizable select needs gets the options slotted
-  // into it from the select. So we should check against the select,
-  // rather than the picker in that case.
-  if (currentFocus->IsShadowIncludingInclusiveDescendantOf(
-          GetPseudoElementType() == PseudoStyleType::Picker
-              ? GetContainingShadowHost()
-              : this)) {
+  if (currentFocus &&
+      currentFocus->IsShadowIncludingInclusiveDescendantOf(this)) {
     FocusOptions options;
     options.mPreventScroll = true;
     control->Focus(options, CallerType::NonSystem, IgnoreErrors());
@@ -4017,14 +4004,6 @@ ElementInternals* nsGenericHTMLElement::GetInternals() const {
 bool nsGenericHTMLElement::IsFormAssociatedCustomElement() const {
   CustomElementData* data = GetCustomElementData();
   return data && data->IsFormAssociated();
-}
-
-void nsGenericHTMLElement::InhibitRestoration(bool aShouldInhibit) {
-  if (aShouldInhibit) {
-    SetFlags(HTML_ELEMENT_INHIBIT_RESTORATION);
-  } else {
-    UnsetFlags(HTML_ELEMENT_INHIBIT_RESTORATION);
-  }
 }
 
 void nsGenericHTMLElement::GetAutocapitalize(nsAString& aValue) const {

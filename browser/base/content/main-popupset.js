@@ -32,8 +32,6 @@ document.addEventListener(
       switch (popup.triggerNode?.closest("panelview")?.id) {
         case "appMenu-tabGroupsListView":
           return lazy.TabMetrics.METRIC_SOURCE.APP_MENU_GROUP_LIST;
-        case "toolbar-tabGroupsListView":
-          return lazy.TabMetrics.METRIC_SOURCE.TOOLBAR_GROUP_LIST;
         case "allTabsMenu-allTabsView":
           return lazy.TabMetrics.METRIC_SOURCE.TAB_OVERFLOW_MENU;
         default:
@@ -693,9 +691,7 @@ document.addEventListener(
           gBrowser.createTooltip(event);
           break;
         case "dynamic-shortcut-tooltip":
-          if (!DynamicShortcutTooltip.updateText(event.target)) {
-            event.preventDefault();
-          }
+          DynamicShortcutTooltip.updateText(event.target);
           break;
         case "SyncedTabsOpenSelectedInContainerTabMenu":
           createUserContextMenu(event, {

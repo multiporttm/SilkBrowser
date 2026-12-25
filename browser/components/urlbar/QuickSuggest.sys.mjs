@@ -2,7 +2,6 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
@@ -27,12 +26,12 @@ const SETTINGS_UI = Object.freeze({
   OFFLINE_ONLY: 2,
 });
 
-// Privacy Notification publish dates (ms since epoch), per region/rollout as
-// appropriate. "TOU" here means Terms of Use.
-const SUGGEST_TOU_TIMESTAMP = Object.freeze({
-  US: 1765800000000, // 2025-12-15 12:00:00 PM UTC
-  EU_164: 1797249600000, // 2026-12-14 12:00:00 PM UTC
-});
+// Timestamp in ms since epoch of the Firefox Terms of Use (ToU) pertaining to
+// Suggest. Keep this value in sync with Nimbus targeting in `constants.py` in
+// the `experimenter` repo.
+//
+// Privacy Notification Published date of 12:00 PM UTC on Dec 15, 2025
+const SUGGEST_TOU_TIMESTAMP = 1765800000000;
 
 const EN_LOCALES = ["en-CA", "en-GB", "en-US", "en-ZA"];
 
@@ -40,17 +39,14 @@ const EN_LOCALES = ["en-CA", "en-GB", "en-US", "en-ZA"];
  * @typedef {[?string[], boolean|number|Function]} RegionLocaleDefault
  *   A tuple. The first element is either null or an array of locales, e.g.,
  *   `["en-US", "en-CA"]`. The second element is either the value of the pref or
- *   a function that should return the value; the function will be passed the
- *   app's locale. If the first element is null, the pref will be set for all
- *   locales; otherwise it will be set only for the listed locales.
+ *   a function that should return the value. If the first element is null, the
+ *   pref will be set for all locales; otherwise it will be set only for the
+ *   listed locales.
  */
 
 /**
  * Boolean-valued `RegionLocaleDefault` records for EU expansion regions in 157
  * (bug 2066294). Defined in one place here so they don't need to be repeated.
- *
- * `PL` was removed from this list in 164 and added individually to
- * `SUGGEST_PREFS` due to the EU expansion in 164.
  *
  * @type {Record<string, RegionLocaleDefault>}
  */
@@ -67,6 +63,7 @@ const REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN = {
   LU: [null, true],
   NL: [null, true],
   NO: [null, true],
+  PL: [null, true],
   PT: [null, true],
   SE: [null, true],
   SK: [null, true],
@@ -115,7 +112,6 @@ const SUGGEST_PREFS = Object.freeze({
 
       // EU expansion in 157 (bug 2066294)
       ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
 
       // CA expansion in 162 (bug 2090434)
       CA: [null, true],
@@ -123,39 +119,20 @@ const SUGGEST_PREFS = Object.freeze({
   },
   "quicksuggest.online.available": {
     defaultValues: {
-      US: [EN_LOCALES, onlineAvailableUs],
-
-      // EU expansion in 164 (bug 2096756)
-      DE: [["de"], onlineAvailableEu164],
-      GB: [EN_LOCALES, onlineAvailableEu164],
-      PL: [["pl"], onlineAvailableEu164],
+      US: [EN_LOCALES, shouldOnlineBeAvailable],
     },
   },
   "quicksuggest.settingsUi": {
     defaultValues: {
       // US, GB, and EU 3 (DE, FR, IT)
-      DE: [
-        ["de"],
-        () => {
-          return onlineAvailableEu164()
-            ? SETTINGS_UI.FULL
-            : SETTINGS_UI.OFFLINE_ONLY;
-        },
-      ],
+      DE: [["de"], SETTINGS_UI.OFFLINE_ONLY],
       FR: [["fr"], SETTINGS_UI.OFFLINE_ONLY],
-      GB: [
-        EN_LOCALES,
-        () => {
-          return onlineAvailableEu164()
-            ? SETTINGS_UI.FULL
-            : SETTINGS_UI.OFFLINE_ONLY;
-        },
-      ],
+      GB: [EN_LOCALES, SETTINGS_UI.OFFLINE_ONLY],
       IT: [["it"], SETTINGS_UI.OFFLINE_ONLY],
       US: [
         EN_LOCALES,
         () => {
-          return onlineAvailableUs()
+          return shouldOnlineBeAvailable()
             ? SETTINGS_UI.FULL
             : SETTINGS_UI.OFFLINE_ONLY;
         },
@@ -173,16 +150,6 @@ const SUGGEST_PREFS = Object.freeze({
 
       // CA expansion in 162 (bug 2090434)
       CA: [null, SETTINGS_UI.OFFLINE_ONLY],
-
-      // EU expansion in 164 (bug 2096756) not handled above
-      PL: [
-        null,
-        locale => {
-          return locale == "pl" && onlineAvailableEu164()
-            ? SETTINGS_UI.FULL
-            : SETTINGS_UI.OFFLINE_ONLY;
-        },
-      ],
     },
   },
   "suggest.quicksuggest.all": {
@@ -196,7 +163,6 @@ const SUGGEST_PREFS = Object.freeze({
 
       // EU expansion in 157 (bug 2066294)
       ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
 
       // CA expansion in 162 (bug 2090434)
       CA: [null, true],
@@ -214,7 +180,6 @@ const SUGGEST_PREFS = Object.freeze({
 
       // EU expansion in 157 (bug 2066294)
       ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
 
       // CA expansion in 162 (bug 2090434)
       CA: [EN_LOCALES, true],
@@ -240,7 +205,6 @@ const SUGGEST_PREFS = Object.freeze({
 
       // EU expansion in 157 (bug 2066294)
       ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
 
       // CA expansion in 162 (bug 2090434)
       CA: [EN_LOCALES, true],
@@ -248,12 +212,7 @@ const SUGGEST_PREFS = Object.freeze({
   },
   "flightStatus.featureGate": {
     defaultValues: {
-      US: [EN_LOCALES, onlineAvailableUs],
-
-      // EU expansion in 164 (bug 2096756)
-      DE: [["de"], onlineAvailableEu164],
-      GB: [EN_LOCALES, onlineAvailableEu164],
-      PL: [["pl"], onlineAvailableEu164],
+      US: [EN_LOCALES, shouldOnlineBeAvailable],
     },
   },
   "importantDates.featureGate": {
@@ -267,12 +226,7 @@ const SUGGEST_PREFS = Object.freeze({
   },
   "market.featureGate": {
     defaultValues: {
-      US: [EN_LOCALES, onlineAvailableUs],
-
-      // EU expansion in 164 (bug 2096756)
-      DE: [["de"], onlineAvailableEu164],
-      GB: [EN_LOCALES, onlineAvailableEu164],
-      PL: [["pl"], onlineAvailableEu164],
+      US: [EN_LOCALES, shouldOnlineBeAvailable],
     },
   },
   "mdn.featureGate": {
@@ -282,18 +236,12 @@ const SUGGEST_PREFS = Object.freeze({
   },
   "sports.featureGate": {
     defaultValues: {
-      US: [EN_LOCALES, onlineAvailableUs],
-
-      // EU expansion in 164 (bug 2096756)
-      DE: [["de"], onlineAvailableEu164],
-      GB: [EN_LOCALES, onlineAvailableEu164],
-      PL: [["pl"], onlineAvailableEu164],
+      US: [EN_LOCALES, shouldOnlineBeAvailable],
     },
   },
   "temporal.featureGate": {
     defaultValues: {
-      CA: [EN_LOCALES, AppConstants.NIGHTLY_BUILD],
-      US: [EN_LOCALES, AppConstants.NIGHTLY_BUILD],
+      US: [EN_LOCALES, false],
     },
   },
   "weather.featureGate": {
@@ -316,7 +264,6 @@ const SUGGEST_PREFS = Object.freeze({
 
       // EU expansion in 157 (bug 2066294)
       ...REGION_LOCALE_DEFAULTS_EU_157_BOOLEAN,
-      PL: [null, true],
 
       // CA expansion in 162 (bug 2090434)
       CA: [null, true],
@@ -415,9 +362,9 @@ class _QuickSuggest {
   }
 
   /**
-   * @returns {object}
-   *   Privacy Notification publish date timestamps (ms since epoch), per region
-   *   or rollout as appropriate. "TOU" here means Terms of Use.
+   * @returns {number}
+   *   The Firefox Terms of Use (ToU) timestamp in ms since epoch pertaining to
+   *   Suggest.
    */
   get SUGGEST_TOU_TIMESTAMP() {
     return SUGGEST_TOU_TIMESTAMP;
@@ -811,7 +758,7 @@ class _QuickSuggest {
             let [enablingLocales, prefValue] = defaultValues[region];
             if (!enablingLocales || enablingLocales.includes(locale)) {
               if (typeof prefValue == "function") {
-                prefValue = prefValue(locale);
+                prefValue = prefValue();
               }
               return [prefName, prefValue];
             }
@@ -1044,7 +991,7 @@ class _QuickSuggest {
       this.#intendedDefaultPrefs = testOverrides.defaultPrefs;
     } else {
       let region = testOverrides?.region ?? lazy.Region.home;
-      let locale = testOverrides?.locale ?? Services.locale.appLocale;
+      let locale = testOverrides?.locale ?? Services.locale.appLocaleAsBCP47;
       this.#intendedDefaultPrefs = this.intendedDefaultPrefs(region, locale);
     }
 
@@ -1257,7 +1204,7 @@ class _QuickSuggest {
     //    checked the user branch and has since been fixed.
     if (
       ["DE", "FR", "IT"].includes(lazy.Region.home) &&
-      EN_LOCALES.includes(Services.locale.appLocale)
+      EN_LOCALES.includes(Services.locale.appLocaleAsBCP47)
     ) {
       userBranch.clearUserPref("suggest.quicksuggest.sponsored");
     }
@@ -1358,27 +1305,27 @@ class _QuickSuggest {
 }
 
 /**
+ * Returns whether the user has accepted the Firefox Terms of Use (ToU)
+ * pertaining to Suggest.
+ *
+ * @returns {boolean}
+ *   Whether the user accepted the ToU.
+ */
+function userAcceptedSuggestToU() {
+  let date = lazy.TelemetryReportingPolicy.termsOfUseAcceptedDate;
+  return !!date && SUGGEST_TOU_TIMESTAMP <= date.getTime();
+}
+
+/**
  * Returns whether online Suggest should be available to the user *excluding
  * consideration of the user's region and locale*.
  *
- * @param {number} touTimestamp
- *   The Privacy Notification ("terms of use" or "ToU") publish date appropriate
- *   for the region/rollout.
  * @returns {boolean}
  *   Whether online Suggest should be available, excluding region and locale
  *   checks.
  */
-function shouldOnlineBeAvailable(touTimestamp) {
-  let date = lazy.TelemetryReportingPolicy.termsOfUseAcceptedDate;
-  return !!date && touTimestamp <= date.getTime();
-}
-
-function onlineAvailableUs() {
-  return shouldOnlineBeAvailable(SUGGEST_TOU_TIMESTAMP.US);
-}
-
-function onlineAvailableEu164() {
-  return shouldOnlineBeAvailable(SUGGEST_TOU_TIMESTAMP.EU_164);
+function shouldOnlineBeAvailable() {
+  return userAcceptedSuggestToU();
 }
 
 /**

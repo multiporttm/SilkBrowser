@@ -12,10 +12,6 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifdef MOZ_TSAN
-#  include <sanitizer/linux_syscall_hooks.h>
-#endif
-
 namespace mozilla {
 
 // TODO: Maybe share some of this with ConditionVariable_posix?
@@ -47,23 +43,6 @@ static void AddDurationToTimeSpec(struct timespec* ts,
   ts->tv_sec = sec.value();
 }
 
-static inline long FutexSyscall(std::atomic<uint32_t>* aAddr, int aOp,
-                                uint32_t aVal,
-                                const struct timespec* aTimeout = nullptr,
-                                void* aAddr2 = nullptr, uint32_t aVal3 = 0) {
-#ifdef MOZ_TSAN
-  // Tell TSan we may block, so that it delivers signals (e.g. the profiler's
-  // SIGPROF) synchronously instead of deferring them until the next
-  // intercepted call.
-  __sanitizer_syscall_pre_futex(aAddr, aOp, aVal, aTimeout, aAddr2, aVal3);
-#endif
-  long r = syscall(SYS_futex, aAddr, aOp, aVal, aTimeout, aAddr2, aVal3);
-#ifdef MOZ_TSAN
-  __sanitizer_syscall_post_futex(r, aAddr, aOp, aVal, aTimeout, aAddr2, aVal3);
-#endif
-  return r;
-}
-
 template <>
 bool Futex::wait(uint32_t aExpected, const TimeDuration* aTimeout) {
   struct timespec ts;
@@ -81,8 +60,10 @@ bool Futex::wait(uint32_t aExpected, const TimeDuration* aTimeout) {
       return true;
     }
 
-    long r = FutexSyscall(&mValue, FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG,
-                          aExpected, tsp, nullptr, /* All bits */ ~0u);
+    int r = syscall(SYS_futex, &mValue, FUTEX_WAIT_BITSET | FUTEX_PRIVATE_FLAG,
+                    aExpected, tsp,
+                    /* unused for WAIT_BITSET */ nullptr,
+                    /* All bits */ ~0u);
     if (r >= 0) {
       return true;
     }
@@ -100,13 +81,13 @@ bool Futex::wait(uint32_t aExpected, const TimeDuration* aTimeout) {
 }
 
 template <>
-bool Futex::wake() {
-  return FutexSyscall(&mValue, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, 1) > 0;
+void Futex::wake() {
+  syscall(SYS_futex, &mValue, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, 1);
 }
 
 template <>
 void Futex::wakeAll() {
-  FutexSyscall(&mValue, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, INT32_MAX);
+  syscall(SYS_futex, &mValue, FUTEX_WAKE | FUTEX_PRIVATE_FLAG, INT32_MAX);
 }
 
 template struct FutexImpl<uint32_t>;

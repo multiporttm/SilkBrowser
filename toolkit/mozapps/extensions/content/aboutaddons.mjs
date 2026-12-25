@@ -44,34 +44,14 @@ XPCOMUtils.defineLazyPreferenceGetter(
   false
 );
 
-const SECTION_HEADING_L10N_IDS = {
-  extension: {
-    enabled: "extension-enabled-heading",
-    disabled: "extension-disabled-heading",
-  },
-  theme: {
-    enabled: "theme-enabled-heading2",
-    disabled: "theme-disabled-heading3",
-  },
-  plugin: {
-    enabled: "plugin-enabled-heading",
-    disabled: "plugin-disabled-heading",
-  },
-  dictionary: {
-    enabled: "dictionary-enabled-heading",
-    disabled: "dictionary-disabled-heading",
-  },
-  locale: {
-    enabled: "locale-enabled-heading",
-    disabled: "locale-disabled-heading",
-  },
-  sitepermission: {
-    enabled: "sitepermission-enabled-heading",
-    disabled: "sitepermission-disabled-heading",
-  },
-  // The mlmodel list view renders no section headings.
-  mlmodel: null,
+const L10N_ID_MAPPING = {
+  "theme-disabled-heading": "theme-disabled-heading3",
+  "theme-enabled-heading": "theme-enabled-heading2",
 };
+
+function getL10nIdMapping(id) {
+  return L10N_ID_MAPPING[id] || id;
+}
 
 // Define views
 gViewController.defineView("list", async type => {
@@ -85,7 +65,7 @@ gViewController.defineView("list", async type => {
 
   let sections = [
     {
-      headingId: SECTION_HEADING_L10N_IDS[type]?.enabled,
+      headingId: getL10nIdMapping(`${type}-enabled-heading`),
       sectionClass: `${type}-enabled-section`,
       filterFn: addon =>
         !addon.hidden && addon.isActive && !isPending(addon, "uninstall"),
@@ -96,7 +76,7 @@ gViewController.defineView("list", async type => {
     !addon.hidden && !addon.isActive && !isPending(addon, "uninstall");
 
   sections.push({
-    headingId: SECTION_HEADING_L10N_IDS[type]?.disabled,
+    headingId: getL10nIdMapping(`${type}-disabled-heading`),
     sectionClass: `${type}-disabled-section`,
     filterFn: disabledAddonsFilterFn,
     accordion: {
@@ -249,6 +229,7 @@ gViewController.defineView("shortcuts", async extensionId => {
 window.loadView = loadView;
 window.gViewController = gViewController;
 window.openAbuseReport = openAbuseReport;
+window.getL10nIdMapping = getL10nIdMapping;
 window.checkForUpdates = checkForUpdates;
 
 /**

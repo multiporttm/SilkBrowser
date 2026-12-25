@@ -40,7 +40,8 @@ namespace mozilla {
 namespace net {
 
 struct HTMLDNSPrefetchArgs {
-  nsCString hostname;
+  nsString hostname;
+  bool isHttps;
   OriginAttributes originAttributes;
   DNSFlags flags;
 };
@@ -95,10 +96,10 @@ parent:
                            [NoTaint="Bug 2089486"] nullable nsIPrincipal principal,
                            OriginAttributes? originAttributes,
                            bool anonymous);
-  async HTMLDNSPrefetch(nsCString hostname, OriginAttributes originAttributes,
-                        DNSFlags flags);
+  async HTMLDNSPrefetch(nsString hostname, bool isHttps,
+                        OriginAttributes originAttributes, DNSFlags flags);
   async HTMLDNSPrefetchBatch(HTMLDNSPrefetchArgs[] prefetches);
-  async CancelHTMLDNSPrefetch(nsCString hostname,
+  async CancelHTMLDNSPrefetch(nsString hostname, bool isHttps,
                               OriginAttributes originAttributes,
                               DNSFlags flags, nsresult reason);
 
@@ -153,11 +154,6 @@ parent:
    * New Tab wallpaper remote resource loading
    */
   async GetMozNewTabWallpaperStream(nullable nsIURI uri, LoadInfoArgs loadInfo) returns (RemoteStreamInfo? info);
-
-  /**
-   * ai: remote resource loading
-   */
-  async GetAIStream(nullable nsIURI uri, LoadInfoArgs loadInfo) returns (RemoteStreamInfo? info);
 
 #ifdef MOZ_THUNDERBIRD
   async GetMailMessageStream(nullable nsIURI uri, LoadInfoArgs loadInfo) returns (RemoteStreamInfo? info);

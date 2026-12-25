@@ -243,7 +243,6 @@ export var SearchUtils = {
     contextmenu: "context",
     text_selection: "context",
     newtab_searchbar: "newtab",
-    private_newtab_searchbar: "newtab",
     about_home: "newtab",
     about_newtab: "newtab",
     urlbar_handoff: "urlbar",
@@ -503,7 +502,7 @@ export var SearchUtils = {
     engines,
     appDefaultEngine,
     appPrivateDefaultEngine,
-    locale = Services.locale.appLocale,
+    locale = Services.locale.appLocaleAsBCP47,
   }) {
     /** @type {T[]} */
     const sortedEngines = [];

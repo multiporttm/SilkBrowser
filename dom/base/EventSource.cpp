@@ -41,6 +41,7 @@
 #include "nsIPromptFactory.h"
 #include "nsIScriptError.h"
 #include "nsIScriptObjectPrincipal.h"
+#include "nsIStringBundle.h"
 #include "nsIThreadRetargetableRequest.h"
 #include "nsIThreadRetargetableStreamListener.h"
 #include "nsIWindowWatcher.h"
@@ -131,8 +132,8 @@ class EventSourceImpl final : public nsIChannelEventSink,
   nsresult Thaw();
   nsresult Freeze();
 
-  nsresult PrintErrorOnConsole(const nsACString& aL10nId,
-                               const nsACString& aURL);
+  nsresult PrintErrorOnConsole(const char* aBundleURI, const char* aError,
+                               const nsTArray<nsString>& aFormatStrings);
   nsresult ConsoleError();
 
   static nsresult StreamReaderFunc(nsIInputStream* aInputStream, void* aClosure,
@@ -1280,11 +1281,20 @@ nsresult EventSourceImpl::SetReconnectionTimeout() {
   return NS_OK;
 }
 
-nsresult EventSourceImpl::PrintErrorOnConsole(const nsACString& aL10nId,
-                                              const nsACString& aURL) {
+nsresult EventSourceImpl::PrintErrorOnConsole(
+    const char* aBundleURI, const char* aError,
+    const nsTArray<nsString>& aFormatStrings) {
   AssertIsOnMainThread();
   MOZ_ASSERT(!mIsShutDown);
-  nsresult rv;
+  nsCOMPtr<nsIStringBundleService> bundleService =
+      mozilla::components::StringBundle::Service();
+  NS_ENSURE_STATE(bundleService);
+
+  nsCOMPtr<nsIStringBundle> strBundle;
+  nsresult rv =
+      bundleService->CreateBundle(aBundleURI, getter_AddRefs(strBundle));
+  NS_ENSURE_SUCCESS(rv, rv);
+
   nsCOMPtr<nsIConsoleService> console(
       do_GetService(NS_CONSOLESERVICE_CONTRACTID, &rv));
   NS_ENSURE_SUCCESS(rv, rv);
@@ -1293,10 +1303,13 @@ nsresult EventSourceImpl::PrintErrorOnConsole(const nsACString& aL10nId,
       do_CreateInstance(NS_SCRIPTERROR_CONTRACTID, &rv));
   NS_ENSURE_SUCCESS(rv, rv);
 
+  // Localize the error message
   nsAutoString message;
-  AutoTArray<intl::FluentArg, 1> args = {intl::FluentArg("url"_ns, aURL)};
-  rv = nsContentUtils::FormatFluentString(FluentResourceFile::DOM, aL10nId,
-                                          args, message);
+  if (!aFormatStrings.IsEmpty()) {
+    rv = strBundle->FormatStringFromName(aError, aFormatStrings, message);
+  } else {
+    rv = strBundle->GetStringFromName(aError, message);
+  }
   NS_ENSURE_SUCCESS(rv, rv);
 
   rv = errObj->InitWithWindowID(
@@ -1319,10 +1332,15 @@ nsresult EventSourceImpl::ConsoleError() {
   nsresult rv = mSrc->GetSpec(targetSpec);
   NS_ENSURE_SUCCESS(rv, rv);
 
+  AutoTArray<nsString, 1> formatStrings;
+  CopyUTF8toUTF16(targetSpec, *formatStrings.AppendElement());
+
   if (ReadyState() == CONNECTING) {
-    rv = PrintErrorOnConsole("dom-connection-failure"_ns, targetSpec);
+    rv = PrintErrorOnConsole("chrome://global/locale/appstrings.properties",
+                             "connectionFailure", formatStrings);
   } else {
-    rv = PrintErrorOnConsole("dom-connection-interrupted"_ns, targetSpec);
+    rv = PrintErrorOnConsole("chrome://global/locale/appstrings.properties",
+                             "netInterrupt", formatStrings);
   }
   NS_ENSURE_SUCCESS(rv, rv);
 

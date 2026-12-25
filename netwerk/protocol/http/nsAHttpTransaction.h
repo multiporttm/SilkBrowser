@@ -59,9 +59,7 @@ class nsAHttpTransaction : public nsSupportsWeakReference {
   NS_INLINE_DECL_STATIC_IID(NS_AHTTPTRANSACTION_IID)
 
   // called by the connection when it takes ownership of the transaction.
-  // aCaller names the calling function, for diagnostics (bug 2104120).
-  virtual void SetConnection(nsAHttpConnection*,
-                             const char* aCaller = __builtin_FUNCTION()) = 0;
+  virtual void SetConnection(nsAHttpConnection*) = 0;
 
   // called by the connection after a successfull activation of this transaction
   // in other words, tells the transaction it transitioned to the "active"
@@ -272,8 +270,7 @@ class nsAHttpTransaction : public nsSupportsWeakReference {
 };
 
 #define NS_DECL_NSAHTTPTRANSACTION                                             \
-  void SetConnection(nsAHttpConnection*,                                       \
-                     const char* aCaller = __builtin_FUNCTION()) override;     \
+  void SetConnection(nsAHttpConnection*) override;                             \
   nsAHttpConnection* Connection() override;                                    \
   void GetSecurityCallbacks(nsIInterfaceRequestor**) override;                 \
   void OnTransportStatus(nsITransport* transport, nsresult status,             \

@@ -14,7 +14,6 @@ from taskgraph.optimize.strategies import IndexSearch
 from taskgraph.util.parameterization import resolve_timestamps
 
 from gecko_taskgraph.optimize.mozlint import SkipUnlessMozlint
-from gecko_taskgraph.util.workertypes import HARDWARE_PROVISIONERS
 
 logger = logging.getLogger(__name__)
 
@@ -115,4 +114,6 @@ class SkipConstrained(OptimizationStrategy):
     """
 
     def should_remove_task(self, task, params, _):
-        return task.task["provisionerId"] in HARDWARE_PROVISIONERS
+        if task.task["provisionerId"] == "releng-hardware":
+            return True
+        return False

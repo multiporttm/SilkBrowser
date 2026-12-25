@@ -3,9 +3,9 @@ name: perf-regression-triage
 description: >
   Handle a Perfherder performance regression bug end to end: read the alert bug, confirm
   whether the regression is real, find the cause, and iterate to a fix. Use when the user
-  has a Perfherder/browsertime regression bug filed in Testing::Performance, needs to
-  establish whether an alert summary is a real regression, is interpreting a PerfCompare
-  baseRev/newRev comparison, or asks what
+  has a Perfherder/browsertime regression bug (the "N% <test> ... regression on <date>"
+  bugs filed in Testing::Performance), needs to establish whether an alert summary is a
+  real regression, is interpreting a PerfCompare baseRev/newRev comparison, or asks what
   to do about a patch of theirs that regressed a benchmark.
   Not for simply running perf tests or pushing them to try — including running an alert
   summary's tests with `mach try perf --alert` (use perftest) — nor for choosing or
@@ -43,7 +43,9 @@ no data in it.
   data, `--repo autoland` to inspect the culprit push, and `--watch --notify` to wait on a
   running try push instead of polling it.
 - **Before/After profiles** — `profiler-cli`, driven through the **profiler-analysis**
-  skill. If it is not installed, follow that skill's instructions for installing it.
+  skill. If it is not installed, run `./mach bootstrap`, then restart the agent from a new
+  terminal, since the current shell's PATH won't include the directory bootstrap installs
+  it to.
 
 `profiler-analysis` owns the profiler-cli protocol (run `profiler-cli guide` first, stop
 the daemon when done). Hand profiles to that skill instead of reimplementing it here.
@@ -101,8 +103,8 @@ your patch sits on, pushing both sides for you:
 ```
 
 Read `references/confirm.md` before running it — it covers getting the local repo onto the
-right base revision, how many retriggers are needed, when to use `--artifact` instead of
-`--no-artifact`, and how to read the result. The example above is for a compiled patch.
+right base revision, how many retriggers are actually needed, why `--no-artifact` is in
+that command, the pgo/shippable trap, and how to read the result.
 
 **Never push to try without explicit approval from the user.** Show the exact command, say
 roughly what it will cost in CI, and wait.
@@ -136,28 +138,6 @@ and only re-run the full alert set for the final confirmation.
 Read `references/close-out.md` for the possible resolutions, the bug fields to set, who to
 talk to when the right answer is "this regression is acceptable", and how to pass feedback
 on this skill back to the people who maintain it.
-
-## When a local run fails because of the harness
-
-A local repro or iteration run can fail for reasons unrelated to the regression.
-Use your own judgement to decide whether the harness or the Firefox build under
-test is at fault; do not decide from where the traceback ends. A traceback in
-harness code (`testing/raptor/`, `testing/talos/`, `python/mozperftest/`,
-`testing/awsy/`, `testing/mozharness/`, `tools/tryselect/selectors/perf.py`) is
-often the harness reacting to a Firefox crash, hang or missing result, and that
-can be evidence about the regression. Follow the checks in the **perftest**
-skill's "When a local run fails because of the harness" section, and tell the
-user which way you decided and why. Only a real harness bug, such as a
-documented flag like `--alert-exact` that crashes or is ignored, is not
-evidence about the regression.
-
-Tell the user plainly that it should be filed, even if a workaround gets the run
-going. Give the failing command, the error, and the harness file the traceback
-points at, then offer to draft the bug with the **bug-filing** skill. Pick the
-component from the list in the **perftest** skill's "When a local run fails
-because of the harness" section. Keep it separate from the regression bug: do
-not comment about it there. Do not file it, or patch the harness, unless the
-user asks.
 
 ## Cost discipline
 

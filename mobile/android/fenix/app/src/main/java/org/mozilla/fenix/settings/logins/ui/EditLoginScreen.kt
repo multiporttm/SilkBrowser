@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -33,15 +33,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.map
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.text.Text
-import mozilla.components.compose.base.textfield.SecureTextField
 import mozilla.components.compose.base.textfield.TextField
-import mozilla.components.compose.base.textfield.rememberSyncedTextFieldState
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.ui.icons.R as iconsR
@@ -68,14 +68,15 @@ internal fun EditLoginScreen(store: LoginsStore) {
         ) {
             Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
             EditLoginUrl(url = editState.login.url)
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+            Spacer(modifier = Modifier.height(8.dp))
             EditLoginUsername(store = store, user = editState.login.username)
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+            Spacer(modifier = Modifier.height(8.dp))
             EditLoginPassword(store = store, pass = editState.login.password)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EditLoginTopBar(store: LoginsStore, loginItem: LoginItem) {
     val state by remember {
@@ -210,10 +211,6 @@ private fun EditLoginPassword(store: LoginsStore, pass: String) {
         .collectAsState(initial = store.state.loginsEditLoginState)
     val isPasswordVisible = editState?.isPasswordVisible ?: true
     val password = editState?.newPassword ?: pass
-    val passwordState =
-        rememberSyncedTextFieldState(value = password) { newPassword ->
-            store.dispatch(EditLoginAction.PasswordChanged(newPassword))
-        }
 
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -221,8 +218,11 @@ private fun EditLoginPassword(store: LoginsStore, pass: String) {
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        SecureTextField(
-            state = passwordState,
+        TextField(
+            value = password,
+            onValueChange = { newPassword ->
+                store.dispatch(EditLoginAction.PasswordChanged(newPassword))
+            },
             placeholder = "",
             errorText = stringResource(R.string.saved_login_password_required_2),
             isError = password.isBlank(),
@@ -256,11 +256,11 @@ private fun EditLoginPassword(store: LoginsStore, pass: String) {
                     }
                 }
             },
-            textObfuscationMode =
+            visualTransformation =
                 if (isPasswordVisible) {
-                    TextObfuscationMode.Visible
+                    VisualTransformation.None
                 } else {
-                    TextObfuscationMode.System
+                    PasswordVisualTransformation()
                 },
         )
     }

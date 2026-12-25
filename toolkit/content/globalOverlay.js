@@ -19,11 +19,9 @@ function closeWindow(aClose, aPromptFunction, aSource) {
       }
     }
 
-    // Closing the last window quits, and the quit-application-requested topic
-    // will fire from nsIAppStartup without our needing to ask. Record where the
-    // attempt came from so BrowserGlue can still see it.
-    if (windowCount == 1) {
-      registerQuitSource(aSource);
+    // If we're down to the last window and someone tries to shut down, check to make sure we can!
+    if (windowCount == 1 && !canQuitApplication("lastwindow", aSource)) {
+      return false;
     }
     if (
       windowCount != 1 &&
@@ -44,20 +42,26 @@ function closeWindow(aClose, aPromptFunction, aSource) {
   return true;
 }
 
-function registerQuitSource(aSource) {
+function canQuitApplication(aData, aSource) {
   const kCID = "@mozilla.org/browser/browserglue;1";
-  if (kCID in Cc) {
+  if (kCID in Cc && !(aData || "").includes("restart")) {
     let BrowserGlue = Cc[kCID].getService(Ci.nsISupports).wrappedJSObject;
     BrowserGlue._registerQuitSource(aSource);
   }
-}
-
-function canQuitApplication(aData = "", aSource) {
-  if (aData != "restart") {
-    registerQuitSource(aSource);
-  }
   try {
-    return Services.startup.canQuit(aData);
+    var cancelQuit = Cc["@mozilla.org/supports-PRBool;1"].createInstance(
+      Ci.nsISupportsPRBool
+    );
+    Services.obs.notifyObservers(
+      cancelQuit,
+      "quit-application-requested",
+      aData || null
+    );
+
+    // Something aborted the quit process.
+    if (cancelQuit.data) {
+      return false;
+    }
   } catch (ex) {}
   return true;
 }

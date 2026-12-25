@@ -19,9 +19,7 @@
 #include "js/ProfilingFrameIterator.h"    // CallStackFrameInfo
 #include "js/TypeDecls.h"                 // jsbytecode
 #include "js/Vector.h"                    // Vector
-#include "threading/Mutex.h"              // Mutex
 #include "vm/BytecodeLocation.h"          // BytecodeLocation
-#include "vm/MutexIDs.h"                  // mutexid
 #include "vm/SharedStencil.h"             // SharedImmutableScriptData
 
 class JSTracer;
@@ -575,24 +573,9 @@ class JitcodeGlobalTable {
   // taken before the new code existed still resolve to them.
   Vector<JitcodeGlobalEntry*, 0, SystemAllocPolicy> displacedEntries_;
 
-  // Protects entries_, tree_, displacedEntries_ and the entries they hold
-  // while ProfiledFrameRange uses them. Sweeping can free a ScriptSource, so
-  // this must be ordered below SharedImmutableStringsCache.
-  Mutex mutex_ MOZ_UNANNOTATED;
-
-  // Held for every mutation. Suppressing sampling excludes lookupForSampler,
-  // which doesn't take the lock because the Gecko profiler never samples while
-  // gathering a profile.
-  class AutoLockAndSuppressSampling;
-
  public:
   JitcodeGlobalTable()
-      : alloc_(LIFO_CHUNK_SIZE, js::BackgroundMallocArena),
-        tree_(&alloc_),
-        mutex_(mutexid::JitcodeGlobalTable) {}
-
-  void lock() { mutex_.lock(); }
-  void unlock() { mutex_.unlock(); }
+      : alloc_(LIFO_CHUNK_SIZE, js::BackgroundMallocArena), tree_(&alloc_) {}
 
   bool empty() const {
     MOZ_ASSERT(entries_.empty() == tree_.empty());
@@ -608,8 +591,7 @@ class JitcodeGlobalTable {
   // |samplePosInBuffer| was taken. This can be an entry that is no longer in
   // the AVL tree. The same entry is returned for all sample positions up to
   // and including *lastSamplePos. *lastSamplePos is UINT64_MAX if the returned
-  // entry is the one in the AVL tree, or if no entry was found. The lock must
-  // be held for as long as the returned entry is used.
+  // entry is the one in the AVL tree, or if no entry was found.
   JitcodeGlobalEntry* lookupForSamplePosition(void* ptr,
                                               uint64_t samplePosInBuffer,
                                               uint64_t* lastSamplePos);

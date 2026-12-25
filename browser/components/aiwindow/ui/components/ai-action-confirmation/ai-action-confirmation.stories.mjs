@@ -4,7 +4,6 @@
 
 import { html } from "chrome://global/content/vendor/lit.all.mjs";
 import "chrome://browser/content/aiwindow/components/ai-action-confirmation.mjs";
-import "chrome://browser/content/aiwindow/components/ai-action-confirmation-tab-row.mjs";
 
 export default {
   title: "Domain-specific UI Widgets/AI Window/AI Action Confirmation",
@@ -26,7 +25,7 @@ smart-window-closed-and-restored-label = Closed and restored tabs
     labelL10nArgs: { control: "object" },
     canUndo: { control: "boolean" },
     isExpanded: { control: "boolean" },
-    items: { control: "object" },
+    tabs: { control: "object" },
   },
 };
 
@@ -40,22 +39,15 @@ const Template = ({
   labelL10nArgs,
   canUndo,
   isExpanded,
-  items,
+  tabs,
 }) => html`
-  <div
-    style="max-width: 320px;
-           --ai-action-confirmation-icon-image: url('chrome://browser/skin/closed-tabs.svg');"
-  >
+  <div style="max-width: 320px;">
     <ai-action-confirmation
       .labelL10nId=${labelL10nId}
       .labelL10nArgs=${labelL10nArgs}
       .canUndo=${canUndo}
       .isExpanded=${isExpanded}
-      .items=${items}
-      .rowTemplate=${tab =>
-        html`<ai-action-confirmation-tab-row
-          .tab=${tab}
-        ></ai-action-confirmation-tab-row>`}
+      .tabs=${tabs}
     ></ai-action-confirmation>
   </div>
 `;
@@ -66,7 +58,7 @@ Collapsed.args = {
   labelL10nArgs: { count: 1 },
   canUndo: true,
   isExpanded: false,
-  items: [EXAMPLE_TABS[2]],
+  tabs: [EXAMPLE_TABS[2]],
 };
 
 export const Expanded = Template.bind({});
@@ -75,7 +67,7 @@ Expanded.args = {
   labelL10nArgs: { count: 3 },
   canUndo: true,
   isExpanded: true,
-  items: EXAMPLE_TABS.slice(0, 3),
+  tabs: EXAMPLE_TABS.slice(0, 3),
 };
 
 export const ExpandedOverflow = Template.bind({});
@@ -84,7 +76,7 @@ ExpandedOverflow.args = {
   labelL10nArgs: { count: EXAMPLE_TABS.length },
   canUndo: true,
   isExpanded: true,
-  items: EXAMPLE_TABS,
+  tabs: EXAMPLE_TABS,
 };
 
 export const AfterUndo = Template.bind({});
@@ -92,5 +84,5 @@ AfterUndo.args = {
   labelL10nId: "smart-window-closed-and-restored-label",
   canUndo: false,
   isExpanded: false,
-  items: EXAMPLE_TABS.slice(0, 3),
+  tabs: EXAMPLE_TABS.slice(0, 3),
 };

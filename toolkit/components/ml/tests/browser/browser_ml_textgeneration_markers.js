@@ -172,7 +172,9 @@ add_task(async function test_teardown_mid_generation_is_not_a_failure() {
 // The MLEngine path adds no markers of its own: what it contributes is the
 // feature name on the generator markers.
 add_task(async function test_engine_path_names_the_feature() {
-  const { cleanup } = await setup();
+  const { cleanup } = await setup({
+    prefs: [["browser.ml.llama.hwInference", true]],
+  });
 
   await ProfilerTestUtils.startProfiler({
     features: ["stackwalk", "js"],
@@ -212,7 +214,9 @@ add_task(async function test_engine_path_names_the_feature() {
 });
 
 add_task(async function test_abandoned_stream_is_marked_cancelled() {
-  const { cleanup } = await setup();
+  const { cleanup } = await setup({
+    prefs: [["browser.ml.llama.hwInference", true]],
+  });
 
   await ProfilerTestUtils.startProfiler({
     features: ["stackwalk", "js"],
@@ -224,6 +228,7 @@ add_task(async function test_abandoned_stream_is_marked_cancelled() {
       ...TINYSTORIES_ENGINE_OPTIONS,
       engineId: "cancelled-engine",
       featureId: "link-preview",
+      numContext: 8192,
     });
     for await (const chunk of engine.runWithGenerator({
       prompt: [{ role: "user", content: "Once upon a time" }],

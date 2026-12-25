@@ -75,9 +75,7 @@ class Picker {
    * level toolbar.
    */
   updateButton() {
-    this.pickerButton.description = this.getStr(
-      "accessibility-pick-button-tooltip"
-    );
+    this.pickerButton.description = this.getStr("accessibility.pick");
     this.pickerButton.className = "accessibility";
     this.pickerButton.disabled = !this.accessibilityProxy.enabled;
     if (!this.accessibilityProxy.enabled && this.isPicking) {

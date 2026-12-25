@@ -172,7 +172,7 @@ PerformanceTimingData::PerformanceTimingData(nsITimedChannel* aChannel,
     : CacheablePerformanceTimingData(aChannel, aHttpChannel),
       mZeroTime(0.0),
       mFetchStart(0.0),
-      mHasTransferredData(false) {
+      mTransferSize(0) {
   mZeroTime = aZeroTime;
 
   if (!StaticPrefs::dom_enable_performance()) {
@@ -242,7 +242,7 @@ PerformanceTimingData::PerformanceTimingData(nsITimedChannel* aChannel,
   if (aHttpChannel) {
     // NOTE: Other fields are set by SetCacheablePropertiesFromHttpChannel,
     // called inside CacheablePerformanceTimingData constructor.
-    SetHasTransferredDataFromHttpChannel(aHttpChannel);
+    SetTransferSizeFromHttpChannel(aHttpChannel);
     SetServedFromCacheFromHttpChannel(aHttpChannel);
   }
 
@@ -282,7 +282,7 @@ PerformanceTimingData::PerformanceTimingData(
       mAsyncOpen(aStartTime),
       mResponseEnd(aEndTime),
       mZeroTime(aZeroTime),
-      mHasTransferredData(false),
+      mTransferSize(kLocalCacheTransferSize),
       mServedFromCache(true),
       mRenderBlockingStatus(aRenderBlockingStatus) {
   if (!StaticPrefs::dom_enable_performance()) {
@@ -334,7 +334,7 @@ PerformanceTimingData::PerformanceTimingData(
       mWorkerResponseEnd(aIPCData.workerResponseEnd()),
       mZeroTime(aIPCData.zeroTime()),
       mFetchStart(aIPCData.fetchStart()),
-      mHasTransferredData(aIPCData.hasTransferredData()),
+      mTransferSize(aIPCData.transferSize()),
       mServedFromCache(aIPCData.servedFromCache()),
       mRenderBlockingStatus(aIPCData.renderBlocking()
                                 ? RenderBlockingStatusType::Blocking
@@ -359,7 +359,7 @@ IPCPerformanceTimingData PerformanceTimingData::ToIPC() {
       mSecureConnectionStart, mConnectEnd, mRequestStart, mResponseStart,
       mCacheReadStart, mResponseEnd, mCacheReadEnd, mWorkerStart,
       mWorkerRequestStart, mWorkerResponseEnd, mZeroTime, mFetchStart,
-      mEncodedBodySize, mHasTransferredData, mDecodedBodySize, mResponseStatus,
+      mEncodedBodySize, mTransferSize, mDecodedBodySize, mResponseStatus,
       mRedirectCount, renderBlocking, mContentType, mAllRedirectsSameOrigin,
       mAllRedirectsPassTAO, mSecureConnection, mBodyInfoAccessAllowed,
       mTimingAllowed, mInitialized, mServedFromCache);
@@ -398,15 +398,13 @@ void CacheablePerformanceTimingData::SetCacheablePropertiesFromHttpChannel(
 void PerformanceTimingData::SetPropertiesFromHttpChannel(
     nsIHttpChannel* aHttpChannel, nsITimedChannel* aChannel) {
   SetCacheablePropertiesFromHttpChannel(aHttpChannel, aChannel);
-  SetHasTransferredDataFromHttpChannel(aHttpChannel);
+  SetTransferSizeFromHttpChannel(aHttpChannel);
   SetServedFromCacheFromHttpChannel(aHttpChannel);
 }
 
-void PerformanceTimingData::SetHasTransferredDataFromHttpChannel(
+void PerformanceTimingData::SetTransferSizeFromHttpChannel(
     nsIHttpChannel* aHttpChannel) {
-  uint64_t transferSize = 0;
-  (void)aHttpChannel->GetTransferSize(&transferSize);
-  mHasTransferredData = transferSize != 0;
+  (void)aHttpChannel->GetTransferSize(&mTransferSize);
 }
 
 void PerformanceTimingData::SetServedFromCacheFromHttpChannel(

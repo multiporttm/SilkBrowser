@@ -19,7 +19,7 @@ from marionette_harness import (
 
 class TestTimeouts(WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestTimeouts, self).setUp()
 
         # Always use a new tab to ensure a clean state
         # and avoid leftover navigations.
@@ -30,7 +30,7 @@ class TestTimeouts(WindowManagerMixin, MarionetteTestCase):
         self.marionette.timeout.reset()
         self.close_all_tabs()
 
-        super().tearDown()
+        super(TestTimeouts, self).tearDown()
 
     def test_get_timeout_fraction(self):
         self.marionette.timeout.script = 0.5

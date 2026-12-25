@@ -23,7 +23,7 @@ from mozbuild.util import FileAvoidWrite
 SPEC_FILENAME = "nsis-stage.json"
 
 
-def nsis_stage(  # noqa: PLR0913
+def nsis_stage(
     config_dir: Path,
     installs: list[str],
     defines_in: str,
@@ -61,12 +61,11 @@ def nsis_stage(  # noqa: PLR0913
                 + [ab_cd, str(config_dir)]
             )
 
-        for ftl, nlf in single_files:
+        for properties, nlf in single_files:
             subprocess.check_call(
                 [sys.executable, ppl, "--preprocess-single-file", str(topsrcdir)]
                 + locale_args
-                + ([f"--ab-cd={ab_cd}"] if ab_cd else [])
-                + [str(config_dir), ftl, nlf]
+                + [str(config_dir), properties, nlf]
             )
 
         for src, dest in convert_utf8:
@@ -83,13 +82,17 @@ def nsis_stage(  # noqa: PLR0913
     return 0
 
 
-def stage_digest(config_dir: Path) -> str:
+def stage_digest(config_dir: Path, copied: set[str]) -> str:
     digest = hashlib.sha256()
     for path in sorted(config_dir.rglob("*")):
         if path.is_file():
             data = path.read_bytes()
             name = path.relative_to(config_dir).as_posix()
-            digest.update(f"{len(name)}:{name}:{len(data)}:".encode())
+            # makensis stores a copied file's mtime in the installer it builds.
+            # Generated files get a fresh mtime every pass, so including theirs
+            # would stop the stamp from converging.
+            mtime = path.stat().st_mtime_ns if name in copied else 0
+            digest.update(f"{len(name)}:{name}:{len(data)}:{mtime}:".encode())
             digest.update(data)
     return digest.hexdigest()
 
@@ -104,7 +107,7 @@ def write_spec(
         "preprocessor_args": preprocessor_args,
         "topsrcdir": str(args.topsrcdir) if args.topsrcdir else "",
         "preprocess_locale_script": args.preprocess_locale_script,
-        "repack_locale_args": args.repack_locale_args,
+        "locale_args": args.locale_args,
         "preprocess_locale": args.preprocess_locale,
         "single_files": args.single_files,
         "convert_utf8": [[src, Path(dest).name] for src, dest in args.convert_utf8],
@@ -126,8 +129,8 @@ def stage_repack(
         raise ValueError(f"{spec_path} does not record a repack l10n dir")
 
     locale_args = [f"--l10n-dir={real_locale_mergedir / repack_l10n_dir}"] + [
-        f"--l10n-dir={arg.removeprefix('--l10n-dir=')}"
-        for arg in spec["repack_locale_args"]
+        arg if arg.startswith("--l10n-dir=") else f"--l10n-dir={arg}"
+        for arg in spec["locale_args"]
     ]
     preprocessor_args = [
         f"-DAB_CD={ab_cd}" if arg.startswith("-DAB_CD=") else arg
@@ -211,7 +214,7 @@ def _parser() -> argparse.ArgumentParser:
         nargs=2,
         default=[],
         dest="single_files",
-        metavar=("FTL", "NLF"),
+        metavar=("PROPERTIES", "NLF"),
         help="Run preprocess-locale.py --preprocess-single-file. Repeatable.",
     )
     parser.add_argument(
@@ -236,15 +239,6 @@ def _parser() -> argparse.ArgumentParser:
         "strings, joined to the locale merge dir on repack. Required with "
         "--spec-out.",
     )
-    parser.add_argument(
-        "--repack-locale-arg",
-        action="append",
-        default=[],
-        dest="repack_locale_args",
-        help="--locale-arg token a repack reads after its own locale, in place "
-        "of the --locale-arg tokens of this stage. Repeatable, and required with "
-        "--spec-out.",
-    )
     return parser
 
 
@@ -257,8 +251,6 @@ def _stage(argv: list[str]) -> tuple[int, argparse.Namespace]:
         parser.error("--preprocess-locale-script is required for the locale steps")
     if args.spec_out and not args.repack_l10n_dir:
         parser.error("--repack-l10n-dir is required with --spec-out")
-    if args.spec_out and not args.repack_locale_args:
-        parser.error("--repack-locale-arg is required with --spec-out")
 
     preprocessor_args = []
     for defines in args.defines_strings:
@@ -288,20 +280,15 @@ def main(argv: list[str]) -> int:
     return _stage(argv)[0]
 
 
-def generate(output, *argv: str) -> int | set[str]:
+def generate(output, *argv: str) -> int:
     ret, args = _stage([*argv])
     if ret:
         return ret
 
-    output.write(stage_digest(args.config_dir))
-    l10n_dirs = [
-        d
-        for arg in args.locale_args
-        if (d := Path(arg.removeprefix("--l10n-dir="))).is_dir()
-    ]
-    return {str(d) for d in l10n_dirs} | {
-        str(p) for d in l10n_dirs for p in d.iterdir() if p.is_file()
-    }
+    output.write(
+        stage_digest(args.config_dir, {Path(src).name for src in args.installs})
+    )
+    return 0
 
 
 if __name__ == "__main__":

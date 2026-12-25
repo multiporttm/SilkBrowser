@@ -34,45 +34,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 
-private fun JsonObject.assertCommonMetricValues() {
-    assertEquals("Android", get("crash.os")?.jsonPrimitive?.content)
-    assertEquals("Product", get("crash.product_name")?.jsonPrimitive?.content)
-    assertEquals("12000000", get("crash.startup_time")?.jsonPrimitive?.content)
-    // We can't check for "crash.startup_time" because it relies on runtime tags which aren't set in tests.
-    val metricsShouldExist =
-        listOf(
-            "crash.application_build_id",
-            "crash.android_board",
-            "crash.android_brand",
-            "crash.android_cpu_abi",
-            "crash.android_device",
-            "crash.android_display",
-            "crash.android_fingerprint",
-            "crash.android_hardware",
-            "crash.android_manufacturer",
-            "crash.android_model",
-            "crash.android_package_name",
-            "crash.android_version",
-            "crash.android_version",
-            "crash.cpu_architecture",
-            "crash.event_id",
-            "crash.install_time",
-            "crash.os_version",
-            "crash.time",
-            "crash.useragent_locale",
-        )
-    for (metricName in metricsShouldExist) {
-        assertNotNull(get(metricName), "$metricName was missing")
-    }
-}
-
-private fun NativeCrashTools.MetricsTested.assert() {
-    assertTrue(
-        "Expected metrics to be tested; check the logs for error messages from Glean if there are no obvious assertion failures",
-        tested,
-    )
-}
-
 @RunWith(AndroidJUnit4::class)
 class GleanCrashReporterServiceTest {
     private val context: Context
@@ -82,7 +43,7 @@ class GleanCrashReporterServiceTest {
 
     private fun crashCountJson(key: String): String = """{"type":"count","label":"$key"}"""
 
-    private fun getCrashPingTools() = NativeCrashTools.load()?.crashPingTools(context, null, null)
+    private fun getNativeCrashTools() = NativeCrashTools.load(context, null, null)
 
     @Before
     fun needsCrashreporterEnabled() {
@@ -91,12 +52,7 @@ class GleanCrashReporterServiceTest {
 
     @Test
     fun loadsNativeCrashTools() {
-        assertNotNull(NativeCrashTools.load())
-    }
-
-    @Test
-    fun initializesNativeCrashToolsCrashPing() {
-        assertNotNull(getCrashPingTools())
+        assertNotNull(getNativeCrashTools())
     }
 
     /**
@@ -105,7 +61,7 @@ class GleanCrashReporterServiceTest {
      */
     @Test
     fun nativeCrashToolsCanDisableTelemetry() {
-        getCrashPingTools()!!.run {
+        getNativeCrashTools()?.run {
             setPingCollectionEnabled(false)
             setPingCollectionEnabled(true)
         }
@@ -126,13 +82,14 @@ class GleanCrashReporterServiceTest {
                 remoteType = null,
             )
 
-        val tested =
-            getCrashPingTools()!!.testMetricValuesBeforeNextSend {
-                assertEquals("1970-01-01 3:25:40.0 +00:00:00", get("crash.time")?.jsonPrimitive?.content)
-                assertEquals("main", get("crash.process_type")?.jsonPrimitive?.content)
-                assertEquals("fatal native crash", get("crash.crash_type")?.jsonPrimitive?.content)
-                assertNull(get("crash.remote_type"))
-            }
+        var pingSent = false
+        getNativeCrashTools()?.testMetricValuesBeforeNextSend {
+            assertEquals("1970-01-01 3:25:40.0 +00:00:00", get("crash.time")?.jsonPrimitive?.content)
+            assertEquals("main", get("crash.process_type")?.jsonPrimitive?.content)
+            assertEquals("fatal native crash", get("crash.crash_type")?.jsonPrimitive?.content)
+            assertNull(get("crash.remote_type"))
+            pingSent = true
+        }
 
         service.record(crash)
 
@@ -145,7 +102,7 @@ class GleanCrashReporterServiceTest {
             lines[0],
         )
 
-        tested.assert()
+        assertTrue("Expected ping to be sent", pingSent)
     }
 
     @Test
@@ -186,50 +143,51 @@ class GleanCrashReporterServiceTest {
         )
 
         run {
-            val tested =
-                getCrashPingTools()!!.testMetricValuesBeforeNextSend {
-                    assertEquals("1970-01-01 3:25:40.0 +00:00:00", get("crash.time")?.jsonPrimitive?.content)
-                    assertEquals("main", get("crash.process_type")?.jsonPrimitive?.content)
-                    assertEquals("fatal native crash", get("crash.crash_type")?.jsonPrimitive?.content)
-                    assertNull(get("crash.remote_type"))
-                    assertEquals(
-                        JsonArray(
-                            listOf(
-                                JsonObject(
-                                    mapOf(
-                                        "timestamp" to JsonPrimitive("1970-01-01T03:25:40"),
-                                        "message" to JsonPrimitive("Breadcrumb-1"),
-                                        "category" to JsonPrimitive("bread"),
-                                        "level" to JsonPrimitive("Warning"),
-                                        "type" to JsonPrimitive("User"),
-                                        "data" to
-                                            JsonArray(
-                                                listOf(
-                                                    JsonObject(
-                                                        mapOf(
-                                                            "key" to JsonPrimitive("foo"),
-                                                            "value" to JsonPrimitive("bar"),
-                                                        )
+            var pingSent = false
+            getNativeCrashTools()?.testMetricValuesBeforeNextSend {
+                assertEquals("1970-01-01 3:25:40.0 +00:00:00", get("crash.time")?.jsonPrimitive?.content)
+                assertEquals("main", get("crash.process_type")?.jsonPrimitive?.content)
+                assertEquals("fatal native crash", get("crash.crash_type")?.jsonPrimitive?.content)
+                assertNull(get("crash.remote_type"))
+                assertEquals(
+                    JsonArray(
+                        listOf(
+                            JsonObject(
+                                mapOf(
+                                    "timestamp" to JsonPrimitive("1970-01-01T03:25:40"),
+                                    "message" to JsonPrimitive("Breadcrumb-1"),
+                                    "category" to JsonPrimitive("bread"),
+                                    "level" to JsonPrimitive("Warning"),
+                                    "type" to JsonPrimitive("User"),
+                                    "data" to
+                                        JsonArray(
+                                            listOf(
+                                                JsonObject(
+                                                    mapOf(
+                                                        "key" to JsonPrimitive("foo"),
+                                                        "value" to JsonPrimitive("bar"),
                                                     )
                                                 )
-                                            ),
-                                    )
+                                            )
+                                        ),
                                 )
                             )
-                        ),
-                        get("crash.breadcrumbs"),
-                    )
-                }
+                        )
+                    ),
+                    get("crash.breadcrumbs"),
+                )
+                pingSent = true
+            }
 
             GleanCrashReporterService(context)
 
-            tested.assert()
+            assertTrue("Expected ping to be sent", pingSent)
         }
     }
 
     @Test
     fun gleanCrashReporterServiceReadsExtras() {
-        val service = GleanCrashReporterService(context, appName = "Product")
+        val service = GleanCrashReporterService(context)
         val stackTracesAnnotation =
             """
         {
@@ -347,61 +305,63 @@ class GleanCrashReporterServiceTest {
                 processType = "main",
                 breadcrumbs = arrayListOf(),
                 remoteType = null,
-                runtimeTags = mapOf(RuntimeTag.START_TIME to "12000000"),
             )
 
-        val tested =
-            getCrashPingTools()!!.testMetricValuesBeforeNextSend {
-                assertEquals(
-                    "1970-01-01 3:25:40.0 +00:00:00",
-                    get("crash.time")?.jsonPrimitive?.content,
-                )
-                assertEquals("main", get("crash.process_type")?.jsonPrimitive?.content)
-                assertEquals("d462c4b4-a9f8-4244-b526-7435fcdc4403", get("crash.event_id")?.jsonPrimitive?.content)
-                assertCommonMetricValues()
-                assertEquals(
-                    "fatal native crash",
-                    get("crash.crash_type")?.jsonPrimitive?.content,
-                )
-                assertNull(get("crash.remote_type"))
-                assertEquals("beta", get("crash.app_channel")?.jsonPrimitive?.content)
-                assertEquals("123.0.0", get("crash.app_display_version")?.jsonPrimitive?.content)
-                assertEquals(100L, get("memory.total_physical")?.jsonPrimitive?.long)
-                assertEquals("reporting", get("memory.js_large_allocation_failure")?.jsonPrimitive?.content)
-                assertEquals("recovered", get("memory.js_out_of_memory")?.jsonPrimitive?.content)
-                assertEquals(
-                    JsonObject(
-                        mapOf(
-                            "phase" to JsonPrimitive("abcd"),
-                            "conditions" to JsonPrimitive("[{\"foo\":\"bar\"}]"),
-                            "broken_add_blockers" to JsonArray(listOf(JsonPrimitive("foo"))),
+        var pingSent = false
+        getNativeCrashTools()?.testMetricValuesBeforeNextSend {
+            assertEquals(
+                "1970-01-01 3:25:40.0 +00:00:00",
+                get("crash.time")?.jsonPrimitive?.content,
+            )
+            assertEquals("main", get("crash.process_type")?.jsonPrimitive?.content)
+            assertEquals("d462c4b4-a9f8-4244-b526-7435fcdc4403", get("crash.event_id")?.jsonPrimitive?.content)
+            assertEquals("Android", get("crash.os")?.jsonPrimitive?.content)
+            assertNotNull(get("crash.os_version"))
+            assertNotNull(get("crash.cpu_architecture"))
+            assertEquals(
+                "fatal native crash",
+                get("crash.crash_type")?.jsonPrimitive?.content,
+            )
+            assertNull(get("crash.remote_type"))
+            assertEquals("beta", get("crash.app_channel")?.jsonPrimitive?.content)
+            assertEquals("123.0.0", get("crash.app_display_version")?.jsonPrimitive?.content)
+            assertEquals(100L, get("memory.total_physical")?.jsonPrimitive?.long)
+            assertEquals("reporting", get("memory.js_large_allocation_failure")?.jsonPrimitive?.content)
+            assertEquals("recovered", get("memory.js_out_of_memory")?.jsonPrimitive?.content)
+            assertEquals(
+                JsonObject(
+                    mapOf(
+                        "phase" to JsonPrimitive("abcd"),
+                        "conditions" to JsonPrimitive("[{\"foo\":\"bar\"}]"),
+                        "broken_add_blockers" to JsonArray(listOf(JsonPrimitive("foo"))),
+                    )
+                ),
+                get("crash.async_shutdown_timeout"),
+            )
+            assertEquals(
+                JsonArray(
+                    listOf(
+                            "line1",
+                            "line2",
+                            "line3",
                         )
-                    ),
-                    get("crash.async_shutdown_timeout"),
-                )
-                assertEquals(
-                    JsonArray(
-                        listOf(
-                                "line1",
-                                "line2",
-                                "line3",
-                            )
-                            .map { e -> JsonPrimitive(e) }
-                    ),
-                    get("crash.quota_manager_shutdown_timeout"),
-                )
-                assertEquals(Json.decodeFromString<JsonObject>(stackTracesGlean), get("crash.stack_traces"))
-            }
+                        .map { e -> JsonPrimitive(e) }
+                ),
+                get("crash.quota_manager_shutdown_timeout"),
+            )
+            assertEquals(Json.decodeFromString<JsonObject>(stackTracesGlean), get("crash.stack_traces"))
+            pingSent = true
+        }
 
         service.record(crash)
 
         assertTrue("Persistence file must exist", service.file.exists())
-        tested.assert()
+        assertTrue("Expected ping to be sent", pingSent)
     }
 
     @Test
     fun gleanCrashReporterServiceSendsExceptionCrashPings() {
-        val service = GleanCrashReporterService(context, appName = "Product")
+        val service = GleanCrashReporterService(context)
 
         val crash =
             Crash.UncaughtExceptionCrash(
@@ -412,49 +372,51 @@ class GleanCrashReporterServiceTest {
                     mapOf(
                         RuntimeTag.VERSION_NAME to "142.0.0",
                         RuntimeTag.BUILD_ID to "1337",
-                        RuntimeTag.START_TIME to "12000000",
                     ),
                 uuid = "2b341259-e273-47a8-8a31-86c7ebe2e6f8",
             )
 
-        val tested =
-            getCrashPingTools()!!.testMetricValuesBeforeNextSend {
-                assertEquals(
-                    "1970-01-01 3:25:40.0 +00:00:00",
-                    get("crash.time")?.jsonPrimitive?.content,
-                )
-                assertEquals("main", get("crash.process_type")?.jsonPrimitive?.content)
-                assertEquals("2b341259-e273-47a8-8a31-86c7ebe2e6f8", get("crash.event_id")?.jsonPrimitive?.content)
-                assertCommonMetricValues()
-                assertEquals(
-                    "uncaught exception",
-                    get("crash.crash_type")?.jsonPrimitive?.content,
-                )
-                assertNull(get("crash.remote_type"))
-                assertEquals("1337", get("crash.app_build")?.jsonPrimitive?.content)
-                assertEquals("142.0.0", get("crash.app_display_version")?.jsonPrimitive?.content)
-                val exc = get("crash.java_exception")
-                assertNotNull(exc)
-                val throwables = exc.jsonObject.get("throwables")
-                assertNotNull(throwables)
-                throwables.jsonArray.let { arr ->
-                    assertEquals(2, arr.size)
-                    val first = arr.get(0).jsonObject.toMutableMap()
-                    val second = arr.get(1).jsonObject.toMutableMap()
+        var pingSent = false
+        getNativeCrashTools()?.testMetricValuesBeforeNextSend {
+            assertEquals(
+                "1970-01-01 3:25:40.0 +00:00:00",
+                get("crash.time")?.jsonPrimitive?.content,
+            )
+            assertEquals("main", get("crash.process_type")?.jsonPrimitive?.content)
+            assertEquals("2b341259-e273-47a8-8a31-86c7ebe2e6f8", get("crash.event_id")?.jsonPrimitive?.content)
+            assertEquals("Android", get("crash.os")?.jsonPrimitive?.content)
+            assertNotNull(get("crash.os_version"))
+            assertNotNull(get("crash.cpu_architecture"))
+            assertEquals(
+                "uncaught exception",
+                get("crash.crash_type")?.jsonPrimitive?.content,
+            )
+            assertNull(get("crash.remote_type"))
+            assertEquals("1337", get("crash.app_build")?.jsonPrimitive?.content)
+            assertEquals("142.0.0", get("crash.app_display_version")?.jsonPrimitive?.content)
+            val exc = get("crash.java_exception")
+            assertNotNull(exc)
+            val throwables = exc.jsonObject.get("throwables")
+            assertNotNull(throwables)
+            throwables.jsonArray.let { arr ->
+                assertEquals(2, arr.size)
+                val first = arr.get(0).jsonObject.toMutableMap()
+                val second = arr.get(1).jsonObject.toMutableMap()
 
-                    // "message" fields should not be present and are intentionally omitted
-                    assertNotNull(first.remove("stack"))
-                    assertEquals(
-                        JsonObject(mapOf("type_name" to JsonPrimitive("java.lang.RuntimeException"))),
-                        first,
-                    )
-                    assertNotNull(second.remove("stack"))
-                    assertEquals(
-                        JsonObject(mapOf("type_name" to JsonPrimitive("java.io.IOException"))),
-                        second,
-                    )
-                }
+                // "message" fields should not be present and are intentionally omitted
+                assertNotNull(first.remove("stack"))
+                assertEquals(
+                    JsonObject(mapOf("type_name" to JsonPrimitive("java.lang.RuntimeException"))),
+                    first,
+                )
+                assertNotNull(second.remove("stack"))
+                assertEquals(
+                    JsonObject(mapOf("type_name" to JsonPrimitive("java.io.IOException"))),
+                    second,
+                )
             }
+            pingSent = true
+        }
 
         service.record(crash)
 
@@ -467,7 +429,7 @@ class GleanCrashReporterServiceTest {
             lines[0],
         )
 
-        tested.assert()
+        assertTrue("Expected ping to be sent", pingSent)
     }
 
     @Test
@@ -487,15 +449,16 @@ class GleanCrashReporterServiceTest {
                 arrayListOf(),
             )
 
-        val tested =
-            getCrashPingTools()!!.testMetricValuesBeforeNextSend {
-                assertEquals("channel", get("crash.app_channel")?.jsonPrimitive?.content)
-                assertEquals("version", get("crash.app_display_version")?.jsonPrimitive?.content)
-                assertEquals("buildid", get("crash.app_build")?.jsonPrimitive?.content)
-            }
+        var pingSent = false
+        getNativeCrashTools()?.testMetricValuesBeforeNextSend {
+            assertEquals("channel", get("crash.app_channel")?.jsonPrimitive?.content)
+            assertEquals("version", get("crash.app_display_version")?.jsonPrimitive?.content)
+            assertEquals("buildid", get("crash.app_build")?.jsonPrimitive?.content)
+            pingSent = true
+        }
 
         service.record(crash)
 
-        tested.assert()
+        assertTrue("Expected ping to be sent", pingSent)
     }
 }

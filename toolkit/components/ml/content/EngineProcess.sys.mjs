@@ -14,7 +14,6 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(
   lazy,
   {
-    MLTelemetry: "chrome://global/content/ml/MLTelemetry.sys.mjs",
     TextGenerationEngine:
       "moz-src:///toolkit/components/ml/textgeneration/TextGenerationEngine.sys.mjs",
   },
@@ -243,10 +242,6 @@ export const FEATURES = {
   },
   "memories-message-classification-system": {
     engineId: "smart-openai-memories-usage",
-  },
-  // see browser/components/aiwindow/models/memories/digests/DigestManager.sys.mjs
-  "digest-suggestion-generation": {
-    engineId: "smart-openai",
   },
   "llm-telemetry": {
     engineId: "llm-telemetry-engine",
@@ -614,11 +609,25 @@ export class PipelineOptions {
   kvCacheDtype = null;
 
   /**
-   * Tokens per decode call; sets llama.cpp n_batch and n_ubatch.
+   * Maximum context size
    *
    * @type {?number}
    */
-  numBatch = 512;
+  numContext = 1024;
+
+  /**
+   * Number of tokens processed in a single forward pass.
+   *
+   * @type {?number}
+   */
+  numBatch = 2048;
+
+  /**
+   * Token batch size
+   *
+   * @type {?number}
+   */
+  numUbatch = 512;
 
   /**
    * Whether to use flash attention
@@ -626,6 +635,20 @@ export class PipelineOptions {
    * @type {?boolean}
    */
   flashAttn = false;
+
+  /**
+   * Whether to use memory mapped for the model
+   *
+   * @type {?boolean}
+   */
+  useMmap = false;
+
+  /**
+   * Whether to lock in memory the full model.
+   *
+   * @type {?boolean}
+   */
+  useMlock = true;
 
   /**
    * Number of threads used during decoding.
@@ -740,6 +763,8 @@ export class PipelineOptions {
       modelHub: ModelHub,
       kvCacheDtype: KVCacheQuantizationLevel,
       flashAttn: AllowedBoolean,
+      useMmap: AllowedBoolean,
+      useMlock: AllowedBoolean,
     };
     // Check if the value is part of the enum or null
     if (!Object.values(enums[field]).includes(value)) {
@@ -780,25 +805,20 @@ export class PipelineOptions {
    *
    * @param {string} field - The name of the field being validated.
    * @param {string} value - The value of the field to validate.
-   * @param {boolean} [allowMultipleSegments=false] - Whether to accept any number of
-   *   `/`-separated segments, e.g. gateway routes such as `modelservice/modelmaker/modelname`.
-   *   Only for IDs that are never used as a model hub path.
    * @throws {PipelineOptionsValidationError} Throws a validation error if the ID is invalid.
    * @private
    */
-  #validateId(field, value, allowMultipleSegments = false) {
-    const validPattern = allowMultipleSegments
-      ? /^[a-zA-Z0-9_\-\.\:]+(?:\/[a-zA-Z0-9_\-\.\:]+)*$/
-      : /^(?:[a-zA-Z0-9_\-\.\:]+\/)?[a-zA-Z0-9_\-\.\:]+$/;
+  #validateId(field, value) {
+    // Define a regular expression to match the optional organization and required name
+    // `organization/` part is optional, and both parts should follow the taskName pattern.
+    const validPattern = /^(?:[a-zA-Z0-9_\-\.\:]+\/)?[a-zA-Z0-9_\-\.\:]+$/;
 
     // Check if the value matches the pattern
     if (!validPattern.test(value)) {
       throw new PipelineOptionsValidationError(
         field,
         value,
-        allowMultipleSegments
-          ? "Should be one or more '/'-separated parts, each containing only alphanumeric characters, underscores, dots, colons or dashes."
-          : "Should follow the format 'organization/name' or 'name', where both parts contain only alphanumeric characters, underscores, dots, colons or dashes."
+        "Should follow the format 'organization/name' or 'name', where both parts contain only alphanumeric characters, underscores, dots or dashes."
       );
     }
   }
@@ -897,8 +917,12 @@ export class PipelineOptions {
       "executionPriority",
       "useExternalDataFormat",
       "kvCacheDtype",
+      "numContext",
       "numBatch",
+      "numUbatch",
       "flashAttn",
+      "useMmap",
+      "useMlock",
       "numThreadsDecoding",
       "modelFile",
       "backend",
@@ -953,12 +977,7 @@ export class PipelineOptions {
       }
 
       if (["modelId", "tokenizerId", "processorId"].includes(key)) {
-        this.#validateId(
-          key,
-          options[key],
-          key === "modelId" &&
-            (options.backend ?? this.backend) === BACKENDS.openai
-        );
+        this.#validateId(key, options[key]);
       }
 
       if (
@@ -997,7 +1016,7 @@ export class PipelineOptions {
         this.#validateModelFile(key, options[key]);
       }
 
-      if (key === "numBatch") {
+      if (["numContext", "numBatch", "numUbatch"].includes(key)) {
         this.#validateIntegerRange(key, options[key], 1, 10000000);
       }
 
@@ -1047,8 +1066,12 @@ export class PipelineOptions {
       executionPriority: this.executionPriority,
       useExternalDataFormat: this.useExternalDataFormat,
       kvCacheDtype: this.kvCacheDtype,
+      numContext: this.numContext,
       numBatch: this.numBatch,
+      numUbatch: this.numUbatch,
       flashAttn: this.flashAttn,
+      useMmap: this.useMmap,
+      useMlock: this.useMlock,
       numThreadsDecoding: this.numThreadsDecoding,
       modelFile: this.modelFile,
       backend: this.backend,
@@ -1387,12 +1410,13 @@ export async function createEngine(
       abortSignal,
     });
   } catch (e) {
-    new lazy.MLTelemetry({ flowId: options.flowId }).recordEngineCreation({
-      engineId: options.engineId ?? null,
-      modelId: options.modelId ?? null,
-      backend: options.backend ?? null,
-      purpose: lazy.MLTelemetry.enginePurpose(options),
-      error: e,
+    Glean.firefoxAiRuntime.engineCreationFailure.record({
+      engineId: options.engineId || "",
+      modelId: options.modelId || "",
+      featureId: options.featureId || "",
+      flow_id: options.flowId || "",
+      taskName: options.taskName || "",
+      error: e.constructor.name || "",
     });
     throw e;
   }

@@ -193,9 +193,7 @@ class AdjustMetricsService(
         val startTime = SystemClock.uptimeMillis()
 
         config.setOnAttributionChangedListener {
-            AdjustAttribution.adjustAttributionTime.accumulateSingleSample(
-                (SystemClock.uptimeMillis() - startTime).toULong()
-            )
+            AdjustAttribution.adjustAttributionTime.accumulateSingleSample(SystemClock.uptimeMillis() - startTime)
 
             if (!it.network.isNullOrEmpty()) {
                 settings.adjustNetwork = it.network

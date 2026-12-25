@@ -83,7 +83,7 @@ class LetterSpacing extends PureComponent {
       allowOverflow: true,
       allowUnderflow: true,
       disabled: this.props.disabled,
-      label: getStr("font-inspector-letter-spacing-label"),
+      label: getStr("fontinspector.letterSpacingLabel"),
       min: this.historicMin[unit],
       max: this.historicMax[unit],
       name: "letter-spacing",

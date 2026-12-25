@@ -20,7 +20,6 @@ struct BatchRemovalState;
 
 namespace mozilla::dom {
 class Element;
-class ShadowRoot;
 }  // namespace mozilla::dom
 
 #define NS_IMUTATION_OBSERVER_IID \
@@ -360,19 +359,6 @@ class nsIMutationObserver
 
   virtual void ParentChainChanged(nsIContent* aContent) = 0;
 
-  /**
-   * Notification that the resolved reference target of a shadow root has
-   * changed.
-   *
-   * @param aRoot     The shadow root whose resolved reference target changed.
-   *
-   * @note Callers of this method might not hold a strong reference to
-   *       the observer.  The observer is responsible for making sure it
-   *       stays alive for the duration of the call as needed.
-   */
-  virtual void ResolvedReferenceTargetChanged(
-      mozilla::dom::ShadowRoot* aRoot) = 0;
-
   enum : uint32_t {
     kNone = 0,
     kCharacterDataWillChange = 1 << 0,
@@ -385,7 +371,6 @@ class nsIMutationObserver
     kContentWillBeRemoved = 1 << 7,
     kNodeWillBeDestroyed = 1 << 8,
     kParentChainChanged = 1 << 9,
-    kResolvedReferenceTargetChanged = 1 << 10,
 
     kBeginUpdate = 1 << 12,
     kEndUpdate = 1 << 13,
@@ -400,15 +385,12 @@ class nsIMutationObserver
     kAll = 0xFFFFFFFF
   };
 
-  bool IsCallbackEnabled(uint32_t aCallback) const {
-    return mEnabledCallbacks & aCallback;
-  }
-
-  uint32_t EnabledCallbacks() const { return mEnabledCallbacks; }
-
- protected:
   void SetEnabledCallbacks(uint32_t aCallbacks) {
     mEnabledCallbacks = aCallbacks;
+  }
+
+  bool IsCallbackEnabled(uint32_t aCallback) const {
+    return mEnabledCallbacks & aCallback;
   }
 
  private:
@@ -452,10 +434,6 @@ class nsIMutationObserver
 #define NS_DECL_NSIMUTATIONOBSERVER_PARENTCHAINCHANGED \
   virtual void ParentChainChanged(nsIContent* aContent) override;
 
-#define NS_DECL_NSIMUTATIONOBSERVER_RESOLVEDREFERENCETARGETCHANGED             \
-  virtual void ResolvedReferenceTargetChanged(mozilla::dom::ShadowRoot* aRoot) \
-      override;
-
 #define NS_DECL_NSIMUTATIONOBSERVER                   \
   NS_DECL_NSIMUTATIONOBSERVER_CHARACTERDATAWILLCHANGE \
   NS_DECL_NSIMUTATIONOBSERVER_CHARACTERDATACHANGED    \
@@ -465,8 +443,7 @@ class nsIMutationObserver
   NS_DECL_NSIMUTATIONOBSERVER_CONTENTINSERTED         \
   NS_DECL_NSIMUTATIONOBSERVER_CONTENTREMOVED          \
   NS_DECL_NSIMUTATIONOBSERVER_NODEWILLBEDESTROYED     \
-  NS_DECL_NSIMUTATIONOBSERVER_PARENTCHAINCHANGED      \
-  NS_DECL_NSIMUTATIONOBSERVER_RESOLVEDREFERENCETARGETCHANGED
+  NS_DECL_NSIMUTATIONOBSERVER_PARENTCHAINCHANGED
 
 #define NS_IMPL_NSIMUTATIONOBSERVER_CORE_STUB(_class) \
   void _class::NodeWillBeDestroyed(nsINode* aNode) {}
@@ -489,8 +466,6 @@ class nsIMutationObserver
   }                                                                            \
   void _class::ContentWillBeRemoved(nsIContent* aChild,                        \
                                     const ContentRemoveInfo&) {}               \
-  void _class::ParentChainChanged(nsIContent* aContent) {}                     \
-  void _class::ResolvedReferenceTargetChanged(                                 \
-      mozilla::dom::ShadowRoot* aRoot) {}
+  void _class::ParentChainChanged(nsIContent* aContent) {}
 
 #endif /* nsIMutationObserver_h */

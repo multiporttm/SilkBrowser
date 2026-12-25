@@ -198,21 +198,11 @@ class nsHttpConnectionMgr final : public HttpConnectionMgrShell,
   [[nodiscard]] bool ProcessPendingQForEntry(nsHttpConnectionInfo*);
   void ProcessPendingQForEntry(ConnectionEntry*);
 
+  // public, so that the SPDY/http2 seesions can activate
+  void ActivateTimeoutTick();
+
   already_AddRefed<PendingTransactionInfo> FindTransactionHelper(
       bool removeWhenFound, ConnectionEntry* aEnt, nsAHttpTransaction* aTrans);
-
-  // The established outer connection to the proxy of aCi, if any.
-  already_AddRefed<HttpConnectionBase> GetOuterConnection(
-      nsHttpConnectionInfo* aCi);
-  // Starts an inner connection for a speculative transaction, such as an
-  // Alt-Svc validation. The transaction is closed when that isn't possible.
-  void StartInnerConnectionSpeculatively(ConnectionEntry* aEnt,
-                                         SpeculativeTransaction* aTrans);
-  // Starts an inner connection for a transaction pending on an
-  // origin-through-CONNECT-proxy entry, tunnelling through the wildcard
-  // entry's outer connection. NS_ERROR_NOT_AVAILABLE when it does not apply.
-  [[nodiscard]] nsresult TryStartInnerConnection(
-      ConnectionEntry* aEnt, PendingTransactionInfo* aPendingTransInfo);
 
   void DoSpeculativeConnectionInternal(ConnectionEntry* aEnt,
                                        SpeculativeTransaction* aTrans,
@@ -224,9 +214,6 @@ class nsHttpConnectionMgr final : public HttpConnectionMgrShell,
   void MaybeRemoveEntryFromPendingSet(ConnectionEntry* ent);
 
  public:
-  // Public so that sessions can request a tick when they start needing one.
-  void ActivateTimeoutTick();
-
   void RegisterOriginCoalescingKey(HttpConnectionBase*, const nsACString& host,
                                    int32_t port);
   // A test if be-conservative should be used when proxy is setup for the

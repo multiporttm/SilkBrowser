@@ -130,7 +130,6 @@ const POLICIES_TESTS = [
           NTLM: false,
         },
         PrivateBrowsing: true,
-        DisabledSchemes: ["basic", "ntlm"],
       },
     },
     lockedPrefs: {
@@ -142,7 +141,6 @@ const POLICIES_TESTS = [
       "network.automatic-ntlm-auth.allow-proxies": false,
       "network.negotiate-auth.allow-proxies": false,
       "network.auth.private-browsing-sso": true,
-      "network.http.auth.disabled-schemes": "basic,ntlm",
     },
   },
 
@@ -162,7 +160,6 @@ const POLICIES_TESTS = [
           NTLM: false,
         },
         PrivateBrowsing: true,
-        DisabledSchemes: ["basic", "ntlm"],
         Locked: false,
       },
     },
@@ -175,7 +172,6 @@ const POLICIES_TESTS = [
       "network.automatic-ntlm-auth.allow-proxies": false,
       "network.negotiate-auth.allow-proxies": false,
       "network.auth.private-browsing-sso": true,
-      "network.http.auth.disabled-schemes": "basic,ntlm",
     },
   },
 
@@ -708,12 +704,12 @@ const POLICIES_TESTS = [
     policies: {
       FirefoxHome: {
         Widgets: {
-          Blocked: ["clocks"],
+          Blocked: ["stocks"],
         },
       },
     },
     lockedPrefs: {
-      "browser.newtabpage.activity-stream.widgets.clocks.enabled": false,
+      "browser.newtabpage.activity-stream.widgets.stocks.enabled": false,
     },
   },
 
@@ -1274,26 +1270,6 @@ const POLICIES_TESTS = [
     },
     lockedPrefs: {
       "security.tls.enable_mlkem1024": true,
-    },
-  },
-
-  // POLICY: CompressionDictionaryTransportEnabled
-  {
-    policies: {
-      CompressionDictionaryTransportEnabled: false,
-    },
-    lockedPrefs: {
-      "network.http.dictionaries.enable": false,
-    },
-  },
-
-  {
-    policies: {
-      CompressionDictionaryTransportEnabled: true,
-    },
-    lockedPrefs: {
-      "network.http.dictionaries.enable": true,
-      "network.http.dictionaries.require_built_in_root": false,
     },
   },
 

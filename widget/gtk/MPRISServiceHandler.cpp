@@ -17,7 +17,6 @@
 #include "mozilla/Maybe.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/Sprintf.h"
-#include "mozilla/WidgetUtils.h"
 #include "mozilla/XREAppData.h"
 #include "mozilla/dom/MediaControlUtils.h"
 #include "nsAppRunner.h"
@@ -483,6 +482,9 @@ void MPRISServiceHandler::InitIdentity() {
       do_GetService("@mozilla.org/xre/app-info;1", &rv);
   MOZ_ASSERT(NS_SUCCEEDED(rv));
 
+  rv = appInfo->GetVendor(mIdentity);
+  MOZ_ASSERT(NS_SUCCEEDED(rv));
+
   if (gAppData) {
     mDesktopEntry = gAppData->remotingName;
   } else {
@@ -490,15 +492,8 @@ void MPRISServiceHandler::InitIdentity() {
     MOZ_ASSERT(NS_SUCCEEDED(rv));
   }
 
-  // Use the brand name, as notifications and audio streams do.
-  nsAutoString brandName;
-  WidgetUtils::GetBrandShortName(brandName);
-  if (brandName.IsEmpty()) {
-    rv = appInfo->GetName(mIdentity);
-    MOZ_ASSERT(NS_SUCCEEDED(rv));
-  } else {
-    CopyUTF16toUTF8(brandName, mIdentity);
-  }
+  mIdentity.Append(' ');
+  mIdentity.Append(mDesktopEntry);
 
   LOGMPRIS("InitIdentity() MPRIS desktop ID %s", mDesktopEntry.get());
 }

@@ -18,10 +18,8 @@
 #include "src/core/SkScalerContext.h"
 #include "src/core/SkTypefaceCache.h"
 
-#include <algorithm>
 #include <cfloat>
 #include <cmath>
-#include <limits>
 #include <memory>
 
 #include <ft2build.h>
@@ -110,11 +108,6 @@ void SkInitCairoFT(bool fontHintingEnabled)
     }
 }
 
-static FT_F26Dot6 toCharSize(float scale) {
-    return (int32_t)std::min(std::max(scale * 64.0 + 0.5, 0.0),
-                             (double)std::numeric_limits<int32_t>::max());
-}
-
 class SkScalerContext_CairoFT : public SkScalerContext {
 public:
     SkScalerContext_CairoFT(SkTypeface& typeface,
@@ -128,17 +121,12 @@ public:
 
     bool isValid() const { return fFTFaceContext != nullptr; }
 
-    bool Lock() {
+    void Lock() {
         if (!mozilla_LockSharedFTFace(fFTFaceContext, this)) {
             FT_Set_Transform(fFTFace, fHaveShape ? &fShapeMatrixFT : nullptr, nullptr);
-            FT_Error error = FT_Set_Char_Size(fFTFace, toCharSize(fScaleX),
-                                              toCharSize(fScaleY), 0, 0);
-            if (error) {
-                mozilla_ForgetSharedFTFaceLockOwner(fFTFaceContext, this);
-                return false;
-            }
+            FT_Set_Char_Size(fFTFace, FT_F26Dot6(fScaleX * 64.0f + 0.5f),
+                             FT_F26Dot6(fScaleY * 64.0f + 0.5f), 0, 0);
         }
-        return true;
     }
 
     void Unlock() { mozilla_UnlockSharedFTFace(fFTFaceContext); }
@@ -168,15 +156,14 @@ private:
 class AutoLockFTFace {
 public:
     AutoLockFTFace(SkScalerContext_CairoFT* scalerContext)
-        : fScalerContext(scalerContext), fIsLocked(fScalerContext->Lock()) {}
+        : fScalerContext(scalerContext) {
+        fScalerContext->Lock();
+    }
 
     ~AutoLockFTFace() { fScalerContext->Unlock(); }
 
-    explicit operator bool() const { return fIsLocked; }
-
 private:
     SkScalerContext_CairoFT* fScalerContext;
-    bool fIsLocked = false;
 };
 
 static bool isLCD(const SkScalerContextRec& rec) {
@@ -680,9 +667,6 @@ SkScalerContext::GlyphMetrics SkScalerContext_CairoFT::generateMetrics(const SkG
     GlyphMetrics mx(glyph.maskFormat());
 
     AutoLockFTFace faceLock(this);
-    if (!bool(faceLock)) {
-      return mx;
-    }
 
     FT_Error err = mozilla_LoadFTGlyph(fFTFace, glyph.getGlyphID(), fLoadGlyphFlags);
     if (err != 0) {
@@ -792,10 +776,6 @@ SkScalerContext::GlyphMetrics SkScalerContext_CairoFT::generateMetrics(const SkG
 void SkScalerContext_CairoFT::generateImage(const SkGlyph& glyph, void* imageBuffer)
 {
     AutoLockFTFace faceLock(this);
-    if (!bool(faceLock)) {
-        sk_bzero(imageBuffer, glyph.imageSize());
-        return;
-    }
 
     FT_Error err = mozilla_LoadFTGlyph(fFTFace, glyph.getGlyphID(), fLoadGlyphFlags);
 
@@ -833,9 +813,6 @@ void SkScalerContext_CairoFT::generateImage(const SkGlyph& glyph, void* imageBuf
 std::optional<SkScalerContext::GeneratedPath> SkScalerContext_CairoFT::generatePath(const SkGlyph& glyph)
 {
     AutoLockFTFace faceLock(this);
-    if (!bool(faceLock)) {
-        return {};
-    }
 
     SkGlyphID glyphID = glyph.getGlyphID();
 

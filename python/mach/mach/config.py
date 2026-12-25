@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import collections
 import collections.abc
+import sys
 from configparser import NoSectionError, RawConfigParser
 from functools import wraps
 from pathlib import Path
@@ -163,8 +164,9 @@ def reraise_attribute_error(func):
     def _(*args, **kwargs):
         try:
             return func(*args, **kwargs)
-        except KeyError as e:
-            raise AttributeError(*e.args) from e
+        except KeyError:
+            exc_class, exc, tb = sys.exc_info()
+            raise exc.with_traceback(tb)
 
     return _
 

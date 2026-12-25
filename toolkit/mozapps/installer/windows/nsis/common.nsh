@@ -2,7 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-SetDateSave off
 
 ################################################################################
 # Helper defines and macros for toolkit applications
@@ -4276,7 +4275,6 @@ SetDateSave off
     !insertmacro GetParent
     !insertmacro LineFind
     !insertmacro TrimNewLines
-    !insertmacro WordFind
 
     !verbose push
     !verbose ${_MOZFUNC_VERBOSE}
@@ -4302,9 +4300,6 @@ SetDateSave off
       ; Copy the uninstall log file to a temporary file
       GetTempFileName $TmpVal
       CopyFiles /SILENT /FILESONLY "$INSTDIR\uninstall\uninstall.log" "$TmpVal"
-
-      ; Drop entries that could point outside the install directory
-      ${LineFind} "$TmpVal" "" "1:-1" "RemoveParentPathsCallback"
 
       ; Delete files
       ${LineFind} "$TmpVal" "/NUL" "1:-1" "RemoveFilesCallback"
@@ -4332,16 +4327,6 @@ SetDateSave off
       Pop $R7
       Pop $R8
       Pop $R9
-    FunctionEnd
-
-    Function RemoveParentPathsCallback
-      ClearErrors
-      ${WordFind} "$R9" ".." "E*" $R2
-      ${IfNot} ${Errors}
-        Push "SkipWrite"
-        Return
-      ${EndIf}
-      Push 0
     FunctionEnd
 
     Function RemoveFilesCallback

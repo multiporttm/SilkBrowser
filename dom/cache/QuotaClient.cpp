@@ -17,7 +17,6 @@
 #include "mozilla/ipc/BackgroundParent.h"
 #include "nsIFile.h"
 #include "nsThreadUtils.h"
-#include "prtime.h"
 
 namespace mozilla::dom::cache {
 
@@ -79,10 +78,8 @@ Result<int64_t, nsresult> GetPaddingSizeFromDB(
   }
 #endif
 
-  QM_TRY_INSPECT(
-      const auto& conn,
-      OpenDBConnection(directoryMetadata, aDBFile, aMaybeCipherKey,
-                       /* aAllowWipe */ true, CheckpointOnClose::Enabled));
+  QM_TRY_INSPECT(const auto& conn,
+                 OpenDBConnection(directoryMetadata, aDBFile, aMaybeCipherKey));
 
   // Make sure that the database has the latest schema before we try to read
   // from it. We have to do this because GetPaddingSizeFromDB is called
@@ -127,10 +124,8 @@ Result<int64_t, nsresult> GetTotalDiskUsageFromDB(
   }
 #endif
 
-  QM_TRY_INSPECT(
-      const auto& conn,
-      OpenDBConnection(directoryMetadata, aDBFile, aMaybeCipherKey,
-                       /* aAllowWipe */ true, CheckpointOnClose::Enabled));
+  QM_TRY_INSPECT(const auto& conn,
+                 OpenDBConnection(directoryMetadata, aDBFile, aMaybeCipherKey));
 
   // Make sure that the database has the latest schema before we try to read
   // from it. We have to do this because GetTotalDiskUsageFromDB is called
@@ -305,14 +300,7 @@ Result<UsageInfo, nsresult> CacheQuotaClient::InitOrigin(
                       MOZ_TO_RESULT_INVOKE_MEMBER(file, GetFileSize));
                   MOZ_DIAGNOSTIC_ASSERT(fileSize >= 0);
 
-                  QM_TRY_INSPECT(
-                      const int64_t& lastModifiedTime,
-                      MOZ_TO_RESULT_INVOKE_MEMBER(file, GetLastModifiedTime));
-
-                  UsageInfo result{DatabaseUsageType(Some(fileSize))};
-                  result.UpdateLastModifiedTime(lastModifiedTime *
-                                                int64_t(PR_USEC_PER_MSEC));
-                  return result;
+                  return UsageInfo{DatabaseUsageType(Some(fileSize))};
                 }
 
                 // Ignore directory padding file

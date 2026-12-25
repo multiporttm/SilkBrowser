@@ -67,7 +67,7 @@ async function checkZoomShortcuts(cropped) {
       );
     }
   } finally {
-    await FullZoom.reset(miniWin.gBrowser.selectedBrowser);
+    await miniWin.FullZoom.reset();
     let closed = BrowserTestUtils.domWindowClosed(miniWin);
     mini.close();
     await closed;

@@ -561,9 +561,8 @@ void WindowContext::ConsumeHistoryActivation() {
   // including for example cross-origin iframes. As such we need to send an
   // message over the IPC boundary to ensure out of processes contexts also
   // consume their activations.
-  if (XRE_IsContentProcess()) {
-    ContentChild::GetSingleton()->SendConsumeHistoryActivation(top);
-  }
+  MOZ_ASSERT(XRE_IsContentProcess());
+  ContentChild::GetSingleton()->SendConsumeHistoryActivation(top);
 
   // Update the local process children immediately.
   top->ConsumeHistoryActivation();

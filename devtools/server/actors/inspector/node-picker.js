@@ -390,13 +390,12 @@ class NodePicker {
    */
   _setSuppressedEventListener(callback) {
     // The related document may already have been destroyed, or moved to another origin/process.
-    const window = this._targetActor?.window;
-    if (!window || Cu.isRemoteProxy(window) || !window.document) {
+    if (!this._targetActor?.window?.document) {
       return;
     }
 
     // Pass the callback to setSuppressedEventListener as an EventListener.
-    window.document.setSuppressedEventListener(
+    this._targetActor.window.document.setSuppressedEventListener(
       callback ? { handleEvent: callback } : null
     );
   }

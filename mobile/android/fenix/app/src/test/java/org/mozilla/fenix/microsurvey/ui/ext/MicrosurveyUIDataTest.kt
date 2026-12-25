@@ -213,6 +213,7 @@ class MicrosurveyUIDataTest {
         Message(
             id = "test ID",
             data = messageData,
+            action = "action",
             style = StyleData(),
             triggerIfAll = emptyList(),
             excludeIfAny = emptyList(),

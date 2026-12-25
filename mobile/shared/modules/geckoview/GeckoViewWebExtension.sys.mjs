@@ -498,15 +498,15 @@ class ExtensionInstallListener {
     // Do not resolve we were told to CancelInstall,
     // to prevent racing with that handler.
     if (!this.cancelling) {
-      const { error: installError, state, version } = aInstall;
-      this.resolve({ installError, state, version });
+      const { error: installError, state } = aInstall;
+      this.resolve({ installError, state });
     }
   }
 
   onDownloadFailed(aInstall) {
     debug`onDownloadFailed state=${aInstall.state}`;
-    const { error: installError, state, version } = aInstall;
-    this.resolve({ installError, state, version });
+    const { error: installError, state } = aInstall;
+    this.resolve({ installError, state });
   }
 
   onDownloadEnded() {
@@ -518,28 +518,23 @@ class ExtensionInstallListener {
     // Do not resolve we were told to CancelInstall,
     // to prevent racing with that handler.
     if (!this.cancelling) {
-      const { error: installError, state, version } = aInstall;
+      const { error: installError, state } = aInstall;
       // An install can be cancelled by the user OR something else, e.g. when
       // the blocklist prevents the install of a blocked add-on.
-      this.resolve({
-        installError,
-        state,
-        version,
-        cancelledByUser: aCancelledByUser,
-      });
+      this.resolve({ installError, state, cancelledByUser: aCancelledByUser });
     }
   }
 
   onInstallFailed(aInstall) {
     debug`onInstallFailed state=${aInstall.state}`;
-    const { error: installError, state, version } = aInstall;
-    this.resolve({ installError, state, version });
+    const { error: installError, state } = aInstall;
+    this.resolve({ installError, state });
   }
 
   onInstallPostponed(aInstall) {
     debug`onInstallPostponed state=${aInstall.state}`;
-    const { error: installError, state, version } = aInstall;
-    this.resolve({ installError, state, version });
+    const { error: installError, state } = aInstall;
+    this.resolve({ installError, state });
   }
 
   async onInstallEnded(aInstall, aAddon) {
@@ -1153,13 +1148,6 @@ export var GeckoViewWebExtension = {
 
     const install = await this.checkForUpdate(extension);
     if (!install) {
-      // The update checker does not report an update that is already
-      // postponed, so report the postponed install instead.
-      const postponed = extension.pendingUpgrade?.install;
-      if (postponed) {
-        const { error: installError, state, version } = postponed;
-        return { installError, state, version };
-      }
       return null;
     }
     const promise = new Promise(resolve => {

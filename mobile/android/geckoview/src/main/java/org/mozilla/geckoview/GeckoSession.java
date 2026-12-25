@@ -28,7 +28,6 @@ import android.provider.DocumentsContract;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
-import android.view.KeyEvent;
 import android.view.PointerIcon;
 import android.view.Surface;
 import android.view.View;
@@ -419,13 +418,13 @@ public class GeckoSession {
     @WrapForJNI(calledFrom = "ui", dispatchTo = "current")
     public native void enableLayerUpdateNotifications(boolean enable);
 
-    // The compositor invokes this function with a batch of compositor scroll updates,
-    // in the order in which they occurred.
+    // The compositor invokes this function just before compositing a frame where the
+    // document is different from the document composited on the last frame. In these
+    // cases, the viewport information we have in Java is no longer valid and needs to
+    // be replaced with the new viewport information provided.
     @WrapForJNI(calledFrom = "ui")
-    private void notifyCompositorScrollUpdates(final ScrollPositionUpdate[] updates) {
-      for (final ScrollPositionUpdate update : updates) {
-        GeckoSession.this.onCompositorScrollUpdate(update);
-      }
+    private void notifyCompositorScrollUpdate(final ScrollPositionUpdate update) {
+      GeckoSession.this.onCompositorScrollUpdate(update);
     }
 
     @WrapForJNI(calledFrom = "ui")
@@ -724,14 +723,14 @@ public class GeckoSession {
 
         // For .isOpen(), the linter is not smart enough to figure out we're asserting that we're on
         // the UI thread.
-        @SuppressLint("ThreadConstraint")
+        @SuppressLint("WrongThread")
         @Override
         public void handleMessage(
             final NavigationDelegate delegate,
             final String event,
             final GeckoBundle message,
             final EventCallback callback) {
-          if (DEBUG) Log.d(LOGTAG, "handleMessage " + event + " uri=" + message.getString("uri"));
+          Log.d(LOGTAG, "handleMessage " + event + " uri=" + message.getString("uri"));
           if ("GeckoView:LocationChange".equals(event)) {
             if (message.getBoolean("isTopLevel")) {
               final GeckoBundle[] perms = message.getBundleArray("permissions");
@@ -1010,7 +1009,7 @@ public class GeckoSession {
             final String event,
             final GeckoBundle message,
             final EventCallback eventCallback) {
-          if (DEBUG) Log.d(LOGTAG, "handleMessage " + event + " uri=" + message.getString("uri"));
+          Log.d(LOGTAG, "handleMessage " + event + " uri=" + message.getString("uri"));
 
           final GeckoResult<SlowScriptResponse> result =
               delegate.onSlowScript(GeckoSession.this, message.getString("scriptFileName"));
@@ -1057,7 +1056,7 @@ public class GeckoSession {
             final String event,
             final GeckoBundle message,
             final EventCallback callback) {
-          if (DEBUG) Log.d(LOGTAG, "handleMessage " + event + " uri=" + message.getString("uri"));
+          Log.d(LOGTAG, "handleMessage " + event + " uri=" + message.getString("uri"));
           if ("GeckoView:PageStart".equals(event)) {
             if (getSelectionActionDelegate() != null) {
               getSelectionActionDelegate().onDismissClipboardPermissionRequest(GeckoSession.this);
@@ -1141,7 +1140,7 @@ public class GeckoSession {
             final String event,
             final GeckoBundle message,
             final EventCallback callback) {
-          if (DEBUG) Log.d(LOGTAG, "handleMessage: " + event);
+          Log.d(LOGTAG, "handleMessage: " + event);
           if (delegate == null) {
             callback.sendSuccess(/* granted */ false);
             return;
@@ -1219,7 +1218,7 @@ public class GeckoSession {
             final String event,
             final GeckoBundle message,
             final EventCallback callback) {
-          if (DEBUG) Log.d(LOGTAG, "handleMessage: " + event);
+          Log.d(LOGTAG, "handleMessage: " + event);
           if ("GeckoView:ShowSelectionAction".equals(event)) {
             final @SelectionActionDelegateAction HashSet<String> actionsSet =
                 new HashSet<>(Arrays.asList(message.getStringArray("actions")));
@@ -1770,7 +1769,7 @@ public class GeckoSession {
     @Override
     public void handleMessage(
         final String event, final GeckoBundle message, final EventCallback callback) {
-      if (DEBUG) Log.d(LOGTAG, "handleMessage " + event);
+      Log.d(LOGTAG, "handleMessage " + event);
 
       if ("GeckoView:PinOnScreen".equals(event)) {
         GeckoSession.this.setShouldPinOnScreen(message.getBoolean("pinned"));
@@ -2072,7 +2071,6 @@ public class GeckoSession {
         LOAD_FLAGS_BYPASS_PROXY,
         LOAD_FLAGS_EXTERNAL,
         LOAD_FLAGS_ALLOW_POPUPS,
-        LOAD_FLAGS_BYPASS_CLASSIFIER,
         LOAD_FLAGS_FORCE_ALLOW_DATA_URI,
         LOAD_FLAGS_REPLACE_HISTORY,
         LOAD_FLAGS_BYPASS_LOAD_URI_DELEGATE,
@@ -2236,17 +2234,11 @@ public class GeckoSession {
 
     @Override
     public int hashCode() {
-      return Objects.hash(
-          mUri,
-          mReferrerSession,
-          mReferrerUri,
-          mHeaders,
-          mLoadFlags,
-          mIsDataUri,
-          mHeaderFilter,
-          mOriginalInput,
-          mTextDirectiveUserActivation,
-          mAppLinkLaunchType);
+      // Move to Objects.hashCode once our MIN_SDK >= 19
+      return Arrays.hashCode(
+          new Object[] {
+            mUri, mReferrerSession, mReferrerUri, mHeaders, mLoadFlags, mIsDataUri, mHeaderFilter
+          });
     }
 
     private static boolean equals(final Object a, final Object b) {
@@ -2267,9 +2259,7 @@ public class GeckoSession {
           && equals(mLoadFlags, other.mLoadFlags)
           && equals(mIsDataUri, other.mIsDataUri)
           && equals(mHeaderFilter, other.mHeaderFilter)
-          && equals(mOriginalInput, other.mOriginalInput)
-          && equals(mTextDirectiveUserActivation, other.mTextDirectiveUserActivation)
-          && equals(mAppLinkLaunchType, other.mAppLinkLaunchType);
+          && equals(mTextDirectiveUserActivation, other.mTextDirectiveUserActivation);
     }
 
     /**
@@ -5387,11 +5377,7 @@ public class GeckoSession {
 
     /** Contains all the Identity credential prompts (FedCM) */
     final class IdentityCredential {
-      /**
-       * @deprecated Not meant to be instantiated. This constructor will become private.
-       */
-      @Deprecated
-      @DeprecationSchedule(id = "private-api-constructors", version = 167)
+      /** Public constructor for IdentityCredential. */
       public IdentityCredential() {}
 
       /**
@@ -8940,56 +8926,5 @@ public class GeckoSession {
     protected GeckoPrintException() {
       code = ERROR_PRINT_SETTINGS_SERVICE_NOT_AVAILABLE;
     }
-  }
-
-  /** An interface for handling whether web content consumes a key event. */
-  @AnyThread
-  public interface UnhandledKeyEventDelegate {
-    /**
-     * This method is called before dispatching key event to web content.
-     *
-     * @param session GeckoSession that initiated the callback.
-     * @param event The key event to being dispatched to web content.
-     * @return true if the application wants the callback if web content doesn't consume it. If not
-     *     consumed by web content, onUnhandledKeyEvent callback is called.
-     */
-    @AnyThread
-    default boolean willNotifyOfUnhandledKeyEvent(
-        @NonNull final GeckoSession session, @NonNull final KeyEvent event) {
-      return false;
-    }
-
-    /**
-     * This method is called when web content doesn't consume the key event. You have to return true
-     * by {@link willNotifyOfUnhandledKeyEvent} to receive this callback.
-     *
-     * @param session GeckoSession that initiated the callback.
-     * @param event The key event that is not consumed by web content.
-     */
-    @UiThread
-    default void onUnhandledKeyEvent(
-        @NonNull final GeckoSession session, @NonNull final KeyEvent event) {}
-  }
-
-  private UnhandledKeyEventDelegate mUnhandledKeyEventDelegate = null;
-
-  /**
-   * Gets the unhandled key event delegate from this session.
-   *
-   * @return The current {@link UnhandledKeyEventDelegate} for this session.
-   */
-  @AnyThread
-  public @Nullable UnhandledKeyEventDelegate getUnhandledKeyEventDelegate() {
-    return mUnhandledKeyEventDelegate;
-  }
-
-  /**
-   * Sets the unhandled key event delegate for this session.
-   *
-   * @param delegate An instance of {@link UnhandledKeyEventDelegate}.
-   */
-  @AnyThread
-  public void setUnhandledKeyEventDelegate(final @Nullable UnhandledKeyEventDelegate delegate) {
-    mUnhandledKeyEventDelegate = delegate;
   }
 }

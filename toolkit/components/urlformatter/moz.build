@@ -13,7 +13,7 @@ XPIDL_SOURCES += [
 
 XPIDL_MODULE = "urlformatter"
 
-MOZ_SRC_FILES += [
+EXTRA_JS_MODULES += [
     "URLFormatter.sys.mjs",
 ]
 

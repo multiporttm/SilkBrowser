@@ -7,7 +7,6 @@ package org.mozilla.fenix.helpers
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
-import androidx.core.graphics.createBitmap
 import java.io.InputStream
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
@@ -37,7 +36,7 @@ class ShadowBoundsReportingBitmapFactory {
             outPadding: Rect?,
             opts: BitmapFactory.Options?,
         ): Bitmap? {
-            val _ = stream?.readBytes()
+            stream?.readBytes()?.let {}
 
             if (opts?.inJustDecodeBounds == true) {
                 opts.outWidth = SHADOW_WIDTH
@@ -46,7 +45,7 @@ class ShadowBoundsReportingBitmapFactory {
             }
 
             val sampleSize = (opts?.inSampleSize ?: 1).coerceAtLeast(1)
-            return createBitmap(SHADOW_WIDTH / sampleSize, SHADOW_HEIGHT / sampleSize, Bitmap.Config.ARGB_8888)
+            return Bitmap.createBitmap(SHADOW_WIDTH / sampleSize, SHADOW_HEIGHT / sampleSize, Bitmap.Config.ARGB_8888)
         }
     }
 }

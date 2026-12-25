@@ -38,14 +38,11 @@ import mozilla.components.browser.toolbar.R as toolbarR
 import mozilla.components.compose.browser.toolbar.concept.Action.ActionButton
 import mozilla.components.compose.browser.toolbar.concept.Action.ActionButtonRes
 import mozilla.components.compose.browser.toolbar.concept.Action.SearchSelectorAction
-import mozilla.components.compose.browser.toolbar.store.BrowserEditToolbarAction.SearchActionsEndUpdated
 import mozilla.components.compose.browser.toolbar.store.BrowserEditToolbarAction.SearchQueryUpdated
-import mozilla.components.compose.browser.toolbar.store.BrowserToolbarAction
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarAction.CommitUrl
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarAction.EnterEditMode
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarAction.ExitEditMode
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarInteraction.BrowserToolbarEvent
-import mozilla.components.compose.browser.toolbar.store.BrowserToolbarState
 import mozilla.components.compose.browser.toolbar.store.BrowserToolbarStore
 import mozilla.components.compose.browser.toolbar.ui.BrowserToolbarQuery
 import mozilla.components.concept.engine.Engine
@@ -58,6 +55,7 @@ import mozilla.components.feature.syncedtabs.SyncedTabsAutocompleteProvider
 import mozilla.components.support.test.middleware.CaptureActionsMiddleware
 import mozilla.components.support.test.robolectric.testContext
 import mozilla.components.ui.icons.R as iconsR
+import mozilla.telemetry.glean.testing.GleanTestRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -94,7 +92,6 @@ import org.mozilla.fenix.components.search.BOOKMARKS_SEARCH_ENGINE_ID
 import org.mozilla.fenix.components.search.HISTORY_SEARCH_ENGINE_ID
 import org.mozilla.fenix.components.search.TABS_SEARCH_ENGINE_ID
 import org.mozilla.fenix.components.usecases.FenixBrowserUseCases
-import org.mozilla.fenix.helpers.FenixGleanTestRule
 import org.mozilla.fenix.search.EditPageEndActionsInteractions.ClearSearchClicked
 import org.mozilla.fenix.search.EditPageEndActionsInteractions.LensButtonClicked
 import org.mozilla.fenix.search.EditPageEndActionsInteractions.QrScannerClicked
@@ -117,7 +114,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class BrowserToolbarSearchMiddlewareTest {
-    @get:Rule val gleanTestRule = FenixGleanTestRule(testContext)
+    @get:Rule val gleanTestRule = GleanTestRule(testContext)
 
     private val testDispatcher = StandardTestDispatcher()
     private val testScope = CoroutineScope(testDispatcher)
@@ -1235,53 +1232,6 @@ class BrowserToolbarSearchMiddlewareTest {
         val actions = store.state.editState.editActionsEnd
         assertTrue(actions.size == 1)
         assertEquals(expectedQrButton, actions.last())
-    }
-
-    @Test
-    fun `GIVEN a search query WHEN more text is typed THEN the buttons at the end of the address bar are not updated again`() {
-        val captor = CaptureActionsMiddleware<BrowserToolbarState, BrowserToolbarAction>()
-        val middleware = buildMiddleware()
-        val store = BrowserToolbarStore(middleware = listOf(middleware, captor))
-        store.dispatch(EnterEditMode(false))
-        store.dispatch(SearchQueryUpdated(BrowserToolbarQuery("a")))
-        assertEquals(expectedClearButton, store.state.editState.editActionsEnd.last())
-
-        captor.reset()
-        store.dispatch(SearchQueryUpdated(BrowserToolbarQuery("ab")))
-
-        captor.assertNotDispatched(SearchActionsEndUpdated::class)
-    }
-
-    @Test
-    fun `GIVEN voice search is enabled WHEN the query is updated several times THEN the system is asked once whether speech recognition is available`() {
-        every { settings.shouldShowVoiceSearch } returns true
-        val middleware = spyk(buildMiddleware())
-        every { middleware.isSpeechRecognitionAvailable() } returns true
-        val store = buildStore(middleware)
-
-        store.dispatch(EnterEditMode(false))
-        store.dispatch(SearchQueryUpdated(BrowserToolbarQuery("a")))
-        store.dispatch(SearchQueryUpdated(BrowserToolbarQuery("ab")))
-        store.dispatch(SearchQueryUpdated(BrowserToolbarQuery("abc")))
-
-        verify(exactly = 1) { middleware.isSpeechRecognitionAvailable() }
-        assertEquals(expectedVoiceSearchButton, store.state.editState.editActionsEnd.first())
-    }
-
-    @Test
-    fun `GIVEN voice search is enabled WHEN a new search is started THEN the system is asked again whether speech recognition is available`() {
-        every { settings.shouldShowVoiceSearch } returns true
-        val middleware = spyk(buildMiddleware())
-        every { middleware.isSpeechRecognitionAvailable() } returns true
-        val store = buildStore(middleware)
-
-        store.dispatch(EnterEditMode(false))
-        store.dispatch(SearchQueryUpdated(BrowserToolbarQuery("a")))
-        store.dispatch(ExitEditMode)
-        store.dispatch(EnterEditMode(false))
-        store.dispatch(SearchQueryUpdated(BrowserToolbarQuery("b")))
-
-        verify(exactly = 2) { middleware.isSpeechRecognitionAvailable() }
     }
 
     @Test

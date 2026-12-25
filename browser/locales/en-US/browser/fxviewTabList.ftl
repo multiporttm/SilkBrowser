@@ -16,11 +16,6 @@ fxviewtabrow-tabs-list-tab =
   .title = Open { $targetURI } in a new tab
 
 # Variables:
-#   $containerName (string) - Name of the container of the visit or tab
-fxviewtabrow-container-indicator =
-  .aria-label = Container: { $containerName }
-
-# Variables:
 #   $tabTitle (string) - Title of tab being closed
 fxviewtabrow-close-tab-button =
   .title = Close { $tabTitle }
@@ -47,6 +42,8 @@ fxviewtabrow-open-in-private-window = Open in New Private Window
 # “Bookmark” is a verb, as in "Bookmark this page" (add to bookmarks).
 fxviewtabrow-add-bookmark = Bookmark…
     .accesskey = B
+fxviewtabrow-save-to-pocket = Save to { -pocket-brand-name }
+    .accesskey = o
 fxviewtabrow-copy-link = Copy Link
     .accesskey = L
 fxviewtabrow-close-tab = Close Tab

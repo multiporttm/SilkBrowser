@@ -14,7 +14,6 @@
 #include "prenv.h"
 #include "nsString.h"
 #include "nsIGIOService.h"
-#include "nsGIOService.h"
 #include "nsIStringBundle.h"
 #include "nsServiceManagerUtils.h"
 #include "nsIINIParser.h"
@@ -123,14 +122,9 @@ bool nsGNOMEShellService::GetAppPathFromLauncher() {
   return true;
 }
 
-// The helpers below don't use the shell service, only what they're given, so
-// that they can run on any thread.
-
-// Whether aKeyValue, as found in PATH, is the application at aAppPath.
-static bool KeyMatchesAppName(const char* aKeyValue, const nsACString& aAppPath,
-                              bool aUseLocaleFilenames) {
+bool nsGNOMEShellService::KeyMatchesAppName(const char* aKeyValue) const {
   gchar* commandPath;
-  if (aUseLocaleFilenames) {
+  if (mUseLocaleFilenames) {
     gchar* nativePath =
         g_filename_from_utf8(aKeyValue, -1, nullptr, nullptr, nullptr);
     if (!nativePath) {
@@ -146,19 +140,16 @@ static bool KeyMatchesAppName(const char* aKeyValue, const nsACString& aAppPath,
 
   if (!commandPath) return false;
 
-  bool matches = aAppPath.Equals(commandPath);
+  bool matches = mAppPath.Equals(commandPath);
   g_free(commandPath);
   return matches;
 }
 
-// Whether the handler command line aHandler launches the application at
-// aAppPath.
-static bool CheckHandlerMatchesAppName(const nsACString& aHandler,
-                                       const nsACString& aAppPath,
-                                       bool aUseLocaleFilenames) {
+bool nsGNOMEShellService::CheckHandlerMatchesAppName(
+    const nsACString& handler) const {
   gint argc;
   gchar** argv;
-  nsAutoCString command(aHandler);
+  nsAutoCString command(handler);
 
   // The string will be something of the form: [/path/to/]browser "%s"
   // We want to remove all of the parameters and get just the binary name.
@@ -168,85 +159,58 @@ static bool CheckHandlerMatchesAppName(const nsACString& aHandler,
     g_strfreev(argv);
   }
 
-  if (!KeyMatchesAppName(command.get(), aAppPath, aUseLocaleFilenames))
+  if (!KeyMatchesAppName(command.get()))
     return false;  // the handler is set to another app
 
-  return true;
-}
-
-// Under Snap, only xdg-settings can tell whether we're the default browser.
-static bool IsDefaultBrowserUnderSnap() {
-  const gchar* argv[] = {"xdg-settings", "check", "default-web-browser",
-                         (MOZ_APP_NAME ".desktop"), nullptr};
-  GSpawnFlags flags = static_cast<GSpawnFlags>(G_SPAWN_SEARCH_PATH |
-                                               G_SPAWN_STDERR_TO_DEV_NULL);
-
-  gchar* output = nullptr;
-  gint exit_status = 0;
-  if (!g_spawn_sync(nullptr, (gchar**)argv, nullptr, flags, nullptr, nullptr,
-                    &output, nullptr, &exit_status, nullptr)) {
-    return false;
-  }
-
-  bool isDefault = exit_status == 0 && strcmp(output, "yes\n") == 0;
-  g_free(output);
-  return isDefault;
-}
-
-// Whether aGIOService's default handler for aScheme launches the application
-// at aAppPath.
-static bool IsDefaultForSchemeFromGIO(nsIGIOService* aGIOService,
-                                      const nsACString& aScheme,
-                                      const nsACString& aAppPath,
-                                      bool aUseLocaleFilenames) {
-  // With the MIME handler portal, GetAppForURIScheme() only returns a generic
-  // nsFlatpakHandlerApp, or fails, so we can never tell that we're the
-  // default. Don't make it do a synchronous D-Bus round trip for that.
-  if (nsGIOService::UsesPortalForURISchemes()) {
-    return false;
-  }
-
-  nsCOMPtr<nsIGIOMimeApp> gioApp;
-  nsCOMPtr<nsIHandlerApp> handlerApp;
-  aGIOService->GetAppForURIScheme(aScheme, getter_AddRefs(handlerApp));
-  gioApp = do_QueryInterface(handlerApp);
-  if (!gioApp) {
-    return false;
-  }
-
-  nsAutoCString handler;
-  gioApp->GetCommand(handler);
-  return CheckHandlerMatchesAppName(handler, aAppPath, aUseLocaleFilenames);
-}
-
-// Whether aGIOService's default handler for every essential protocol launches
-// the application at aAppPath.
-static bool IsDefaultBrowserFromGIO(nsIGIOService* aGIOService,
-                                    const nsACString& aAppPath,
-                                    bool aUseLocaleFilenames) {
-  for (auto appProtocol : appProtocols) {
-    if (appProtocol.essential &&
-        !IsDefaultForSchemeFromGIO(aGIOService,
-                                   nsDependentCString(appProtocol.name),
-                                   aAppPath, aUseLocaleFilenames)) {
-      return false;
-    }
-  }
   return true;
 }
 
 NS_IMETHODIMP
 nsGNOMEShellService::IsDefaultBrowser(bool /*aForAllTypes*/,
                                       bool* aIsDefaultBrowser) {
+  *aIsDefaultBrowser = false;
+
   if (widget::IsRunningUnderSnap()) {
-    *aIsDefaultBrowser = IsDefaultBrowserUnderSnap();
+    const gchar* argv[] = {"xdg-settings", "check", "default-web-browser",
+                           (MOZ_APP_NAME ".desktop"), nullptr};
+    GSpawnFlags flags = static_cast<GSpawnFlags>(G_SPAWN_SEARCH_PATH |
+                                                 G_SPAWN_STDERR_TO_DEV_NULL);
+
+    gchar* output = nullptr;
+    gint exit_status = 0;
+    if (!g_spawn_sync(nullptr, (gchar**)argv, nullptr, flags, nullptr, nullptr,
+                      &output, nullptr, &exit_status, nullptr)) {
+      return NS_OK;
+    }
+
+    if (exit_status != 0) {
+      g_free(output);
+      return NS_OK;
+    }
+
+    if (strcmp(output, "yes\n") == 0) {
+      *aIsDefaultBrowser = true;
+    }
+
+    g_free(output);
     return NS_OK;
   }
 
-  nsCOMPtr<nsIGIOService> gioService = do_GetService(NS_GIOSERVICE_CONTRACTID);
-  *aIsDefaultBrowser =
-      gioService &&
-      IsDefaultBrowserFromGIO(gioService, mAppPath, mUseLocaleFilenames);
+  nsCOMPtr<nsIGIOService> giovfs = do_GetService(NS_GIOSERVICE_CONTRACTID);
+
+  for (auto appProtocol : appProtocols) {
+    if (!appProtocol.essential) {
+      continue;
+    }
+
+    if (!IsDefaultForSchemeHelper(nsDependentCString(appProtocol.name),
+                                  giovfs)) {
+      return NS_OK;
+    }
+  }
+
+  *aIsDefaultBrowser = true;
+
   return NS_OK;
 }
 
@@ -257,13 +221,35 @@ nsGNOMEShellService::IsDefaultBrowserAsync(bool aForAllTypes,
   return nsShellService::IsDefaultBrowserAsync(aForAllTypes, aContext, _retval);
 }
 
+bool nsGNOMEShellService::IsDefaultForSchemeHelper(
+    const nsACString& aScheme, nsIGIOService* giovfs) const {
+  nsCOMPtr<nsIGIOService> gioService;
+  if (!giovfs) {
+    gioService = do_GetService(NS_GIOSERVICE_CONTRACTID);
+    giovfs = gioService.get();
+  }
+
+  if (!giovfs) {
+    return false;
+  }
+
+  nsCOMPtr<nsIGIOMimeApp> gioApp;
+  nsCOMPtr<nsIHandlerApp> handlerApp;
+  giovfs->GetAppForURIScheme(aScheme, getter_AddRefs(handlerApp));
+  gioApp = do_QueryInterface(handlerApp);
+  if (!gioApp) {
+    return false;
+  }
+
+  nsAutoCString handler;
+  gioApp->GetCommand(handler);
+  return CheckHandlerMatchesAppName(handler);
+}
+
 NS_IMETHODIMP
 nsGNOMEShellService::IsDefaultForScheme(const nsACString& aScheme,
                                         bool* aIsDefaultBrowser) {
-  nsCOMPtr<nsIGIOService> gioService = do_GetService(NS_GIOSERVICE_CONTRACTID);
-  *aIsDefaultBrowser =
-      gioService && IsDefaultForSchemeFromGIO(gioService, aScheme, mAppPath,
-                                              mUseLocaleFilenames);
+  *aIsDefaultBrowser = IsDefaultForSchemeHelper(aScheme, nullptr);
   return NS_OK;
 }
 

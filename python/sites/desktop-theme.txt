@@ -1,2 +1,0 @@
-requires-python:>=3.10
-pypi:pillow==11.3.0

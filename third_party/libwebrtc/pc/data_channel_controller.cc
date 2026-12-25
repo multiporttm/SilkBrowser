@@ -305,11 +305,10 @@ void DataChannelController::TeardownDataChannelTransport_n(RTCError error) {
 void DataChannelController::OnTransportChanged(
     DataChannelTransportInterface* new_data_channel_transport) {
   RTC_DCHECK_RUN_ON(network_thread());
-  if (data_channel_transport_ != new_data_channel_transport) {
+  if (data_channel_transport_ &&
+      data_channel_transport_ != new_data_channel_transport) {
     // Changed which data channel transport is used for `sctp_mid_` (eg. now
-    // it's bundled), or the transport was created again after a rollback
-    // removed it. The data channel transport for a mid is only set up once,
-    // so this is where it gets the new transport.
+    // it's bundled).
     set_data_channel_transport(new_data_channel_transport);
   }
 }
@@ -345,17 +344,14 @@ bool DataChannelController::HandleOpenMessage_n(
   config.open_handshake_role = InternalDataChannelInit::kAcker;
   auto channel_or_error = CreateDataChannel(label, config);
   if (channel_or_error.ok()) {
-    bool ready_to_send = data_channel_transport_->IsReadyToSend();
-    if (ready_to_send) {
-      channel_or_error.value()->SetTransportReadyPending_n();
-    }
-    signaling_thread()->PostTask(SafeTask(
-        signaling_safety_.flag(), [this, channel = channel_or_error.MoveValue(),
-                                   channel_id, ready_to_send] {
-          RTC_DCHECK_RUN_ON(signaling_thread());
-          OnDataChannelOpenMessage(std::move(channel), ready_to_send,
-                                   channel_id);
-        }));
+    signaling_thread()->PostTask(
+        SafeTask(signaling_safety_.flag(),
+                 [this, channel = channel_or_error.MoveValue(), channel_id,
+                  ready_to_send = data_channel_transport_->IsReadyToSend()] {
+                   RTC_DCHECK_RUN_ON(signaling_thread());
+                   OnDataChannelOpenMessage(std::move(channel), ready_to_send,
+                                            channel_id);
+                 }));
   } else {
     RTC_LOG(LS_ERROR) << "Failed to create DataChannel from the OPEN message. "
                       << channel_or_error;
@@ -373,13 +369,8 @@ void DataChannelController::OnDataChannelOpenMessage(
   if (auto* tracer = pc_->tracer()) {
     tracer->OnDataChannel(*proxy, id);
   }
-  // Noted before the callback, which may close the PeerConnection and thereby
-  // report the usage pattern.
+  pc_->RunWithObserver([&](auto observer) { observer->OnDataChannel(proxy); });
   pc_->NoteDataAddedEvent();
-  if (!pc_->RunWithObserver(
-          [&](auto observer) { observer->OnDataChannel(proxy); })) {
-    return;
-  }
 
   if (ready_to_send) {
     channel->PostOnTransportReady();
@@ -436,7 +427,7 @@ RTCError DataChannelController::ReserveOrAllocateSid(
 RTCErrorOr<scoped_refptr<SctpDataChannel>>
 DataChannelController::CreateDataChannel(absl::string_view label,
                                          InternalDataChannelInit& config) {
-  std::optional<StreamId> sid;
+  std::optional<StreamId> sid = std::nullopt;
   if (config.id != -1) {
     if (config.id < 0 || config.id > kMaxSctpSid) {
       return RTCError(RTCErrorType::INVALID_RANGE, "StreamId out of range.");
@@ -473,9 +464,9 @@ DataChannelController::CreateDataChannel(absl::string_view label,
   }
 
   scoped_refptr<SctpDataChannel> channel = SctpDataChannel::Create(
-      weak_factory_.GetWeakPtr(), next_internal_id_++, label,
-      data_channel_transport_ != nullptr, config, max_message_size_,
-      signaling_safety_.flag(), signaling_thread(), network_thread());
+      weak_factory_.GetWeakPtr(), label, data_channel_transport_ != nullptr,
+      config, max_message_size_, signaling_safety_.flag(), signaling_thread(),
+      network_thread());
 
   sctp_data_channels_n_.push_back(channel);
   return channel;

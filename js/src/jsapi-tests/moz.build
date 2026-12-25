@@ -176,7 +176,6 @@ if not CONFIG["JS_CODEGEN_NONE"]:
     UNIFIED_SOURCES += [
         "testJitABIcalls.cpp",
         "testJitcodeGlobalTableReuse.cpp",
-        "testJitCrash.cpp",
         "testJitDCEinGVN.cpp",
         "testJitFoldsTo.cpp",
         "testJitGVN.cpp",
@@ -219,9 +218,6 @@ LOCAL_INCLUDES += [
 USE_LIBS += [
     "static:js",
 ]
-
-if CONFIG["JS_MINIDUMPS"]:
-    USE_LIBS += ["jsminidump"]
 
 if CONFIG["MOZ_LTO_FAT"]:
     LDFLAGS += ["-fno-lto"]

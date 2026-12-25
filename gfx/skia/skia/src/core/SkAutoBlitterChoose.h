@@ -8,9 +8,8 @@
 #ifndef SkAutoBlitterChoose_DEFINED
 #define SkAutoBlitterChoose_DEFINED
 
-#include "include/private/SkMacros.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "src/core/SkArenaAlloc.h"
+#include "include/private/base/SkMacros.h"
+#include "src/base/SkArenaAlloc.h"
 #include "src/core/SkBlitter.h"
 #include "src/core/SkDraw.h"
 #include "src/core/SkRasterClip.h"
@@ -30,8 +29,6 @@ using SkBlitterSizedArena = SkSTArenaAlloc<2736>;
 
 class [[nodiscard]] SkAutoBlitterChoose : SkNoncopyable {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     SkAutoBlitterChoose() {}
     SkAutoBlitterChoose(const skcpu::Draw& draw,
                         const SkMatrix* ctm,

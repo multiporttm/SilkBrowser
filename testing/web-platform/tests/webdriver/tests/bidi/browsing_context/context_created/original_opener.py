@@ -24,8 +24,7 @@ async def test_original_opener_context_create(bidi_session, wait_for_event, wait
         context=top_level_context["context"],
         original_opener=None,
         url="about:blank",
-        client_window=contexts[0]["clientWindow"],
-        has_planned_navigation=False,
+        client_window=contexts[0]["clientWindow"]
     )
 
 
@@ -71,6 +70,5 @@ async def test_original_opener_window_open(bidi_session, wait_for_event, wait_fo
         context=context,
         original_opener=top_level_context["context"],
         url="about:blank",
-        client_window=found_context["clientWindow"],
-        has_planned_navigation=True,
+        client_window=found_context["clientWindow"]
     )

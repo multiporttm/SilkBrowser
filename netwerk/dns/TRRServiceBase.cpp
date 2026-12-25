@@ -264,7 +264,7 @@ void TRRServiceBase::AsyncCreateTRRConnectionInfo(const nsACString& aURI) {
   LOG(
       ("TRRServiceBase::AsyncCreateTRRConnectionInfo "
        "mTRRConnectionInfoInited=%d",
-       mTRRConnectionInfoInited.load()));
+       bool(mTRRConnectionInfoInited)));
   if (!mTRRConnectionInfoInited) {
     return;
   }

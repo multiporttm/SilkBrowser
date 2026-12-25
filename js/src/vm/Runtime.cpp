@@ -320,8 +320,6 @@ void JSRuntime::addSizeOfIncludingThis(mozilla::MallocSizeOf mallocSizeOf,
       cx->interpreterStack().sizeOfExcludingThis(mallocSizeOf);
   rtSizes->uncompressedSourceCache +=
       caches().uncompressedSourceCache.sizeOfExcludingThis(mallocSizeOf);
-  rtSizes->megamorphicSetPropCache +=
-      mallocSizeOf(caches().megamorphicSetPropCache.get());
 
   rtSizes->gc.nurseryCommitted += gc.nursery().totalCommitted();
   rtSizes->gc.nurseryMallocedBuffers +=
@@ -367,11 +365,6 @@ void JSRuntime::addSizeOfIncludingThis(mozilla::MallocSizeOf mallocSizeOf,
     for (auto* task : jitRuntime_->ionLazyLinkList(this)) {
       rtSizes->jitLazyLink += task->sizeOfExcludingThis(mallocSizeOf);
     }
-
-    if (jitRuntime_->hasJitHintsMap()) {
-      rtSizes->jitHints +=
-          jitRuntime_->getJitHintsMap()->sizeOfIncludingThis(mallocSizeOf);
-    }
   }
 
   rtSizes->wasmRuntime +=
@@ -393,18 +386,17 @@ static bool InvokeInterruptCallbacks(JSContext* cx) {
   return stop;
 }
 
-class MOZ_RAII AutoSetCompartmentHandlingInterrupt {
-  JS::Compartment* compartment_;
+class MOZ_RAII AutoSetRealmHandlingInterrupt {
+  Realm* realm_;
   bool wasHandling_;
 
  public:
-  explicit AutoSetCompartmentHandlingInterrupt(JS::Compartment* compartment)
-      : compartment_(compartment),
-        wasHandling_(compartment->handlingInterrupt()) {
-    compartment_->setHandlingInterrupt(true);
+  explicit AutoSetRealmHandlingInterrupt(Realm* realm)
+      : realm_(realm), wasHandling_(realm->handlingInterrupt()) {
+    realm_->setHandlingInterrupt(true);
   }
-  ~AutoSetCompartmentHandlingInterrupt() {
-    compartment_->setHandlingInterrupt(wasHandling_);
+  ~AutoSetRealmHandlingInterrupt() {
+    realm_->setHandlingInterrupt(wasHandling_);
   }
 };
 
@@ -412,10 +404,7 @@ static bool HandleInterrupt(JSContext* cx, bool invokeCallback,
                             bool oomStackTrace) {
   MOZ_ASSERT(!cx->zone()->isAtomsZone());
 
-  mozilla::Maybe<AutoSetCompartmentHandlingInterrupt> markHandlingInterrupt;
-  if (!cx->realm()->isSystem()) {
-    markHandlingInterrupt.emplace(cx->compartment());
-  }
+  AutoSetRealmHandlingInterrupt markHandlingInterrupt(cx->realm());
 
   cx->runtime()->gc.gcIfRequested();
 
@@ -748,8 +737,7 @@ void* JSRuntime::onOutOfMemoryCanGC(AllocFunction allocFunc, arena_id_t arena,
 
 bool JSRuntime::activeGCInAtomsZone() {
   Zone* zone = unsafeAtomsZone();
-  return (zone->needsIncrementalBarrier() &&
-          !gc.isVerifyPreBarriersEnabled()) ||
+  return (zone->needsMarkingBarrier() && !gc.isVerifyPreBarriersEnabled()) ||
          zone->wasGCStarted();
 }
 
@@ -760,13 +748,19 @@ void JSRuntime::commitPendingWrapperPreservations() {
 }
 
 void JSRuntime::commitPendingWrapperPreservations(JS::Zone* zone) {
-  JSContext* cx = mainContextFromOwnThread();
-  JS::AutoSuppressGCAnalysis nogc(cx);
-
   for (JSObject* wrapper : zone->slurpPendingWrapperPreservations()) {
     MOZ_RELEASE_ASSERT(!IsWrapper(wrapper));
-    MOZ_ASSERT(wrapper->getClass()->preservesWrapper());
-    preserveWrapperCallback(cx, wrapper);
+
+    JS::Value objectWrapperSlot =
+        JS::GetReservedSlot(wrapper, JS_OBJECT_WRAPPER_SLOT);
+    // This mirrors logic in MaybePreserveDOMWrapper, and should be kept in
+    // sync with that.
+    if (objectWrapperSlot.isUndefined() || !objectWrapperSlot.toPrivate()) {
+      continue;
+    }
+
+    Rooted<JSObject*> rooted(mainContextFromOwnThread(), wrapper);
+    preserveWrapperCallback(mainContextFromOwnThread(), rooted);
   }
 
   // The callback must not cause more wrappers to be preserved or they will

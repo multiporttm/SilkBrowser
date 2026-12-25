@@ -1334,7 +1334,8 @@ AudioCallbackDriver::TryStartingFallbackDriver() {
 RefPtr<AudioCallbackDriver::FallbackWrapper>
 AudioCallbackDriver::CreateFallbackSystemClockDriver() {
   MOZ_ASSERT(mFallbackDriverState == FallbackDriverState::Running);
-  DebugOnly<AudioStreamState> audioStreamState = mAudioStreamState.load();
+  DebugOnly<AudioStreamState> audioStreamState =
+      static_cast<AudioStreamState>(mAudioStreamState);
   MOZ_ASSERT(audioStreamState == AudioStreamState::None ||
              audioStreamState == AudioStreamState::Pending ||
              audioStreamState == AudioStreamState::ChangingDevice);

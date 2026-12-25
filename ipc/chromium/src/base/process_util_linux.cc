@@ -4,7 +4,6 @@
 
 #include "base/process_util.h"
 
-#include <string.h>
 #include <string>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -39,19 +38,6 @@
 namespace {
 
 MOZ_RUNINIT static mozilla::EnvironmentLog gProcessLog("MOZ_PROCESS_LOG");
-
-// Async-signal-safe replacement for DLOG, for use in a forked child. DLOG
-// allocates and takes locks, which can deadlock the child if another thread
-// held them at fork time.
-void ChildDebugLog(const char* aMsg, const char* aArg = nullptr) {
-#ifdef DEBUG
-  (void)HANDLE_EINTR(write(STDERR_FILENO, aMsg, strlen(aMsg)));
-  if (aArg) {
-    (void)HANDLE_EINTR(write(STDERR_FILENO, aArg, strlen(aArg)));
-  }
-  (void)HANDLE_EINTR(write(STDERR_FILENO, "\n", 1));
-#endif
-}
 
 }  // namespace
 
@@ -115,15 +101,17 @@ Result<Ok, LaunchError> LaunchApp(const std::vector<std::string>& argv,
     // In the child:
     if (!options.workdir.empty()) {
       if (chdir(options.workdir.c_str()) != 0) {
-        ChildDebugLog("chdir failed ", options.workdir.c_str());
+        // See under execve about logging unsafety.
+        DLOG(ERROR) << "chdir failed " << options.workdir;
         _exit(127);
       }
     }
 
     for (const auto& fds : shuffle.Dup2Sequence()) {
       if (HANDLE_EINTR(dup2(fds.first, fds.second)) != fds.second) {
-        // This shouldn't happen, but check for it.
-        ChildDebugLog("dup2 failed");
+        // This shouldn't happen, but check for it.  And see below
+        // about logging being unsafe here, so this is debug only.
+        DLOG(ERROR) << "dup2 failed";
         _exit(127);
       }
     }
@@ -153,7 +141,9 @@ Result<Ok, LaunchError> LaunchApp(const std::vector<std::string>& argv,
 
     execve(argv_cstr[0], argv_cstr.get(), envp.get());
     // if we get here, we're in serious trouble and should complain loudly
-    ChildDebugLog("FAILED TO exec() CHILD PROCESS, path: ", argv_cstr[0]);
+    // NOTE: This is async signal unsafe; it could deadlock instead.  (But
+    // only on debug builds; otherwise it's a signal-safe no-op.)
+    DLOG(ERROR) << "FAILED TO exec() CHILD PROCESS, path: " << argv_cstr[0];
     _exit(127);
   }
 

@@ -14,9 +14,9 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkString.h"
 #include "include/core/SkTypeface.h"
-#include "include/private/SkFixed.h"
-#include "include/private/SkNoncopyable.h"
-#include "include/private/SkTemplates.h"
+#include "include/private/base/SkFixed.h"
+#include "include/private/base/SkNoncopyable.h"
+#include "include/private/base/SkTemplates.h"
 
 #include <memory>
 #include <utility>
@@ -86,9 +86,7 @@ class SkFontDescriptor : SkNoncopyable {
 public:
     SkFontDescriptor();
     // Does not affect ownership of SkStream.
-    static bool Deserialize(SkStream*,
-                            SkFontDescriptor* result,
-                            SkTypeface::SkTypefaceStreamSanitizerProc sanitizer);
+    static bool Deserialize(SkStream*, SkFontDescriptor* result);
 
     bool serialize(SkWStream*) const;
 

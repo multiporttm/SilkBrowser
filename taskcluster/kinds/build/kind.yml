@@ -8,10 +8,8 @@ kind-dependencies:
     - toolchain
     - fetch
     - generate-profile
-    - generate-cs-profile
 
 transforms:
-    - gecko_taskgraph.transforms.reproducible:transforms
     - gecko_taskgraph.transforms.build:transforms
     - gecko_taskgraph.transforms.build_attrs:transforms
     - gecko_taskgraph.transforms.build_schedules:transforms

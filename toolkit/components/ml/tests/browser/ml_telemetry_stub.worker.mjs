@@ -3,7 +3,6 @@
 
 import { _lazyForTestMocking } from "chrome://global/content/ml/MLEngine.worker.mjs";
 
-/** @type {any} */
 const lazy = {};
 ChromeUtils.defineESModuleGetters(
   lazy,
@@ -16,12 +15,7 @@ ChromeUtils.defineESModuleGetters(
 // Change the getBackend to a mocked version that doesn't actually do inference
 // but does initiate model downloads
 
-/**
- * @param {any} mlEngineWorker
- * @param {any} _
- * @param {any} [options]
- */
-async function getBackend(
+_lazyForTestMocking.getBackend = async function (
   mlEngineWorker,
   _,
   {
@@ -41,16 +35,7 @@ async function getBackend(
     rootUrl: modelHubRootUrl,
   });
 
-  if (engineId === "given-up") {
-    // Stands in for a backend that does not load without its model.
-    await mlEngineWorker.getModelFile(url);
-  }
-
-  await mlEngineWorker.getModelFile(url).catch(() => {});
-
-  if (engineId === "fails-to-load") {
-    throw new Error("The backend does not start with the model it fetched");
-  }
+  await mlEngineWorker.getModelFile({ url }).catch(() => {});
 
   // Download Another file using engineId as revision
   const url2 = lazy.createFileUrl({
@@ -60,16 +45,9 @@ async function getBackend(
     urlTemplate: modelHubUrlTemplate,
     rootUrl: modelHubRootUrl,
   });
-  await mlEngineWorker.getModelFile(url2).catch(() => {});
-
-  if (engineId === "slow-init") {
-    // Stands in for a backend that takes a while to load what it downloaded.
-    await new Promise(resolve => setTimeout(resolve, 500));
-  }
+  await mlEngineWorker.getModelFile({ url: url2 }).catch(() => {});
 
   return {
     run: () => {},
   };
-}
-
-/** @type {any} */ (_lazyForTestMocking).getBackend = getBackend;
+};

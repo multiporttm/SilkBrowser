@@ -31,14 +31,14 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.Theme
-import mozilla.components.compose.base.theme.ThemedValue
-import mozilla.components.compose.base.theme.ThemedValueProvider
+import mozilla.components.compose.base.theme.acornPrivateColorScheme
 import mozilla.components.compose.base.theme.information
 import mozilla.components.compose.base.utils.toLocaleString
 import mozilla.components.ui.icons.R as iconsR
@@ -105,14 +105,13 @@ fun BadgedIcon(
 }
 
 @Composable
-@Preview
-private fun BadgedIconPreview(@PreviewParameter(BadgeProvider::class) state: ThemedValue<BadgeData>) {
-    val config = state.value
-    AcornTheme(state.theme) {
+@PreviewLightDark
+@PreviewNumericSystems
+private fun BadgedIconPreview(@PreviewParameter(BadgeProvider::class) config: BadgeData) {
+    AcornTheme {
         Column(
-            modifier =
-                Modifier.background(MaterialTheme.colorScheme.background).padding(AcornTheme.layout.space.static200),
-            verticalArrangement = spacedBy(AcornTheme.layout.space.static200),
+            modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(16.dp),
+            verticalArrangement = spacedBy(16.dp),
         ) {
             BadgedIcon(
                 isHighlighted = config.isHighlighted,
@@ -125,18 +124,18 @@ private fun BadgedIconPreview(@PreviewParameter(BadgeProvider::class) state: The
 }
 
 @Composable
-@PreviewNumericSystems
-private fun BadgedIconNumericSystemsPreview() {
-    AcornTheme(Theme.Light) {
+@Preview
+private fun BadgedIconPreviewPrivate(@PreviewParameter(BadgeProvider::class) config: BadgeData) {
+    AcornTheme(colorScheme = acornPrivateColorScheme()) {
         Column(
-            modifier =
-                Modifier.background(MaterialTheme.colorScheme.background).padding(AcornTheme.layout.space.static200)
+            modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(16.dp),
+            verticalArrangement = spacedBy(16.dp),
         ) {
             BadgedIcon(
-                isHighlighted = true,
-                painter = painterResource(iconsR.drawable.mozac_ic_download_24),
-                size = BADGE_SIZE_LARGE,
-                notificationCount = 999,
+                isHighlighted = config.isHighlighted,
+                painter = painterResource(config.icon),
+                size = config.size,
+                notificationCount = config.notificationCount,
             )
         }
     }
@@ -251,8 +250,8 @@ private data class BadgeData(
     val notificationCount: Int = 0,
 )
 
-private class BadgeProvider :
-    ThemedValueProvider<BadgeData>(
+private class BadgeProvider : PreviewParameterProvider<BadgeData> {
+    override val values =
         sequenceOf(
             // small, not highlighted
             BadgeData(
@@ -288,7 +287,7 @@ private class BadgeProvider :
                 notificationCount = 999,
             ),
         )
-    )
+}
 
 /**
  * An annotation class representing Locales that represent different numeric systems. If this is useful in other

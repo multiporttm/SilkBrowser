@@ -69,8 +69,7 @@ uint64_t CanonicalizedNaNBits;
 
 static void SetupCanonicalNaN() {
   // Compute the standard NaN value that the hardware generates.
-  volatile double volatileInfinity = mozilla::PositiveInfinity<double>();
-  double infinity = volatileInfinity;
+  volatile double infinity = mozilla::PositiveInfinity<double>();
   volatile double hardwareNaN = infinity - infinity;
   uint64_t hardwareNaNBits = mozilla::BitwiseCast<uint64_t>(hardwareNaN);
   hardwareNaNBits &= ~mozilla::FloatingPoint<double>::kSignBit;
@@ -321,16 +320,16 @@ JS_PUBLIC_API bool JS_SetICUMemoryFunctions(JS_ICUAllocFn allocFn,
 #endif
 }
 
-JS_PUBLIC_API void JS::SetAVXEnabled(bool enabled) {
 #if defined(ENABLE_JIT_SIMD) && \
     (defined(JS_CODEGEN_X64) || defined(JS_CODEGEN_X86))
+void JS::SetAVXEnabled(bool enabled) {
   if (enabled) {
     js::jit::CPUInfo::SetAVXEnabled();
   } else {
     js::jit::CPUInfo::SetAVXDisabled();
   }
-#endif
 }
+#endif
 
 JS_PUBLIC_API void JS::DisableJitBackend() {
   MOZ_ASSERT(libraryInitState == InitState::Uninitialized,

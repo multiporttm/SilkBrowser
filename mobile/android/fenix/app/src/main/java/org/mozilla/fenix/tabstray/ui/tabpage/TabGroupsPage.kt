@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.annotation.FlexibleWindowLightDarkPreview
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.BetaLabel
 import org.mozilla.fenix.home.collections.CollectionsMigrationPromoCard
 import org.mozilla.fenix.home.collections.CollectionsMigrationPromoSource
 import org.mozilla.fenix.tabstray.TabsTrayTestTag
@@ -58,6 +59,14 @@ internal fun TabGroupsPage(
 ) {
     if (state.groups.isNotEmpty()) {
         Column {
+            BetaLabel(
+                modifier =
+                    Modifier.padding(
+                        start = FirefoxTheme.layout.space.dynamic200,
+                        top = FirefoxTheme.layout.space.static200,
+                    )
+            )
+
             if (state.showCollectionsMigrationCard) {
                 CollectionsMigrationPromoCard(
                     source = CollectionsMigrationPromoSource.TABS_TRAY,
@@ -103,6 +112,8 @@ private fun EmptyTabGroupsPage(modifier: Modifier = Modifier) {
             modifier = Modifier.width(EmptyPageWidth),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            BetaLabel()
+
             Icon(
                 painter = painterResource(id = iconsR.drawable.mozac_ic_tab_group_24),
                 contentDescription = null,
@@ -110,7 +121,7 @@ private fun EmptyTabGroupsPage(modifier: Modifier = Modifier) {
                 tint = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = stringResource(id = R.string.tab_manager_empty_tab_groups_page_header),
@@ -118,7 +129,7 @@ private fun EmptyTabGroupsPage(modifier: Modifier = Modifier) {
                 style = FirefoxTheme.typography.headline7,
             )
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static50))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = stringResource(id = R.string.tab_manager_empty_tab_groups_page_description),

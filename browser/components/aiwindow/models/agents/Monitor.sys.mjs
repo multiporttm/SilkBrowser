@@ -8,40 +8,41 @@ import {
   renderPrompt,
   makeJSONSchemaBlob,
 } from "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs";
-import { AITask } from "moz-src:///toolkit/components/ai/AITask.sys.mjs";
 import { AuthProvider } from "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs";
 import { Schedule } from "moz-src:///browser/components/aiwindow/models/agents/Schedule.sys.mjs";
-import {
-  expandUrlTokens,
-  stripUnresolvedUrlTokens,
-  UrlTokenizer,
-} from "moz-src:///browser/components/aiwindow/ui/modules/UrlTokenizer.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   buildConversation:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   loadPrompt:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  GetPageContent:
-    "moz-src:///browser/components/aiwindow/models/PageContent.sys.mjs",
+  GetPageContent: "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
   MonitorAgent:
     "moz-src:///browser/components/aiwindow/models/agents/MonitorAgent.sys.mjs",
   ScheduledTask: "resource://gre/modules/ScheduledTask.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
-  log: () =>
-    console.createInstance({
-      logModule: "MonitorAgent",
-      maxLogLevelPref: "browser.smartwindow.monitorAgent.logLevel",
-    }),
-  expiryNoMatchDays: { pref: "browser.smartwindow.agent.expiry.noMatchDays" },
-  expiryMaxAgeDays: { pref: "browser.smartwindow.agent.expiry.maxAgeDays" },
-  headlessTimeoutMs: {
-    pref: "browser.ml.pageExtractor.headlessTimeoutMs",
-    default: 15000,
-  },
 });
+
+ChromeUtils.defineLazyGetter(lazy, "log", () =>
+  console.createInstance({
+    logModule: "MonitorAgent",
+    maxLogLevelPref: "browser.smartwindow.monitorAgent.logLevel",
+  })
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "expiryNoMatchDays",
+  "browser.smartwindow.agent.expiry.noMatchDays"
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "expiryMaxAgeDays",
+  "browser.smartwindow.agent.expiry.maxAgeDays"
+);
 
 // Milliseconds in a day, to turn the expiry prefs (in days) into elapsed time.
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -58,25 +59,6 @@ let pageSettleDelayMs = PAGE_SETTLE_DELAY_MS;
  */
 export function setPageSettleDelayForTesting(delayMs) {
   pageSettleDelayMs = delayMs;
-}
-// With the default settle delay, a headless load gets 50s on retry instead
-// of 25s. A longer browser.ml.pageExtractor.headlessTimeoutMs still wins.
-export const RETRY_PAGE_LOAD_TIMEOUT_MS = 40 * 1000;
-let retryPageLoadTimeoutForTestingMs = null;
-
-/**
- * @param {?number} timeoutMs - The retry's exact load timeout, or null to go
- *   back to the default.
- */
-export function setRetryPageLoadTimeoutForTesting(timeoutMs) {
-  retryPageLoadTimeoutForTestingMs = timeoutMs;
-}
-
-function retryPageLoadTimeoutMs() {
-  return (
-    retryPageLoadTimeoutForTestingMs ??
-    Math.max(RETRY_PAGE_LOAD_TIMEOUT_MS, lazy.headlessTimeoutMs)
-  );
 }
 // Cap on enabled monitors; paused monitors are not counted.
 export const TOTAL_NUM_MONITORS = 15;
@@ -99,7 +81,6 @@ export const MONITOR_BLOCKED_STATE_CHANGED_TOPIC =
 // the one non-run code: creating or resuming a monitor past the active cap.
 export const MONITOR_ERROR_CODES = Object.freeze({
   NETWORK: "network_error",
-  // The run or its model request timed out. Page reads use PAGE_TIMEOUT.
   TIMEOUT: "timeout",
   BUDGET_EXCEEDED: "budget_exceeded",
   RATE_LIMIT: "rate_limit",
@@ -115,7 +96,6 @@ export const MONITOR_ERROR_CODES = Object.freeze({
   MAX_GUESTS: "max_guests_reached",
   AUTH: "auth_error",
   CONTENT_EXTRACTION: "content_extraction_error",
-  PAGE_TIMEOUT: "page_timeout",
   CANCELED: "canceled",
   INTERRUPTED: "interrupted",
   MODEL: "model_error",
@@ -281,7 +261,7 @@ export class Monitor {
    *   surfaced as execution_seq in telemetry.
    */
   constructor({
-    id = AITask.generateUUID(),
+    id = crypto.randomUUID(),
     title = "",
     monitorPrompt,
     watchUrls,
@@ -534,24 +514,17 @@ export class Monitor {
     }
 
     // Backfill the baseline for monitors without one (created before
-    // snapshots existed, or the creation-time capture failed). The read that
-    // captures it is also this run's page content, so the pages are read once.
+    // snapshots existed, or the creation-time capture failed). The first
+    // successful run then becomes the comparison baseline.
     let initialSnapshot = this.initialSnapshot;
-    let pageContent = null;
     if (!initialSnapshot) {
       try {
         initialSnapshot = await this.ensureInitialSnapshot({
           conversation,
           signal,
         });
-        pageContent = initialSnapshot.pageContent;
       } catch (error) {
         throwIfAborted(signal);
-        // The pages were read, retry included, and couldn't be used: reading
-        // them again would only fail the same way.
-        if (error instanceof MonitorRunError) {
-          throw error;
-        }
         lazy.log.warn(
           `Monitor check proceeding without a baseline snapshot: ${
             error.message ?? error
@@ -561,8 +534,7 @@ export class Monitor {
       }
     }
 
-    // Read the pages unless the baseline backfill above already did.
-    pageContent ??= await extractMonitorPageContent(
+    const pageContent = await extractMonitorPageContent(
       this.watchUrls,
       conversation,
       {
@@ -593,19 +565,14 @@ export class Monitor {
     const systemPrompt = renderPrompt(monitorAgentSystemPrompt, {
       monitorPrompt: this.monitorPrompt,
     });
-    // The extractor budgets for short URL tokens. Share the mapping so the
-    // same link is comparable across the watch list, snapshot and current pages.
-    const urlTokenizer = new UrlTokenizer();
     const userPrompt = renderPrompt(monitorAgentUserPrompt, {
-      pageUrls: this.watchUrls
-        .map(url => `[${urlTokenizer.formatToken(url)}](${url})`)
-        .join("\n - "),
+      pageUrls: this.watchUrls.join("\n - "),
       checkedAt: now.toISOString(),
-      pageContent: urlTokenizer.tokenizeText(pageContent),
+      pageContent,
       snapshotCapturedAt: initialSnapshot?.capturedAt ?? "unavailable",
-      snapshotContent: initialSnapshot?.pageContent
-        ? urlTokenizer.tokenizeText(initialSnapshot.pageContent)
-        : "No initial snapshot is available for this monitor.",
+      snapshotContent:
+        initialSnapshot?.pageContent ||
+        "No initial snapshot is available for this monitor.",
     });
 
     // add messages to the conversation
@@ -653,11 +620,7 @@ export class Monitor {
 
     // parse and return the result
     throwIfAborted(signal);
-    const result = this.parseMonitorResult(response);
-    result.explanation = stripUnresolvedUrlTokens(
-      expandUrlTokens(result.explanation, urlTokenizer.tokenToUrl)
-    );
-    return result;
+    return this.parseMonitorResult(response);
   }
 
   /**
@@ -1063,60 +1026,25 @@ export function monitorErrorCode(error, timedOut = false) {
   return categorizeError(error);
 }
 
-async function readMonitorPages(urls, conversation, { signal, loadTimeoutMs }) {
-  throwIfAborted(signal);
-  const results = await withAbortSignal(
-    lazy.GetPageContent.getPageContent(
-      {
-        url_list: urls,
-        signal,
-        settleDelayMs: pageSettleDelayMs,
-        loadTimeoutMs,
-      },
-      conversation
-    ),
-    signal
-  );
-  throwIfAborted(signal);
-  return results;
-}
-
 async function extractMonitorPageContent(
   urls,
   conversation,
   { signal = null } = {}
 ) {
-  const results = await readMonitorPages(urls, conversation, { signal });
-
-  // Retry timed-out reads once. Only the headless load gets extra time.
-  // Google Docs extraction keeps its own googleDocsTimeoutMs limit.
-  const timedOutIndexes = results.flatMap((result, index) =>
-    result.timedOut ? [index] : []
+  throwIfAborted(signal);
+  const results = await withAbortSignal(
+    lazy.GetPageContent.getPageContent(
+      { url_list: urls, signal, settleDelayMs: pageSettleDelayMs },
+      conversation
+    ),
+    signal
   );
-  if (timedOutIndexes.length) {
-    lazy.log.info(
-      `Retrying ${timedOutIndexes.length} watched page(s) that timed out.`
-    );
-    const retried = await readMonitorPages(
-      timedOutIndexes.map(index => urls[index]),
-      conversation,
-      { signal, loadTimeoutMs: retryPageLoadTimeoutMs() }
-    );
-    timedOutIndexes.forEach((resultIndex, retryIndex) => {
-      results[resultIndex] = retried[retryIndex];
-    });
-  }
+  throwIfAborted(signal);
 
   // Partial failures still give the model something to check, but when no
   // page could be read (or, defensively, there were no pages at all) the run
   // must fail rather than report "not met".
   if (!results.some(result => result.ok)) {
-    if (results.length && results.every(result => result.timedOut)) {
-      throw new MonitorRunError(
-        MONITOR_ERROR_CODES.PAGE_TIMEOUT,
-        "None of the watched pages loaded in time, so this check did not run."
-      );
-    }
     throw new MonitorRunError(
       MONITOR_ERROR_CODES.CONTENT_EXTRACTION,
       "None of the watched pages could be read, so this check did not run."

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import mozilla.components.compose.base.theme.AcornTheme
@@ -86,7 +87,7 @@ fun RichText(
     ) {
         Column(
             modifier = modifier,
-            verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static100),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             document.blocks.forEach { block ->
                 key(block) {
@@ -161,10 +162,7 @@ private fun PreviewRichText() = AcornTheme {
     Scaffold {
         Box(
             modifier =
-                Modifier.fillMaxSize()
-                    .padding(it)
-                    .padding(horizontal = AcornTheme.layout.space.static200)
-                    .verticalScroll(rememberScrollState()),
+                Modifier.fillMaxSize().padding(it).padding(horizontal = 16.dp).verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center,
         ) {
             RichText(

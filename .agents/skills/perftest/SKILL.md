@@ -160,14 +160,6 @@ tasks rather than raw task names, so you don't need to know platform strings.
 ./mach try perf --no-push          # print the selected tasks, push nothing
 ```
 
-Without a non-empty `-q`, an `fzf` picker opens and waits, even with `-t` or
-`--no-push`. Only `--alert` skips it. Each `-q` is a fuzzy filter that selects
-every category it matches, so check the result with `--no-push` first:
-
-```
-./mach try perf --no-push --platforms linux --apps firefox -q speedometer3 -q jetstream3
-```
-
 It creates **two** pushes: one with your patches, and one on the base revision
 they sit on. It prints a PerfCompare link that compares them once both finish.
 
@@ -179,8 +171,7 @@ Flags worth knowing:
 - `--variants fission live-sites profiling ...` — expand the category list
 - `--platforms` / `--apps` — narrow what the selector offers
 - `--chrome`, `--safari`, `--custom-car` — include other browsers (off by default)
-- `-t/--tests amazon -q amazon` — replace the built-in categories with one per
-  named test, useful for tests with no category of their own; still needs `-q`
+- `-t/--tests amazon speedometer3` — select every task running these tests
 - `--rebuild N` — run each selected task N times
 - `--extra-args post-startup-delay=1` — cut 30s per browser cycle
 
@@ -197,53 +188,6 @@ Given an alert summary ID from a regression bug (Perfherder's alert table):
 
 `--alert-exact` pulls the options from the task that triggered the alert, which
 is what you want when a local run disagrees with CI.
-
-## When a local run fails because of the harness
-
-A failed local run is not always the user's problem. Before retrying or working
-around it, decide where the failure comes from:
-
-- **Harness bug** — the harness itself is wrong: it crashes on valid input, a
-  documented flag or test name crashes, is ignored, or errors, or it
-  mishandles output that Firefox produced correctly.
-- **Firefox bug** — the Firefox build under test misbehaves: it crashes, hangs,
-  never finishes loading the page, or does not emit the event or marker the
-  test waits for. The harness only reports it.
-- **Neither** — the user's patch, a stale or missing build, a missing device or
-  emulator, network trouble, or a dependency `./mach bootstrap` fixes.
-
-Use your own judgement; do not decide from where the traceback ends. A
-traceback in harness code (`testing/raptor/`, `testing/talos/`,
-`python/mozperftest/`, `testing/awsy/`, `testing/mozharness/`,
-`tools/tryselect/selectors/perf.py`) is often the harness reacting to a
-broken Firefox, such as a timeout or missing result. Read the browser and
-geckodriver logs, look for crash reports, and ask whether the same command
-would pass against a known-good build such as the current Nightly. Rerun that
-comparison when it is cheap. Tell the user which way you decided and why,
-and say so when you are not sure.
-
-When it is a harness bug, tell the user plainly that it should be filed, even if
-a workaround gets the run going. Give the failing command, the error, and the
-harness file the traceback points at, then offer to draft the bug with the
-**bug-filing** skill. Pick the component from the file the traceback ends in:
-
-- `testing/raptor/`, or the mozharness raptor scripts
-  (`testing/mozharness/scripts/raptor_*.py`,
-  `testing/mozharness/mozharness/mozilla/testing/raptor*.py`): Testing :: Raptor
-- `testing/talos/`, or the mozharness talos scripts
-  (`testing/mozharness/scripts/talos_script.py`,
-  `testing/mozharness/mozharness/mozilla/testing/talos.py`): Testing :: Talos
-- `testing/awsy/`, or `testing/mozharness/scripts/awsy_script.py`:
-  Testing :: AWSY
-- `python/mozperftest/`: Testing :: mozperftest
-- `tools/tryselect/selectors/perf.py` (`mach try perf`): Testing :: Performance
-- any other `testing/mozharness/` code:
-  Release Engineering :: Applications: MozharnessCore
-
-When it is a Firefox bug, do not file it against the harness. Tell the user
-what Firefox did wrong and the log lines that show it.
-
-Do not file either bug, or patch the harness, unless the user asks.
 
 ## Gotchas
 

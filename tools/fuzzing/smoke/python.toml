@@ -5,6 +5,3 @@ subsuite = "fuzzing"
 
 ["test_grizzly.py"]
 requirements = "tools/fuzzing/smoke/grizzly_requirements.txt"
-
-["test_android.py"]
-subsuite = "fuzzing-android"

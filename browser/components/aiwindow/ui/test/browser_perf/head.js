@@ -4,13 +4,10 @@
 "use strict";
 
 /* Unlike the functional suite's head.js, this installs no stub: only the MLPA
- * network boundary is mocked, through MockOpenAIServer.withServer. */
+ * network boundary is mocked, through AIWindowTestUtils.withServer. */
 
 const { AIWindowTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/AIWindowTestUtils.sys.mjs"
-);
-const { MockOpenAIServer } = ChromeUtils.importESModule(
-  "resource://testing-common/MockOpenAIServer.sys.mjs"
 );
 
 AIWindowTestUtils.init(this, window);

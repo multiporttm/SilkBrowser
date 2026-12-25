@@ -1,14 +1,15 @@
 use core::fmt::Debug;
 use core::mem;
 
+use alloc::vec::Vec;
+
 use crate::endian::BigEndian as BE;
 use crate::pod::Pod;
 use crate::read::{
-    self, Architecture, Error, FileFlags, NoDynamicRelocationIterator, NoExportIterator,
-    NoImportIterator, NoImportLibraryIterator, Object, ObjectKind, ObjectSection, ReadError,
-    ReadRef, Result, SectionIndex, SymbolIndex,
+    self, Architecture, Error, Export, FileFlags, Import, NoDynamicRelocationIterator, Object,
+    ObjectKind, ObjectSection, ReadError, ReadRef, Result, SectionIndex, SymbolIndex,
 };
-use crate::{SkipDebugList, xcoff};
+use crate::xcoff;
 
 use super::{
     CsectAux, FileAux, Rel, SectionHeader, SectionTable, Symbol, SymbolTable, XcoffComdat,
@@ -21,20 +22,11 @@ use super::{
 /// This is a file that starts with [`xcoff::FileHeader32`], and corresponds
 /// to [`crate::FileKind::Xcoff32`].
 pub type XcoffFile32<'data, R = &'data [u8]> = XcoffFile<'data, xcoff::FileHeader32, R>;
-
 /// A 64-bit XCOFF object file.
 ///
 /// This is a file that starts with [`xcoff::FileHeader64`], and corresponds
 /// to [`crate::FileKind::Xcoff64`].
 pub type XcoffFile64<'data, R = &'data [u8]> = XcoffFile<'data, xcoff::FileHeader64, R>;
-
-/// The XCOFF file format that matches the pointer width of the target platform.
-#[cfg(target_pointer_width = "32")]
-pub type NativeXcoffFile<'data, R = &'data [u8]> = XcoffFile32<'data, R>;
-
-/// The XCOFF file format that matches the pointer width of the target platform.
-#[cfg(target_pointer_width = "64")]
-pub type NativeXcoffFile<'data, R = &'data [u8]> = XcoffFile64<'data, R>;
 
 /// A partially parsed XCOFF file.
 ///
@@ -45,7 +37,7 @@ where
     Xcoff: FileHeader,
     R: ReadRef<'data>,
 {
-    pub(super) data: SkipDebugList<R>,
+    pub(super) data: R,
     pub(super) header: &'data Xcoff,
     pub(super) aux_header: Option<&'data Xcoff::AuxHeader>,
     pub(super) sections: SectionTable<'data, Xcoff>,
@@ -66,7 +58,7 @@ where
         let symbols = header.symbols(data)?;
 
         Ok(XcoffFile {
-            data: SkipDebugList(data),
+            data,
             header,
             aux_header,
             sections,
@@ -76,7 +68,7 @@ where
 
     /// Returns the raw data.
     pub fn data(&self) -> R {
-        self.data.0
+        self.data
     }
 
     /// Returns the raw XCOFF file header.
@@ -118,71 +110,16 @@ where
     Xcoff: FileHeader,
     R: ReadRef<'data>,
 {
-    type Segment<'file>
-        = XcoffSegment<'data, 'file, Xcoff, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type SegmentIterator<'file>
-        = XcoffSegmentIterator<'data, 'file, Xcoff, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type Section<'file>
-        = XcoffSection<'data, 'file, Xcoff, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type SectionIterator<'file>
-        = XcoffSectionIterator<'data, 'file, Xcoff, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type Comdat<'file>
-        = XcoffComdat<'data, 'file, Xcoff, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type ComdatIterator<'file>
-        = XcoffComdatIterator<'data, 'file, Xcoff, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type Symbol<'file>
-        = XcoffSymbol<'data, 'file, Xcoff, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type SymbolIterator<'file>
-        = XcoffSymbolIterator<'data, 'file, Xcoff, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type SymbolTable<'file>
-        = XcoffSymbolTable<'data, 'file, Xcoff, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type DynamicRelocationIterator<'file>
-        = NoDynamicRelocationIterator
-    where
-        Self: 'file,
-        'data: 'file;
-    type ImportLibraryIterator<'file>
-        = NoImportLibraryIterator<'data, 'file, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type ImportIterator<'file>
-        = NoImportIterator<'data, 'file, R>
-    where
-        Self: 'file,
-        'data: 'file;
-    type ExportIterator<'file>
-        = NoExportIterator<'data, 'file, R>
-    where
-        Self: 'file,
-        'data: 'file;
+    type Segment<'file> = XcoffSegment<'data, 'file, Xcoff, R> where Self: 'file, 'data: 'file;
+    type SegmentIterator<'file> = XcoffSegmentIterator<'data, 'file, Xcoff, R> where Self: 'file, 'data: 'file;
+    type Section<'file> = XcoffSection<'data, 'file, Xcoff, R> where Self: 'file, 'data: 'file;
+    type SectionIterator<'file> = XcoffSectionIterator<'data, 'file, Xcoff, R> where Self: 'file, 'data: 'file;
+    type Comdat<'file> = XcoffComdat<'data, 'file, Xcoff, R> where Self: 'file, 'data: 'file;
+    type ComdatIterator<'file> = XcoffComdatIterator<'data, 'file, Xcoff, R> where Self: 'file, 'data: 'file;
+    type Symbol<'file> = XcoffSymbol<'data, 'file, Xcoff, R> where Self: 'file, 'data: 'file;
+    type SymbolIterator<'file> = XcoffSymbolIterator<'data, 'file, Xcoff, R> where Self: 'file, 'data: 'file;
+    type SymbolTable<'file> = XcoffSymbolTable<'data, 'file, Xcoff, R> where Self: 'file, 'data: 'file;
+    type DynamicRelocationIterator<'file> = NoDynamicRelocationIterator where Self: 'file, 'data: 'file;
 
     fn architecture(&self) -> Architecture {
         if self.is_64() {
@@ -202,11 +139,11 @@ where
 
     fn kind(&self) -> ObjectKind {
         let flags = self.header.f_flags();
-        if flags.contains(xcoff::F_EXEC) {
+        if flags & xcoff::F_EXEC != 0 {
             ObjectKind::Executable
-        } else if flags.contains(xcoff::F_SHROBJ) {
+        } else if flags & xcoff::F_SHROBJ != 0 {
             ObjectKind::Dynamic
-        } else if !flags.contains(xcoff::F_RELFLG) {
+        } else if flags & xcoff::F_RELFLG == 0 {
             ObjectKind::Relocatable
         } else {
             ObjectKind::Unknown
@@ -291,19 +228,14 @@ where
         None
     }
 
-    fn import_libraries(&self) -> Result<Self::ImportLibraryIterator<'_>> {
-        // TODO: return the import file IDs in the STYP_LOADER section.
-        Ok(Default::default())
-    }
-
-    fn imports(&self) -> Result<Self::ImportIterator<'_>> {
+    fn imports(&self) -> Result<alloc::vec::Vec<Import<'data>>> {
         // TODO: return the imports in the STYP_LOADER section.
-        Ok(Default::default())
+        Ok(Vec::new())
     }
 
-    fn exports(&self) -> Result<Self::ExportIterator<'_>> {
+    fn exports(&self) -> Result<alloc::vec::Vec<Export<'data>>> {
         // TODO: return the exports in the STYP_LOADER section.
-        Ok(Default::default())
+        Ok(Vec::new())
     }
 
     fn has_debug_symbols(&self) -> bool {
@@ -331,7 +263,7 @@ where
 
 /// A trait for generic access to [`xcoff::FileHeader32`] and [`xcoff::FileHeader64`].
 #[allow(missing_docs)]
-pub trait FileHeader: Debug + Pod + read::private::Sealed {
+pub trait FileHeader: Debug + Pod {
     type Word: Into<u64>;
     type AuxHeader: AuxHeader<Word = Self::Word>;
     type SectionHeader: SectionHeader<Word = Self::Word, Rel = Self::Rel>;
@@ -349,7 +281,7 @@ pub trait FileHeader: Debug + Pod + read::private::Sealed {
     fn f_symptr(&self) -> Self::Word;
     fn f_nsyms(&self) -> u32;
     fn f_opthdr(&self) -> u16;
-    fn f_flags(&self) -> xcoff::FileFlags;
+    fn f_flags(&self) -> u16;
 
     // Provided methods.
 
@@ -378,7 +310,7 @@ pub trait FileHeader: Debug + Pod + read::private::Sealed {
         offset: &mut u64,
     ) -> Result<Option<&'data Self::AuxHeader>> {
         let aux_header_size = self.f_opthdr();
-        if !self.f_flags().contains(xcoff::F_EXEC) {
+        if self.f_flags() & xcoff::F_EXEC == 0 {
             // No auxiliary header is required for an object file that is not an executable.
             // TODO: Some AIX programs generate auxiliary headers for 32-bit object files
             // that end after the data_start field.
@@ -413,8 +345,6 @@ pub trait FileHeader: Debug + Pod + read::private::Sealed {
         SymbolTable::parse(*self, data)
     }
 }
-
-impl read::private::Sealed for xcoff::FileHeader32 {}
 
 impl FileHeader for xcoff::FileHeader32 {
     type Word = u32;
@@ -453,12 +383,10 @@ impl FileHeader for xcoff::FileHeader32 {
         self.f_opthdr.get(BE)
     }
 
-    fn f_flags(&self) -> xcoff::FileFlags {
+    fn f_flags(&self) -> u16 {
         self.f_flags.get(BE)
     }
 }
-
-impl read::private::Sealed for xcoff::FileHeader64 {}
 
 impl FileHeader for xcoff::FileHeader64 {
     type Word = u64;
@@ -497,14 +425,14 @@ impl FileHeader for xcoff::FileHeader64 {
         self.f_opthdr.get(BE)
     }
 
-    fn f_flags(&self) -> xcoff::FileFlags {
+    fn f_flags(&self) -> u16 {
         self.f_flags.get(BE)
     }
 }
 
 /// A trait for generic access to [`xcoff::AuxHeader32`] and [`xcoff::AuxHeader64`].
 #[allow(missing_docs)]
-pub trait AuxHeader: Debug + Pod + read::private::Sealed {
+pub trait AuxHeader: Debug + Pod {
     type Word: Into<u64>;
 
     fn o_mflag(&self) -> u16;
@@ -538,8 +466,6 @@ pub trait AuxHeader: Debug + Pod + read::private::Sealed {
     fn o_sntbss(&self) -> u16;
     fn o_x64flags(&self) -> Option<u16>;
 }
-
-impl read::private::Sealed for xcoff::AuxHeader32 {}
 
 impl AuxHeader for xcoff::AuxHeader32 {
     type Word = u32;
@@ -664,8 +590,6 @@ impl AuxHeader for xcoff::AuxHeader32 {
         None
     }
 }
-
-impl read::private::Sealed for xcoff::AuxHeader64 {}
 
 impl AuxHeader for xcoff::AuxHeader64 {
     type Word = u64;

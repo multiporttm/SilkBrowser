@@ -12,9 +12,11 @@ const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-t
 const {
   connect,
 } = require("resource://devtools/client/shared/vendor/react-redux.js");
-const {
-  getStr,
-} = require("resource://devtools/client/inspector/animation/utils/l10n.js");
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+
+const L10N = new LocalizationHelper(
+  "devtools/client/locales/animationinspector.properties"
+);
 
 class NoAnimationPanel extends Component {
   static get propTypes() {
@@ -35,7 +37,7 @@ class NoAnimationPanel extends Component {
       {
         className: "animation-error-message devtools-sidepanel-no-result",
       },
-      dom.p(null, getStr("animation-inspector-no-animation")),
+      dom.p(null, L10N.getStr("panel.noAnimation")),
       dom.button({
         className:
           "animation-element-picker devtools-button devtools-button-standalone" +

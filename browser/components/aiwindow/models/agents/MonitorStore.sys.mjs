@@ -8,18 +8,19 @@ import {
   MONITOR_EXPIRY_REASONS,
   trimAndFilterWatchUrls,
 } from "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs";
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-const lazy = XPCOMUtils.declareLazy({
-  AITask: "moz-src:///toolkit/components/ai/AITask.sys.mjs",
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   IndexedDB: "resource://gre/modules/IndexedDB.sys.mjs",
-  log: () =>
-    console.createInstance({
-      logModule: "MonitorStore",
-      maxLogLevelPref: "browser.smartwindow.monitorStore.logLevel",
-    }),
 });
+
+ChromeUtils.defineLazyGetter(lazy, "log", () =>
+  console.createInstance({
+    logModule: "MonitorStore",
+    maxLogLevelPref: "browser.smartwindow.monitorStore.logLevel",
+  })
+);
 
 const CURRENT_SCHEMA_VERSION = 1;
 const DB_NAME = "monitor-store";
@@ -382,10 +383,9 @@ class MonitorStoreImpl {
 
   async deleteMonitor(id) {
     const monitorId = stringField(id, "ID");
-    await this.#queueWrite("deleteMonitor", () =>
+    return this.#queueWrite("deleteMonitor", () =>
       this.#withWriteStore(store => store.delete(monitorId))
     );
-    await lazy.AITask.deleteAllByIds([monitorId]);
   }
 
   async destroyDatabase() {

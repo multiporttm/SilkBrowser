@@ -7,8 +7,6 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
-  AccessService:
-    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs",
   getFxAccountsSingleton: "resource://gre/modules/FxAccounts.sys.mjs",
   UIState: "resource://services-sync/UIState.sys.mjs",
   log: () =>
@@ -78,9 +76,7 @@ class FxaSignedInWatcherSingleton extends EventTarget {
       return;
     }
     this.#signedIn = signedIn;
-    // After the event, so AuthImplSelector has switched backends if needed.
     this.dispatchEvent(new Event("FxaSignedInWatcher:StateChanged"));
-    lazy.AccessService.recomputeState();
   }
 }
 

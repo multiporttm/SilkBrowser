@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+@file:Suppress("TooManyFunctions")
+
 package org.mozilla.fenix.ui.robots
 
 import android.util.Log
@@ -27,6 +29,7 @@ import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.typeText
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.contrib.RecyclerViewActions
+import androidx.test.espresso.matcher.ViewMatchers
 import androidx.test.espresso.matcher.ViewMatchers.Visibility
 import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
 import androidx.test.espresso.matcher.ViewMatchers.hasSibling
@@ -68,7 +71,6 @@ import org.mozilla.fenix.helpers.click
 import org.mozilla.fenix.helpers.isChecked
 import org.mozilla.fenix.helpers.isEnabled
 import org.mozilla.fenix.settings.search.SearchEngineShortcutsTestTag
-import org.mozilla.fenix.settings.search.ui.SearchEngineDropdownMenuTestTag
 
 /** Implementation of Robot Pattern for the settings search sub menu. */
 class SettingsSubMenuSearchRobot {
@@ -81,7 +83,7 @@ class SettingsSubMenuSearchRobot {
                     hasDescendant(withText(title)),
                 )
             )
-            .check(matches(withEffectiveVisibility(Visibility.VISIBLE)))
+            .check(matches(withEffectiveVisibility(ViewMatchers.Visibility.VISIBLE)))
         Log.i(TAG, "verifyToolbarText: Verified that the $title toolbar title is visible")
     }
 
@@ -99,7 +101,7 @@ class SettingsSubMenuSearchRobot {
             TAG,
             "verifyDefaultSearchEngineHeader: Trying to verify that the \"Default search engine\" option is displayed",
         )
-        defaultSearchEngineHeader.check(matches(withEffectiveVisibility(Visibility.VISIBLE)))
+        defaultSearchEngineHeader.check(matches(withEffectiveVisibility(ViewMatchers.Visibility.VISIBLE)))
         Log.i(TAG, "verifyDefaultSearchEngineHeader: Verified that the \"Default search engine\" option is displayed")
     }
 
@@ -285,7 +287,7 @@ class SettingsSubMenuSearchRobot {
             TAG,
             "verifyShowClipboardSuggestionsEnabled: Trying to verify that the \"Show clipboard suggestions\" option is visible",
         )
-        showClipboardSuggestionSwitch().check(matches(withEffectiveVisibility(Visibility.VISIBLE)))
+        showClipboardSuggestionSwitch().check(matches(withEffectiveVisibility(ViewMatchers.Visibility.VISIBLE)))
         Log.i(
             TAG,
             "verifyShowClipboardSuggestionsEnabled: Verified that the \"Show clipboard suggestions\" option is visible",
@@ -307,7 +309,7 @@ class SettingsSubMenuSearchRobot {
             TAG,
             "verifySearchBrowsingHistoryEnabled: Trying to verify that the \"Search browsing history\" option is visible",
         )
-        searchHistorySwitchButton().check(matches(withEffectiveVisibility(Visibility.VISIBLE)))
+        searchHistorySwitchButton().check(matches(withEffectiveVisibility(ViewMatchers.Visibility.VISIBLE)))
         Log.i(
             TAG,
             "verifySearchBrowsingHistoryEnabled: Verified that the \"Search browsing history\" option is visible",
@@ -326,7 +328,7 @@ class SettingsSubMenuSearchRobot {
 
     fun verifySearchBookmarksEnabled(enabled: Boolean) {
         Log.i(TAG, "verifySearchBookmarksEnabled: Trying to verify that the \"Search bookmarks\" option is visible")
-        searchBookmarksSwitchButton().check(matches(withEffectiveVisibility(Visibility.VISIBLE)))
+        searchBookmarksSwitchButton().check(matches(withEffectiveVisibility(ViewMatchers.Visibility.VISIBLE)))
         Log.i(TAG, "verifySearchBookmarksEnabled: Verified that the \"Search bookmarks\" option is visible")
         Log.i(
             TAG,
@@ -339,7 +341,7 @@ class SettingsSubMenuSearchRobot {
 
     fun verifySearchSyncedTabsEnabled(enabled: Boolean) {
         Log.i(TAG, "verifySearchSyncedTabsEnabled: Trying to verify that the \"Search synced tabs\" option is visible")
-        searchSyncedTabsSwitchButton().check(matches(withEffectiveVisibility(Visibility.VISIBLE)))
+        searchSyncedTabsSwitchButton().check(matches(withEffectiveVisibility(ViewMatchers.Visibility.VISIBLE)))
         Log.i(TAG, "verifySearchSyncedTabsEnabled: Verified that the \"Search synced tabs\" option is visible")
         Log.i(
             TAG,
@@ -355,7 +357,7 @@ class SettingsSubMenuSearchRobot {
 
     fun verifyVoiceSearchEnabled(enabled: Boolean) {
         Log.i(TAG, "verifyVoiceSearchEnabled: Trying to verify that the \"Show voice search\" option is visible")
-        voiceSearchSwitchButton().check(matches(withEffectiveVisibility(Visibility.VISIBLE)))
+        voiceSearchSwitchButton().check(matches(withEffectiveVisibility(ViewMatchers.Visibility.VISIBLE)))
         Log.i(TAG, "verifyVoiceSearchEnabled: Verified that the \"Show voice search\" option is visible")
         Log.i(
             TAG,
@@ -563,12 +565,20 @@ class SettingsSubMenuSearchRobot {
         Log.i(TAG, "openCustomShortcutOverflowMenu: Clicked $searchEngineName's three dot button")
     }
 
-    fun clickEdit(testRule: ComposeTestRule) {
+    fun clickEdit() {
         Log.i(TAG, "clickEdit: Trying to click the \"Edit\" button")
-        testRule.onNodeWithTag(SearchEngineDropdownMenuTestTag.EDIT).performClick()
+        onView(withText("Edit")).click()
         Log.i(TAG, "clickEdit: Clicked the \"Edit\" button")
     }
 
+    // Used in the Default search engine menu
+    fun clickDeleteSearchEngine() {
+        Log.i(TAG, "clickDeleteSearchEngine: Trying to click the \"Delete\" button")
+        mDevice.findObject(UiSelector().textContains(getStringResource(R.string.search_engine_delete))).click()
+        Log.i(TAG, "clickDeleteSearchEngine: Clicked the \"Delete\" button")
+    }
+
+    // Used in the composable Manage search shortcuts menu, otherwise the overflow menu is not visible
     fun clickDeleteSearchEngine(testRule: ComposeTestRule) {
         Log.i(TAG, "clickDeleteSearchEngine: Trying to click the \"Delete\" button")
         testRule.onNodeWithText("Delete").performClick()
@@ -667,7 +677,9 @@ class SettingsSubMenuSearchRobot {
             return SettingsRobot.Transition()
         }
 
-        fun goBackToSearchSettings(interact: SettingsSubMenuSearchRobot.() -> Unit): Transition {
+        fun goBackToSearchSettings(
+            interact: SettingsSubMenuSearchRobot.() -> Unit
+        ): SettingsSubMenuSearchRobot.Transition {
             Log.i(TAG, "goBackToSearchSettings: Waiting for device to be idle")
             mDevice.waitForIdle()
             Log.i(TAG, "goBackToSearchSettings: Waited for device to be idle")
@@ -676,7 +688,7 @@ class SettingsSubMenuSearchRobot {
             Log.i(TAG, "goBackToSearchSettings: Clicked the navigate up button")
 
             SettingsSubMenuSearchRobot().interact()
-            return Transition()
+            return SettingsSubMenuSearchRobot.Transition()
         }
 
         fun clickCustomSearchStringLearnMoreLink(

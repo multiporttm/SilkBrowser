@@ -5,13 +5,16 @@
 with Files("**"):
     BUG_COMPONENT = ("Toolkit", "General")
 
-MOZ_SRC_FILES += [
+EXTRA_JS_MODULES += [
+    "SimpleServices.sys.mjs",
+]
+
+EXTRA_JS_MODULES["components-utils"] = [
     "ClientEnvironment.sys.mjs",
     "FilterExpressions.sys.mjs",
     "JsonSchemaValidator.sys.mjs",
     "mozjexl.sys.mjs",
     "Sampling.sys.mjs",
-    "SimpleServices.sys.mjs",
     "WindowsInstallsInfo.sys.mjs",
 ]
 

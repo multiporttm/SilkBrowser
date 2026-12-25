@@ -35,7 +35,7 @@ object Config {
         // ergonomically validate (sometimes IDEs default to a release variant and mysteriously fail due to the
         // validation, sometimes devs just need a release build and specifying project properties is annoying in IDEs),
         // so instead we'll allow the `versionName` to silently default to an empty string.
-        return project.providers.gradleProperty("versionName").orNull
+        return if (project.hasProperty("versionName")) project.property("versionName").toString() else null
     }
 
     @JvmStatic
@@ -46,7 +46,7 @@ object Config {
 
     @JvmStatic
     fun readVersionFromFile(project: Project): String {
-        var mozconfig = project.extensions.extraProperties.get("mozconfig") as Map<*, *>;
+        var mozconfig = project.gradle.extensions.extraProperties.get("mozconfig") as Map<*, *>;
         var topsrcdir = mozconfig.get("topsrcdir") as String;
         var versionPath = Paths.get(topsrcdir, "mobile/android/version.txt");
         return project.file(versionPath).useLines { it.firstOrNull() ?: "" }

@@ -10,7 +10,6 @@
 #include <type_traits>
 
 #include "mozilla/Maybe.h"
-#include "mozilla/Result.h"
 #include "mozilla/Variant.h"
 #include "mozilla/net/urlpattern_glue.h"
 #include "nsCOMPtr.h"
@@ -60,10 +59,9 @@ class ConnectionAllowlists final {
   bool ShouldBlockRedirect(nsIURI* aOriginalURI, nsILoadInfo* aLoadInfo) const;
   bool ShouldBlockWebRTC(nsPIDOMWindowInner* aWindow) const;
 
-  mozilla::Result<mozilla::ipc::ConnectionAllowlistsArgs, nsresult> ToArgs()
-      const;
-  static mozilla::Result<already_AddRefed<ConnectionAllowlists>, nsresult>
-  FromArgs(const mozilla::ipc::ConnectionAllowlistsArgs& aArgs);
+  void ToArgs(mozilla::ipc::ConnectionAllowlistsArgs& aArgs) const;
+  static already_AddRefed<ConnectionAllowlists> FromArgs(
+      const mozilla::ipc::ConnectionAllowlistsArgs& aArgs);
 
  private:
   ~ConnectionAllowlists() = default;
@@ -86,11 +84,11 @@ class ConnectionAllowlists final {
   // https://w3c.github.io/connection-allowlists/#connection-allowlist
   struct Allowlist {
     // Parses |aSerializedPattern| and if successful appends it to
-    // |aAllowlist|. Returns false if parsing failed.
-    bool AppendPattern(const nsACString& aSerializedPattern);
+    // |aAllowlist|.
+    void AppendPattern(const nsACString& aSerializedPattern);
 
     void ToEntryArgs(mozilla::ipc::ConnectionAllowlistEntry& aEntry) const;
-    static mozilla::Result<Allowlist, nsresult> FromEntryArgs(
+    static Allowlist FromEntryArgs(
         const mozilla::ipc::ConnectionAllowlistEntry& aEntry,
         Disposition aDisposition);
 

@@ -48,7 +48,7 @@ describe("MultiStageAboutWelcomeProton module", () => {
           },
           { content: screen.content },
           "prop",
-          screen.id
+          "MultiStageProtonScreen"
         );
       }
 
@@ -189,52 +189,6 @@ describe("MultiStageAboutWelcomeProton module", () => {
           wrapper.find("picture.corner-image img").prop("src"),
           IMAGE_URL
         );
-      });
-
-      it("should show the reduced motion image when animations are paused", () => {
-        const content = {
-          title: "test title",
-          corner_image: {
-            imageURL: IMAGE_URL,
-            reducedMotionImageURL: RTL_IMAGE_URL,
-          },
-        };
-        const playing = mount(<MultiStageProtonScreen content={content} />);
-        assert.equal(
-          playing.find("picture.corner-image img").prop("src"),
-          IMAGE_URL
-        );
-        const paused = mount(
-          <MultiStageProtonScreen content={content} animationsPaused={true} />
-        );
-        assert.equal(
-          paused.find("picture.corner-image img").prop("src"),
-          RTL_IMAGE_URL
-        );
-      });
-
-      it("should keep the reduced motion image when paused in RTL", () => {
-        const RTL_STATIC_URL = "chrome://branding/content/icon32.png";
-        document.documentElement.dir = "rtl";
-        try {
-          const wrapper = mountCornerImage(
-            {
-              reducedMotionImageURL: RTL_IMAGE_URL,
-              rtl: {
-                imageURL: IMAGE_URL,
-                reducedMotionImageURL: RTL_STATIC_URL,
-              },
-            },
-            {}
-          );
-          wrapper.setProps({ animationsPaused: true });
-          assert.equal(
-            wrapper.find("picture.corner-image img").prop("src"),
-            RTL_STATIC_URL
-          );
-        } finally {
-          document.documentElement.removeAttribute("dir");
-        }
       });
     });
 
@@ -459,42 +413,80 @@ describe("MultiStageAboutWelcomeProton module", () => {
       const ANIMATED_HERO = "chrome://example/hero-anim.svg";
       const STATIC_HERO = "chrome://example/hero-static.svg";
 
-      it("should not render the toggle without show_animation_toggle", () => {
+      it("should not render the toggle when no static fallback is provided", () => {
+        const wrapper = mount(
+          <MultiStageProtonScreen
+            content={{
+              position: "split",
+              background: ANIMATED_BG,
+              hero_image: { url: ANIMATED_HERO },
+            }}
+          />
+        );
+        assert.isFalse(
+          wrapper.find("button.animation-play-pause-button").exists()
+        );
+      });
+
+      it("should not render the toggle when only a static background is provided", () => {
+        const wrapper = mount(
+          <MultiStageProtonScreen
+            content={{
+              position: "split",
+              background_static: STATIC_BG,
+            }}
+          />
+        );
+        assert.isFalse(
+          wrapper.find("button.animation-play-pause-button").exists()
+        );
+      });
+
+      it("should not render the toggle when only a static hero_image is provided", () => {
+        const wrapper = mount(
+          <MultiStageProtonScreen
+            content={{
+              position: "split",
+              hero_image: { static_url: STATIC_HERO },
+            }}
+          />
+        );
+        assert.isFalse(
+          wrapper.find("button.animation-play-pause-button").exists()
+        );
+      });
+
+      it("should render the toggle when a static background fallback is provided", () => {
         const wrapper = mount(
           <MultiStageProtonScreen
             content={{
               position: "split",
               background: ANIMATED_BG,
               background_static: STATIC_BG,
-              hero_image: { url: ANIMATED_HERO, static_url: STATIC_HERO },
             }}
           />
         );
-        assert.isFalse(
-          wrapper
-            .find('moz-button[class="animation-play-pause-button"]')
-            .exists()
+        const button = wrapper.find("button.animation-play-pause-button");
+        assert.isTrue(button.exists());
+        assert.equal(button.prop("aria-pressed"), false);
+        assert.equal(
+          button.prop("data-l10n-id"),
+          "onboarding-animation-pause-button"
         );
       });
 
-      it("should render the toggle when show_animation_toggle is set", () => {
+      it("should render the toggle when a static hero_image fallback is provided", () => {
         const wrapper = mount(
           <MultiStageProtonScreen
             content={{
               position: "split",
-              show_animation_toggle: true,
+              hero_image: { url: ANIMATED_HERO, static_url: STATIC_HERO },
             }}
           />
         );
-        const button = wrapper.find(
-          'moz-button[class="animation-play-pause-button"]'
+        assert.isTrue(
+          wrapper.find("button.animation-play-pause-button").exists()
         );
-        assert.isTrue(button.exists());
-        assert.equal(
-          button.prop("data-l10n-id"),
-          "onboarding-animations-pause-button"
-        );
-        assert.include(button.prop("iconsrc"), "pause-fill.svg");
       });
 
       it("should swap background and hero_image to static fallbacks when paused", () => {
@@ -505,7 +497,6 @@ describe("MultiStageAboutWelcomeProton module", () => {
               background: ANIMATED_BG,
               background_static: STATIC_BG,
               hero_image: { url: ANIMATED_HERO, static_url: STATIC_HERO },
-              show_animation_toggle: true,
             }}
             animationsPaused={true}
             toggleAnimationsPaused={() => {}}
@@ -516,14 +507,13 @@ describe("MultiStageAboutWelcomeProton module", () => {
           STATIC_BG
         );
         assert.equal(wrapper.find(".hero-image img").prop("src"), STATIC_HERO);
-        const button = wrapper.find(
-          'moz-button[class="animation-play-pause-button"]'
-        );
+        const button = wrapper.find("button.animation-play-pause-button");
+        assert.isTrue(button.hasClass("paused"));
+        assert.equal(button.prop("aria-pressed"), true);
         assert.equal(
           button.prop("data-l10n-id"),
-          "onboarding-animations-play-button"
+          "onboarding-animation-play-button"
         );
-        assert.include(button.prop("iconsrc"), "play-fill.svg");
       });
 
       it("should use the animated assets when playing", () => {
@@ -556,15 +546,13 @@ describe("MultiStageAboutWelcomeProton module", () => {
             content={{
               position: "split",
               background: ANIMATED_BG,
-              show_animation_toggle: true,
+              background_static: STATIC_BG,
             }}
             animationsPaused={false}
             toggleAnimationsPaused={toggle}
           />
         );
-        wrapper
-          .find('moz-button[class="animation-play-pause-button"]')
-          .simulate("click");
+        wrapper.find("button.animation-play-pause-button").simulate("click");
         assert.calledOnce(toggle);
       });
 
@@ -573,7 +561,8 @@ describe("MultiStageAboutWelcomeProton module", () => {
           <MultiStageProtonScreen
             content={{
               position: "center",
-              show_animation_toggle: true,
+              background: ANIMATED_BG,
+              background_static: STATIC_BG,
               title: "test",
             }}
           />
@@ -581,9 +570,7 @@ describe("MultiStageAboutWelcomeProton module", () => {
         assert.isFalse(wrapper.find(".section-secondary").exists());
         assert.isTrue(
           wrapper
-            .find(
-              '.main-content > moz-button[class="animation-play-pause-button"]'
-            )
+            .find(".main-content > button.animation-play-pause-button")
             .exists()
         );
       });

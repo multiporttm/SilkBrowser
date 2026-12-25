@@ -7,13 +7,11 @@
  * Test that we search using `search-l10n-ids`.
  *
  * The test uses element `showUpdateHistory` and
- * l10n id `confirm-browser-language-change-button` ("Apply and Restart").
- * Search for "Restart". "Apply" is a substring of the Windows update
- * warning in this element's group, so that query shows the button before
- * the l10n id is added.
+ * l10n id `language-header` and expects the element
+ * to be matched on the first word from the l10n id value ("Language" in en-US).
  */
 add_task(async function () {
-  let l10nId = "confirm-browser-language-change-button";
+  let l10nId = "language-header";
 
   await openPreferencesViaOpenPreferencesAPI("about", {
     leaveOpen: true,
@@ -36,7 +34,7 @@ add_task(async function () {
       "showUpdateHistory element should not contain the l10n id here."
     );
 
-    let query = "Restart";
+    let query = "Language";
     let searchCompletedPromise = BrowserTestUtils.waitForEvent(
       gBrowser.contentWindow,
       "PreferencesSearchCompleted",
@@ -71,7 +69,7 @@ add_task(async function () {
     let suhElem = gBrowser.contentDocument.getElementById("showUpdateHistory");
     suhElem.setAttribute("search-l10n-ids", l10nId);
 
-    let query = "Restart";
+    let query = "Language";
     let searchCompletedPromise = BrowserTestUtils.waitForEvent(
       gBrowser.contentWindow,
       "PreferencesSearchCompleted",

@@ -25,7 +25,6 @@ import androidx.test.uiautomator.UiDevice
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.util.UUID
 import org.hamcrest.Matcher
 import org.hamcrest.Matchers
 import org.json.JSONArray
@@ -299,7 +298,6 @@ object ScreenDump {
                 when (view.visibility) {
                     View.GONE -> add("[gone]")
                     View.INVISIBLE -> add("[invisible]")
-                    View.VISIBLE -> Unit
                 }
             }
             Log.i(TAG, "• ${"  ".repeat(depth)}${parts.joinToString("  ")}")
@@ -321,11 +319,7 @@ object ScreenDump {
      * UIAutomator + Espresso bounds are full-screen; Compose uses boundsInWindow. If the Compose boxes are offset by
      * the status-bar height on your device, subtract the window top offset (logged) when calibrating.
      */
-    fun dumpAll(
-        composeRule: AndroidComposeTestRule<*, *>? = null,
-        label: String = "",
-        publishScreenshot: Boolean = false,
-    ) {
+    fun dumpAll(composeRule: AndroidComposeTestRule<*, *>? = null, label: String = "") {
         val instr = InstrumentationRegistry.getInstrumentation()
         val pkg = instr.targetContext.packageName
         val filesDir = instr.targetContext.filesDir // INTERNAL storage — retrievable via `adb shell run-as`
@@ -348,20 +342,6 @@ object ScreenDump {
             }
         } catch (t: Throwable) {
             Log.i(TAG, "screenshot unavailable: ${t.message}")
-        }
-
-        if (pngOk && publishScreenshot) {
-            try {
-                val outputDir = InstrumentationRegistry.getArguments().getString("efficiencyScreenshotDir")
-                if (!outputDir.isNullOrBlank()) {
-                    val directory = File(outputDir).apply { mkdirs() }
-                    val screenshot = File(directory, "eff-${UUID.randomUUID()}.png")
-                    File(filesDir, "eff-screendump.png").copyTo(screenshot)
-                    Log.i("Eff", "[SHOT] ${screenshot.name} — $label")
-                }
-            } catch (t: Throwable) {
-                Log.i(TAG, "screenshot publication unavailable: ${t.message}")
-            }
         }
 
         // Compose semantics layer (testTags live here)

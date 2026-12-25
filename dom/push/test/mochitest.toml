@@ -1,4 +1,5 @@
 [DEFAULT]
+tags = "condprof"
 support-files = [
   "worker.js",
   "frame.html",

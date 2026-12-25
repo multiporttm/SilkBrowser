@@ -10,7 +10,7 @@ XPIDL_SOURCES += [
     "nsIUpdateTimerManager.idl",
 ]
 
-MOZ_SRC_FILES += [
+EXTRA_JS_MODULES += [
     "UpdateTimerManager.sys.mjs",
 ]
 

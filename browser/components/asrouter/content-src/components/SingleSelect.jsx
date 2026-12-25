@@ -7,42 +7,8 @@ import React, { useEffect } from "react";
 import { Localized } from "./MSLocalized";
 import { TileButton } from "./TileButton";
 import { TileList } from "./TileList";
-import { LinkParagraph } from "./LinkParagraph";
 import { MultiStageUtils } from "../lib/multistage-utils.mjs";
 import { CarouselNav, useCarouselScroll } from "./CarouselNav";
-
-/**
- * A note shown under single select tiles when a tile with a `selectedNotice` is
- * selected.
- *
- * The live region wrapper is always rendered, even when the notice is hidden,
- * so that assistive technology announces the notice when it later appears.
- *
- * @param {object} [notice] the selected tile's `selectedNotice` config. `text`
- *   is a LinkParagraph text value: a Localized object, or an array of segments
- *   where a segment with an `href` renders as a link.
- * @param {Function} handleAction the screen's action handler
- */
-const SelectedNotice = ({ notice, handleAction }) => (
-  <div className="single-select-notice-region" role="status">
-    {notice?.text ? (
-      <div className="single-select-notice">
-        <div className="single-select-notice-icon-wrapper">
-          <img
-            className="single-select-notice-icon"
-            src={notice.iconURL || "chrome://global/skin/icons/info-filled.svg"}
-            alt=""
-            role="presentation"
-          />
-        </div>
-        <LinkParagraph
-          text_content={{ text: notice.text }}
-          handleAction={handleAction}
-        />
-      </div>
-    ) : null}
-  </div>
-);
 
 // This component was formerly "Themes" and continues to support theme
 export const SingleSelect = ({
@@ -74,14 +40,11 @@ export const SingleSelect = ({
 
   const autoTriggerAllowed = itemAction => {
     // Currently only enabled for sidebar experiment prefs
-    const allowedActions = ["SET_PREF", "SET_SIDEBAR_CHAT_PROVIDER"];
+    const allowedActions = ["SET_PREF"];
     const allowedPrefs = [
       "sidebar.revamp",
       "sidebar.verticalTabs",
       "sidebar.visibility",
-      "browser.ml.chat.provider",
-      "browser.ml.chat.enabled",
-      "browser.ml.chat.openSidebarOnProviderChange",
     ];
     const checkAction = action => {
       if (!allowedActions.includes(action.type)) {
@@ -105,11 +68,7 @@ export const SingleSelect = ({
   // When screen renders for first time or user navigates back, update state to
   // check default option.
   useEffect(() => {
-    if (
-      isSingleSelect &&
-      !activeSingleSelectSelections[singleSelectId] &&
-      content.tiles.selected !== ""
-    ) {
+    if (isSingleSelect && !activeSingleSelectSelections[singleSelectId]) {
       let newActiveSingleSelect =
         content.tiles?.selected || content.tiles?.data[0].id;
 
@@ -132,7 +91,6 @@ export const SingleSelect = ({
 
   const CONFIGURABLE_STYLES = [
     "background",
-    "backgroundImage",
     "border",
     "borderRadius",
     "height",
@@ -147,14 +105,7 @@ export const SingleSelect = ({
     "paddingInlineStart",
     "paddingInlineEnd",
     "width",
-    "fill",
   ];
-
-  const hasSelectedNotice =
-    isSingleSelect && content.tiles?.data.some(tile => tile.selectedNotice);
-  const selectedNotice = content.tiles?.data.find(
-    tile => tile.id === activeSingleSelectSelections[singleSelectId]
-  )?.selectedNotice;
 
   return (
     <div
@@ -174,13 +125,7 @@ export const SingleSelect = ({
           className={`tiles-single-select-section ${category} ${isCarousel ? "carousel" : ""}`}
           ref={scrollerRef}
         >
-          <Localized
-            text={
-              content.tiles?.legend ||
-              content.tiles?.subtitle ||
-              content.subtitle
-            }
-          >
+          <Localized text={content.tiles?.subtitle || content.subtitle}>
             <legend className="sr-only" />
           </Localized>
           {content.tiles.data.map(
@@ -271,11 +216,7 @@ export const SingleSelect = ({
                       <input
                         type="radio"
                         value={value}
-                        name={
-                          isSingleSelect
-                            ? `select-item-${singleSelectId}`
-                            : inputName
-                        }
+                        name={inputName}
                         checked={selected}
                         className="sr-only input"
                         disabled={inert}
@@ -320,9 +261,6 @@ export const SingleSelect = ({
           )}
         </fieldset>
       </div>
-      {hasSelectedNotice ? (
-        <SelectedNotice notice={selectedNotice} handleAction={handleAction} />
-      ) : null}
     </div>
   );
 };

@@ -142,7 +142,7 @@ add_task(async function test_clear_during_generate_rejects() {
 });
 
 add_task(async function test_cancel_is_scoped_to_its_generation() {
-  const generator = await createTinyStoriesGenerator();
+  const generator = await createTinyStoriesGenerator({ contextSize: 4096 });
   try {
     // Cancelled as soon as it is sent: waiting for a delta lets a lagging
     // utility main thread finish a short budget before the cancel lands.
@@ -281,7 +281,9 @@ add_task(async function test_create_while_generation_pending() {
 });
 
 add_task(async function test_engine_overlap_rejects() {
-  const { cleanup } = await setup();
+  const { cleanup } = await setup({
+    prefs: [["browser.ml.llama.hwInference", true]],
+  });
   try {
     const engine = await createEngine({
       ...TINYSTORIES_ENGINE_OPTIONS,
@@ -292,12 +294,8 @@ add_task(async function test_engine_overlap_rejects() {
       samplers: TINYSTORIES_GREEDY_SAMPLERS,
       nPredict: 16,
     };
-    const failedRuns = () =>
-      events("engineRun").filter(event => event.extra.outcome === "error");
-    const failuresBefore = failedRuns().length;
-    const successfulRuns = () =>
-      events("engineRun").filter(event => event.extra.outcome === "success");
-    const successesBefore = successfulRuns().length;
+    const failuresBefore = events("runInferenceFailure").length;
+    const successesBefore = events("runInferenceSuccessFlow").length;
 
     const first = engine.run(request);
     await Assert.rejects(
@@ -307,15 +305,15 @@ add_task(async function test_engine_overlap_rejects() {
     );
     await first;
 
-    const failures = failedRuns();
+    const failures = events("runInferenceFailure");
     Assert.equal(failures.length, failuresBefore + 1, "One run failure");
     Assert.equal(
       failures.at(-1).extra.error,
-      "Error",
-      "The overlapping run is recorded as failed, by error name"
+      "A generation is already in progress",
+      "The run failure says the caller overlapped its runs"
     );
     Assert.equal(
-      successfulRuns().length,
+      events("runInferenceSuccessFlow").length,
       successesBefore + 1,
       "The first run succeeded"
     );

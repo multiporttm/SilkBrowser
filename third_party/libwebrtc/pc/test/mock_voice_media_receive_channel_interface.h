@@ -27,7 +27,6 @@
 #include "media/base/media_channel.h"
 #include "media/base/stream_params.h"
 #include "modules/rtp_rtcp/source/rtp_packet_received.h"
-#include "modules/sframe/sframe_decryption_config.h"
 #include "test/gmock.h"
 
 namespace webrtc {
@@ -54,10 +53,6 @@ class MockVoiceMediaReceiveChannelInterface
               (const, override));
   MOCK_METHOD(void, SetReceive, (bool receive), (override));
   MOCK_METHOD(void, EnableSframe, (), (override));
-  MOCK_METHOD(void,
-              SetSframeDecryptionConfig,
-              (SframeDecryptionConfig sframe_decryption_config),
-              (override));
   MOCK_METHOD(bool,
               SetOutputVolume,
               (uint32_t ssrc, double volume),
@@ -113,6 +108,8 @@ class MockVoiceMediaReceiveChannelInterface
               (),
               (const, override));
   MOCK_METHOD(std::vector<uint32_t>, GetUnsignaledSsrcs, (), (const, override));
+  MOCK_METHOD(void, OnDemuxerCriteriaUpdatePending, (), (override));
+  MOCK_METHOD(void, OnDemuxerCriteriaUpdateComplete, (), (override));
   MOCK_METHOD(void,
               SetFrameDecryptor,
               (uint32_t ssrc,
@@ -120,7 +117,7 @@ class MockVoiceMediaReceiveChannelInterface
               (override));
   MOCK_METHOD(void,
               SetDepacketizerToDecoderFrameTransformer,
-              (std::optional<uint32_t> ssrc,
+              (uint32_t ssrc,
                scoped_refptr<FrameTransformerInterface> frame_transformer),
               (override));
   MOCK_METHOD(bool,

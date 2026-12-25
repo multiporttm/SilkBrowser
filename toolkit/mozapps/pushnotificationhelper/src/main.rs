@@ -201,21 +201,7 @@ fn get_interval_time() -> u64 {
     return DEFAULT_CONNECTION_CHECK_TIMEOUT_SECS;
 }
 
-/// What the check loop should do after a push connection ends.
-enum ConnectionOperation {
-    /// A push message is waiting, so Firefox needs to be launched to receive it.
-    StartFirefox,
-    /// The server replied with a different UAID, so it has no subscriptions
-    /// for this profile.
-    UaidMismatch,
-    /// Nothing to do until the next check.
-    Sleep,
-}
-
-/// Connects to the push server at `server_url` with `uaid`, and waits until a
-/// push message arrives, the server replies with a different UAID, or the
-/// connection closes. Returns what the check loop should do next.
-fn handle_push_connection(uaid: &str, server_url: &str) -> Result<ConnectionOperation, pushconnection::Error> {
+fn handle_push_connection(uaid: &str, server_url: &str, profile_path: &Path) -> Result<bool, pushconnection::Error> {
     let mut pushconnection = PushConnection::new();
 
     println!("Connecting");
@@ -223,7 +209,7 @@ fn handle_push_connection(uaid: &str, server_url: &str) -> Result<ConnectionOper
 
     println!("Connected");
     if !pushconnection.send_hello(uaid)? {
-        return Ok(ConnectionOperation::Sleep);
+        return Ok(false);
     }
 
     loop {
@@ -231,21 +217,19 @@ fn handle_push_connection(uaid: &str, server_url: &str) -> Result<ConnectionOper
         match message {
             Event::Closed => {
                 pushconnection.close();
-                return Ok(ConnectionOperation::Sleep);
+                return Ok(false);
             }
             Event::Notification => {
                 pushconnection.close();
-                return Ok(ConnectionOperation::StartFirefox);
+                return Ok(true);
             }
             Event::Uaid(received_uaid) => {
                 println!("Got uaid: {received_uaid}");
                 if received_uaid != uaid {
-                    // The server replies with a new UAID when it has no record
-                    // of the one we sent, so it won't send any messages. The
-                    // next time Firefox connects, it drops its stale
-                    // registrations and saves the new UAID.
-                    pushconnection.close();
-                    return Ok(ConnectionOperation::UaidMismatch);
+                    println!("Need to update {uaid} -> {received_uaid}");
+                    if let Err(err) = rewrite_preference_file_for_new_uaid(profile_path, &received_uaid) {
+                        eprintln!("Error rewriting preferences file: {:?}", err);
+                    };
                 }
             }
             Event::Other(message) => {
@@ -307,9 +291,6 @@ fn run(profile: &Path, firefox_path: &Path) -> ExitCode {
         let duration = time::Duration::from_millis(interval_time_ms);
 
         println!("Starting check loop");
-        // The UAID and server URL of the last connection that ended with
-        // ConnectionOperation::UaidMismatch.
-        let mut mismatched_prefs: Option<(String, String)> = None;
         loop {
 
             // Check if the profile still exists
@@ -324,19 +305,8 @@ fn run(profile: &Path, firefox_path: &Path) -> ExitCode {
                 if let Ok(Some((uaid, server_url))) = load_prefs(&task_profile_path) {
                     println!("Starting push connection");
 
-                    if let Some((old_uaid, old_server_url)) = mismatched_prefs.take() {
-                        // Firefox hasn't updated the UAID since the server
-                        // replaced it, so there is still nothing to listen for.
-                        // Firefox starts a new helper the next time it launches.
-                        if old_uaid == uaid && old_server_url == server_url {
-                            println!("No change in server info, exiting due to uaid mismatch");
-                            let _ = stop_signal.send();
-                            break;
-                        }
-                    }
-
-                    match handle_push_connection(&uaid, &server_url) {
-                        Ok(ConnectionOperation::StartFirefox) => {
+                    match handle_push_connection(&uaid, &server_url, &task_profile_path) {
+                        Ok(true) => {
 
                             // Check if the profile still exists
                             if let Err(message) = check_profile(&task_profile_path) {
@@ -348,11 +318,7 @@ fn run(profile: &Path, firefox_path: &Path) -> ExitCode {
                             println!("Notification received - starting Firefox");
                             launch_firefox(&task_profile_path, &task_firefox_path);
                         },
-                        Ok(ConnectionOperation::Sleep) => println!("Connection requested sleep"),
-                        Ok(ConnectionOperation::UaidMismatch) => {
-                            println!("UAID mismatch, sleeping");
-                            mismatched_prefs = Some((uaid, server_url));
-                        }
+                        Ok(false) => println!("No notification received"),
                         Err(e) => eprintln!("Push connection failed: {e}")
                     }
                 } else {

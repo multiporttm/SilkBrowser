@@ -75,7 +75,11 @@ static int GetEncoderClsid(const WCHAR* format, CLSID* pClsid) {
   return -1;  // Failure
 }
 
-int wmain(int argc, wchar_t** argv) {
+#ifdef __MINGW32__
+extern "C"
+#endif
+    int
+    wmain(int argc, wchar_t** argv) {
   GdiplusStartupInput gdiplusStartupInput;
   ULONG_PTR gdiplusToken;
   GdiplusStartup(&gdiplusToken, &gdiplusStartupInput, nullptr);

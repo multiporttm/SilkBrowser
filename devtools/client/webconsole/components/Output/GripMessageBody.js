@@ -33,7 +33,6 @@ loader.lazyGetter(this, "MODE", function () {
 GripMessageBody.displayName = "GripMessageBody";
 
 GripMessageBody.propTypes = {
-  targetFront: PropTypes.object.isRequired,
   grip: PropTypes.oneOfType([
     PropTypes.string,
     PropTypes.number,
@@ -58,7 +57,6 @@ GripMessageBody.defaultProps = {
 
 function GripMessageBody(props) {
   const {
-    targetFront,
     grip,
     userProvidedStyle,
     serviceContainer,
@@ -106,12 +104,7 @@ function GripMessageBody(props) {
     });
   }
 
-  return getObjectInspector(
-    targetFront,
-    grip,
-    serviceContainer,
-    objectInspectorProps
-  );
+  return getObjectInspector(grip, serviceContainer, objectInspectorProps);
 }
 
 function shouldAutoExpandObjectInspector(props) {

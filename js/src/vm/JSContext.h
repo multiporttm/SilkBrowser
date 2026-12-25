@@ -267,11 +267,9 @@ struct MicroTaskQueueSet {
 
   bool prependRegularMicroTask(JSContext* cx, const JS::MicroTask&);
 
-  // Each of these writes the task, or Nothing if there isn't one, into |out|.
-  void popFront(JS::MutableHandle<mozilla::Maybe<JS::MicroTask>> out);
-  void popDebugFront(JS::MutableHandle<mozilla::Maybe<JS::MicroTask>> out);
-  void popRegularFront(JS::MutableHandle<mozilla::Maybe<JS::MicroTask>> out);
-  void peekFront(JS::MutableHandle<mozilla::Maybe<JS::MicroTask>> out);
+  mozilla::Maybe<JS::MicroTask> popFront();
+  mozilla::Maybe<JS::MicroTask> popDebugFront();
+  mozilla::Maybe<JS::MicroTask> peekFront();
 
   bool empty() { return microTaskQueue.empty() && debugMicroTaskQueue.empty(); }
 
@@ -287,12 +285,6 @@ struct MicroTaskQueueSet {
 
   MicroTaskQueue microTaskQueue;
   MicroTaskQueue debugMicroTaskQueue;
-
- private:
-  // The queue the next task comes from: debugger tasks run first.
-  MicroTaskQueue& nextQueue() {
-    return debugMicroTaskQueue.empty() ? microTaskQueue : debugMicroTaskQueue;
-  }
 };
 
 } /* namespace js */
@@ -464,18 +456,6 @@ struct JS_PUBLIC_API JSContext : public JS::RootingContext,
 
   // For JIT use.
   static size_t offsetOfZone() { return offsetof(JSContext, zone_); }
-
- private:
-  // A copy of the current zone's marking barrier state, so that JIT code can
-  // test it without knowing the zone. A zone's state only changes on the main
-  // thread.
-  js::ContextData<uint32_t> zoneNeedsMarkingBarrier_;
-
- public:
-  void zoneNeedsMarkingBarrierChanged(JS::Zone* zone);
-  static size_t offsetOfZoneNeedsMarkingBarrier() {
-    return offsetof(JSContext, zoneNeedsMarkingBarrier_);
-  }
 
   // Current global. This is only safe to use within the scope of the
   // AutoRealm from which it's called.
@@ -1092,15 +1072,16 @@ struct JS_PUBLIC_API JSContext : public JS::RootingContext,
   void clearPendingInterrupt(js::InterruptReason reason);
 
  public:
-  static size_t offsetOfInterruptBits() {
-    return offsetof(JSContext, interruptBits_);
+  void* addressOfInterruptBits() { return &interruptBits_; }
+  void* addressOfJitStackLimit() { return &jitStackLimit; }
+  void* addressOfJitStackLimitNoInterrupt() {
+    return &jitStackLimitNoInterrupt;
   }
-  static size_t offsetOfJitStackLimit() {
-    return offsetof(JSContext, jitStackLimit);
-  }
-  static size_t offsetOfJitStackLimitNoInterrupt() {
-    return offsetof(JSContext, jitStackLimitNoInterrupt);
-  }
+  void* addressOfZone() { return &zone_; }
+
+  const void* addressOfRealm() const { return &realm_; }
+
+  const void* addressOfJitActivation() const { return &jitActivation; }
 
   // Futex state, used by Atomics.wait() and Atomics.wake() on the Atomics
   // object.

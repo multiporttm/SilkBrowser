@@ -833,6 +833,10 @@ class ElementOrigin extends Origin {
       );
     }
 
+    /*
+     * Note: This diverges from the Webdriver spec. See more information in
+     * https://github.com/w3c/webdriver/issues/1961
+     * */
     return getInViewCentrePoint(
       lazy.dom.getFirstNonZeroRect(clientRects),
       context

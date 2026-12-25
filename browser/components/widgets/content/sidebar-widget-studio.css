@@ -4,313 +4,108 @@
 
 :host {
   position: relative;
+  background-color: var(--background-color-canvas);
   display: flex;
   flex-direction: column;
   block-size: 100%;
-  overflow: auto;
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Variable set in sidebar-widget-studio.mjs */
-  scroll-padding-block-end: var(--footer-block-size);
 }
 
+#close-button,
 #compose-button {
   --button-border-radius: var(--border-radius-circle);
-  align-self: center;
-  margin-block-end: var(--space-large);
+
+  @media not (forced-colors) {
+    --button-background-color-ghost: var(--background-color-box);
+    --button-background-color-ghost-hover: color-mix(in srgb, currentColor 14%, var(--background-color-box));
+    --button-background-color-ghost-active: color-mix(in srgb, currentColor 21%, var(--background-color-box));
+
+    &::part(button) {
+      box-shadow: var(--box-shadow-level-1);
+    }
+  }
 }
 
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-medium);
-  padding-block: var(--space-large);
-  text-align: center;
-}
+#close-button {
+  position: absolute;
+  inset-block-start: var(--space-large);
+  inset-inline-end: var(--space-large);
+  z-index: 1;
 
-.empty-state > img {
-  inline-size: 40%;
-}
-
-.empty-state > :is(h2, p) {
-  margin: 0;
-}
-
-.empty-state > h2 {
-  font-size: var(--font-size-large);
-  font-weight: var(--font-weight-bold);
-}
-
-.widgets {
-  display: flex;
-  flex-direction: column;
-  align-items: safe center;
-  gap: var(--space-medium);
-  padding: var(--space-large);
-
-  &[hidden] {
+  /* The shared panel header provides the close button in this mode. */
+  @media -moz-pref("sidebar.visibility", "hide-launcher") {
     display: none;
   }
 }
 
-.widget-group {
-  --card-padding: 0;
-  --card-gap: var(--space-small);
-  --card-heading-padding-inline: var(--space-small);
-  flex-shrink: 0;
-  box-sizing: content-box;
-  inline-size: var(--size-layout-medium);
-  background-color: transparent;
-  box-shadow: none;
-
-  @media not (prefers-contrast) {
-    border-style: none;
-  }
-
-  &::part(summary) {
-    padding-block: var(--space-medium);
-    outline-offset: var(--focus-outline-offset);
-  }
-}
-
-.widget-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-medium);
-  padding-block-start: var(--space-small);
-}
-
-::slotted(moz-widget) {
-  flex-shrink: 0;
-}
-
-::slotted(moz-widget[selected]) {
-  outline: var(--focus-outline);
-  outline-offset: var(--focus-outline-offset);
-}
-
-::slotted(.card-actions) {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xxlarge);
-  box-sizing: border-box;
-  inline-size: var(--size-layout-medium);
-  padding-inline: var(--space-small);
-}
-
-.footer {
-  position: sticky;
-  inset-block-end: 0;
-  display: flex;
-  flex-direction: column;
-  margin-block-start: auto;
-  background-color: var(--background-color-canvas);
+#compose-button {
+  align-self: end;
+  margin-block: auto var(--space-large);
+  margin-inline-end: var(--space-large);
 }
 
 widget-composer {
+  margin-block-start: auto;
   padding: var(--space-large);
-}
-
-#sign-in-message {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-xxlarge);
-  padding: var(--space-large);
-}
-
-#sign-in-message-text {
-  display: grid;
-  grid-template-columns: var(--icon-size) 1fr;
-  align-self: stretch;
-  column-gap: var(--space-xsmall);
-  margin: 0;
-  padding-inline-start: var(--space-small);
-  color: var(--text-color-error);
-
-  &::before {
-    content: "";
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
-    block-size: 1lh;
-    background-image: url("chrome://global/skin/icons/error.svg");
-    background-position: center;
-    background-size: var(--icon-size);
-    background-repeat: no-repeat;
-    -moz-context-properties: fill;
-    fill: currentColor;
-  }
-}
-
-#sign-in-button {
-  #sign-in-message & {
-    --button-border-radius: var(--border-radius-circle);
-  }
 }
 
 #sign-in-prompt {
   --sign-in-background-color: light-dark(var(--color-violet-desaturated-10, var(--panel-background-color)), var(--panel-background-color));
 
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-medium);
+  display: grid;
+  grid-template-areas:
+    "title title"
+    "button button"
+    "image link";
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto 1fr;
+  gap: var(--space-medium) var(--space-small);
   box-sizing: border-box;
   flex-shrink: 0;
   overflow: hidden;
-  margin-block-start: var(--space-small);
+  margin-block-start: calc(var(--space-large) * 2 + var(--size-item-large));
   margin-inline: var(--space-large);
-  padding-block: var(--space-large) 0;
-  padding-inline: var(--space-large);
-  border: var(--border-width) solid var(--border-color-transparent);
+  padding-block: var(--space-medium) 0;
+  padding-inline: var(--space-medium);
+  border: var(--border-width) dashed var(--border-color);
   border-radius: var(--border-radius-large);
   background-color: var(--sign-in-background-color);
   color: var(--text-color);
 
-  @media (prefers-contrast) {
-    border-color: var(--border-color);
-  }
-
   @media (forced-colors) {
-    --sign-in-background-color: var(--background-color-canvas);
-  }
-
-  :where(h1, p) {
-    margin: 0;
+    background-color: var(--background-color-canvas);
   }
 }
 
 #sign-in-title {
+  grid-area: title;
+  margin-block: initial;
   font-size: var(--font-size-large);
   font-weight: var(--font-weight-bold);
   overflow-wrap: anywhere;
 }
 
-#sign-in-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-medium);
+#sign-in-button {
+  grid-area: button;
 }
 
 #sign-in-learn-more {
+  grid-area: link;
+  align-self: end;
+  justify-self: end;
+  text-align: end;
+  padding-block-end: var(--space-medium);
+  font-size: var(--font-size-large);
   color: var(--link-color);
   text-decoration: underline;
-}
-
-#sign-in-example-prompt {
-  display: flex;
-  align-items: center;
-  gap: var(--space-medium);
-  padding: var(--space-medium) var(--space-large);
-  border-radius: var(--border-radius-circle);
-  background-color: color-mix(in srgb, var(--background-color-box) 70%, transparent);
-  color: var(--text-color-deemphasized);
-  user-select: none;
-
-  img {
-    -moz-context-properties: fill;
-    fill: currentColor;
-  }
+  overflow-wrap: anywhere;
 }
 
 #sign-in-illustration {
-  --calendar-frame-color: var(--color-pink-40);
-  --calendar-done-background-color: var(--color-violet-50);
-  --calendar-done-text-color: var(--color-white);
-
-  position: relative;
-  margin-block-end: var(--space-medium);
-  margin-inline: calc(var(--space-xsmall) + var(--space-xxsmall));
-  padding: var(--space-small);
-  user-select: none;
-
-  @media (forced-colors) {
-    --calendar-frame-color: var(--border-color);
-  }
-}
-
-/* A CSS border ties dash length to border width, so an SVG rect draws the long, thin dashes. */
-#sign-in-frame {
-  position: absolute;
-  inset: 0;
+  grid-area: image;
+  align-self: end;
+  justify-self: start;
+  margin-block-start: calc(var(--space-xxlarge) * 2);
   inline-size: 100%;
-  block-size: 100%;
-  overflow: visible;
-  fill: none;
-  stroke: var(--calendar-frame-color);
-  stroke-dasharray: 8 4;
-
-  rect {
-    width: 100%;
-    height: 100%;
-    rx: var(--border-radius-large);
-  }
-}
-
-#sign-in-calendar {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-xxsmall);
-  overflow: hidden;
-  padding: var(--space-large);
-  border-radius: var(--border-radius-medium);
-  background-color: var(--background-color-box);
-  font-size: calc(var(--font-size-root) * 0.6);
-
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 40% 0 0;
-    background-image: linear-gradient(transparent, var(--background-color-box) 70%);
-  }
-}
-
-#sign-in-calendar-weekdays,
-#sign-in-calendar-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  justify-items: center;
-  row-gap: var(--space-small);
-}
-
-#sign-in-calendar-weekdays {
-  margin-block-start: var(--space-small);
-  color: var(--text-color-deemphasized);
-}
-
-#sign-in-calendar-days > span {
-  display: grid;
-  place-items: center;
-  inline-size: 100%;
-  max-inline-size: 2.2em;
-  aspect-ratio: 1;
-  border-radius: var(--border-radius-circle);
-
-  &:first-child {
-    grid-column-start: 3;
-  }
-
-  &[data-state="done"] {
-    background-color: var(--calendar-done-background-color);
-    color: var(--calendar-done-text-color);
-    font-weight: var(--font-weight-bold);
-  }
-
-  &[data-state="today"] {
-    border: var(--border-width) solid var(--border-color);
-  }
-
-  &[data-state="upcoming"] {
-    color: var(--text-color-deemphasized);
-  }
-}
-
-#sign-in-kit {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline-start: calc(-1 * var(--space-xsmall));
-  inline-size: 50%;
   max-inline-size: var(--size-layout-small);
   block-size: auto;
 }

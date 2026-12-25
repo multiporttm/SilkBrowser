@@ -350,15 +350,9 @@ Range::~Range() {
 Range::Range(nsINode* aNode)
     : AbstractRange(aNode, /* aIsRange = */ true, TreeKind::DOM) {
   // printf("Size of Range: %zu\n", sizeof(Range));
-  SetEnabledCallbacks(kCharacterDataChanged | kContentWillBeRemoved |
-                      kParentChainChanged);
 
   static_assert(sizeof(Range) <= 248,
                 "Range size shouldn't be increased as far as possible");
-#ifdef HAVE_64BIT_BUILD
-  static_assert(sizeof(RangeBoundary) == 32,
-                "RangeBoundary size shouldn't be increased");
-#endif
 }
 
 /* static */
@@ -673,13 +667,6 @@ void Range::CharacterDataChanged(nsIContent* aCharacterData,
   MOZ_ASSERT(aCharacterData);
   MOZ_ASSERT(mIsPositioned);
 
-  // A change without a split or a merge can only move boundaries in the
-  // changed node.
-  if (!aInfo.mDetails && aCharacterData != mStart.GetContainer() &&
-      aCharacterData != mEnd.GetContainer()) {
-    return;
-  }
-
   const bool isSplit =
       aInfo.mDetails &&
       aInfo.mDetails->mType == CharacterDataChangeInfo::Details::eSplit;
@@ -695,7 +682,6 @@ void Range::CharacterDataChanged(nsIContent* aCharacterData,
   RangeBoundariesAndRoot newBoundaries = handler.ComputeNewBoundaries();
   if (isSplit) {
     mNewCharacterDataOnSplitText = handler.GetComingNewNextSiblings();
-    UpdateEnabledCallbacks();
   }
   if (!newBoundaries.HasNewBoundaries()) {
     // If the boundaries are not modified, let's assert if we're still valid.
@@ -849,6 +835,20 @@ void Range::ContentAppended(nsIContent* aFirstNewContent,
   RangeBoundariesAndRoot newBoundaries = handler.ComputeNewBoundaries();
   mNewCharacterDataOnSplitText.Clear();
 
+  if (aFirstNewContent->GetParentNode()->IsMaybeSelected() &&
+      IsInAnySelection()) {
+    nsINode* child = aFirstNewContent;
+    while (child) {
+      if (!child
+               ->IsDescendantOfClosestCommonInclusiveAncestorForRangeInSelection()) {
+        MarkDescendants(*child);
+        child
+            ->SetDescendantOfClosestCommonInclusiveAncestorForRangeInSelection();
+      }
+      child = child->GetNextSibling();
+    }
+  }
+
   if (!newBoundaries.HasNewBoundaries()) {
     // If the boundaries are not modified, let's assert if we're still valid.
     Range::AssertIfMismatchRootAndRangeBoundaries(mStart, mEnd, mRoot);
@@ -869,6 +869,13 @@ void Range::ContentInserted(nsIContent* aChild, const ContentInsertInfo&) {
                                 *this, *aChild, mNewCharacterDataOnSplitText);
   RangeBoundariesAndRoot newBoundaries = handler.ComputeNewBoundaries();
   mNewCharacterDataOnSplitText.Clear();
+
+  if (aChild->GetParentNode()->IsMaybeSelected() &&
+      !aChild
+           ->IsDescendantOfClosestCommonInclusiveAncestorForRangeInSelection()) {
+    MarkDescendants(*aChild);
+    aChild->SetDescendantOfClosestCommonInclusiveAncestorForRangeInSelection();
+  }
 
   if (!newBoundaries.HasNewBoundaries()) {
     // If the boundaries are not modified, let's assert if we're still valid.
@@ -949,6 +956,14 @@ void Range::ContentWillBeRemoved(nsIContent* aChild, const ContentRemoveInfo&) {
 
   MOZ_ASSERT(mStart.Ref() != aChild);
   MOZ_ASSERT(mEnd.Ref() != aChild);
+
+  if (aChild->GetParentNode()->IsMaybeSelected() &&
+      aChild
+          ->IsDescendantOfClosestCommonInclusiveAncestorForRangeInSelection()) {
+    aChild
+        ->ClearDescendantOfClosestCommonInclusiveAncestorForRangeInSelection();
+    UnmarkDescendants(*aChild);
+  }
 }
 
 void Range::ParentChainChanged(nsIContent* aContent) {
@@ -965,12 +980,6 @@ void Range::ParentChainChanged(nsIContent* aContent) {
                  "native-anonymous content");
     // When that happens, bail out and set pointers to null; since we're
     // in cycle collection and unreachable it shouldn't matter.
-    Reset();
-    return;
-  }
-  // Shutdown cycle collection can remove children without notifications, and
-  // the boundaries are then not valid. Bug 2045003 will fix the cause.
-  if (!mStart.IsSetAndValid() || !mEnd.IsSetAndValid()) {
     Reset();
     return;
   }
@@ -1244,28 +1253,6 @@ void Range::AssertIfMismatchRootAndRangeBoundaries(
 #endif  // #ifdef DEBUG
 }
 
-void Range::UpdateEnabledCallbacks() {
-  // The boundaries validate their cached offsets with
-  // nsINode::ChildListGeneration(), so child insertions do not need to
-  // invalidate them. Insertions are still needed for the new node of a split
-  // text, and to mark new children if the range is registered on a closest
-  // common inclusive ancestor which can get children.
-  const bool wantsChildInsertions =
-      mNewCharacterDataOnSplitText.HasSiblings() ||
-      (mRegisteredClosestCommonInclusiveAncestor &&
-       mRegisteredClosestCommonInclusiveAncestor->IsContainerNode());
-  uint32_t callbacks =
-      kCharacterDataChanged | kContentWillBeRemoved | kParentChainChanged;
-  if (wantsChildInsertions) {
-    callbacks |= kContentInserted | kContentAppended;
-  }
-  const bool enablesNewCallbacks = callbacks & ~EnabledCallbacks();
-  SetEnabledCallbacks(callbacks);
-  if (enablesNewCallbacks && mRoot) {
-    mRoot->AddMutationObserverCallbackBits(this);
-  }
-}
-
 // It's important that all setting of the range start/end points
 // go through this function, which will do all the right voodoo
 // for content notification of range ownership.
@@ -1287,10 +1274,6 @@ void Range::DoSetRange(
 
   Range::AssertIfMismatchRootAndRangeBoundaries(aStartBoundary, aEndBoundary,
                                                 aRootNode, aNotInsertedYet);
-
-  // Before AddMutationObserver, which uses the enabled callbacks.
-  UpdateEnabledCallbacks();
-  const uint32_t callbacksOnNewRoot = EnabledCallbacks();
 
   if (mRoot != aRootNode) {
     if (mRoot) {
@@ -1323,11 +1306,6 @@ void Range::DoSetRange(
   // This needs to be the last thing this function does, other than notifying
   // selection listeners. See comment in ParentChainChanged.
   if (mRoot != aRootNode) {
-    // UpdateCommonAncestorIfNecessary() can enable callbacks, and then
-    // UpdateEnabledCallbacks() adds the bits to the old root.
-    if (aRootNode && (EnabledCallbacks() & ~callbacksOnNewRoot)) {
-      aRootNode->AddMutationObserverCallbackBits(this);
-    }
     mRoot = aRootNode;
   }
 
@@ -1908,12 +1886,15 @@ static already_AddRefed<nsINode> CutCharacterData(
   MOZ_ASSERT(&aCharacterData == aStartRef.GetContainer() ||
              &aCharacterData == aEndRef.GetContainer());
 
-  const uint32_t startOffset = *aStartRef.ValidOffset();
-  const uint32_t endOffset = *aEndRef.ValidOffset();
+  const uint32_t startOffset =
+      *aStartRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
+  const uint32_t endOffset =
+      *aEndRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
   if (aStartRef.GetContainer() == aEndRef.GetContainer()) {
     // This range is completely contained within a single text node.
     // Delete or extract the data between startOffset and endOffset.
-    if (*aEndRef.ValidOffset() <= *aStartRef.ValidOffset()) {
+    if (*aEndRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets) <=
+        *aStartRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets)) {
       return nullptr;
     }
     nsCOMPtr<nsINode> clone;
@@ -2061,8 +2042,8 @@ void Range::CutContents(
 
   // `GetCommonAncestorContainer()` above ensures the range is positioned, hence
   // there have to be valid offsets. Fix them in startRef/endRef right now.
-  (void)startRef.ValidOffset();
-  (void)endRef.ValidOffset();
+  (void)startRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
+  (void)endRef.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
 
   if (retval) {
     // For extractContents(), abort early if there's a doctype (bug 719533).
@@ -2544,9 +2525,11 @@ already_AddRefed<DocumentFragment> Range::CloneContents(ErrorResult& aRv) {
     nsCOMPtr<nsINode> node = iter.GetCurrentNode();
     bool deepClone =
         !node->IsElement() ||
-        (!(node == mEnd.GetContainer() && *mEnd.ValidOffset() == 0) &&
+        (!(node == mEnd.GetContainer() &&
+           *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets) == 0) &&
          !(node == mStart.GetContainer() &&
-           *mStart.ValidOffset() == node->AsElement()->GetChildCount()));
+           *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets) ==
+               node->AsElement()->GetChildCount()));
 
     // Clone the current subtree!
 
@@ -2567,9 +2550,13 @@ already_AddRefed<DocumentFragment> Range::CloneContents(ErrorResult& aRv) {
         // data after it.
 
         uint32_t dataLength = charData->Length();
-        if (dataLength > *mEnd.ValidOffset()) {
-          charData->DeleteData(*mEnd.ValidOffset(),
-                               dataLength - *mEnd.ValidOffset(), aRv);
+        if (dataLength >
+            *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets)) {
+          charData->DeleteData(
+              *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+              dataLength -
+                  *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+              aRv);
           if (aRv.Failed()) {
             return nullptr;
           }
@@ -2580,8 +2567,10 @@ already_AddRefed<DocumentFragment> Range::CloneContents(ErrorResult& aRv) {
         // We don't need any data before mStartOffset, so just
         // delete it!
 
-        if (*mStart.ValidOffset() > 0) {
-          charData->DeleteData(0, *mStart.ValidOffset(), aRv);
+        if (*mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets) > 0) {
+          charData->DeleteData(
+              0, *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+              aRv);
           if (aRv.Failed()) {
             return nullptr;
           }
@@ -2926,9 +2915,11 @@ void Range::ToString(nsAString& aReturn, ErrorResult& aErr) {
 #endif /* DEBUG */
 
       // grab the text
-      textNode->SubstringData(*mStart.ValidOffset(),
-                              *mEnd.ValidOffset() - *mStart.ValidOffset(),
-                              aReturn, aErr);
+      textNode->SubstringData(
+          *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+          *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets) -
+              *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+          aReturn, aErr);
       return;
     }
   }
@@ -2961,14 +2952,17 @@ void Range::ToString(nsAString& aReturn, ErrorResult& aErr) {
     {
       if (n == mStart.GetContainer()) {  // only include text past start offset
         uint32_t strLength = textNode->Length();
-        textNode->SubstringData(*mStart.ValidOffset(),
-                                strLength - *mStart.ValidOffset(), tempString,
-                                IgnoreErrors());
+        textNode->SubstringData(
+            *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+            strLength -
+                *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+            tempString, IgnoreErrors());
         aReturn += tempString;
       } else if (n ==
                  mEnd.GetContainer()) {  // only include text before end offset
-        textNode->SubstringData(0, *mEnd.ValidOffset(), tempString,
-                                IgnoreErrors());
+        textNode->SubstringData(
+            0, *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+            tempString, IgnoreErrors());
         aReturn += tempString;
       } else {  // grab the whole kit-n-kaboodle
         textNode->GetData(tempString);
@@ -3078,18 +3072,20 @@ nsresult Range::GetUsedFontFaces(nsLayoutUtils::UsedFontFaceList& aResult,
 
     if (content->IsText()) {
       if (node == startContainer) {
-        int32_t offset = startContainer == endContainer
-                             ? *mEnd.ValidOffset()
-                             : content->AsText()->TextDataLength();
-        nsLayoutUtils::GetFontFacesForText(frame, *mStart.ValidOffset(), offset,
-                                           true, aResult, fontFaces, aMaxRanges,
-                                           aSkipCollapsedWhitespace);
+        int32_t offset =
+            startContainer == endContainer
+                ? *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets)
+                : content->AsText()->TextDataLength();
+        nsLayoutUtils::GetFontFacesForText(
+            frame, *mStart.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+            offset, true, aResult, fontFaces, aMaxRanges,
+            aSkipCollapsedWhitespace);
         continue;
       }
       if (node == endContainer) {
-        nsLayoutUtils::GetFontFacesForText(frame, 0, *mEnd.ValidOffset(), true,
-                                           aResult, fontFaces, aMaxRanges,
-                                           aSkipCollapsedWhitespace);
+        nsLayoutUtils::GetFontFacesForText(
+            frame, 0, *mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets),
+            true, aResult, fontFaces, aMaxRanges, aSkipCollapsedWhitespace);
         continue;
       }
     }
@@ -3246,7 +3242,8 @@ void Range::ExcludeNonSelectableNodes(nsTArray<RefPtr<Range>>* aOutRanges) {
 
         // Save the end point before truncating the range.
         nsINode* endContainer = range->mEnd.GetContainer();
-        const uint32_t endOffset = *range->mEnd.ValidOffset();
+        const uint32_t endOffset =
+            *range->mEnd.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
 
         // Truncate the current range before the first non-selectable node.
         IgnoredErrorResult err;
@@ -3577,14 +3574,19 @@ void Range::CreateOrUpdateCrossShadowBoundaryRangeIfNeeded(
 
 RawRangeBoundary Range::ComputeNewBoundaryWhenBoundaryInsideChangedText(
     const CharacterDataChangeInfo& aInfo, const RawRangeBoundary& aBoundary) {
-  MOZ_ASSERT(aInfo.mChangeStart < aBoundary.ValidOrInvalidOffset());
+  MOZ_ASSERT(aInfo.mChangeStart <
+             *aBoundary.Offset(
+                 RawRangeBoundary::OffsetFilter::kValidOrInvalidOffsets));
   // If boundary is inside changed text, position it before change
   // else adjust start offset for the change in length.
   CheckedUint32 newOffset{0};
-  if (aBoundary.ValidOrInvalidOffset() <= aInfo.mChangeEnd) {
+  if (*aBoundary.Offset(
+          RawRangeBoundary::OffsetFilter::kValidOrInvalidOffsets) <=
+      aInfo.mChangeEnd) {
     newOffset = aInfo.mChangeStart;
   } else {
-    newOffset = aBoundary.ValidOrInvalidOffset();
+    newOffset = *aBoundary.Offset(
+        RawRangeBoundary::OffsetFilter::kValidOrInvalidOffsets);
     newOffset -= aInfo.LengthOfRemovedText();
     newOffset += aInfo.mReplaceLength;
   }

@@ -1,6 +1,5 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta name="timeout" content="long">
 <title></title>
 <body></body>
 <script src="/resources/testharness.js"></script>
@@ -11,7 +10,6 @@
 setup({ explicit_done: true });
 const elements = ['body', 'frameset'];
 handlersListPromise.then(({ shadowedHandlers, notShadowedHandlers }) => {
-  const d = (new DOMParser).parseFromString('', 'text/html');
   elements.forEach(function (elementName) {
     shadowedHandlers.forEach(function (eventName) {
       var handlerName = "on" + eventName;
@@ -20,6 +18,7 @@ handlersListPromise.then(({ shadowedHandlers, notShadowedHandlers }) => {
         var windowHandler = function () { return "Handler attached to the window"; };
         window[handlerName] = windowHandler;
 
+        var d = (new DOMParser).parseFromString('', 'text/html');
         var b = d.createElement(elementName);
 
         assert_equals(b[handlerName], null);
@@ -31,6 +30,7 @@ handlersListPromise.then(({ shadowedHandlers, notShadowedHandlers }) => {
         var windowHandler = function () { return "Handler attached to the window"; };
         window[handlerName] = windowHandler;
 
+        var d = (new DOMParser).parseFromString('', 'text/html');
         var b = d.createElement(elementName);
         b[handlerName] = function() { return "Handler attached to windowless element"; };
 
@@ -49,6 +49,7 @@ handlersListPromise.then(({ shadowedHandlers, notShadowedHandlers }) => {
         var windowHandler = function () { return "Handler attached to the window"; };
         window[handlerName] = windowHandler;
 
+        var d = (new DOMParser).parseFromString('', 'text/html');
         var b = d.createElement(elementName);
 
         assert_equals(b[handlerName], null);

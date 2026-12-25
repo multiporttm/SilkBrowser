@@ -121,7 +121,7 @@ void CanvasManagerParent::Bind(Endpoint<PCanvasManagerParent>&& aEndpoint) {
 #ifdef DEBUG
   for (CanvasManagerParent* i : sManagers) {
     MOZ_ASSERT_IF(i->mContentId == mContentId,
-                  i->OtherChildIDMaybeInvalid() == OtherChildIDMaybeInvalid());
+                  i->OtherPidMaybeInvalid() == OtherPidMaybeInvalid());
   }
 #endif
 
@@ -253,10 +253,10 @@ mozilla::ipc::IPCResult CanvasManagerParent::RecvGetSnapshot(
 }
 
 /* static */ already_AddRefed<SourceSurface>
-CanvasManagerParent::TryResolveCanvasSurface(
-    dom::ContentParentId aContentId, uint32_t aManagerId, ActorId aCanvasId,
-    uintptr_t aExportId,
-    Maybe<layers::SurfaceDescriptor>* aOutSharedSurfaceDesc) {
+CanvasManagerParent::GetCanvasSurface(dom::ContentParentId aContentId,
+                                      uint32_t aManagerId, ActorId aCanvasId,
+                                      uintptr_t aSurfaceId,
+                                      Maybe<layers::SurfaceDescriptor>* aDesc) {
   IProtocol* actor = GetCanvasActor(aContentId, aManagerId, aCanvasId);
   if (!actor) {
     return nullptr;
@@ -264,7 +264,7 @@ CanvasManagerParent::TryResolveCanvasSurface(
 
   if (layers::CanvasTranslator* trans =
           mozilla::ipc::ActorDynCast<layers::CanvasTranslator>(actor)) {
-    return trans->TryResolveExportedSurface(aExportId, aOutSharedSurfaceDesc);
+    return trans->WaitForSurface(aSurfaceId, aDesc);
   }
 
   MOZ_ASSERT_UNREACHABLE("Unsupported protocol");

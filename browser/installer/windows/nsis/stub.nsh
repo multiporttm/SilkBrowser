@@ -371,37 +371,37 @@ Function getUIString
   ${Select} $0
     ${Case} "cleanup_header"
       ${If} $ProfileCleanupPromptType == 1
-        Push "$(STUB_CLEANUP_REINSTALL_HEADER)"
+        Push "$(STUB_CLEANUP_REINSTALL_HEADER3)"
       ${Else}
-        Push "$(STUB_CLEANUP_PAVEOVER_HEADER)"
+        Push "$(STUB_CLEANUP_PAVEOVER_HEADER3)"
       ${EndIf}
     ${Case} "cleanup_button"
       ${If} $ProfileCleanupPromptType == 1
-        Push "$(STUB_CLEANUP_REINSTALL_BUTTON)"
+        Push "$(STUB_CLEANUP_REINSTALL_BUTTON2)"
       ${Else}
-        Push "$(STUB_CLEANUP_PAVEOVER_BUTTON)"
+        Push "$(STUB_CLEANUP_PAVEOVER_BUTTON2)"
       ${EndIf}
     ${Case} "cleanup_checkbox"
-      Push "$(STUB_CLEANUP_CHECKBOX_LABEL)"
+      Push "$(STUB_CLEANUP_CHECKBOX_LABEL3)"
     ${Case} "installing_label"
-      Push "$(STUB_INSTALLING_LABEL)"
+      Push "$(STUB_INSTALLING_LABEL2)"
     ${Case} "installing_blurb_0"
       !ifdef DEV_EDITION
-        Push "$(STUB_BLURB_FIRST_DEVEDITION)"
+        Push "$(STUB_BLURB_FIRST2_DEVEDITION)"
       !else
-        Push "$(STUB_BLURB_FIRST2)"
+        Push "$(STUB_BLURB_FIRST3)"
       !endif
     ${Case} "installing_blurb_1"
       !ifdef DEV_EDITION
-        Push "$(STUB_BLURB_SECOND_DEVEDITION)"
+        Push "$(STUB_BLURB_SECOND2_DEVEDITION)"
       !else
-        Push "$(STUB_BLURB_SECOND)"
+        Push "$(STUB_BLURB_SECOND2)"
       !endif
     ${Case} "installing_blurb_2"
       !ifdef DEV_EDITION
-        Push "$(STUB_BLURB_THIRD_DEVEDITION)"
+        Push "$(STUB_BLURB_THIRD2_DEVEDITION)"
       !else
-        Push "$(STUB_BLURB_THIRD)"
+        Push "$(STUB_BLURB_THIRD2)"
       !endif
     ${Default}
       Push ""
@@ -1045,7 +1045,7 @@ Function DisplayDownloadError
   ${ITBL3SetProgressValue} "100" "100"
   ${ITBL3SetProgressState} "${TBPF_ERROR}"
 
-  MessageBox MB_OKCANCEL|MB_ICONSTOP "$(ERROR_DOWNLOAD_CONT)" IDCANCEL +2 IDOK +1
+  MessageBox MB_OKCANCEL|MB_ICONSTOP "$(ERROR_DOWNLOAD_CONT2)" IDCANCEL +2 IDOK +1
   Call LaunchHelpPage
   Call SendPing
 FunctionEnd
@@ -1551,7 +1551,7 @@ Function CommonOnInit
   Call CanWrite
   ${If} "$CanWriteToInstallDir" == "false"
     StrCpy $ExitCode "${ERR_PREINSTALL_NOT_WRITABLE}"
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(WARN_WRITE_ACCESS_QUIT)$\n$\n$INSTDIR" /SD IDOK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(WARN_WRITE_ACCESS_QUIT2)$\n$\n$INSTDIR" /SD IDOK
     StrCpy $AbortInstallation "true"
     Return
   ${EndIf}
@@ -1561,7 +1561,7 @@ Function CommonOnInit
   Call CheckSpace
   ${If} "$HasRequiredSpaceAvailable" == "false"
       StrCpy $ExitCode "${ERR_PREINSTALL_SPACE}"
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(WARN_DISK_SPACE_QUIT)"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(WARN_DISK_SPACE_QUIT2)"
     StrCpy $AbortInstallation "true"
     Return
   ${EndIf}

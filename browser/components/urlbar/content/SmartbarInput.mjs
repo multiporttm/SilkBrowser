@@ -309,7 +309,7 @@ ${
   #smartbarAssistantIsGenerating = false;
   #smartbarEditor = null;
   #smartbarInputController = null;
-  _overrideValue = "";
+  _userTypedValue = "";
   _actionOverrideKeyCount = 0;
   _lastValidURLStr = "";
   _valueOnLastSearch = "";
@@ -742,12 +742,7 @@ ${
    * The text context menu shared by the inputs of the document this one lives
    * in. In smartbar mode that document's window isn't this.browserWindow.
    *
-   * @type {?{
-   *   input: Element,
-   *   addItems: (itemSet: object) => object,
-   *   removeItems: (itemSet: object) => void,
-   *   open: (input: Element, event: MouseEvent, options?: { anchor?: Element }) => void,
-   * }}
+   * @type {object}
    */
   get #editContextMenu() {
     return window.EditContextMenu;
@@ -1338,7 +1333,7 @@ ${
    * @param {boolean} [options.dueToSessionRestore=false]
    *        Whether this is being called due to session restore.
    * @param {boolean} [options.hideSearchTerms=false]
-   *        True if overrideValue should not be overridden by search terms
+   *        True if userTypedValue should not be overidden by search terms
    *        and false otherwise.
    * @param {boolean} [options.isSameDocument=false]
    *        Whether the caller loaded a new document or not (e.g. location
@@ -1376,7 +1371,7 @@ ${
       isSameDocument,
     });
 
-    let value = this.overrideValue;
+    let value = this.userTypedValue;
     let valid = false;
     let isReverting = !uri;
 
@@ -2263,15 +2258,11 @@ ${
       return;
     }
 
-    // When the user hits enter in a local search mode where navigation isn't
-    // enabled and there's no selected result or one-off, don't do anything.
+    // When the user hits enter in a local search mode and there's no selected
+    // result or one-off, don't do anything.
     if (
       this.searchMode &&
       !this.searchMode.engineName &&
-      !UrlbarShared.navigationInSearchModeEnabled(
-        this.#sapName,
-        this.searchMode
-      ) &&
       !result &&
       !oneOffParams
     ) {
@@ -2379,7 +2370,7 @@ ${
   }
 
   handleRevert() {
-    this.overrideValue = null;
+    this.userTypedValue = null;
     // Nullify search mode before setURI so it won't try to restore it.
     this.searchMode = null;
     if (this.#isAddressbar) {
@@ -2926,7 +2917,7 @@ ${
 
   clearSmartbarInput() {
     this.value = "";
-    this.overrideValue = "";
+    this.userTypedValue = "";
     this._lastSearchString = "";
     this._autofillPlaceholder = null;
     this._resultForCurrentValue = null;
@@ -3191,7 +3182,7 @@ ${
       !this.value.endsWith(" ")
     ) {
       this._autofillPlaceholder = null;
-      this.setValue(this.overrideValue);
+      this.setValue(this.userTypedValue);
     }
   }
 
@@ -3221,24 +3212,7 @@ ${
     this.#updateSmartbarCTAButton(queryContext.results[0]);
   }
 
-  /**
-   * Invoked by the controller when a query is cancelled, before
-   * onQueryFinished.
-   */
-  onQueryCancelled() {
-    this.#smartbarActionPending = false;
-  }
-
-  /**
-   * Invoked by the controller when a query finishes.
-   *
-   * @param {UrlbarQueryContext} queryContext
-   */
-  onQueryFinished(queryContext) {
-    if (this.#smartbarActionPending) {
-      this.#smartbarActionPending = false;
-      this.#updateSmartbarCTAButton(queryContext.results[0]);
-    }
+  onQueryFinished() {
     // Calling #updatePanelScrollFade to ensure `has-overflow` is not stale.
     this.#updatePanelScrollFade();
   }
@@ -3719,9 +3693,9 @@ ${
     if (browser == this.browserWindow.gBrowser.selectedBrowser) {
       this._updateSearchModeUI(newSearchMode);
       if (newSearchMode) {
-        // Set overrideValue to the query string so that it's properly restored
+        // Set userTypedValue to the query string so that it's properly restored
         // when switching back to the current tab and across sessions.
-        this.overrideValue = this.untrimmedValue;
+        this.userTypedValue = this.untrimmedValue;
         this.valueIsTyped = true;
         this._autofillPlaceholder = null;
         if (!newSearchMode.isPreview && !areSearchModesSame) {
@@ -3998,17 +3972,17 @@ ${
     return this._untrimmedValue;
   }
 
-  get overrideValue() {
+  get userTypedValue() {
     return this.#isAddressbar
-      ? this.browserWindow.gBrowser.urlbarOverrideValue
-      : this._overrideValue;
+      ? this.browserWindow.gBrowser.userTypedValue
+      : this._userTypedValue;
   }
 
-  set overrideValue(val) {
+  set userTypedValue(val) {
     if (this.#isAddressbar) {
-      this.browserWindow.gBrowser.urlbarOverrideValue = val;
+      this.browserWindow.gBrowser.userTypedValue = val;
     } else {
-      this._overrideValue = val;
+      this._userTypedValue = val;
     }
   }
 
@@ -4234,7 +4208,7 @@ ${
     if (startQuery) {
       // Search mode stores the value to restore on tab switch. For a confirmed
       // mode that's the query string, not the keyword that entered it.
-      this.overrideValue = this.untrimmedValue;
+      this.userTypedValue = this.untrimmedValue;
 
       // The query has to run in the search mode we just entered.
       this.#searchModeApplied.then(() =>
@@ -4584,8 +4558,8 @@ ${
     let stripHttp =
       result.heuristic &&
       result.payload.url.startsWith("http://") &&
-      this.overrideValue &&
-      this.#getSchemelessInput(this.overrideValue) ==
+      this.userTypedValue &&
+      this.#getSchemelessInput(this.userTypedValue) ==
         Ci.nsILoadInfo.SchemelessInputTypeSchemeless;
     if (!stripHttp) {
       return url;
@@ -5204,7 +5178,7 @@ ${
       keyDownEnterDeferred = this._keyDownEnterDeferred;
     }
 
-    let urlbarOverrideValue;
+    let userTypedValue;
     if (this.#isAddressbar && where == "current") {
       if (loadRequest.engineSearch) {
         this.value = loadRequest.engineSearch.query;
@@ -5217,7 +5191,7 @@ ${
           this.value = url;
         }
       }
-      urlbarOverrideValue = this.value;
+      userTypedValue = this.value;
     }
 
     params.allowThirdPartyFixup = true;
@@ -5254,7 +5228,7 @@ ${
       where,
       params,
       browserId,
-      urlbarOverrideValue,
+      userTypedValue,
       searchData,
     });
     // Hand the loaded browser's id to the deferred-Enter key up handler so it
@@ -5512,7 +5486,6 @@ ${
         let pasteAndGo = doc.createXULElement("menuitem");
         pasteAndGo.id = "paste-and-go";
         pasteAndGo.setAttribute("anonid", "paste-and-go");
-        document.l10n.setAttributes(pasteAndGo, "urlbar-menuitem-paste-and-go");
         pasteAndGo.addEventListener("command", () => {
           this.suppressStartQuery();
 
@@ -5548,17 +5521,15 @@ ${
         } else if (!UrlbarShared.keywordEnabled(this.#sapName)) {
           l10nId = "urlbar-menuitem-paste-and-go";
         } else {
-          let text = await lazy.UrlbarUtils.getClipboardTextIfSmallerThan(
+          let text = await UrlbarContentUtils.getClipboardTextIfSmallerThan(
             UrlbarShared.MAX_TEXT_LENGTH,
             window
           );
           let fixup =
             text && UrlbarContentUtils.getFixupPrimitives(text, this.isPrivate);
-          l10nId =
-            fixup?.keywordAsSent ||
-            (text && UrlbarShared.shouldSearchEmailAddress(text))
-              ? "urlbar-menuitem-paste-and-search"
-              : "urlbar-menuitem-paste-and-go";
+          l10nId = fixup?.keywordAsSent
+            ? "urlbar-menuitem-paste-and-search"
+            : "urlbar-menuitem-paste-and-go";
         }
         pasteAndGo.ownerDocument.l10n.setAttributes(pasteAndGo, l10nId);
       },
@@ -5847,8 +5818,8 @@ ${
 
     this.toggleAttribute("searchmode", true);
     // Clear autofill.
-    if (this._autofillPlaceholder && this.overrideValue) {
-      this.value = this.overrideValue;
+    if (this._autofillPlaceholder && this.userTypedValue) {
+      this.value = this.userTypedValue;
     }
     // Search mode should only be active when pageproxystate is invalid.
     if (this.getAttribute("pageproxystate") == "valid") {
@@ -5925,19 +5896,19 @@ ${
         dueToTabSwitch,
         isSameDocument,
         uri: uri ?? this.browserWindow.gBrowser.currentURI,
-        urlbarOverrideValue: this.overrideValue,
+        userTypedValue: this.userTypedValue,
         firstView,
       });
-    // When persisting, urlbarOverrideValue should have a value consistent with the
+    // When persisting, userTypedValue should have a value consistent with the
     // search terms to mimic a user typing the search terms.
-    // When turning off persist, check if the urlbarOverrideValue needs to be
+    // When turning off persist, check if the userTypedValue needs to be
     // removed in order for the URL to return to the address bar. Single page
     // application SERPs will load secondary search pages (e.g. Maps, Images)
-    // with the same document, which won't unset urlbarOverrideValue.
+    // with the same document, which won't unset userTypedValue.
     if (shouldPersist) {
-      this.overrideValue = state.persist.searchTerms;
+      this.userTypedValue = state.persist.searchTerms;
     } else if (wasPersisting && !shouldPersist) {
-      this.overrideValue = null;
+      this.userTypedValue = null;
     }
 
     state.persist.shouldPersist = shouldPersist;
@@ -6183,13 +6154,13 @@ ${
     this.removeAttribute("focused");
     this._preventClickSelectsAll = false;
 
-    if (this._autofillPlaceholder && this.overrideValue) {
+    if (this._autofillPlaceholder && this.userTypedValue) {
       // If we were autofilling, remove the autofilled portion, by restoring
       // the value to the last typed one.
-      this.value = this.overrideValue;
+      this.value = this.userTypedValue;
     } else if (
       this.value == this._untrimmedValue &&
-      !this.overrideValue &&
+      !this.userTypedValue &&
       !this.focused
     ) {
       // If the value was untrimmed by _on_focus and didn't change, trim it.
@@ -6466,7 +6437,7 @@ ${
     this.#inputEpoch++;
     if (
       this._autofillPlaceholder &&
-      this.value === this.overrideValue &&
+      this.value === this.userTypedValue &&
       (event.inputType === "deleteContentBackward" ||
         event.inputType === "deleteContentForward")
     ) {
@@ -6485,7 +6456,7 @@ ${
     this._wwwIsTrimmed = false;
     this._resultForCurrentValue = null;
 
-    this.overrideValue = value;
+    this.userTypedValue = value;
     // Unset userSelectionBehavior because the user is modifying the search
     // string, thus there's no valid selection. This is also used by the view
     // to set "aria-activedescendant", thus it should never get stale.
@@ -6625,7 +6596,7 @@ ${
         this._autofillPlaceholder.selectionEnd != this.selectionEnd)
     ) {
       this._autofillPlaceholder = null;
-      this.overrideValue = this.value;
+      this.userTypedValue = this.value;
     }
   }
 
@@ -6709,7 +6680,7 @@ ${
 
       const value = oldStart + pasteData + oldEnd;
       this.setValue(value, { valueIsTyped: true });
-      this.overrideValue = value;
+      this.userTypedValue = value;
 
       // Since we prevent the default paste event, we have to ensure the
       // pageproxystate is updated. The paste event replaces the actual current
@@ -7097,12 +7068,12 @@ ${
       // We're closing the view, but we want to retain search mode if the
       // selected result was previewing it.
       if (this.searchMode) {
-        // If we entered search mode with an empty string, clear overrideValue,
+        // If we entered search mode with an empty string, clear userTypedValue,
         // otherwise confirmSearchMode may try to set it as value.
         // This can happen for example if we entered search mode typing a
         // a partial engine domain and selecting a tab-to-search result.
         if (!this.value) {
-          this.overrideValue = null;
+          this.userTypedValue = null;
         }
         this.confirmSearchMode();
       }
@@ -7228,7 +7199,7 @@ ${
         // the dropped value, instead we want to keep showing the current page
         // url until an onLocationChange happens.
         // See the handling in `setURI` for further details.
-        this.overrideValue = null;
+        this.userTypedValue = null;
         this.setURI({ dueToTabSwitch: true });
       }
     }

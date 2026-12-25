@@ -1347,7 +1347,6 @@ export class NetworkObserver {
     );
 
     if (sentBody !== null) {
-      // NetworkHelper returns request bodies as Unicode text.
       httpActivity.sentBody = sentBody.data;
     }
   }

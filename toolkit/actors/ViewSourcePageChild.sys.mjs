@@ -176,7 +176,7 @@ export class ViewSourcePageChild extends JSWindowActorChild {
     }
 
     let pre = this.document.querySelector("pre");
-    if (!pre || pre.id) {
+    if (pre.id) {
       return null;
     }
     // Walk through each of the text nodes and count newlines.

@@ -537,7 +537,9 @@ nsresult PrototypeDocumentContentSink::ResumeWalkInternal() {
             return error.StealNSResult();
           }
 
-          if (nsIContent::RequiresDoneCreatingElement(protoele->mNodeInfo)) {
+          if (nsIContent::RequiresDoneCreatingElement(
+                  protoele->mNodeInfo->NamespaceID(),
+                  protoele->mNodeInfo->NameAtom())) {
             child->DoneCreatingElement();
           }
 
@@ -596,11 +598,11 @@ nsresult PrototypeDocumentContentSink::ResumeWalkInternal() {
 
           if (piProto->mTarget.EqualsLiteral("xml-stylesheet") ||
               piProto->mTarget.EqualsLiteral("csp")) {
+            AutoTArray<nsString, 1> params = {piProto->mTarget};
+
             nsContentUtils::ReportToConsole(
                 nsIScriptError::warningFlag, "XUL Document"_ns, nullptr,
-                FluentResourceFile::DOM,
-                "dom-xul-processing-instruction-not-in-prolog"_ns,
-                {{"target"_ns, piProto->mTarget}},
+                PropertiesFile::XUL_PROPERTIES, "PINotInProlog2", params,
                 SourceLocation(docURI.get()));
           }
 

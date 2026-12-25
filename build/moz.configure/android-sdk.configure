@@ -66,6 +66,7 @@ def avd_manifest(android_os_info):
 @imports(_from="os.path", _import="exists")
 @imports(_from="mozboot.android", _import="get_android_packages")
 @imports(_from="mozboot.android", _import="ensure_android_packages")
+@imports(_from="mozboot.android", _import="AndroidPackageList")
 def _ensure_android_package(
     package_relative_path,
     sdk_root,
@@ -233,6 +234,7 @@ def android_platforms(sdk_root, sdk_version, android_os_info, want_bootstrap):
 # Emulator
 @depends(android_sdk_root, android_os_info, want_bootstrap, avd_manifest)
 @checking("for Android emulator")
+@imports(_from="os.path", _import="exists")
 @imports(_from="mozboot.android", _import="AndroidPackageList")
 def android_emulator(sdk_root, android_os_info, want_bootstrap, avd_manifest):
     prefix = "emulator"
@@ -247,8 +249,9 @@ def android_emulator(sdk_root, android_os_info, want_bootstrap, avd_manifest):
     )
 
 
-@depends(toolchains_base_dir)
-def bundletool_default_path(toolchains_base_dir):
+@depends(toolchains_base_dir, "--help")
+@imports(_from="os.path", _import="isdir")
+def bundletool_default_path(toolchains_base_dir, _):
     return os.path.join(toolchains_base_dir, "bundletool.jar")
 
 
@@ -281,8 +284,9 @@ def android_bundletool(bundletool_path, bundletool_default_path, want_bootstrap)
     return [bundletool_default_path]
 
 
-@depends(toolchains_base_dir)
-def avd_default_path(toolchains_base_dir):
+@depends(toolchains_base_dir, "--help")
+@imports(_from="os.path", _import="isdir")
+def avd_default_path(toolchains_base_dir, _):
     return os.path.join(toolchains_base_dir, "android-device", "avd")
 
 

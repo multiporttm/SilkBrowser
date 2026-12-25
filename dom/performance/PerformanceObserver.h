@@ -63,8 +63,6 @@ class PerformanceObserver final : public nsISupports, public nsWrapperCache {
  private:
   ~PerformanceObserver();
 
-  uint64_t DroppedEntriesCountForObservedTypes() const;
-
   nsCOMPtr<nsIGlobalObject> mGlobal;
   RefPtr<PerformanceObserverCallback> mCallback;
   RefPtr<Performance> mPerformance;
@@ -79,7 +77,6 @@ class PerformanceObserver final : public nsISupports, public nsWrapperCache {
    * This is also known as registered, in the spec.
    */
   bool mConnected;
-  bool mRequiresDroppedEntries = false;
   nsTArray<RefPtr<PerformanceEntry>> mQueuedEntries;
 };
 

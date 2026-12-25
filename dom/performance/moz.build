@@ -9,7 +9,6 @@ EXPORTS.mozilla.dom += [
     "CacheablePerformanceTimingData.h",
     "EventCounts.h",
     "LargestContentfulPaint.h",
-    "PaintTimingInfo.h",
     "Performance.h",
     "PerformanceContainerTiming.h",
     "PerformanceEntry.h",
@@ -25,18 +24,17 @@ EXPORTS.mozilla.dom += [
     "PerformancePaintTiming.h",
     "PerformanceResourceTiming.h",
     "PerformanceServerTiming.h",
+    "PerformanceService.h",
     "PerformanceStorage.h",
     "PerformanceStorageWorker.h",
     "PerformanceTiming.h",
     "PerformanceTimingIPCUtils.h",
     "PerformanceWorker.h",
-    "WorkletPerformance.h",
 ]
 
 UNIFIED_SOURCES += [
     "EventCounts.cpp",
     "LargestContentfulPaint.cpp",
-    "PaintTimingInfo.cpp",
     "Performance.cpp",
     "PerformanceContainerTiming.cpp",
     "PerformanceEntry.cpp",
@@ -52,10 +50,10 @@ UNIFIED_SOURCES += [
     "PerformancePaintTiming.cpp",
     "PerformanceResourceTiming.cpp",
     "PerformanceServerTiming.cpp",
+    "PerformanceService.cpp",
     "PerformanceStorageWorker.cpp",
     "PerformanceTiming.cpp",
     "PerformanceWorker.cpp",
-    "WorkletPerformance.cpp",
 ]
 
 IPDL_SOURCES += [
@@ -65,7 +63,6 @@ IPDL_SOURCES += [
 include("/ipc/chromium/chromium-config.mozbuild")
 
 MOCHITEST_MANIFESTS += ["tests/mochitest.toml"]
-BROWSER_CHROME_MANIFESTS += ["tests/browser.toml"]
 
 include("/ipc/chromium/chromium-config.mozbuild")
 

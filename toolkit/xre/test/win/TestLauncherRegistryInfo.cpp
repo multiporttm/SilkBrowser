@@ -907,7 +907,7 @@ static mozilla::LauncherVoidResult TestCrashTimeoutInFuture() {
   return mozilla::Ok();
 }
 
-int wmain(int argc, wchar_t* argv[]) {
+int main(int argc, char* argv[]) {
   auto fullPath = mozilla::GetFullBinaryPath();
   if (!fullPath) {
     return 1;

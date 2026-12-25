@@ -11,9 +11,6 @@ import {
 } from "chrome://global/content/elements/auto-accesskey.mjs";
 
 export class PanelList extends HTMLElement {
-  /** Whether addHideListeners() registered the keydown listeners. */
-  #listening = false;
-
   static get observedAttributes() {
     return ["open"];
   }
@@ -274,15 +271,8 @@ export class PanelList extends HTMLElement {
     // Set the showing attribute to hide the panel until its alignment is set.
     this.setAttribute("showing", "true");
     // Tell the host element to hide any overflow in case the panel extends off
-    // the page before the alignment is set. A popover skips this, because the
-    // clip would also cut off the host's own overflowing descendants (e.g. a
-    // shadow drawn outside it). Until showPopover() moves it to the top layer,
-    // the hidden popover can still extend the page's overflow while it
-    // measures.
-    const hideHostOverflow = !this.supportsPopover();
-    if (hideHostOverflow) {
-      hostElement.style.overflow = "hidden";
-    }
+    // the page before the alignment is set.
+    hostElement.style.overflow = "hidden";
 
     // Wait for a layout flush, then find the bounds.
     let {
@@ -403,9 +393,7 @@ export class PanelList extends HTMLElement {
       // Set the alignments and show the panel.
       this.setAttribute("align", align);
       this.setAttribute("valign", valign);
-      if (hideHostOverflow) {
-        hostElement.style.overflow = "";
-      }
+      hostElement.style.overflow = "";
       // Decide positioning based on where this panel will be rendered
       const offsetParentIsBody =
         this.supportsPopover() ||
@@ -459,7 +447,6 @@ export class PanelList extends HTMLElement {
       // This is intended for inspection in Storybook.
       return;
     }
-    this.#listening = true;
     // Hide when a panel-item is clicked in the list.
     this.addEventListener("click", this);
     // Prevent contextmenus when `suppress-contextmenu` is present.
@@ -490,7 +477,6 @@ export class PanelList extends HTMLElement {
   }
 
   removeHideListeners() {
-    this.#listening = false;
     this.removeEventListener("click", this);
     this.removeEventListener("contextmenu", this);
     this.removeEventListener("keydown", this);
@@ -672,12 +658,11 @@ export class PanelList extends HTMLElement {
     }
     let focused = chain.find(el => this.contains(el));
     // Both this list and its open submenu hear the keystroke through their
-    // document listeners. A submenu still aligning before it shows doesn't
-    // listen yet, so this list keeps the key.
+    // document listeners.
     if (
       !focused &&
       [...this.querySelectorAll("panel-item[submenu]")].some(
-        item => item.submenuPanel && item.submenuPanel.#listening
+        item => item.submenuPanel?.open
       )
     ) {
       return false;
@@ -868,39 +853,17 @@ export class PanelList extends HTMLElement {
 
     // Wait until the next paint for the alignment to be set and panel to be
     // visible.
-    await this.#whenVisible();
-    if (!this.open) {
-      return;
-    }
+    requestAnimationFrame(() => {
+      if (this.wasOpenedByKeyboard) {
+        // Focus the first focusable panel-item if opened by keyboard.
+        this.focusWalker.currentNode = this;
+        this.focusWalker.nextNode();
+      }
 
-    if (this.wasOpenedByKeyboard) {
-      // Focus the first focusable panel-item if opened by keyboard.
-      this.focusWalker.currentNode = this;
-      this.focusWalker.nextNode();
-    }
+      this.lastAnchorNode?.setAttribute("aria-expanded", "true");
 
-    this.lastAnchorNode?.setAttribute("aria-expanded", "true");
-
-    checkAccessKeys(this);
-    this.sendEvent("shown");
-  }
-
-  #whenVisible() {
-    let panel = this.parentIsXULPanel() ? this.parentElement : null;
-    if (!panel || panel.state == "open") {
-      return new Promise(requestAnimationFrame);
-    }
-    return new Promise(resolve => {
-      let listener = event => {
-        if (event.target != panel) {
-          return;
-        }
-        panel.removeEventListener("popupshown", listener);
-        panel.removeEventListener("popuphidden", listener);
-        resolve();
-      };
-      panel.addEventListener("popupshown", listener);
-      panel.addEventListener("popuphidden", listener);
+      checkAccessKeys(this);
+      this.sendEvent("shown");
     });
   }
 

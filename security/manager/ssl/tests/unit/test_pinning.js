@@ -35,61 +35,67 @@ const certdb = Cc["@mozilla.org/security/x509certdb;1"].getService(
   Ci.nsIX509CertDB
 );
 
-function clearOverride(host) {
-  let certOverrideService = Cc[
-    "@mozilla.org/security/certoverride;1"
-  ].getService(Ci.nsICertOverrideService);
-  certOverrideService.clearValidityOverride(host, gTLSServerPort, {});
+function add_clear_override(host) {
+  add_test(function () {
+    let certOverrideService = Cc[
+      "@mozilla.org/security/certoverride;1"
+    ].getService(Ci.nsICertOverrideService);
+    certOverrideService.clearValidityOverride(host, 8443, {});
+    run_next_test();
+  });
 }
 
-async function test_strict() {
+function test_strict() {
   // In strict mode, we always evaluate pinning data, regardless of whether the
   // issuer is a built-in trust anchor. We only enforce pins that are not in
   // test mode.
-  Services.prefs.setIntPref("security.cert_pinning.enforcement_level", 2);
+  add_test(function () {
+    Services.prefs.setIntPref("security.cert_pinning.enforcement_level", 2);
+    run_next_test();
+  });
 
   // Normally this is overridable. But, since we have pinning information for
   // this host, we don't allow overrides.
-  await preventedCertOverrideTest(
+  add_prevented_cert_override_test(
     "unknownissuer.include-subdomains.pinning.example.com",
     SEC_ERROR_UNKNOWN_ISSUER
   );
-  clearOverride("unknownissuer.include-subdomains.pinning.example.com");
+  add_clear_override("unknownissuer.include-subdomains.pinning.example.com");
 
   // Issued by otherCA, which is not in the pinset for pinning.example.com.
-  await asyncConnectTo(
+  add_connection_test(
     "bad.include-subdomains.pinning.example.com",
     MOZILLA_PKIX_ERROR_KEY_PINNING_FAILURE
   );
 
   // Check that using a FQDN doesn't bypass pinning.
-  await asyncConnectTo(
+  add_connection_test(
     "bad.include-subdomains.pinning.example.com.",
     MOZILLA_PKIX_ERROR_KEY_PINNING_FAILURE
   );
   // For some reason this is also navigable (see bug 1118522).
-  await asyncConnectTo(
+  add_connection_test(
     "bad.include-subdomains.pinning.example.com..",
     MOZILLA_PKIX_ERROR_KEY_PINNING_FAILURE
   );
 
   // These domains serve certs that match the pinset.
-  await asyncConnectTo(
+  add_connection_test(
     "include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "good.include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "exclude-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
 
   // This domain serves a cert that doesn't match the pinset, but subdomains
   // are excluded.
-  await asyncConnectTo(
+  add_connection_test(
     "sub.exclude-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
@@ -98,25 +104,28 @@ async function test_strict() {
   // include-subdomains.pinning.example.com, serves the same cert as
   // bad.include-subdomains.pinning.example.com, but it should pass because
   // it's in test_mode.
-  await asyncConnectTo("test-mode.pinning.example.com", PRErrorCodeSuccess);
+  add_connection_test("test-mode.pinning.example.com", PRErrorCodeSuccess);
   // Similarly, this pin is in test-mode, so it should be overridable.
-  await certOverrideTest(
+  add_cert_override_test(
     "unknownissuer.test-mode.pinning.example.com",
     SEC_ERROR_UNKNOWN_ISSUER
   );
-  clearOverride("unknownissuer.test-mode.pinning.example.com");
+  add_clear_override("unknownissuer.test-mode.pinning.example.com");
 }
 
-async function test_mitm() {
+function test_mitm() {
   // In MITM mode, we allow pinning to pass if the chain resolves to any
   // user-specified trust anchor, even if it is not in the pinset.
-  Services.prefs.setIntPref("security.cert_pinning.enforcement_level", 1);
+  add_test(function () {
+    Services.prefs.setIntPref("security.cert_pinning.enforcement_level", 1);
+    run_next_test();
+  });
 
-  await asyncConnectTo(
+  add_connection_test(
     "include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "good.include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
@@ -125,108 +134,114 @@ async function test_mitm() {
   // this host, we don't allow overrides (since building a trusted chain fails,
   // we have no reason to believe this was issued by a user-added trust
   // anchor, so we can't allow overrides for it).
-  await preventedCertOverrideTest(
+  add_prevented_cert_override_test(
     "unknownissuer.include-subdomains.pinning.example.com",
     SEC_ERROR_UNKNOWN_ISSUER
   );
-  clearOverride("unknownissuer.include-subdomains.pinning.example.com");
+  add_clear_override("unknownissuer.include-subdomains.pinning.example.com");
 
   // In this case, even though otherCA is not in the pinset, it is a
   // user-specified trust anchor and the pinning check succeeds.
-  await asyncConnectTo(
+  add_connection_test(
     "bad.include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
 
-  await asyncConnectTo(
+  add_connection_test(
     "exclude-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "sub.exclude-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo("test-mode.pinning.example.com", PRErrorCodeSuccess);
-  await certOverrideTest(
+  add_connection_test("test-mode.pinning.example.com", PRErrorCodeSuccess);
+  add_cert_override_test(
     "unknownissuer.test-mode.pinning.example.com",
     SEC_ERROR_UNKNOWN_ISSUER
   );
-  clearOverride("unknownissuer.test-mode.pinning.example.com");
+  add_clear_override("unknownissuer.test-mode.pinning.example.com");
 }
 
-async function test_disabled() {
+function test_disabled() {
   // Disable pinning.
-  Services.prefs.setIntPref("security.cert_pinning.enforcement_level", 0);
+  add_test(function () {
+    Services.prefs.setIntPref("security.cert_pinning.enforcement_level", 0);
+    run_next_test();
+  });
 
-  await asyncConnectTo(
+  add_connection_test(
     "include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "good.include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "bad.include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "exclude-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "sub.exclude-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo("test-mode.pinning.example.com", PRErrorCodeSuccess);
+  add_connection_test("test-mode.pinning.example.com", PRErrorCodeSuccess);
 
-  await certOverrideTest(
+  add_cert_override_test(
     "unknownissuer.include-subdomains.pinning.example.com",
     SEC_ERROR_UNKNOWN_ISSUER
   );
-  clearOverride("unknownissuer.include-subdomains.pinning.example.com");
-  await certOverrideTest(
+  add_clear_override("unknownissuer.include-subdomains.pinning.example.com");
+  add_cert_override_test(
     "unknownissuer.test-mode.pinning.example.com",
     SEC_ERROR_UNKNOWN_ISSUER
   );
-  clearOverride("unknownissuer.test-mode.pinning.example.com");
+  add_clear_override("unknownissuer.test-mode.pinning.example.com");
 }
 
-async function test_enforce_test_mode() {
+function test_enforce_test_mode() {
   // In enforce test mode, we always enforce all pins, even test pins.
-  Services.prefs.setIntPref("security.cert_pinning.enforcement_level", 3);
+  add_test(function () {
+    Services.prefs.setIntPref("security.cert_pinning.enforcement_level", 3);
+    run_next_test();
+  });
 
   // Normally this is overridable. But, since we have pinning information for
   // this host, we don't allow overrides.
-  await preventedCertOverrideTest(
+  add_prevented_cert_override_test(
     "unknownissuer.include-subdomains.pinning.example.com",
     SEC_ERROR_UNKNOWN_ISSUER
   );
-  clearOverride("unknownissuer.include-subdomains.pinning.example.com");
+  add_clear_override("unknownissuer.include-subdomains.pinning.example.com");
 
   // Issued by otherCA, which is not in the pinset for pinning.example.com.
-  await asyncConnectTo(
+  add_connection_test(
     "bad.include-subdomains.pinning.example.com",
     MOZILLA_PKIX_ERROR_KEY_PINNING_FAILURE
   );
 
   // These domains serve certs that match the pinset.
-  await asyncConnectTo(
+  add_connection_test(
     "include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "good.include-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
-  await asyncConnectTo(
+  add_connection_test(
     "exclude-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
 
   // This domain serves a cert that doesn't match the pinset, but subdomains
   // are excluded.
-  await asyncConnectTo(
+  add_connection_test(
     "sub.exclude-subdomains.pinning.example.com",
     PRErrorCodeSuccess
   );
@@ -235,22 +250,24 @@ async function test_enforce_test_mode() {
   // include-subdomains.pinning.example.com, serves the same cert as
   // bad.include-subdomains.pinning.example.com, is in test-mode, but we are
   // enforcing test mode pins.
-  await asyncConnectTo(
+  add_connection_test(
     "test-mode.pinning.example.com",
     MOZILLA_PKIX_ERROR_KEY_PINNING_FAILURE
   );
   // Normally this is overridable. But, since we have pinning information for
   // this host (and since we're enforcing test mode), we don't allow overrides.
-  await preventedCertOverrideTest(
+  add_prevented_cert_override_test(
     "unknownissuer.test-mode.pinning.example.com",
     SEC_ERROR_UNKNOWN_ISSUER
   );
-  clearOverride("unknownissuer.test-mode.pinning.example.com");
+  add_clear_override("unknownissuer.test-mode.pinning.example.com");
 }
 
 function check_pinning_telemetry() {
   let prod_histogram = Glean.certPinning.results.testGetValue();
+  console.log(prod_histogram);
   let test_histogram = Glean.certPinning.testResults.testGetValue();
+  console.log(test_histogram);
   // Because all of our test domains are pinned to user-specified trust
   // anchors, effectively only strict mode and enforce test-mode get evaluated
   equal(
@@ -274,33 +291,28 @@ function check_pinning_telemetry() {
     "Actual and expected test (non-Mozilla) success count should match"
   );
 
-  let certChainSignatureTelemetry =
-    Glean.tls.certChainSignatureRsaPkcs1.testGetValue();
-  equal(
-    certChainSignatureTelemetry.denominator,
-    21,
-    "should have expected number of total cert chains"
-  );
-  equal(
-    certChainSignatureTelemetry.numerator,
-    21,
-    "should have expected number of cert chains using RSA-PKCS#1v1.5 (numerator)"
-  );
+  run_next_test();
 }
 
-add_task(async function run_test() {
+function run_test() {
   Services.fog.initializeFOG();
   Services.fog.testResetFOG();
 
-  await asyncStartTLSTestServer("BadCertAndPinningServer", "bad_certs", true);
+  // Ensure that static pinning works when HPKP is disabled.
+  Services.prefs.setBoolPref("security.cert_pinning.hpkp.enabled", false);
+
+  add_tls_server_setup("BadCertAndPinningServer", "bad_certs");
 
   // Add a user-specified trust anchor.
   addCertFromFile(certdb, "bad_certs/other-test-ca.pem", "CTu,u,u");
 
-  await test_strict();
-  await test_mitm();
-  await test_disabled();
-  await test_enforce_test_mode();
+  test_strict();
+  test_mitm();
+  test_disabled();
+  test_enforce_test_mode();
 
-  check_pinning_telemetry();
-});
+  add_test(function () {
+    check_pinning_telemetry();
+  });
+  run_next_test();
+}

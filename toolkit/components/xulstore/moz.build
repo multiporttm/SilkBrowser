@@ -18,7 +18,7 @@ XPCOM_MANIFESTS += [
     "components.conf",
 ]
 
-MOZ_SRC_FILES += [
+EXTRA_JS_MODULES += [
     "XULStore.sys.mjs",
 ]
 

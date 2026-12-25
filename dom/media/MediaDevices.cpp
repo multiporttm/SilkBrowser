@@ -322,7 +322,7 @@ RefPtr<MediaDeviceSetRefCnt> MediaDevices::FilterExposedDevices(
             RefPtr l10n = Localization::Create(resourceIds, /*sync*/ true);
             nsAutoCString translation;
             IgnoredErrorResult rv;
-            l10n->FormatValueSync("default-audio-output-device-label"_ns,
+            l10n->FormatValueSync("default-audio-output-device-label"_ns, {},
                                   translation, rv);
             if (!rv.Failed()) {
               AppendUTF8toUTF16(translation, mDefaultOutputLabel);
@@ -612,10 +612,6 @@ already_AddRefed<Promise> MediaDevices::GetDisplayMedia(
     p->MaybeRejectWithInvalidStateError("The document is not fully active.");
     return p.forget();
   }
-  /* Consume user activation with this's relevant global object. */
-  if (aCallerType != CallerType::System) {
-    wc->ConsumeTransientUserGestureActivation();
-  }
   // We ask for "screen" sharing.
   //
   // If this is a privileged call or permission is disabled, this gives us full
@@ -632,16 +628,9 @@ already_AddRefed<Promise> MediaDevices::GetDisplayMedia(
       ->GetUserMedia(owner, c, aCallerType)
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
-          [this, self, p, aCallerType](RefPtr<DOMMediaStream>&& aStream) {
-            nsPIDOMWindowInner* window = GetWindowIfCurrent();
-            if (!window) {
+          [this, self, p](RefPtr<DOMMediaStream>&& aStream) {
+            if (!GetWindowIfCurrent()) {
               return;  // leave promise pending after navigation.
-            }
-            /* Set the last activation timestamp to the current high
-             * resolution time. */
-            if (WindowContext* wc = window->GetWindowContext();
-                wc && aCallerType != CallerType::System) {
-              wc->NotifyUserGestureActivation();
             }
             p->MaybeResolve(std::move(aStream));
           },

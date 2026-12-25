@@ -98,15 +98,16 @@ bool StorageKeysEqual(const PrincipalInfo& aLeft, const PrincipalInfo& aRight);
  * the necessary fallback information, like a serialized requestPrincipal,
  * to generate a valid nsIContentSecurityPolicy.
  */
-Result<already_AddRefed<nsIContentSecurityPolicy>, nsresult> CSPInfoToCSP(
-    const CSPInfo& aCSPInfo, mozilla::dom::Document* aRequestingDoc);
+already_AddRefed<nsIContentSecurityPolicy> CSPInfoToCSP(
+    const CSPInfo& aCSPInfo, mozilla::dom::Document* aRequestingDoc,
+    nsresult* aOptionalResult = nullptr);
 
 /**
  * Convert an nsIContentSecurityPolicy to a CSPInfo.
  *
  * MUST be called on the main thread only.
  */
-Result<CSPInfo, nsresult> CSPToCSPInfo(nsIContentSecurityPolicy* aCSP);
+nsresult CSPToCSPInfo(nsIContentSecurityPolicy* aCSP, CSPInfo* aCSPInfo);
 
 /**
  * Return true if this PrincipalInfo is a content principal and it has

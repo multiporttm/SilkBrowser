@@ -37,12 +37,8 @@ internal fun getTopSitesConfig(
         TopSitesConfig(
             targetSitesCount = settings.topSitesMaxLimit,
             frecencyConfig =
-                if (settings.showTopFrecentSites) {
-                    TopSitesFrecencyConfig(frecencyTresholdOption = FrecencyThresholdOption.SKIP_ONE_TIME_PAGES) {
-                        !it.url.toUri().containsQueryParameters(settings.frecencyFilterQuery)
-                    }
-                } else {
-                    null
+                TopSitesFrecencyConfig(frecencyTresholdOption = FrecencyThresholdOption.SKIP_ONE_TIME_PAGES) {
+                    !it.url.toUri().containsQueryParameters(settings.frecencyFilterQuery)
                 },
             providerConfig =
                 TopSitesProviderConfig(

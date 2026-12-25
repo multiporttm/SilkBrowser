@@ -4,7 +4,6 @@
 
 package mozilla.components.support.ktx.android.view
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ContextWrapper
 import android.graphics.Rect
@@ -143,7 +142,7 @@ inline fun View.onNextGlobalLayout(crossinline callback: () -> Unit) {
  * @param resId Resource ID of the dimension.
  * @return The pixel size corresponding to the given dimension resource.
  */
-@SuppressLint("Resources.GetDimensionPixelSizeInsteadOfPixelSizeFor")
+@Suppress("Resources.GetDimensionPixelSizeInsteadOfPixelSizeFor")
 fun View.pixelSizeFor(@DimenRes resId: Int) = resources.getDimensionPixelSize(resId)
 
 private fun View.findWindow(): Window? {

@@ -386,7 +386,7 @@ const TEST_GLOBAL = {
       exists: () => false,
     },
     locale: {
-      get appLocale() {
+      get appLocaleAsBCP47() {
         return "en-US";
       },
       negotiateLanguages() {},

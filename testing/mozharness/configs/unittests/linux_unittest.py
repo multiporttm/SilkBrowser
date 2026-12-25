@@ -116,7 +116,6 @@ config = {
                 "--sandbox-read-whitelist=%(abs_work_dir)s",
             ],
             "run_filename": "runreftest.py",
-            "test_summary": True,
             "testsdir": "reftest",
         },
         "xpcshell": {

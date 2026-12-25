@@ -29,21 +29,17 @@ class SkPaint;
 class SkSurfaceProps;
 namespace skgpu { namespace graphite { class Recorder; } }
 
-SkSurface_Base::SkSurface_Base(int width, int height, const SkSurfaceProps* props,
-                               sk_sp<SkPixelStorage> storage)
-        : SkSurface(width, height, props), fPixelStorage(std::move(storage)) {}
+SkSurface_Base::SkSurface_Base(int width, int height, const SkSurfaceProps* props)
+        : SkSurface(width, height, props) {}
 
-SkSurface_Base::SkSurface_Base(const SkImageInfo& info, const SkSurfaceProps* props,
-                               sk_sp<SkPixelStorage> storage)
-        : SkSurface(info, props), fPixelStorage(std::move(storage)) {}
+SkSurface_Base::SkSurface_Base(const SkImageInfo& info, const SkSurfaceProps* props)
+        : SkSurface(info, props) {}
 
 SkSurface_Base::~SkSurface_Base() {
+    // in case the canvas outsurvives us, we null the callback
     if (fCachedCanvas) {
         fCachedCanvas->setSurfaceBase(nullptr);
-        if (auto recorder = this->baseRecorder()) {
-            recorder->deregisterCaptureCanvas(fCachedCanvas);
-        }
-        fCachedCanvas = nullptr;
+        fCachedCanvas->onSurfaceDelete();
     }
 }
 
@@ -101,7 +97,7 @@ bool SkSurface_Base::outstandingImageSnapshot() const {
 bool SkSurface_Base::aboutToDraw(ContentChangeMode mode) {
     this->dirtyGenerationID();
 
-    SkASSERT(!fOwnedBaseCanvas || fOwnedBaseCanvas->getSurface() == this);
+    SkASSERT(!fCachedCanvas || fCachedCanvas->getSurfaceBase() == this);
 
     if (fCachedImage) {
         // the surface may need to fork its backend, if its sharing it with
@@ -131,7 +127,7 @@ bool SkSurface_Base::aboutToDraw(ContentChangeMode mode) {
 }
 
 uint32_t SkSurface_Base::newGenerationID() {
-    SkASSERT(!fOwnedBaseCanvas || fOwnedBaseCanvas->getSurface() == this);
+    SkASSERT(!fCachedCanvas || fCachedCanvas->getSurfaceBase() == this);
     static std::atomic<uint32_t> nextID{1};
     return nextID.fetch_add(1, std::memory_order_relaxed);
 }

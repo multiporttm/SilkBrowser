@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
+  LoginHelper,
   OptInFeature,
   ParentAutocompleteOption,
 } from "resource://gre/modules/LoginHelper.sys.mjs";
@@ -45,10 +46,7 @@ const gConfig = (function () {
 })();
 
 ChromeUtils.defineLazyGetter(lazy, "log", () =>
-  console.createInstance({
-    logModule: "FirefoxRelay",
-    maxLogLevelPref: "signon.loglevel",
-  })
+  LoginHelper.createLogger("FirefoxRelay")
 );
 ChromeUtils.defineLazyGetter(lazy, "fxAccounts", () =>
   ChromeUtils.importESModule(

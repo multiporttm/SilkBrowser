@@ -4,7 +4,8 @@
 
 #include "RenderAndroidImageReaderImageTextureHost.h"
 
-#include "GLContext.h"
+#include "GLContextEGL.h"
+#include "GLLibraryEGL.h"
 #include "GLReadTexImageHelper.h"
 #include "OGLShaderConfig.h"
 #include "mozilla/gfx/2D.h"
@@ -19,13 +20,13 @@ namespace wr {
 
 RenderAndroidImageReaderImageTextureHost::
     RenderAndroidImageReaderImageTextureHost(
+        const layers::GpuProcessAndroidImageReaderId aImageReaderId,
         const layers::AndroidMediaCodecFrameId aFrameId,
-        const gfx::IntSize aSize, const gfx::SurfaceFormat aFormat,
-        layers::AndroidImageReader* aImageReader)
-    : mFrameId(aFrameId),
+        const gfx::IntSize aSize, const gfx::SurfaceFormat aFormat)
+    : mImageReaderId(aImageReaderId),
+      mFrameId(aFrameId),
       mSize(aSize),
-      mFormat(aFormat),
-      mImageReader(aImageReader) {
+      mFormat(aFormat) {
   MOZ_COUNT_CTOR_INHERITED(RenderAndroidImageReaderImageTextureHost,
                            RenderTextureHost);
 }
@@ -52,10 +53,13 @@ bool RenderAndroidImageReaderImageTextureHost::EnsureLockable() {
   MOZ_RELEASE_ASSERT(mGL);
 
   if (!mAndroidImageConsumer) {
-    if (!mImageReader) {
+    auto* imageReaderMap = layers::GpuProcessAndroidImageReaderMap::Get();
+    if (!imageReaderMap) {
       return false;
     }
-    mAndroidImageConsumer = mImageReader->GetOrCreateImageConsumer(mGL);
+
+    mAndroidImageConsumer =
+        imageReaderMap->GetImageConsumer(mImageReaderId, mGL);
     if (!mAndroidImageConsumer) {
       return false;
     }
@@ -63,15 +67,42 @@ bool RenderAndroidImageReaderImageTextureHost::EnsureLockable() {
 
   MOZ_ASSERT(mAndroidImageConsumer);
 
-  if (!mAndroidImageConsumer->PrepareTexture(mFrameId)) {
+  mAndroidImageConsumer->UpdateTexImage(mFrameId);
+
+  if (!mAndroidImageConsumer->HasImage()) {
     return false;
   }
 
-  if (mAndroidImageConsumer->GetCropRect().Size() != mSize) {
+  auto writeFenceFd = mAndroidImageConsumer->CloneWriteFenceFd();
+  if (writeFenceFd) {
+    const auto& gle = gl::GLContextEGL::Cast(mGL);
+    const auto& egl = gle->mEgl;
+
+    // eglCreateSyncKHR takes ownership of the fd even on failure.
+    // Release it here to avoid closing the fd again.
+    const EGLint attribs[] = {LOCAL_EGL_SYNC_NATIVE_FENCE_FD_ANDROID,
+                              writeFenceFd.release(), LOCAL_EGL_NONE};
+
+    EGLSync sync =
+        egl->fCreateSyncKHR(LOCAL_EGL_SYNC_NATIVE_FENCE_ANDROID, attribs);
+    if (sync) {
+      if (egl->IsExtensionSupported(gl::EGLExtension::KHR_wait_sync)) {
+        egl->fWaitSync(sync, 0);
+      } else {
+        egl->fClientWaitSync(sync, 0, LOCAL_EGL_FOREVER);
+      }
+      egl->fDestroySync(sync);
+    } else {
+      gfxCriticalNote << "Failed to create EGLSync from acquire fence fd";
+    }
+  }
+
+  if (mAndroidImageConsumer->GetSize() != mSize) {
     gfxCriticalNoteOnce << "AndroidImageReader size mismatch: actual="
-                        << mAndroidImageConsumer->GetCropRect()
+                        << mAndroidImageConsumer->GetSize()
                         << ", expected=" << mSize;
   }
+  MOZ_ASSERT(mAndroidImageConsumer->GetSize() == mSize);
   MOZ_RELEASE_ASSERT(mAndroidImageConsumer->GetFormat() == mFormat);
 
   const auto handle = mAndroidImageConsumer->GetGlTextureHandle();
@@ -102,10 +133,10 @@ wr::WrExternalImage RenderAndroidImageReaderImageTextureHost::Lock(
   }
 
   const auto handle = mAndroidImageConsumer->GetGlTextureHandle();
-  const gfx::IntRect crop = mAndroidImageConsumer->GetCropRect();
-  return NativeTextureToWrExternalImage(
-      handle, static_cast<float>(crop.x), static_cast<float>(crop.y),
-      static_cast<float>(crop.XMost()), static_cast<float>(crop.YMost()));
+  const gfx::IntSize size = GetSize();
+  return NativeTextureToWrExternalImage(handle, 0.0, 0.0,
+                                        static_cast<float>(size.width),
+                                        static_cast<float>(size.height));
 }
 
 void RenderAndroidImageReaderImageTextureHost::Unlock() {}
@@ -160,9 +191,8 @@ RenderAndroidImageReaderImageTextureHost::ReadTexImage() {
 
   const auto handle = mAndroidImageConsumer->GetGlTextureHandle();
   bool ret = mGL->ReadTexImageHelper()->ReadTexImage(
-      surf, handle, LOCAL_GL_TEXTURE_EXTERNAL, GetSize(),
-      mAndroidImageConsumer->GetCropTransform(), shaderConfig,
-      /* aYInvert */ false);
+      surf, handle, LOCAL_GL_TEXTURE_EXTERNAL, GetSize(), gfx::Matrix4x4(),
+      shaderConfig, /* aYInvert */ false);
   if (!ret) {
     return nullptr;
   }
@@ -212,10 +242,8 @@ RenderAndroidImageReaderImageTextureHost::CreateTextureSource(
   if (!mAndroidImageConsumer) {
     return nullptr;
   }
-  // GetFormat() is the format of the planes MapPlane() gives SWGL. The
-  // external texture wrapped here samples as mFormat.
   return new layers::AndroidImageReaderImageTextureSource(
-      aProvider, mAndroidImageConsumer, mFormat, LOCAL_GL_TEXTURE_EXTERNAL,
+      aProvider, mAndroidImageConsumer, GetFormat(), LOCAL_GL_TEXTURE_EXTERNAL,
       LOCAL_GL_CLAMP_TO_EDGE, GetSize());
 }
 

@@ -24,13 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 
 /**
  * An horizontally laid out indicator for a [HorizontalPager] with the ability to leave the trail of indicators to show
@@ -52,7 +49,7 @@ fun PagerIndicator(
     activeColor: Color = MaterialTheme.colorScheme.onSurface,
     inactiveColor: Color = MaterialTheme.colorScheme.inverseOnSurface,
     leaveTrail: Boolean = false,
-    spacing: Dp = AcornTheme.layout.space.static100,
+    spacing: Dp = 8.dp,
 ) {
     Row(
         modifier = modifier,
@@ -84,13 +81,13 @@ fun PagerIndicator(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun PagerIndicatorPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun PagerIndicatorPreview() {
+    AcornTheme {
         Surface {
             Column(
-                modifier = Modifier.padding(AcornTheme.layout.space.static400),
+                modifier = Modifier.padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -98,7 +95,7 @@ private fun PagerIndicatorPreview(@PreviewParameter(PreviewThemeProvider::class)
                     style = AcornTheme.typography.caption,
                 )
 
-                Spacer(modifier = Modifier.height(AcornTheme.layout.space.static100))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 PagerIndicator(
                     pagerState = rememberPagerState(1, pageCount = { 3 }),
@@ -106,14 +103,14 @@ private fun PagerIndicatorPreview(@PreviewParameter(PreviewThemeProvider::class)
                     inactiveColor = MaterialTheme.colorScheme.outlineVariant,
                 )
 
-                Spacer(modifier = Modifier.height(AcornTheme.layout.space.static200))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
                     text = "With trail",
                     style = AcornTheme.typography.caption,
                 )
 
-                Spacer(modifier = Modifier.height(AcornTheme.layout.space.static100))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 PagerIndicator(
                     pagerState = rememberPagerState(1, pageCount = { 3 }),
@@ -122,14 +119,14 @@ private fun PagerIndicatorPreview(@PreviewParameter(PreviewThemeProvider::class)
                     leaveTrail = true,
                 )
 
-                Spacer(modifier = Modifier.height(AcornTheme.layout.space.static100))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = "Default colors",
                     style = AcornTheme.typography.caption,
                 )
 
-                Spacer(modifier = Modifier.height(AcornTheme.layout.space.static100))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 PagerIndicator(
                     pagerState = rememberPagerState(1, pageCount = { 3 }),

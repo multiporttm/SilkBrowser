@@ -77,7 +77,7 @@ class NegativePath extends PureComponent {
 
     const toPathStringFunc = createSummaryGraphPathStringFunction(
       endTime,
-      state.absoluteValues.playbackRate
+      state.playbackRate
     );
     const helper = new SummaryGraphHelper(
       state,

@@ -29,7 +29,6 @@ native LoadContextRef(already_AddRefed<nsISupports>);
 #include "nsStringFwd.h"
 
 namespace mozilla {
-class Encoding;
 namespace dom {
 class ClientInfo;
 class ClientSource;
@@ -68,7 +67,6 @@ native OriginAttributes(mozilla::OriginAttributes);
       native ForceMediaDocument(mozilla::dom::ForceMediaDocument);
 [ref] native RemoteType(mozilla::dom::RemoteType);
 [ref] native const_RemoteTypeRef(const mozilla::dom::RemoteType);
-[ptr] native Encoding(const mozilla::Encoding);
 
 typedef unsigned long nsSecurityFlags;
 
@@ -753,12 +751,6 @@ interface nsILoadInfo : nsISupports
    * https://wicg.github.io/nav-speculation/prefetch.html
    */
   [infallible] attribute boolean activatedFromNavigationalPrefetch;
-
-  /**
-   * True if the final response of the prefetch this navigation was activated
-   * from came from the network rather than the HTTP cache.
-   */
-  [infallible] attribute boolean navigationalPrefetchHadNetworkTransfer;
 
   /**
    * True if a Speculation Rules prefetch candidate covered this navigation,
@@ -1547,6 +1539,22 @@ interface nsILoadInfo : nsISupports
   [infallible] attribute boolean documentHasUserInteracted;
 
   /**
+    * During a top-level document channel redirect from tracking to
+    * non-tracking resources, our anti-tracking heuristic, grants the storage
+    * access permission for a short amount of seconds (See
+    * privacy.restrict3rdpartystorage.expiration_redirect pref).
+    * We use this flag to remember this decision even if this channel is part
+    * of a chain of redirects.
+    */
+  [infallible] attribute boolean allowListFutureDocumentsCreatedFromThisRedirectChain;
+
+  /**
+   * Indicates that we need to check if we should apply the anti-tracking
+   * heuristic after the channel has been classified.
+   */
+  [infallible] attribute boolean needForCheckingAntiTrackingHeuristic;
+
+  /**
    * A snapshot of the nonce at load start time which is used for CSP
    * checks and only set for:
    *  * TYPE_SCRIPT and
@@ -1752,12 +1760,4 @@ interface nsILoadInfo : nsISupports
       return static_cast<mozilla::dom::UserNavigationInvolvement>(userNavigationInvolvement);
     }
 %}
-
-  /**
-   * The encoding (and its charset source) that a document load should use
-   * when this load is a reload caused by an encoding switch. Returns null
-   * and sets aSource to kCharsetUninitialized if not set.
-   */
-  [noscript, notxpcom, nostdcall] Encoding getReloadEncodingAndSource(out int32_t aSource);
-  [noscript, notxpcom, nostdcall] void setReloadEncodingAndSource(in Encoding aEncoding, in int32_t aSource);
 };

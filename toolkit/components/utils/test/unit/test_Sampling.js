@@ -1,7 +1,7 @@
 "use strict";
 
 const { Sampling } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/utils/Sampling.sys.mjs"
+  "resource://gre/modules/components-utils/Sampling.sys.mjs"
 );
 
 add_task(async function testStableSample() {

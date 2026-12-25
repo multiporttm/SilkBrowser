@@ -33,8 +33,6 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import mozilla.components.compose.base.list.FaviconListItem
-import mozilla.components.compose.base.list.IconListItem
 import mozilla.components.compose.base.menu.DropdownMenu
 import mozilla.components.compose.base.menu.MenuItem
 import mozilla.components.compose.base.modifier.thenConditional
@@ -42,6 +40,8 @@ import mozilla.components.compose.base.text.Text
 import mozilla.components.support.ktx.kotlin.trimmed
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.FaviconListItem
+import org.mozilla.fenix.compose.list.IconListItem
 import org.mozilla.fenix.home.recentvisits.RecentlyVisitedItem
 import org.mozilla.fenix.home.recentvisits.RecentlyVisitedItem.RecentHistoryGroup
 import org.mozilla.fenix.home.recentvisits.RecentlyVisitedItem.RecentHistoryHighlight
@@ -53,6 +53,9 @@ import org.mozilla.fenix.wallpapers.WallpaperTheme
 private const val VISITS_PER_COLUMN = 3
 
 private val recentlyVisitedItemMaxWidth = 320.dp
+
+private val horizontalArrangementSpacing = 32.dp
+private val contentPadding = 16.dp
 
 /**
  * A list of recently visited items.
@@ -81,8 +84,8 @@ fun RecentlyVisited(
                     predicate = { !isSingleColumn },
                 )
                 .padding(
-                    horizontal = FirefoxTheme.layout.space.static200,
-                    vertical = FirefoxTheme.layout.space.static100,
+                    horizontal = contentPadding,
+                    vertical = 8.dp,
                 )
     ) {
         HomepageCard(
@@ -92,7 +95,7 @@ fun RecentlyVisited(
             FlowColumn(
                 modifier = Modifier.fillMaxWidth(),
                 maxItemsInEachColumn = VISITS_PER_COLUMN,
-                horizontalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static400),
+                horizontalArrangement = Arrangement.spacedBy(horizontalArrangementSpacing),
             ) {
                 recentVisits.forEachIndexed { index, recentVisit ->
                     // Don't display the divider when its the last item in a column or the last item
@@ -131,9 +134,7 @@ fun RecentlyVisited(
 
                         if (showDivider) {
                             HorizontalDivider(
-                                modifier =
-                                    Modifier.align(Alignment.BottomCenter)
-                                        .padding(horizontal = FirefoxTheme.layout.space.static200)
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = contentPadding)
                             )
                         }
                     }

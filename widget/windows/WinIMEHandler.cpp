@@ -228,32 +228,16 @@ nsresult IMEHandler::NotifyIME(nsWindow* aWindow,
                                const IMENotification& aIMENotification) {
   if (IsTSFAvailable()) {
     switch (aIMENotification.mMessage) {
-      case NOTIFY_IME_OF_CONTENT_CHANGE: {
-        RefPtr window(aWindow);
-        nsresult rv = NS_OK;
-        if (aIMENotification.mTextChangeData.isSome()) {
-          if (NS_FAILED(TSFTextStore::OnTextChange(aIMENotification))) {
-            rv = NS_ERROR_FAILURE;
-          }
+      case NOTIFY_IME_OF_SELECTION_CHANGE: {
+        nsresult rv = TSFTextStore::OnSelectionChange(aIMENotification);
+        // If IMM IME is active, we need to notify IMMHandler of updating
+        // composition change.  It will adjust candidate window position or
+        // composition window position.
+        bool isIMMActive = IsIMMActive();
+        if (isIMMActive) {
+          IMMHandler::OnUpdateComposition(aWindow);
         }
-        if (aIMENotification.mSelectionChangeData.isSome()) {
-          if (NS_FAILED(TSFTextStore::OnSelectionChange(aIMENotification))) {
-            rv = NS_ERROR_FAILURE;
-          }
-          // If IMM IME is active, we need to notify IMMHandler of updating
-          // composition change.  It will adjust candidate window position or
-          // composition window position.
-          bool isIMMActive = IsIMMActive();
-          if (isIMMActive) {
-            IMMHandler::OnUpdateComposition(window);
-          }
-          IMMHandler::OnSelectionChange(window, aIMENotification, isIMMActive);
-        }
-        if (aIMENotification.mLayoutChanged) {
-          if (NS_FAILED(TSFTextStore::OnLayoutChange())) {
-            rv = NS_ERROR_FAILURE;
-          }
-        }
+        IMMHandler::OnSelectionChange(aWindow, aIMENotification, isIMMActive);
         return rv;
       }
       case NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED:
@@ -266,6 +250,8 @@ nsresult IMEHandler::NotifyIME(nsWindow* aWindow,
           TSFTextStore::OnUpdateComposition();
         }
         return NS_OK;
+      case NOTIFY_IME_OF_TEXT_CHANGE:
+        return TSFTextStore::OnTextChange(aIMENotification);
       case NOTIFY_IME_OF_FOCUS: {
         sFocusedWindow = aWindow;
         IMMHandler::OnFocusChange(true, aWindow);
@@ -314,6 +300,8 @@ nsresult IMEHandler::NotifyIME(nsWindow* aWindow,
           IMMHandler::CancelComposition(aWindow);
         }
         return NS_OK;
+      case NOTIFY_IME_OF_POSITION_CHANGE:
+        return TSFTextStore::OnLayoutChange();
       default:
         return NS_ERROR_NOT_IMPLEMENTED;
     }
@@ -326,23 +314,17 @@ nsresult IMEHandler::NotifyIME(nsWindow* aWindow,
     case REQUEST_TO_CANCEL_COMPOSITION:
       IMMHandler::CancelComposition(aWindow);
       return NS_OK;
+    case NOTIFY_IME_OF_POSITION_CHANGE:
     case NOTIFY_IME_OF_COMPOSITION_EVENT_HANDLED:
       IMMHandler::OnUpdateComposition(aWindow);
       return NS_OK;
-    case NOTIFY_IME_OF_CONTENT_CHANGE: {
-      RefPtr window(aWindow);
-      if (aIMENotification.mSelectionChangeData.isSome()) {
-        IMMHandler::OnSelectionChange(window, aIMENotification, true);
-        // IMMHandler::OnSelectionChange() cannot work without its singleton
-        // instance.  Therefore, IMEHandler needs to create native caret instead
-        // if it's necessary.
-        MaybeCreateNativeCaret(window);
-      }
-      if (aIMENotification.mLayoutChanged) {
-        IMMHandler::OnUpdateComposition(window);
-      }
+    case NOTIFY_IME_OF_SELECTION_CHANGE:
+      IMMHandler::OnSelectionChange(aWindow, aIMENotification, true);
+      // IMMHandler::OnSelectionChange() cannot work without its singleton
+      // instance.  Therefore, IMEHandler needs to create native caret instead
+      // if it's necessary.
+      MaybeCreateNativeCaret(aWindow);
       return NS_OK;
-    }
     case NOTIFY_IME_OF_MOUSE_BUTTON_EVENT:
       return IMMHandler::OnMouseButtonEvent(aWindow, aIMENotification);
     case NOTIFY_IME_OF_FOCUS:
@@ -1024,21 +1006,19 @@ bool IMEHandler::MaybeCreateNativeCaret(nsWindow* aWindow) {
     return false;
   }
 
-  const RefPtr<TextEventDispatcher> dispatcher =
-      aWindow->GetTextEventDispatcher();
-  if (NS_WARN_IF(!dispatcher)) [[unlikely]] {
-    return false;
-  }
+  WidgetQueryContentEvent queryCaretRectEvent(true, eQueryCaretRect, aWindow);
+  aWindow->InitEvent(queryCaretRectEvent);
 
-  QueryContentOptions options;
+  WidgetQueryContentEvent::Options options;
   options.mRelativeToInsertionPoint = true;
-  const Maybe<QueryContentResult> queryCaretRectResult =
-      dispatcher->QueryCaretRect(0, options);
-  if (NS_WARN_IF(queryCaretRectResult.isNothing())) [[unlikely]] {
+  queryCaretRectEvent.InitForQueryCaretRect(0, options);
+
+  aWindow->DispatchWindowEvent(queryCaretRectEvent);
+  if (NS_WARN_IF(queryCaretRectEvent.Failed())) {
     return false;
   }
 
-  return CreateNativeCaret(aWindow, queryCaretRectResult->mRect);
+  return CreateNativeCaret(aWindow, queryCaretRectEvent.mReply->mRect);
 }
 
 bool IMEHandler::CreateNativeCaret(nsWindow* aWindow,

@@ -8,6 +8,7 @@
 #![deny(unsafe_code)]
 
 use crate::Atom;
+use crate::LocalName as SelectorLocalName;
 use crate::context::QuirksMode;
 use crate::data::ElementData;
 use crate::derives::*;
@@ -15,17 +16,18 @@ use crate::device::Device;
 use crate::dom::{TDocument, TElement, TNode};
 use crate::invalidation::element::element_wrapper::{ElementSnapshot, ElementWrapper, Snapshots};
 use crate::invalidation::element::restyle_hints::RestyleHint;
-use crate::selector_map::PrecomputedHashSet;
+use crate::selector_map::{MaybeCaseInsensitiveHashMap, PrecomputedHashMap, PrecomputedHashSet};
 use crate::selector_parser::{SelectorImpl, Snapshot, SnapshotMap};
 use crate::shared_lock::SharedRwLockReadGuard;
-use crate::simple_buckets_map::{SimpleBucketKey, SimpleBucketsMap};
+use crate::simple_buckets_map::SimpleBucketsMap;
 use crate::stylesheets::{
-    CssRule, CssRuleRef, CustomMediaMap, EffectiveRules, EffectiveRulesIterator, LockedStyleRule,
+    CssRule, CssRuleRef, CustomMediaMap, EffectiveRules, EffectiveRulesIterator,
     StylesheetInDocument,
 };
 use crate::stylist::CascadeDataDifference;
+use crate::values::AtomIdent;
 use crate::values::specified::position::PositionTryFallbacksItem;
-use selectors::parser::{Combinator, Selector, SelectorList};
+use selectors::parser::{Component, LocalName, Selector};
 
 /// The kind of change that happened for a given rule.
 #[repr(u32)]
@@ -44,14 +46,39 @@ pub enum RuleChangeKind {
     PositionTryDeclarations,
 }
 
-/// Whether we should invalidate just the element, its pseudo-elements too, or the whole subtree
-/// within it.
-#[derive(Clone, Copy, Debug, Default, Eq, MallocSizeOf, Ord, PartialEq, PartialOrd)]
+/// A style sheet invalidation represents a kind of element or subtree that may
+/// need to be restyled. Whether it represents a whole subtree or just a single
+/// element is determined by the given InvalidationKind in
+/// StylesheetInvalidationSet's maps.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Invalidation<'a> {
+    /// An element with a given id.
+    ID(&'a AtomIdent),
+    /// An element with a given class name.
+    Class(&'a AtomIdent),
+    /// An element with a given local name.
+    LocalName {
+        name: &'a SelectorLocalName,
+        lower_name: &'a SelectorLocalName,
+    },
+}
+
+impl Invalidation<'_> {
+    fn is_id(&self) -> bool {
+        matches!(*self, Invalidation::ID(..))
+    }
+
+    fn is_id_or_class(&self) -> bool {
+        matches!(*self, Invalidation::ID(..) | Invalidation::Class(..))
+    }
+}
+
+/// Whether we should invalidate just the element, or the whole subtree within
+/// it.
+#[derive(Clone, Copy, Debug, Eq, MallocSizeOf, Ord, PartialEq, PartialOrd)]
 enum InvalidationKind {
-    #[default]
     None = 0,
     Element,
-    ElementAndPseudos,
     Scope,
 }
 
@@ -68,27 +95,12 @@ impl InvalidationKind {
         matches!(self, Self::Scope)
     }
 
-    fn restyle_hint(self) -> RestyleHint {
-        match self {
-            Self::None => RestyleHint::empty(),
-            // process_invalidations_in_subtree invalidates the pseudo-elements itself.
-            Self::Element | Self::ElementAndPseudos => RestyleHint::RESTYLE_SELF,
-            Self::Scope => RestyleHint::restyle_subtree(),
-        }
-    }
-
     #[inline]
     fn add(&mut self, other: Option<&InvalidationKind>) {
         if let Some(other) = other {
             *self |= *other;
         }
     }
-}
-
-/// The nearest enclosing style or scope rule.
-enum InvalidationAncestor<'a> {
-    Style(&'a LockedStyleRule),
-    Scope,
 }
 
 /// A set of invalidations due to stylesheet changes.
@@ -140,15 +152,25 @@ impl StylesheetInvalidationSet {
             return; // Nothing to do here.
         }
 
-        self.collect_invalidations_for_rules(
-            stylesheet
-                .contents(guard)
-                .effective_rules(device, custom_media, guard),
-            guard,
-            device,
-            device.quirks_mode(),
-            None,
-        );
+        let quirks_mode = device.quirks_mode();
+        for rule in stylesheet
+            .contents(guard)
+            .effective_rules(device, custom_media, guard)
+        {
+            self.collect_invalidations_for_rule(
+                rule,
+                guard,
+                device,
+                quirks_mode,
+                /* is_generic_change = */ false,
+                // Note(dshin): Technically, the iterator should provide the ancestor chain as it
+                // traverses down, but it shouldn't make a difference.
+                &[],
+            );
+            if self.style_fully_invalid {
+                break;
+            }
+        }
 
         debug!(
             " > resulting class invalidations: {:?}",
@@ -158,10 +180,6 @@ impl StylesheetInvalidationSet {
         debug!(
             " > resulting local name invalidations: {:?}",
             self.buckets.local_names
-        );
-        debug!(
-            " > resulting attribute invalidations: {:?}",
-            self.buckets.attributes
         );
         debug!(" > style_fully_invalid: {}", self.style_fully_invalid);
     }
@@ -185,41 +203,45 @@ impl StylesheetInvalidationSet {
         debug_assert!(!self.style_fully_invalid);
 
         let mut kind = InvalidationKind::None;
-        let is_scope = self.buckets.lookup(element, quirks_mode, |entry| {
-            kind |= *entry;
-            kind.is_scope()
-        });
-        if is_scope {
-            return kind;
-        }
-
-        let Some(snapshot) = snapshot else {
-            return kind;
-        };
 
         if !self.buckets.classes.is_empty() {
-            snapshot.each_class(|c| {
+            element.each_class(|c| {
                 kind.add(self.buckets.classes.get(c, quirks_mode));
             });
 
             if kind.is_scope() {
                 return kind;
             }
-        }
 
-        if !self.buckets.ids.is_empty()
-            && let Some(old_id) = snapshot.id_attr()
-        {
-            kind.add(self.buckets.ids.get(old_id, quirks_mode));
-            if kind.is_scope() {
-                return kind;
+            if let Some(snapshot) = snapshot {
+                snapshot.each_class(|c| {
+                    kind.add(self.buckets.classes.get(c, quirks_mode));
+                });
+
+                if kind.is_scope() {
+                    return kind;
+                }
             }
         }
 
-        if !self.buckets.attributes.is_empty() {
-            snapshot.each_attr_changed(|name| {
-                kind.add(self.buckets.attributes.get(name));
-            });
+        if !self.buckets.ids.is_empty() {
+            if let Some(id) = element.id() {
+                kind.add(self.buckets.ids.get(id, quirks_mode));
+                if kind.is_scope() {
+                    return kind;
+                }
+            }
+
+            if let Some(old_id) = snapshot.and_then(|s| s.id_attr()) {
+                kind.add(self.buckets.ids.get(old_id, quirks_mode));
+                if kind.is_scope() {
+                    return kind;
+                }
+            }
+        }
+
+        if !self.buckets.local_names.is_empty() {
+            kind.add(self.buckets.local_names.get(element.local_name()));
         }
 
         kind
@@ -259,15 +281,12 @@ impl StylesheetInvalidationSet {
 
         let quirks_mode = root.as_node().owner_doc().quirks_mode();
         let snapshots = snapshots.map(Snapshots::new);
-        self.process_invalidations_in_subtree(root, snapshots.as_ref(), quirks_mode, false)
+        self.process_invalidations_in_subtree(root, snapshots.as_ref(), quirks_mode)
     }
 
     /// Process style invalidations in a given subtree. This traverses the
     /// subtree looking for elements that match the invalidations in our hash
     /// map members.
-    ///
-    /// `parent_pseudos_invalid` is whether the parent was invalidated along with its
-    /// pseudo-elements.
     ///
     /// Returns whether it invalidated at least one element's style.
     #[allow(unsafe_code)]
@@ -276,7 +295,6 @@ impl StylesheetInvalidationSet {
         element: E,
         snapshots: Option<&Snapshots>,
         quirks_mode: QuirksMode,
-        parent_pseudos_invalid: bool,
     ) -> bool
     where
         E: TElement,
@@ -302,17 +320,23 @@ impl StylesheetInvalidationSet {
         let element_wrapper = snapshots.map(|s| ElementWrapper::new(element, s));
         let snapshot = element_wrapper.as_ref().and_then(|e| e.snapshot());
 
-        let mut kind = self.invalidation_kind_for(element, snapshot, quirks_mode);
-        // Pseudo-elements can have pseudo-elements of their own, like `::before::marker`.
-        if parent_pseudos_invalid && data.styles.primary().is_pseudo_style() {
-            kind |= InvalidationKind::ElementAndPseudos;
-        }
-        if kind != InvalidationKind::None {
-            debug!("process_invalidations_in_subtree: {element:?} matched {kind:?}");
-            data.hint.insert(kind.restyle_hint());
-            if kind.is_scope() {
+        match self.invalidation_kind_for(element, snapshot, quirks_mode) {
+            InvalidationKind::None => {},
+            InvalidationKind::Element => {
+                debug!(
+                    "process_invalidations_in_subtree: {:?} matched self",
+                    element
+                );
+                data.hint.insert(RestyleHint::RESTYLE_SELF);
+            },
+            InvalidationKind::Scope => {
+                debug!(
+                    "process_invalidations_in_subtree: {:?} matched subtree",
+                    element
+                );
+                data.hint.insert(RestyleHint::restyle_subtree());
                 return true;
-            }
+            },
         }
 
         let mut any_children_invalid = false;
@@ -323,12 +347,8 @@ impl StylesheetInvalidationSet {
                 None => continue,
             };
 
-            any_children_invalid |= self.process_invalidations_in_subtree(
-                child,
-                snapshots,
-                quirks_mode,
-                kind == InvalidationKind::ElementAndPseudos,
-            );
+            any_children_invalid |=
+                self.process_invalidations_in_subtree(child, snapshots, quirks_mode);
         }
 
         if any_children_invalid {
@@ -342,36 +362,48 @@ impl StylesheetInvalidationSet {
         data.hint.contains(RestyleHint::RESTYLE_SELF) || any_children_invalid
     }
 
-    /// Collects invalidations for the elements that `selectors` can match.
-    fn collect_invalidations_for_selectors(
-        &mut self,
-        selectors: &SelectorList<SelectorImpl>,
-        quirks_mode: QuirksMode,
+    /// TODO(emilio): Reuse the bucket stuff from selectormap? That handles :is() / :where() etc.
+    fn scan_component<'a>(
+        component: &'a Component<SelectorImpl>,
+        invalidation: &mut Option<Invalidation<'a>>,
     ) {
-        for selector in selectors.slice() {
-            self.collect_invalidations(selector, quirks_mode);
-            if self.style_fully_invalid {
-                return;
-            }
+        match *component {
+            Component::LocalName(LocalName {
+                ref name,
+                ref lower_name,
+            }) => {
+                if invalidation.is_none() {
+                    *invalidation = Some(Invalidation::LocalName { name, lower_name });
+                }
+            },
+            Component::Class(ref class) => {
+                if invalidation.is_none_or(|s| !s.is_id_or_class()) {
+                    *invalidation = Some(Invalidation::Class(class));
+                }
+            },
+            Component::ID(ref id) if invalidation.is_none_or(|s| !s.is_id()) => {
+                *invalidation = Some(Invalidation::ID(id));
+            },
+            _ => {
+                // Ignore everything else, at least for now.
+            },
         }
     }
 
     /// Collect invalidations for a given selector.
     ///
-    /// We look at the local name, class, or ID selectors to the left of an
-    /// ancestor combinator, in order to restyle only a given subtree.
+    /// We look at the outermost local name, class, or ID selector to the left
+    /// of an ancestor combinator, in order to restyle only a given subtree.
     ///
     /// If the selector has no ancestor combinator, then we do the same for
     /// the only sequence it has, but record it as an element invalidation
-    /// instead of a subtree invalidation. The element that originates a pseudo-element counts as
-    /// the subject, but its invalidation restyles its pseudo-elements too. Element invalidations
-    /// may also be keyed on an attribute.
+    /// instead of a subtree invalidation.
     ///
-    /// We key each invalidation on its most specific simple selector, see
-    /// `SimpleBucketKey::keep_most_specific`. We also prefer subtree invalidations, since
-    /// flushing them doesn't traverse the subtrees they restyle.
-    ///
-    /// TODO(emilio): Reuse the bucket stuff from selectormap? That handles :is() / :where() etc.
+    /// We prefer IDs to classs, and classes to local names, on the basis
+    /// that the former should be more specific than the latter. We also
+    /// prefer to generate subtree invalidations for the outermost part
+    /// of the selector, to reduce the amount of traversal we need to do
+    /// when flushing invalidations.
     fn collect_invalidations(
         &mut self,
         selector: &Selector<SelectorImpl>,
@@ -382,30 +414,29 @@ impl StylesheetInvalidationSet {
             selector
         );
 
-        let mut element_invalidation = None;
-        let mut element_kind = InvalidationKind::Element;
-        let mut subtree_invalidation = None;
-        let mut is_element_or_pseudo = true;
-        let mut is_ancestor = false;
+        let mut element_invalidation: Option<Invalidation> = None;
+        let mut subtree_invalidation: Option<Invalidation> = None;
+
+        let mut scan_for_element_invalidation = true;
+        let mut scan_for_subtree_invalidation = false;
+
         let mut iter = selector.iter();
+
         loop {
-            for key in iter.by_ref().filter_map(SimpleBucketKey::for_component) {
-                if is_element_or_pseudo {
-                    SimpleBucketKey::keep_most_specific(&mut element_invalidation, key);
-                } else if is_ancestor && !matches!(key, SimpleBucketKey::Attribute { .. }) {
-                    // Attributes like `dir` or `lang` are often on the root element, so a
-                    // subtree invalidation keyed on them could restyle the whole document.
-                    SimpleBucketKey::keep_most_specific(&mut subtree_invalidation, key);
+            for component in &mut iter {
+                if scan_for_element_invalidation {
+                    Self::scan_component(component, &mut element_invalidation);
+                } else if scan_for_subtree_invalidation {
+                    Self::scan_component(component, &mut subtree_invalidation);
                 }
             }
-            let Some(combinator) = iter.next_sequence() else {
-                break;
-            };
-            is_element_or_pseudo &= combinator == Combinator::PseudoElement;
-            if is_element_or_pseudo {
-                element_kind = InvalidationKind::ElementAndPseudos;
+            match iter.next_sequence() {
+                None => break,
+                Some(combinator) => {
+                    scan_for_subtree_invalidation = combinator.is_ancestor();
+                },
             }
-            is_ancestor = combinator.is_ancestor();
+            scan_for_element_invalidation = false;
         }
 
         if let Some(s) = subtree_invalidation {
@@ -417,7 +448,7 @@ impl StylesheetInvalidationSet {
 
         if let Some(s) = element_invalidation {
             debug!(" > Found element invalidation: {:?}", s);
-            if self.insert_invalidation(s, element_kind, quirks_mode) {
+            if self.insert_invalidation(s, InvalidationKind::Element, quirks_mode) {
                 return;
             }
         }
@@ -430,16 +461,46 @@ impl StylesheetInvalidationSet {
 
     fn insert_invalidation(
         &mut self,
-        invalidation: SimpleBucketKey,
+        invalidation: Invalidation,
         kind: InvalidationKind,
         quirks_mode: QuirksMode,
     ) -> bool {
-        self.buckets
-            .try_update(invalidation, quirks_mode, |existing| *existing |= kind)
-    }
+        fn insert_atom(
+            map: &mut MaybeCaseInsensitiveHashMap<Atom, InvalidationKind>,
+            key: &AtomIdent,
+            kind: InvalidationKind,
+            quirks_mode: QuirksMode,
+        ) -> bool {
+            match map.try_get_or_insert_with(&key.0, quirks_mode, || InvalidationKind::None) {
+                Ok(existing) => {
+                    *existing |= kind;
+                    true
+                },
+                Err(..) => false,
+            }
+        }
 
-    fn determines_invalidations_for_nested_declarations(rule: &CssRule) -> bool {
-        matches!(rule, CssRule::Style(..) | CssRule::Scope(..))
+        fn insert_local_name(
+            map: &mut PrecomputedHashMap<SelectorLocalName, InvalidationKind>,
+            key: &SelectorLocalName,
+            kind: InvalidationKind,
+        ) -> bool {
+            if map.try_reserve(1).is_err() {
+                return false;
+            }
+            *map.entry_ref(key).or_insert(InvalidationKind::None) |= kind;
+            true
+        }
+
+        match invalidation {
+            Invalidation::Class(c) => insert_atom(&mut self.buckets.classes, c, kind, quirks_mode),
+            Invalidation::ID(i) => insert_atom(&mut self.buckets.ids, i, kind, quirks_mode),
+            Invalidation::LocalName { name, lower_name } => {
+                insert_local_name(&mut self.buckets.local_names, name, kind)
+                    && (name == lower_name
+                        || insert_local_name(&mut self.buckets.local_names, lower_name, kind))
+            },
+        }
     }
 
     /// Collects invalidations for a given CSS rule, if not fully invalid already.
@@ -463,20 +524,12 @@ impl StylesheetInvalidationSet {
             return; // Nothing to do here.
         }
 
-        let needs_ancestor = !Self::determines_invalidations_for_nested_declarations(rule);
-        let mut pending_ancestor = None;
-        for ancestor in ancestors {
-            if !EffectiveRules::is_effective(guard, device, quirks_mode, custom_media, ancestor) {
-                debug!(" > Ancestor rules not effective");
-                return;
-            }
-            if needs_ancestor && pending_ancestor.is_none() {
-                pending_ancestor = match *ancestor {
-                    CssRuleRef::Style(style) => Some(InvalidationAncestor::Style(style)),
-                    CssRuleRef::Scope(..) => Some(InvalidationAncestor::Scope),
-                    _ => None,
-                };
-            }
+        if ancestors
+            .iter()
+            .any(|r| !EffectiveRules::is_effective(guard, device, quirks_mode, custom_media, r))
+        {
+            debug!(" > Ancestor rules not effective");
+            return;
         }
 
         if change_kind == RuleChangeKind::PositionTryDeclarations {
@@ -508,66 +561,37 @@ impl StylesheetInvalidationSet {
             device,
             quirks_mode,
             is_generic_change,
-            &mut pending_ancestor,
+            ancestors,
         );
-        if self.style_fully_invalid || change_kind == RuleChangeKind::StyleRuleDeclarations {
+        if self.style_fully_invalid {
             return;
         }
 
-        let children = if is_generic_change {
-            rule.children(guard)
-        } else {
-            EffectiveRulesIterator::<&CustomMediaMap>::children(
-                rule,
-                device,
-                quirks_mode,
-                custom_media,
-                guard,
-            )
-            .unwrap_or_default()
-        };
-        if children.is_empty() {
+        if !is_generic_change
+            && !EffectiveRules::is_effective(guard, device, quirks_mode, custom_media, &rule.into())
+        {
             return;
         }
 
-        self.collect_invalidations_for_rules(
-            EffectiveRulesIterator::new(device, quirks_mode, custom_media, guard, children.iter()),
-            guard,
+        let rules = EffectiveRulesIterator::effective_children(
             device,
             quirks_mode,
-            pending_ancestor,
+            custom_media,
+            guard,
+            rule,
         );
-    }
-
-    fn collect_invalidations_for_rules(
-        &mut self,
-        mut rules: EffectiveRulesIterator<'_, '_, &CustomMediaMap>,
-        guard: &SharedRwLockReadGuard,
-        device: &Device,
-        quirks_mode: QuirksMode,
-        mut pending_ancestor: Option<InvalidationAncestor>,
-    ) {
-        while let Some(rule) = rules.next() {
+        for rule in rules {
             self.collect_invalidations_for_rule(
                 rule,
                 guard,
                 device,
                 quirks_mode,
                 /* is_generic_change = */ false,
-                &mut pending_ancestor,
+                // Note(dshin): Technically, the iterator should provide the ancestor chain as it traverses down, which sould be appended to `ancestors`, but it shouldn't matter.
+                &[],
             );
             if self.style_fully_invalid {
-                return;
-            }
-            // Keep the outer invalidation pending for siblings of this rule.
-            if pending_ancestor.is_some()
-                && Self::determines_invalidations_for_nested_declarations(rule)
-                && let Some(children) = rules.take_children()
-            {
-                self.collect_invalidations_for_rules(children, guard, device, quirks_mode, None);
-                if self.style_fully_invalid {
-                    return;
-                }
+                break;
             }
         }
     }
@@ -580,7 +604,7 @@ impl StylesheetInvalidationSet {
         device: &Device,
         quirks_mode: QuirksMode,
         is_generic_change: bool,
-        pending_ancestor: &mut Option<InvalidationAncestor>,
+        ancestors: &[CssRuleRef],
     ) {
         use crate::stylesheets::CssRule::*;
         debug!("StylesheetInvalidationSet::collect_invalidations_for_rule");
@@ -597,22 +621,17 @@ impl StylesheetInvalidationSet {
                     return self.invalidate_fully();
                 }
 
-                self.collect_invalidations_for_selectors(
-                    &lock.read_with(guard).selectors,
-                    quirks_mode,
-                );
+                let style_rule = lock.read_with(guard);
+                for selector in style_rule.selectors.slice() {
+                    self.collect_invalidations(selector, quirks_mode);
+                    if self.style_fully_invalid {
+                        return;
+                    }
+                }
             },
             NestedDeclarations(..) => {
-                // Blocks using the same enclosing selectors match the same elements
-                // and pseudo-elements. Only the first needs to update the buckets.
-                match pending_ancestor.take() {
-                    Some(InvalidationAncestor::Style(style)) => self
-                        .collect_invalidations_for_selectors(
-                            &style.read_with(guard).selectors,
-                            quirks_mode,
-                        ),
-                    Some(InvalidationAncestor::Scope) => self.invalidate_fully(),
-                    None => {},
+                if ancestors.iter().any(|r| matches!(r, CssRuleRef::Scope(_))) {
+                    self.invalidate_fully();
                 }
             },
             Namespace(..) => {

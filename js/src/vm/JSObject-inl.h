@@ -32,11 +32,7 @@ static inline gc::AllocKind NewObjectGCKind() { return gc::AllocKind::OBJECT4; }
 
 MOZ_ALWAYS_INLINE uint32_t js::NativeObject::numDynamicSlots() const {
   uint32_t slots = getSlotsHeader()->capacity();
-#ifdef JS_GC_CONCURRENT_MARKING
-  MOZ_ASSERT(slots >= calculateDynamicSlots());
-#else
   MOZ_ASSERT(slots == calculateDynamicSlots());
-#endif
   MOZ_ASSERT_IF(hasDynamicSlots() && !hasUniqueId(), slots != 0);
 
   return slots;
@@ -443,13 +439,17 @@ inline bool IsConstructor(const Value& v) {
   return v.isObject() && v.toObject().isConstructor();
 }
 
-static inline void MaybePreserveDOMWrapper(JSContext* cx, JSObject* obj) {
+static inline void MaybePreserveDOMWrapper(JSContext* cx, HandleObject obj) {
   const JSClass* clasp = obj->getClass();
-  if (!clasp->preservesWrapper()) {
+  // If this ever changes, we'll just need to reevaluate the check below
+  MOZ_ASSERT_IF(clasp->preservesWrapper(), clasp->isDOMClass());
+  if (!clasp->isDOMClass()) {
     return;
   }
-  MOZ_ASSERT(clasp->isDOMClass());
-  obj->zone()->preserveWrapper(obj);
+
+  if (!obj->zone()->preserveWrapper(obj.get())) {
+    cx->runtime()->preserveWrapperCallback(cx, obj);
+  }
 }
 
 } /* namespace js */

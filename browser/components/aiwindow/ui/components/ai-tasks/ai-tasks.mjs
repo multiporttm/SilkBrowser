@@ -13,8 +13,6 @@ import "chrome://browser/content/aiwindow/components/monitors-display.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://browser/content/aiwindow/components/monitor-icon.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
-import "chrome://browser/content/aiwindow/components/research-display.mjs";
-// eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-select.mjs";
 // eslint-disable-next-line import-x/no-unassigned-import
 import "chrome://global/content/elements/moz-textarea.mjs";
@@ -31,12 +29,11 @@ const DEFAULT_CONSTANTS = {
   },
   isMonitorRegionSupported: true,
   isBlocked: false,
-  researchEnabled: false,
   smartWindowSupportUrl: "https://support.mozilla.org/kb/smart-window",
 };
 
 // Actor action constants - must match the event names in SmartWindowTasksChild
-const TASKS_ACTIONS = {
+const MONITOR_ACTIONS = {
   REQUEST_CONSTANTS: "RequestConstants",
   REQUEST_LIST_MONITORS: "RequestListMonitors",
   REQUEST_CREATE_MONITOR: "RequestCreateMonitor",
@@ -45,9 +42,17 @@ const TASKS_ACTIONS = {
   REQUEST_RUN_MONITOR: "RequestRunMonitor",
   REQUEST_PAUSE_MONITOR: "RequestPauseMonitor",
   REQUEST_OPEN_URL: "RequestOpenUrl",
-  REQUEST_LIST_RESEARCH: "RequestListResearch",
-  REQUEST_OPEN_RESEARCH_REPORT: "RequestOpenResearchReport",
 };
+
+const WEEKDAYS = [
+  { value: 0, ftlId: "ai-tasks-alert-weekday-sunday" },
+  { value: 1, ftlId: "ai-tasks-alert-weekday-monday" },
+  { value: 2, ftlId: "ai-tasks-alert-weekday-tuesday" },
+  { value: 3, ftlId: "ai-tasks-alert-weekday-wednesday" },
+  { value: 4, ftlId: "ai-tasks-alert-weekday-thursday" },
+  { value: 5, ftlId: "ai-tasks-alert-weekday-friday" },
+  { value: 6, ftlId: "ai-tasks-alert-weekday-saturday" },
+];
 
 /**
  * AI Tasks component for displaying and managing tasks.
@@ -57,14 +62,11 @@ const TASKS_ACTIONS = {
  * card's bubbling events into actor requests and reloads the list.
  *
  * @property {Array} monitors - Monitors loaded from the MonitorAgent
- * @property {Array} researchReports - Research reports loaded from the
- *   ResearchAgent
  * @property {boolean} dialogOpen - Whether the create dialog is open
  */
 export class AITasks extends MozLitElement {
   static properties = {
     monitors: { type: Array },
-    researchReports: { type: Array },
     dialogOpen: { type: Boolean, state: true },
   };
 
@@ -73,7 +75,6 @@ export class AITasks extends MozLitElement {
     // Use default constants initially, will be updated from actor
     this._constants = { ...DEFAULT_CONSTANTS };
     this.monitors = [];
-    this.researchReports = [];
     this.dialogOpen = false;
   }
 
@@ -89,7 +90,6 @@ export class AITasks extends MozLitElement {
     this.loadMonitors().catch(error => {
       console.warn("Failed to load monitors (expected in tests):", error);
     });
-    this.loadResearchReports();
 
     // Bind event handlers for agent-monitor-item events
     this.boundHandleMonitorDelete = this.handleMonitorDelete.bind(this);
@@ -100,8 +100,6 @@ export class AITasks extends MozLitElement {
     this.boundHandleMonitorCancel = this.handleMonitorCancel.bind(this);
     this.boundHandleBlockedStateChanged =
       this.handleBlockedStateChanged.bind(this);
-    this.boundHandleResearchReportOpen =
-      this.handleResearchReportOpen.bind(this);
 
     window.addEventListener(
       "SmartWindowTasks:BlockedStateChanged",
@@ -134,10 +132,6 @@ export class AITasks extends MozLitElement {
       "agent-monitor-item:cancel",
       this.boundHandleMonitorCancel
     );
-    this.addEventListener(
-      "research-report-item:open",
-      this.boundHandleResearchReportOpen
-    );
   }
 
   /**
@@ -148,8 +142,8 @@ export class AITasks extends MozLitElement {
   async #initializeActor() {
     try {
       // Get constants from the parent process
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_CONSTANTS
+      const result = await this.#dispatchMonitorAction(
+        MONITOR_ACTIONS.REQUEST_CONSTANTS
       );
       if (result?.success && result.constants) {
         // Store constants on the instance to avoid shared mutable state
@@ -173,7 +167,7 @@ export class AITasks extends MozLitElement {
    * @returns {Promise<object>} Promise that resolves with the response from the parent actor
    * @private
    */
-  #dispatchTasksAction(action, detail = {}) {
+  #dispatchMonitorAction(action, detail = {}) {
     return new Promise((resolve, reject) => {
       const eventType = `SmartWindowTasks:${action}`;
 
@@ -238,10 +232,6 @@ export class AITasks extends MozLitElement {
       "agent-monitor-item:cancel",
       this.boundHandleMonitorCancel
     );
-    this.removeEventListener(
-      "research-report-item:open",
-      this.boundHandleResearchReportOpen
-    );
   }
 
   // ===== Getters =====
@@ -280,7 +270,6 @@ export class AITasks extends MozLitElement {
       this.closeDialog();
     }
     await this.loadMonitors();
-    await this.loadResearchReports();
   }
 
   // ===== Dialog Management =====
@@ -307,8 +296,8 @@ export class AITasks extends MozLitElement {
   async handleMonitorDelete(event) {
     const { id } = event.detail;
     try {
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_DELETE_MONITOR,
+      const result = await this.#dispatchMonitorAction(
+        MONITOR_ACTIONS.REQUEST_DELETE_MONITOR,
         { id }
       );
       // Only reload monitors if deletion actually occurred (not cancelled)
@@ -331,8 +320,8 @@ export class AITasks extends MozLitElement {
   async handleMonitorPause(event) {
     const { id, paused } = event.detail;
     try {
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_PAUSE_MONITOR,
+      const result = await this.#dispatchMonitorAction(
+        MONITOR_ACTIONS.REQUEST_PAUSE_MONITOR,
         { id, pause: paused }
       );
       if (result?.success) {
@@ -354,8 +343,8 @@ export class AITasks extends MozLitElement {
     const { id } = event.detail;
 
     try {
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_RUN_MONITOR,
+      const result = await this.#dispatchMonitorAction(
+        MONITOR_ACTIONS.REQUEST_RUN_MONITOR,
         { id }
       );
       if (result?.success) {
@@ -378,8 +367,8 @@ export class AITasks extends MozLitElement {
 
     const { url } = event.detail;
     try {
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_OPEN_URL,
+      const result = await this.#dispatchMonitorAction(
+        MONITOR_ACTIONS.REQUEST_OPEN_URL,
         { url }
       );
       if (!result?.success) {
@@ -419,8 +408,8 @@ export class AITasks extends MozLitElement {
   async createMonitor(detail) {
     const { monitorName, condition, watchUrls, schedule } = detail;
     try {
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_CREATE_MONITOR,
+      const result = await this.#dispatchMonitorAction(
+        MONITOR_ACTIONS.REQUEST_CREATE_MONITOR,
         {
           prompt: condition,
           watchUrls,
@@ -451,8 +440,8 @@ export class AITasks extends MozLitElement {
   async updateMonitor(detail) {
     const { id, monitorName, condition, watchUrls, schedule } = detail;
     try {
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_UPDATE_MONITOR,
+      const result = await this.#dispatchMonitorAction(
+        MONITOR_ACTIONS.REQUEST_UPDATE_MONITOR,
         {
           id,
           updates: {
@@ -508,8 +497,8 @@ export class AITasks extends MozLitElement {
    */
   async loadMonitors() {
     try {
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_LIST_MONITORS
+      const result = await this.#dispatchMonitorAction(
+        MONITOR_ACTIONS.REQUEST_LIST_MONITORS
       );
       if (result?.success) {
         this.monitors = result.monitors;
@@ -518,47 +507,6 @@ export class AITasks extends MozLitElement {
       }
     } catch (error) {
       console.error("Failed to load monitors:", error);
-    }
-  }
-
-  // ===== Research Reports =====
-
-  /**
-   * Loads the research reports from the ResearchAgent.
-   */
-  async loadResearchReports() {
-    // TODO: bug 2107708 - Record telemetry when the reports fail to load.
-    try {
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_LIST_RESEARCH
-      );
-      if (result?.success) {
-        this.researchReports = result.reports;
-      } else {
-        console.error("Failed to load research reports:", result?.error);
-      }
-    } catch (error) {
-      console.error("Failed to load research reports:", error);
-    }
-  }
-
-  /**
-   * Opens a finished report from research-report-item.
-   *
-   * @param {CustomEvent} event - Event containing the report id
-   */
-  async handleResearchReportOpen(event) {
-    // TODO: bug 2107708 - Record telemetry when a report fails to open.
-    try {
-      const result = await this.#dispatchTasksAction(
-        TASKS_ACTIONS.REQUEST_OPEN_RESEARCH_REPORT,
-        { reportId: event.detail.id }
-      );
-      if (!result?.success) {
-        console.error("Failed to open research report:", result?.error);
-      }
-    } catch (error) {
-      console.error("Failed to open research report:", error);
     }
   }
 
@@ -590,10 +538,10 @@ export class AITasks extends MozLitElement {
               <div class="unavailable-container">
                 <h2
                   data-l10n-id=${this._constants.isBlocked
-                    ? "smartwindow-tasks-page-blocked-title"
-                    : "smartwindow-tasks-page-unavailable-title"}
+                    ? "ai-tasks-blocked-title"
+                    : "ai-tasks-no-monitors-title"}
                 ></h2>
-                <p data-l10n-id="smartwindow-tasks-page-unavailable-message">
+                <p data-l10n-id="ai-tasks-no-monitors-message">
                   <a
                     href=${this._constants.smartWindowSupportUrl}
                     data-l10n-name="smart-window-link"
@@ -608,28 +556,24 @@ export class AITasks extends MozLitElement {
               <div class="header">
                 <div class="title-container">
                   <monitor-icon></monitor-icon>
-                  <h2 data-l10n-id="smartwindow-tasks-page-title"></h2>
+                  <h2 data-l10n-id="ai-tasks-page-title"></h2>
                 </div>
 
                 <moz-button
                   iconSrc="chrome://global/skin/icons/plus.svg"
                   type="primary"
                   class="add-task-button"
-                  data-l10n-id="smartwindow-tasks-page-create-button"
+                  data-l10n-id="ai-tasks-add-alert-button"
                   ?disabled=${this.isMaxMonitorsReached}
                   @click=${() => this.openDialog()}
                 ></moz-button>
               </div>
-              ${this._constants.researchEnabled
-                ? html`<research-display
-                    .reports=${this.researchReports}
-                  ></research-display>`
-                : nothing}
               <!-- Monitors display component -->
 
               <monitors-display
                 .monitors=${this.monitors}
                 .scheduleTypes=${this._constants.SCHEDULE_TYPES}
+                .weekdays=${WEEKDAYS}
                 .canResume=${!this.isMaxMonitorsReached}
                 .activeLimit=${this._constants.TOTAL_NUM_MONITORS}
               ></monitors-display>

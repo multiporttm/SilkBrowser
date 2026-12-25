@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-#if defined(MOZ_NO_SMART_CARDS)
-#  error This file should only be used when MOZ_NO_SMART_CARDS is not defined.
-#endif  // MOZ_NO_SMART_CARDS
+#if !defined(NIGHTLY_BUILD) || defined(MOZ_NO_SMART_CARDS)
+#  error This file should only be used under NIGHTLY_BUILD and when MOZ_NO_SMART_CARDS is not defined.
+#endif  // !NIGHTLY_BUILD || MOZ_NO_SMART_CARDS
 
 #include "mozilla/psm/PKCS11ModuleParent.h"
 
@@ -56,9 +56,11 @@ nsresult PKCS11ModuleParent::BindToUtilityProcess(
 
 nsresult PromptForPassword(const nsCString& tokenName, nsCString& passwordOut) {
   nsAutoString promptString;
-  nsresult rv =
-      GetPIPNSSString("pipnss-security-device-authentication-prompt"_ns,
-                      {{"tokenName"_ns, tokenName}}, promptString);
+  AutoTArray<nsString, 1> formatStrings = {
+      NS_ConvertUTF8toUTF16(tokenName),
+  };
+  nsresult rv = PIPBundleFormatStringFromName(
+      "CertSecurityDeviceAuthenticationPrompt", formatStrings, promptString);
   if (NS_FAILED(rv)) {
     return rv;
   }

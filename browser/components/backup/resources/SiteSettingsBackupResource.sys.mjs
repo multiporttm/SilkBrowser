@@ -3,12 +3,23 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { BackupResource } from "moz-src:///browser/components/backup/resources/BackupResource.sys.mjs";
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
 
-ChromeUtils.defineESModuleGetters(lazy, {
-  Sanitizer: "resource:///modules/Sanitizer.sys.mjs",
-});
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "isSanitizeOnShutdownEnabled",
+  "privacy.sanitize.sanitizeOnShutdown",
+  false
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "isSiteSettingsClearedOnShutdown",
+  "privacy.clearOnShutdown_v2.siteSettings",
+  false
+);
 
 /**
  * Class representing the backup and restore of a user's site settings
@@ -27,7 +38,11 @@ export class SiteSettingsBackupResource extends BackupResource {
   }
 
   static get canBackupResource() {
-    return !lazy.Sanitizer.willClearOnShutdown("siteSettings");
+    if (!lazy.isSanitizeOnShutdownEnabled) {
+      return true;
+    }
+
+    return !lazy.isSiteSettingsClearedOnShutdown;
   }
 
   async backup(

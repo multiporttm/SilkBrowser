@@ -3,7 +3,6 @@ http://creativecommons.org/publicdomain/zero/1.0/ */
 
 package org.mozilla.geckoview.test
 
-import android.annotation.SuppressLint
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import org.junit.Assert.assertArrayEquals
@@ -101,8 +100,6 @@ class CrashPullTest : BaseSessionTest() {
     }
 
     companion object {
-        // Fixture path handed to the crash pull controller, never touched on disk.
-        @SuppressLint("SdCardPath")
         const val CRASH_PATH = "/data/data/org.mozilla.geckoview.test/files/mozilla/Crash Reports/pending"
     }
 }

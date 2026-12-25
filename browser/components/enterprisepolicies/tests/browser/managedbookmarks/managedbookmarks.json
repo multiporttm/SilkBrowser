@@ -1,6 +1,6 @@
 {
   "policies": {
-    "PrivateBrowsingModeAvailability": 1,
+    "DisablePrivateBrowsing": true,
     "DisplayBookmarksToolbar": true,
     "ManagedBookmarks": [
       {

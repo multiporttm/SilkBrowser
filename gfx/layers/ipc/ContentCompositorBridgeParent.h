@@ -36,10 +36,6 @@ class ContentCompositorBridgeParent final : public CompositorBridgeParentBase {
       const LayersId& aRootLayerTreeId) override {
     return IPC_FAIL_NO_REASON(this);
   }
-  mozilla::ipc::IPCResult RecvInitAPZBridge(
-      Endpoint<PAPZBridgeParent>&& aEndpoint) override {
-    return IPC_FAIL(this, "Must only be called for top-level compositors");
-  }
   mozilla::ipc::IPCResult RecvWillClose() override { return IPC_OK(); }
   mozilla::ipc::IPCResult RecvPause() override { return IPC_OK(); }
   mozilla::ipc::IPCResult RecvResume() override { return IPC_OK(); }
@@ -51,7 +47,7 @@ class ContentCompositorBridgeParent final : public CompositorBridgeParentBase {
   }
   mozilla::ipc::IPCResult RecvMapAndNotifyChildCreated(
       const LayersId& child, const LayersId& embedderId,
-      const GeckoChildID& owner, CompositorOptions* aOptions) override;
+      const base::ProcessId& pid, CompositorOptions* aOptions) override;
   mozilla::ipc::IPCResult RecvNotifyChildRecreated(
       const LayersId& child, const LayersId& embedderId,
       CompositorOptions* aOptions) override {
@@ -150,6 +146,9 @@ class ContentCompositorBridgeParent final : public CompositorBridgeParentBase {
     // Not allowed.
     return nullptr;
   }
+
+  already_AddRefed<PAPZCTreeManagerParent> AllocPAPZCTreeManagerParent(
+      const LayersId& aLayersId) override;
 
   already_AddRefed<PAPZParent> AllocPAPZParent(
       const LayersId& aLayersId) override;

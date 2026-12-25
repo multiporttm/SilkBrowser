@@ -282,14 +282,16 @@ const doorHangerDisable = (
       description.textContent.includes(addon.name),
       "The extension name is in the description"
     );
-    let images = Array.from(description.querySelectorAll("img"));
+    let images = Array.from(description.querySelectorAll("image"));
     is(images.length, 2, "There are two images");
     ok(
       images.some(img => img.src.includes("addon-icon.png")),
       "There's an icon for the extension"
     );
     ok(
-      images.some(img => img.src.includes("/search-tabs.svg")),
+      images.some(img =>
+        getComputedStyle(img).backgroundImage.includes("/search-tabs.svg")
+      ),
       "There's an icon for the all tabs menu"
     );
 
@@ -308,11 +310,11 @@ add_task(async function test_doorhanger_disable() {
   await doorHangerDisable();
 });
 
-add_task(async function test_no_doorhanger_when_force_installed_by_policy() {
+add_task(async function test_no_doorhanger_when_locked_by_policy() {
   const { EnterprisePolicyTesting } = ChromeUtils.importESModule(
     "resource://testing-common/EnterprisePolicyTesting.sys.mjs"
   );
-  const ID = "tabhide-force-installed@mochi.test";
+  const ID = "tabhide-locked@mochi.test";
 
   await doorhangerTest(
     async function (extension) {
@@ -320,19 +322,13 @@ add_task(async function test_no_doorhanger_when_force_installed_by_policy() {
       is(gBrowser.visibleTabs.length, 3, "There are 3 visible tabs");
 
       await EnterprisePolicyTesting.setupPolicyEngineWithJson({
-        policies: {
-          ExtensionSettings: { [ID]: { installation_mode: "force_installed" } },
-        },
+        policies: { Extensions: { Locked: [ID] } },
       });
 
       extension.sendMessage("hide", { url: "*://*/?one" });
       await extension.awaitMessage("done");
       is(gBrowser.visibleTabs.length, 2, "There are 2 visible tabs now");
-      is(
-        panel.state,
-        "closed",
-        "No doorhanger while the add-on is force-installed"
-      );
+      is(panel.state, "closed", "No doorhanger while the add-on is locked");
 
       // Dropping the policy lets the doorhanger appear again.
       await EnterprisePolicyTesting.setupPolicyEngineWithJson("");

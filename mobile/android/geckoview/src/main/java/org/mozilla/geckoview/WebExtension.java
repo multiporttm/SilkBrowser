@@ -186,7 +186,7 @@ public class WebExtension {
    * WebExtensions/Native_messaging</a>.
    *
    * <p>For the GeckoView API side, see <a
-   * href="https://source.firefox.dev/docs/mobile/android/geckoview/consumer/web-extensions.html">
+   * href="https://firefox-source-docs.mozilla.org/mobile/android/geckoview/consumer/web-extensions.html">
    * Using GeckoView: Interacting with Web content and WebExtensions</a>.
    *
    * @param messageDelegate handles messaging between the WebExtension and the app. To send a
@@ -916,7 +916,7 @@ public class WebExtension {
      * it in {@link WebExtension#WebExtension} by setting {@link Flags#ALLOW_CONTENT_MESSAGING}.
      *
      * <p>For more information, see <a
-     * href="https://source.firefox.dev/docs/mobile/android/geckoview/consumer/web-extensions.html">
+     * href="https://firefox-source-docs.mozilla.org/mobile/android/geckoview/consumer/web-extensions.html">
      * Using GeckoView: Interacting with Web content and WebExtensions</a>.
      *
      * @param webExtension {@link WebExtension} that this delegate receives messages from.
@@ -1495,7 +1495,7 @@ public class WebExtension {
 
             // The .accept method will be called from the UIThread in this case because
             // the GeckoResult instance was created on the UIThread
-            @SuppressLint("ThreadConstraint")
+            @SuppressLint("WrongThread")
             final GeckoResult<GeckoSession> popup = delegate.onTogglePopup(mExtension, this);
             openPopup(popup, uri);
           });
@@ -1704,8 +1704,7 @@ public class WebExtension {
         } else if (errorCode == 0 && installState == StateCodes.STATE_POSTPONED) {
           errorCode = ErrorCodes.ERROR_POSTPONED;
         }
-        return new WebExtension.InstallException(
-            errorCode, null, null, bundle.getString("version"));
+        return new WebExtension.InstallException(errorCode);
       } else {
         return new Exception(response.toString());
       }
@@ -1824,11 +1823,7 @@ public class WebExtension {
    * in Firefox. </a>
    */
   public static class SignedStateFlags {
-    /**
-     * @deprecated Not meant to be instantiated. This constructor will become private.
-     */
-    @Deprecated
-    @DeprecationSchedule(id = "private-api-constructors", version = 167)
+    /** Public constructor for SignedStateFlags. */
     public SignedStateFlags() {}
 
     // Keep in sync with AddonManager.sys.mjs
@@ -1874,11 +1869,7 @@ public class WebExtension {
    * cause stability or security issues are put on a blocklist </a>.
    */
   public static class BlocklistStateFlags {
-    /**
-     * @deprecated Not meant to be instantiated. This constructor will become private.
-     */
-    @Deprecated
-    @DeprecationSchedule(id = "private-api-constructors", version = 167)
+    /** Public constructor for BlocklistStateFlags. */
     public BlocklistStateFlags() {}
 
     // Keep in sync with nsIBlocklistService.idl
@@ -1918,11 +1909,7 @@ public class WebExtension {
 
   /** Flags indicating reasons why an extension is disabled. */
   public static class DisabledFlags {
-    /**
-     * @deprecated Not meant to be instantiated. This constructor will become private.
-     */
-    @Deprecated
-    @DeprecationSchedule(id = "private-api-constructors", version = 167)
+    /** Public constructor for DisabledFlags. */
     public DisabledFlags() {}
 
     /** The extension has been disabled by the user */
@@ -2559,7 +2546,7 @@ public class WebExtension {
      * @param request - contains the {@link WebRequest} and additional parameters for the request
      * @return {@link DownloadInitData} instance
      */
-    @UiThread
+    @AnyThread
     @Nullable
     default GeckoResult<WebExtension.DownloadInitData> onDownload(
         @NonNull final WebExtension source, @NonNull final DownloadRequest request) {

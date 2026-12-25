@@ -125,27 +125,25 @@ add_task(async function test_link_contextmenu() {
 
   const expectedArray = [
     "context-openlinkintab",
+    ...(expectSplitView ? ["context-openlinkinsplitview"] : []),
     ...(expectOpenLinkInUserContextMenu
       ? ["context-openlinkinusercontext-menu"]
       : []),
     "context-openlink",
-    "context-openlinkminiwindow",
     "context-openlinkprivate",
+    "context-previewlink",
     "context-sep-open",
-    ...(expectSplitView
-      ? ["context-openlinkinsplitview", "context-sep-splitview"]
-      : []),
+    "context-bookmarklink",
+    "context-savelink",
     "context-copylink",
     ...(expectStripOnShareLink ? ["context-stripOnShareLink"] : []),
     "context-sep-copylink",
-    "context-savelink",
-    "context-bookmarklink",
     "context-sendlinktodevice",
     "context-sep-sendlinktodevice",
     "context-searchselect",
     ...(expectTranslateSelection ? ["context-translate-selection"] : []),
-    "context-previewlink",
-    "context-sep-search",
+    "context-ask-chat",
+    "frame-sep",
     ...(expectInspectAccessibility ? ["context-inspect-a11y"] : []),
     "context-inspect",
   ];
@@ -177,7 +175,7 @@ add_task(async function test_link_contextmenu() {
   );
   is(
     document.getElementById("context-sendlinktodevice").label,
-    "Send to Your Devices",
+    "Send Link to Device",
     "Send link to device is enabled"
   );
   contextMenu.activateItem(
@@ -389,27 +387,25 @@ add_task(async function test_link_contextmenu_mobile() {
 
   const expectedArray = [
     "context-openlinkintab",
+    ...(expectSplitView ? ["context-openlinkinsplitview"] : []),
     ...(expectOpenLinkInUserContextMenu
       ? ["context-openlinkinusercontext-menu"]
       : []),
     "context-openlink",
-    "context-openlinkminiwindow",
     "context-openlinkprivate",
+    "context-previewlink",
     "context-sep-open",
-    ...(expectSplitView
-      ? ["context-openlinkinsplitview", "context-sep-splitview"]
-      : []),
+    "context-bookmarklink",
+    "context-savelink",
     "context-copylink",
     ...(expectStripOnShareLink ? ["context-stripOnShareLink"] : []),
     "context-sep-copylink",
-    "context-savelink",
-    "context-bookmarklink",
     "context-sendlinktodevice",
     "context-sep-sendlinktodevice",
     "context-searchselect",
     ...(expectTranslateSelection ? ["context-translate-selection"] : []),
-    "context-previewlink",
-    "context-sep-search",
+    "context-ask-chat",
+    "frame-sep",
     ...(expectInspectAccessibility ? ["context-inspect-a11y"] : []),
     "context-inspect",
   ];
@@ -441,7 +437,7 @@ add_task(async function test_link_contextmenu_mobile() {
   );
   is(
     document.getElementById("context-sendlinktodevice").label,
-    "Send to Your Devices",
+    "Send Link to Mobile",
     "Send link to mobile is enabled"
   );
   contextMenu.activateItem(

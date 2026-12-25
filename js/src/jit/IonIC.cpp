@@ -77,7 +77,6 @@ Register IonIC::scratchRegisterForEntryJump() {
     case CacheKind::LazyConstant:
     case CacheKind::NewArray:
     case CacheKind::NewObject:
-    case CacheKind::CloneObject:
     case CacheKind::Lambda:
     case CacheKind::GetImport:
       MOZ_CRASH("Unsupported IC");
@@ -116,8 +115,11 @@ void IonIC::reset(Zone* zone, IonScript* ionScript) {
   state_.reset();
 }
 
-void IonIC::trace(JSTracer* trc, IonScript* ionScript,
-                  const gc::AutoMarkingLock& lock) {
+void IonIC::trace(JSTracer* trc, IonScript* ionScript) {
+  // Take the marking lock when tracing concurrently so we don't walk the stub
+  // chain while the main thread is attaching or discarding stubs.
+  gc::AutoMarkingLock lock(trc, ionScript->markingLock());
+
   if (script_) {
     TraceManuallyBarrieredEdge(trc, &script_, "IonIC::script_");
   }

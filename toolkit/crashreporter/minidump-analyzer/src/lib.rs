@@ -16,7 +16,7 @@ use minidump_unwind::{
 use std::borrow::Cow;
 use std::fmt::Debug;
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -74,10 +74,8 @@ impl<'a> MinidumpAnalyzer<'a> {
 
         self.analyze_json(&mut extra_json)?;
 
-        let mut file = File::create(extra_file).context("while writing modified extra file")?;
-        file.write_all(extra_json.to_string().as_bytes())
+        std::fs::write(extra_file, extra_json.to_string())
             .context("while writing modified extra file")?;
-        let _ = file.sync_all();
 
         Ok(())
     }

@@ -23,6 +23,8 @@ Services.prefs.setIntPref("security.OCSP.enabled", 1);
 addCertFromFile(certdb, "bad_certs/evroot.pem", "CTu,,");
 addCertFromFile(certdb, "bad_certs/ev-test-intermediate.pem", ",,");
 
+const SERVER_PORT = 8888;
+
 // For some tests we expect the OCSP responder to fail. http://localhost:8888/
 // How long it takes a connection to a port with no listener to be refused is
 // platform-dependent, and on Windows it is slow enough that the accumulated
@@ -35,8 +37,7 @@ function startConnectionRejector() {
   gConnectionRejector = Cc[
     "@mozilla.org/network/server-socket;1"
   ].createInstance(Ci.nsIServerSocket);
-  gConnectionRejector.init(-1, true, -1);
-  routeOCSPPortTo(gConnectionRejector.port);
+  gConnectionRejector.init(SERVER_PORT, true, -1);
   gConnectionRejector.asyncListen({
     onSocketAccepted(_socket, transport) {
       transport.close(Cr.NS_OK);
@@ -100,7 +101,7 @@ function add_resume_non_ev_with_override_test() {
       ].getService(Ci.nsICertOverrideService);
       certOverrideService.clearValidityOverride(
         "expired.example.com",
-        gTLSServerPort,
+        8443,
         {}
       );
     }
@@ -167,6 +168,7 @@ function add_resume_ev_test() {
   add_test(() => {
     stopConnectionRejector();
     ocspResponder = startOCSPResponder(
+      SERVER_PORT,
       "localhost",
       "bad_certs",
       expectedRequestPaths,
@@ -313,6 +315,16 @@ function run_test() {
     startConnectionRejector();
     run_next_test();
   });
+  add_resumption_tests();
+  // Enable external session cache and reset the status.
+  add_test(function () {
+    do_timeout(3000, function () {
+      Services.prefs.setBoolPref("network.ssl_tokens_cache_enabled", true);
+      certdb.clearOCSPCache();
+      run_next_test();
+    });
+  });
+  // Do tests again.
   add_resumption_tests();
   run_next_test();
 }

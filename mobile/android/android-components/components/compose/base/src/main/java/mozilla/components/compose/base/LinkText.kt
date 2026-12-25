@@ -30,12 +30,10 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import mozilla.components.compose.base.button.TextButton
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 import mozilla.components.support.base.log.logger.Logger
 
 /** The tag used for links in the text for annotated strings. */
@@ -144,7 +142,7 @@ private fun LinksDialog(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = MaterialTheme.shapes.extraLarge,
                     )
-                    .padding(AcornTheme.layout.space.static200),
+                    .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -224,7 +222,7 @@ private fun buildUrlAnnotatedString(
 
 @Preview
 @Composable
-private fun LinkTextEndPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun LinkTextEndPreview() {
     val state =
         LinkTextState(
             text = "click here",
@@ -232,7 +230,7 @@ private fun LinkTextEndPreview(@PreviewParameter(PreviewThemeProvider::class) th
             onClick = {},
         )
 
-    AcornTheme(theme) {
+    AcornTheme {
         Surface {
             LinkText(text = "This is normal text, click here", linkTextStates = listOf(state))
         }
@@ -241,7 +239,7 @@ private fun LinkTextEndPreview(@PreviewParameter(PreviewThemeProvider::class) th
 
 @Preview
 @Composable
-private fun LinkTextMiddlePreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun LinkTextMiddlePreview() {
     val state =
         LinkTextState(
             text = "clickable text",
@@ -249,7 +247,7 @@ private fun LinkTextMiddlePreview(@PreviewParameter(PreviewThemeProvider::class)
             onClick = {},
         )
 
-    AcornTheme(theme) {
+    AcornTheme {
         Surface {
             LinkText(text = "This is clickable text, followed by normal text", linkTextStates = listOf(state))
         }
@@ -258,7 +256,7 @@ private fun LinkTextMiddlePreview(@PreviewParameter(PreviewThemeProvider::class)
 
 @Preview
 @Composable
-private fun LinkTextStyledPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun LinkTextStyledPreview() {
     val state =
         LinkTextState(
             text = "clickable text",
@@ -266,7 +264,7 @@ private fun LinkTextStyledPreview(@PreviewParameter(PreviewThemeProvider::class)
             onClick = {},
         )
 
-    AcornTheme(theme) {
+    AcornTheme {
         Surface {
             LinkText(
                 text = "This is clickable text, in a different style",
@@ -279,7 +277,7 @@ private fun LinkTextStyledPreview(@PreviewParameter(PreviewThemeProvider::class)
 
 @Preview
 @Composable
-private fun LinkTextClickStyledPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun LinkTextClickStyledPreview() {
     val state =
         LinkTextState(
             text = "clickable text",
@@ -287,7 +285,7 @@ private fun LinkTextClickStyledPreview(@PreviewParameter(PreviewThemeProvider::c
             onClick = {},
         )
 
-    AcornTheme(theme) {
+    AcornTheme {
         Surface {
             LinkText(
                 text = "This is clickable text, with underlined text",
@@ -302,7 +300,7 @@ private fun LinkTextClickStyledPreview(@PreviewParameter(PreviewThemeProvider::c
 
 @Preview
 @Composable
-private fun MultipleLinksPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun MultipleLinksPreview() {
     val state1 =
         LinkTextState(
             text = "clickable text",
@@ -316,7 +314,7 @@ private fun MultipleLinksPreview(@PreviewParameter(PreviewThemeProvider::class) 
             onClick = {},
         )
 
-    AcornTheme(theme) {
+    AcornTheme {
         Surface {
             LinkText(
                 text = "This is clickable text, followed by normal text, followed by another clickable text",
@@ -328,7 +326,7 @@ private fun MultipleLinksPreview(@PreviewParameter(PreviewThemeProvider::class) 
 
 @Preview
 @Composable
-private fun LinksDialogPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun LinksDialogPreview() {
     val state1 =
         LinkTextState(
             text = "clickable text",
@@ -343,7 +341,7 @@ private fun LinksDialogPreview(@PreviewParameter(PreviewThemeProvider::class) th
         )
     val linkTextStateList = listOf(state1, state2)
 
-    AcornTheme(theme) {
+    AcornTheme {
         LinksDialog(
             linkTextStates = linkTextStateList,
             onDismissRequest = {},

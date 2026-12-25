@@ -18,9 +18,6 @@ add_task(async function test_disable_commands() {
     "cmd_close",
     "cmd_closeWindow",
   ];
-  if (AppConstants.platform == "macosx") {
-    enabledCommands.push("cmd_closeAllWindows");
-  }
 
   function checkDisabled() {
     for (let cmd of disabledCommands) {

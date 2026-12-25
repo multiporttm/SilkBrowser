@@ -10,17 +10,20 @@
 
   const PAGES_SHEET = "chrome://branding/content/chrome-pages.css";
 
+  const PAGE_FONTS = "chrome://branding/content/page-fonts.css";
+
   const apply = () => {
     const look = Services.prefs.getStringPref(PREF, "") || "firefox";
     document.documentElement.setAttribute("silk-look", look);
-    applyPages(look == "chrome");
+    applySheet(PAGES_SHEET, look == "chrome");
+    applySheet(PAGE_FONTS, true);
   };
 
-  const applyPages = enabled => {
+  const applySheet = (url, enabled) => {
     const sheets = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
       Ci.nsIStyleSheetService
     );
-    const uri = Services.io.newURI(PAGES_SHEET);
+    const uri = Services.io.newURI(url);
     if (enabled == sheets.sheetRegistered(uri, sheets.USER_SHEET)) {
       return;
     }
@@ -46,6 +49,33 @@
       reload ? reload.position + 1 : 0
     );
   };
+
+  // Added once, so a button the user removes stays removed.
+  const addExtraButtons = () => {
+    if (Services.prefs.getBoolPref("silk.buttons.added", false)) {
+      return;
+    }
+    for (const id of ["screenshot-button", "panic-button"]) {
+      if (!CustomizableUI.getPlacementOfWidget(id)) {
+        CustomizableUI.addWidgetToArea(id, CustomizableUI.AREA_NAVBAR);
+      }
+    }
+    Services.prefs.setBoolPref("silk.buttons.added", true);
+  };
+  const addAccountMenu = () => {
+    const item = document.createXULElement("toolbarbutton");
+    item.id = "appMenu-silk-account-button";
+    item.className = "subviewbutton";
+    document.l10n.setAttributes(item, "silk-account-menu");
+    item.addEventListener("command", () =>
+      window.openTrustedLinkIn("chrome://branding/content/account.xhtml", "tab")
+    );
+    window.PanelMultiView.getViewNode(
+      document,
+      "appMenu-settings-button"
+    )?.before(item);
+  };
+
   const open = (query = "") => window.gDialogBox.open(DIALOG + query);
 
   const onStartup = subject => {
@@ -61,6 +91,11 @@
     document.getElementById("menu_ToolsPopup").append(item);
 
     addHomeButton();
+    addExtraButtons();
+    addAccountMenu();
+    ChromeUtils.importESModule(
+      "chrome://branding/content/SilkAccount.sys.mjs"
+    ).SilkAccount.start();
     Services.prefs.addObserver(PREF, addHomeButton);
 
     if (

@@ -25,17 +25,17 @@ function translateDeclarationIntoAssignment(node) {
 }
 
 /**
- * Given an AST, return the last expression's value, optionally wrapped in an object.
+ * Given an AST, modify it to return the last evaluated statement's expression value if possible.
  * This is to preserve existing console behavior of displaying the last executed expression value.
  */
-function addReturnNode(ast, wrapAwaitResult) {
+function addReturnNode(ast) {
   const statements = ast.program.body;
   const lastStatement = statements.pop();
 
   // if the last expression is an awaitExpression, strip the `await` part and directly
   // return the argument to avoid calling the argument's `then` function twice when the
   // mapped expression gets evaluated (See Bug 1771428)
-  if (!wrapAwaitResult && t.isAwaitExpression(lastStatement.expression)) {
+  if (t.isAwaitExpression(lastStatement.expression)) {
     lastStatement.expression = lastStatement.expression.argument;
   }
 
@@ -43,31 +43,11 @@ function addReturnNode(ast, wrapAwaitResult) {
   // expression value probably can not be displayed, unless doing hacky workarounds such
   // as returning the `eval` of the final statement (won't always work due to CSP issues?)
   // or SpiderMonkey support (See Bug 1839588) at which point this entire module can be removed.
-  if (wrapAwaitResult && t.isExpressionStatement(lastStatement)) {
-    // Wrap the value in an object so the async function doesn't implicitly await it
-    // if it evaluates to a promise or a thenable (See Bug 1918327). There's actually no need to
-    // strip a trailing `await` to avoid calling `then` twice (See Bug 1771428) since this
-    // isn't returned directly anymore.
-    statements.push(
-      t.returnStatement(
-        t.objectExpression([
-          // The null prototype prevents Object.prototype.then from being
-          // adopted by the promise resolution.
-          t.objectProperty(t.identifier("__proto__"), t.nullLiteral()),
-          t.objectProperty(
-            t.identifier("devtoolsWrappedAwaitResultValue"),
-            lastStatement.expression
-          ),
-        ])
-      )
-    );
-  } else {
-    statements.push(
-      t.isExpressionStatement(lastStatement)
-        ? t.returnStatement(lastStatement.expression)
-        : lastStatement
-    );
-  }
+  statements.push(
+    t.isExpressionStatement(lastStatement)
+      ? t.returnStatement(lastStatement.expression)
+      : lastStatement
+  );
   return statements;
 }
 
@@ -177,11 +157,11 @@ function translateDeclarationsIntoAssignment(ast) {
  *   return a = await 123;
  * })();
  */
-function wrapExpressionFromAst(ast, wrapAwaitResult) {
+function wrapExpressionFromAst(ast) {
   // Transform let and var declarations into assignments, and get back an array
   // of variable declarations.
   let { newAst, declarations } = translateDeclarationsIntoAssignment(ast);
-  const body = addReturnNode(newAst, wrapAwaitResult);
+  const body = addReturnNode(newAst);
 
   // Create the async iife.
   newAst = t.expressionStatement(
@@ -197,7 +177,7 @@ function wrapExpressionFromAst(ast, wrapAwaitResult) {
   return generate(newAst).code;
 }
 
-export default function mapTopLevelAwait(expression, ast, wrapAwaitResult) {
+export default function mapTopLevelAwait(expression, ast) {
   if (!ast) {
     // If there's no ast this means the expression is malformed. And if the
     // expression contains the await keyword, we still want to wrap it in an
@@ -216,5 +196,5 @@ export default function mapTopLevelAwait(expression, ast, wrapAwaitResult) {
     return expression;
   }
 
-  return wrapExpressionFromAst(ast, wrapAwaitResult);
+  return wrapExpressionFromAst(ast);
 }

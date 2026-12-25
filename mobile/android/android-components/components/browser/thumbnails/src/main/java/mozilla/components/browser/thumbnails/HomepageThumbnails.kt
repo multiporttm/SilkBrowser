@@ -23,8 +23,8 @@ import mozilla.components.support.ktx.android.content.isOSOnLowMemory
 typealias RequestHomepageScreenshot = (Bitmap) -> Unit
 
 /**
- * Feature implementation for automatically taking thumbnails of homepage. The feature will take a screenshot when a
- * homepage tab becomes the selected tab, and will add it to the [ContentState.thumbnail] property.
+ * Feature implementation for automatically taking thumbnails of homepage. The feature will take a screenshot when the
+ * page finishes loading, and will add it to the [ContentState.thumbnail] property.
  *
  * If the OS is under low memory conditions, the screenshot will be not taken. Ideally, this should be used in
  * conjunction with `SessionManager.onLowMemory` to allow free up some [ContentState.thumbnail] from memory.
@@ -39,10 +39,10 @@ class HomepageThumbnails(
 
     override suspend fun onState(flow: Flow<BrowserState>) {
         flow
-            .map { state -> state.selectedTab?.let { it.id to it.content.url } }
+            .map { it.selectedTab }
             .distinctUntilChanged()
-            .collect { selected ->
-                if (selected?.second == homepageUrl) {
+            .collect { state ->
+                if (state?.content?.url == homepageUrl) {
                     homepageRequest?.invoke(::requestHomepageScreenshot)
                 }
             }

@@ -990,7 +990,7 @@ const SNAPSHOT_SCHEMA = {
             },
             regionalPrefs: {
               required: true,
-              type: "string",
+              type: "array",
             },
             defaultLocale: {
               required: true,
@@ -1029,7 +1029,7 @@ const SNAPSHOT_SCHEMA = {
     },
     normandy: {
       type: "object",
-      required: AppConstants.MOZ_BUILD_APP === "browser",
+      required: AppConstants.MOZ_NORMANDY,
       properties: {
         nimbusExperiments: {
           type: "array",

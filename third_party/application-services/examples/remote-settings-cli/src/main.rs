@@ -67,12 +67,6 @@ enum Commands {
         #[arg(long, required = true)]
         collection_name: String,
 
-        /// Record id of an attachment to download and add to the collection's
-        /// list in `packaged_attachments!` (for collections not marked `all`).
-        /// Can be repeated.
-        #[arg(long = "attachment")]
-        attachments: Vec<String>,
-
         /// Root path of the repository
         #[arg(short, long, default_value = ".")]
         path: PathBuf,
@@ -105,11 +99,10 @@ fn main() -> Result<()> {
         Commands::DumpGet {
             bucket,
             collection_name,
-            attachments,
             path,
         } => {
             let downloader = CollectionDownloader::new(path);
-            downloader.download_single(&bucket, &collection_name, &attachments)
+            downloader.download_single(&bucket, &collection_name)
         }
     }
 }

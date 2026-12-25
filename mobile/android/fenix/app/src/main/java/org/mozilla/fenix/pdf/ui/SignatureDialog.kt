@@ -301,7 +301,6 @@ private fun AddSignatureButton(
                 text = stringResource(id = R.string.pdf_tools_signature_add_button),
                 modifier = Modifier.alpha(if (isAddingSignature) 0f else 1f),
                 style = FirefoxTheme.typography.button,
-                textAlign = TextAlign.Center,
             )
 
             if (isAddingSignature) {

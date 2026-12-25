@@ -10,7 +10,6 @@ import org.mozilla.fenix.tabstray.redux.action.TabGroupAction
 import org.mozilla.fenix.tabstray.redux.action.TabSearchAction
 import org.mozilla.fenix.tabstray.redux.action.TabsTrayAction
 import org.mozilla.fenix.tabstray.redux.ext.withStorageUpdate
-import org.mozilla.fenix.tabstray.redux.state.Page
 import org.mozilla.fenix.tabstray.redux.state.TabSearchState
 import org.mozilla.fenix.tabstray.redux.state.TabsTrayState
 import org.mozilla.fenix.tabstray.redux.state.TabsTrayState.DragProcessingState
@@ -41,7 +40,7 @@ internal object TabsTrayReducer {
 
                 // Inactive Tabs Actions
                 is TabsTrayAction.UpdateInactiveExpanded,
-                is TabsTrayAction.DismissInactiveTabsCfr,
+                is TabsTrayAction.DismissInactiveTabsCFR,
                 is TabsTrayAction.DismissInactiveTabsAutoCloseDialog -> handleInactiveTabsActions(state, action)
 
                 // Sync Actions
@@ -52,10 +51,7 @@ internal object TabsTrayReducer {
 
                 // Navigation Actions
                 is TabsTrayAction.TabSearchClicked -> {
-                    state.copy(
-                        tabSearchState = state.tabSearchState.copy(isPrivate = state.selectedPage == Page.PrivateTabs),
-                        backStack = state.backStack + TabManagerNavDestination.TabSearch,
-                    )
+                    state.copy(backStack = state.backStack + TabManagerNavDestination.TabSearch)
                 }
 
                 is TabsTrayAction.NavigateBackInvoked -> handleNavigateBack(state)
@@ -257,7 +253,7 @@ internal object TabsTrayReducer {
             is TabsTrayAction.UpdateInactiveExpanded ->
                 state.copy(inactiveTabs = state.inactiveTabs.copy(isExpanded = action.expanded))
 
-            is TabsTrayAction.DismissInactiveTabsCfr ->
+            is TabsTrayAction.DismissInactiveTabsCFR ->
                 state.copy(inactiveTabs = state.inactiveTabs.copy(showCFR = false))
 
             is TabsTrayAction.DismissInactiveTabsAutoCloseDialog ->

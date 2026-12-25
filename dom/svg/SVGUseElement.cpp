@@ -592,28 +592,29 @@ void SVGUseElement::LookupHref() {
     return;
   }
 
+  const RefPtr<Element> treeToWatch = mOriginal ? mOriginal.get() : this;
   if (nsContentUtils::IsLocalRefURL(href)) {
-    const RefPtr<Element> treeToWatch = mOriginal ? mOriginal.get() : this;
     mReferencedElementTracker.ResetToLocalFragmentID(*treeToWatch, href);
     return;
   }
 
-  nsCOMPtr<nsIURI> baseURI = mOriginal ? mOriginal->GetBaseURI() : GetBaseURI();
+  nsCOMPtr<nsIURI> baseURI = treeToWatch->GetBaseURI();
   nsCOMPtr<nsIURI> targetURI;
   nsContentUtils::NewURIWithDocumentCharset(getter_AddRefs(targetURI), href,
                                             GetComposedDoc(), baseURI);
-  if (!targetURI || targetURI->SchemeIs("data")) {
-    // Don't allow <use href="data:...">. Using "#ref" inside a data: document
-    // is handled above.
+  if (!targetURI) {
     return;
   }
-  auto* doc = OwnerDoc();
-  if (!doc->CanLoadExternalResource(targetURI)) {
+
+  // Don't allow <use href="data:...">. Using "#ref" inside a data: document is
+  // handled above.
+  if (targetURI->SchemeIs("data")) {
     return;
   }
+
   const nsCOMPtr<nsIReferrerInfo> referrer =
-      doc->ReferrerInfoForInternalCSSAndSVGResources();
-  mReferencedElementTracker.ResetToURIWithFragmentID(*this, targetURI,
+      OwnerDoc()->ReferrerInfoForInternalCSSAndSVGResources();
+  mReferencedElementTracker.ResetToURIWithFragmentID(*treeToWatch, targetURI,
                                                      referrer);
 }
 

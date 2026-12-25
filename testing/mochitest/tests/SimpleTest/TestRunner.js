@@ -122,6 +122,7 @@ TestRunner.slowestTestURL = "";
 TestRunner.interactiveDebugger = false;
 TestRunner.cleanupCrashes = false;
 TestRunner.timeoutAsPass = false;
+TestRunner.conditionedProfile = false;
 TestRunner.comparePrefs = false;
 
 TestRunner._expectingProcessCrash = false;
@@ -422,9 +423,7 @@ TestRunner._makeIframe = function (url, retry) {
       "Error: Unable to restore focus, expect failures and timeouts."
     );
   }
-  // The chrome harness scrolls #xulharness rather than its window.
-  let scroller = $("xulharness") || document.scrollingElement;
-  scroller.scrollTop = $("indicator").offsetTop;
+  window.scrollTo(0, $("indicator").offsetTop);
   try {
     let urlObj = new URL(url);
     if (TestRunner.xOriginTests) {
@@ -572,17 +571,9 @@ async function _runNextTest() {
     }
     if (TestRunner._urls[TestRunner._currentTest].test.https_first_disabled) {
       await SpecialPowers.pushPrefEnv({
-        set: [
-          ["dom.security.https_first", false],
-          ["dom.security.https_first_pbm", false],
-        ],
+        set: [["dom.security.https_first", false]],
       });
     }
-    // Harness navigations of the test frame count against
-    // dom.navigation.navigationRateLimit; give each test the full budget.
-    SpecialPowers.wrap(
-      $("testframe")
-    ).browsingContext.resetNavigationRateLimit();
     TestRunner._makeIframe(url, 0);
   } else {
     $("current-test").innerHTML = "<b>Finished</b>";

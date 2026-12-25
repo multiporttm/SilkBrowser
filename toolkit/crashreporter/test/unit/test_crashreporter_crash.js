@@ -35,12 +35,10 @@ add_task(async function run_test() {
     );
     Assert.ok(CrashTestUtils.dumpHasInstructionPointerMemory(mdump.path));
     if (is_windows) {
-      // TODO: reinstate the check for `AvailableVirtualMemory` once
-      // rust-minidump supports inferring it from the dump. We'll have to
-      // tweak this test to run the `minidump-analyzer` first.
       [
         "SystemMemoryUsePercentage",
         "TotalVirtualMemory",
+        "AvailableVirtualMemory",
         "AvailablePageFile",
         "AvailablePhysicalMemory",
       ].forEach(function (prop) {

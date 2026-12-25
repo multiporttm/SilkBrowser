@@ -5,11 +5,9 @@
 package org.mozilla.fenix.settings.trustpanel.ui
 
 import android.content.Context
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -23,7 +21,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.mockk
 import java.security.cert.X509Certificate
-import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.compose.base.theme.Theme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,10 +32,9 @@ import org.mozilla.fenix.components.menu.store.IPProtectionMenuState
 import org.mozilla.fenix.settings.trustpanel.store.WebsiteInfoState
 import org.mozilla.fenix.theme.FirefoxTheme
 
-@OptIn(ExperimentalAndroidComponentsApi::class) // IPProtectionMenuState
 @RunWith(AndroidJUnit4::class)
 class ProtectionPanelTest {
-    @get:Rule val composeTestRule = createComposeRule(ComposeUiTestConfig(inputMode = InputMode.Keyboard))
+    @get:Rule val composeTestRule = createComposeRule()
 
     private val resources
         get() = ApplicationProvider.getApplicationContext<Context>().resources

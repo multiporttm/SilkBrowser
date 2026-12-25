@@ -21,9 +21,9 @@ def test_scroll_into_view(session, inline):
             }
         </style>
 
-        <input id="reference" type="text" size="20" value="foo">
+        <input id="reference" type="text" size="20" value="foo"></input>
         <div class="scroll-container">
-            <input id="target" type="text" size="20" value="foo">
+            <input id="target" type="text" size="20" value="foo"></input>
         </div>
         """)
 

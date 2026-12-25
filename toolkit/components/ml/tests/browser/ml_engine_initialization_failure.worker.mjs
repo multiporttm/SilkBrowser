@@ -3,12 +3,7 @@
 
 import { _lazyForTestMocking } from "chrome://global/content/ml/MLEngine.worker.mjs";
 
-/**
- * @param {any} _consumer
- * @param {any} _wasm
- * @param {any} options
- */
-async function getBackend(_consumer, _wasm, options) {
+_lazyForTestMocking.getBackend = async function (_consumer, _wasm, options) {
   if (options.modelRevision === "v0.0.0") {
     throw new Error("Intentionally failing engine initialization");
   }
@@ -17,6 +12,4 @@ async function getBackend(_consumer, _wasm, options) {
       return { ok: true, metrics: {} };
     },
   };
-}
-
-/** @type {any} */ (_lazyForTestMocking).getBackend = getBackend;
+};

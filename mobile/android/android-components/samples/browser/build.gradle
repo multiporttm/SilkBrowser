@@ -63,11 +63,11 @@ androidComponents {
 }
 
 tasks.register("updateBorderifyExtensionVersion", Copy) { task ->
-    updateExtensionVersion(task, 'src/main/assets/extensions/borderify', config.componentsVersion)
+    updateExtensionVersion(task, 'src/main/assets/extensions/borderify', rootProject.ext.config.componentsVersion)
 }
 
 tasks.register("updateTestExtensionVersion", Copy) { task ->
-    updateExtensionVersion(task, 'src/main/assets/extensions/test', config.componentsVersion)
+    updateExtensionVersion(task, 'src/main/assets/extensions/test', rootProject.ext.config.componentsVersion)
 }
 
 // Make sure DAGP asset-source exploding happens after ExtensionVersion tasks
@@ -107,7 +107,6 @@ dependencies {
     implementation project(':components:feature-downloads')
     implementation project(':components:feature-findinpage')
     implementation project(':components:feature-intent')
-    implementation project(':components:feature-keyboardshortcut')
     implementation project(':components:feature-media')
     implementation project(':components:feature-privatemode')
     implementation project(':components:feature-prompts')
@@ -145,16 +144,13 @@ dependencies {
     implementation project(':components:ui-tabcounter')
     implementation project(':components:ui-widgets')
 
-    implementation libs.androidx.activity
     implementation libs.androidx.appcompat
-    implementation libs.androidx.appcompat.resources
     implementation platform(libs.androidx.compose.bom)
     implementation libs.androidx.compose.foundation
     implementation libs.androidx.compose.material3
     implementation libs.androidx.compose.ui.tooling
     implementation libs.androidx.constraintlayout
     implementation libs.androidx.core
-    implementation libs.androidx.fragment
     implementation libs.androidx.swiperefreshlayout
     implementation libs.google.material
     implementation libs.mozilla.glean

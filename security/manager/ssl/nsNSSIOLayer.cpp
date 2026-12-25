@@ -26,7 +26,6 @@
 #include "mozilla/RandomNum.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/Services.h"
-#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/StaticPrefs_security.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/glean/SecurityManagerSslMetrics.h"
@@ -1597,15 +1596,9 @@ static nsresult nsSSLIOLayerSetOptions(PRFileDesc* fd, bool forSTARTTLS,
     namedGroups.AppendElement(ssl_grp_kem_mlkem768x25519);
     additional_shares += 1;
   }
-  if (StaticPrefs::security_tls_client_hello_send_p384_keyshare()) {
-    namedGroups.AppendElement(ssl_grp_ec_secp384r1);
-    namedGroups.AppendElement(ssl_grp_ec_curve25519);
-    namedGroups.AppendElement(ssl_grp_ec_secp256r1);
-  } else {
-    namedGroups.AppendElement(ssl_grp_ec_curve25519);
-    namedGroups.AppendElement(ssl_grp_ec_secp256r1);
-    namedGroups.AppendElement(ssl_grp_ec_secp384r1);
-  }
+  namedGroups.AppendElement(ssl_grp_ec_curve25519);
+  namedGroups.AppendElement(ssl_grp_ec_secp256r1);
+  namedGroups.AppendElement(ssl_grp_ec_secp384r1);
   namedGroups.AppendElement(ssl_grp_ec_secp521r1);
 
   // Only include named FFDHE shares if ciphersuites that can use FFDHE are
@@ -1625,8 +1618,8 @@ static nsresult nsSSLIOLayerSetOptions(PRFileDesc* fd, bool forSTARTTLS,
     return NS_ERROR_FAILURE;
   }
 
-  // If additional_shares == 2, send mlkem768x25519 and the first two
-  // traditional groups above. If additional_shares == 1, send just those two.
+  // If additional_shares == 2, send mlkem768x25519, x25519, and p256.
+  // If additional_shares == 1, send x25519 and p256.
   if (SECSuccess != SSL_SendAdditionalKeyShares(fd, additional_shares)) {
     return NS_ERROR_FAILURE;
   }
@@ -1880,22 +1873,15 @@ nsresult nsSSLIOLayerAddToSocket(int32_t family, const char* host, int32_t port,
   // We are going use a clear connection first //
   if (forSTARTTLS || haveProxy) {
     infoObject->SetHandshakeNotPending();
-  } else {
-    // ActivateSSL looks up the token for a connection that starts in the clear.
-    rv = infoObject->SetResumptionTokenFromExternalCache(sslSock);
-    if (NS_FAILED(rv)) {
-      return rv;
-    }
+  }
+
+  rv = infoObject->SetResumptionTokenFromExternalCache(sslSock);
+  if (NS_FAILED(rv)) {
+    return rv;
   }
   if (SSL_SetResumptionTokenCallback(sslSock, &StoreResumptionToken,
                                      infoObject) != SECSuccess) {
     return NS_ERROR_FAILURE;
-  }
-  // Only plaintext tokens resume after a restart.
-  if (StaticPrefs::network_ssl_tokens_cache_persistence() &&
-      SSL_EnablePlaintextResumptionExport(sslSock, PR_TRUE) != SECSuccess) {
-    MOZ_LOG(gPIPNSSLog, LogLevel::Debug,
-            ("[%p] Plaintext resumption export unavailable", (void*)sslSock));
   }
 
   MOZ_LOG(gPIPNSSLog, LogLevel::Debug, ("[%p] Socket set up", (void*)sslSock));
@@ -1907,7 +1893,7 @@ nsresult nsSSLIOLayerAddToSocket(int32_t family, const char* host, int32_t port,
   return NS_OK;
 }
 
-#if !defined(MOZ_NO_SMART_CARDS)
+#if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
 struct RemoteCryptokiState {
   TimeStamp mLastUpdate;
   nsTArray<CryptokiObject> mCryptokiObjects;
@@ -1990,15 +1976,18 @@ void CacheRemoteCryptokiObjects(SearchingFor searchingFor) {
   remoteCryptokiState->emplace(
       RemoteCryptokiState{TimeStamp::Now(), std::move(objects)});
 }
-#endif  // !MOZ_NO_SMART_CARDS
+#endif  // NIGHTLY_BUILD && !MOZ_NO_SMART_CARDS
 
 extern "C" {
 
+#if defined(MOZ_WIDGET_ANDROID) || \
+    (defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS))
 const uint8_t kCryptokiObjectTypeCert = 1;
-#if !defined(MOZ_NO_SMART_CARDS)
+#endif
+#if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
 const uint8_t kCryptokiObjectTypeRSAKey = 2;
 const uint8_t kCryptokiObjectTypeECKey = 3;
-#endif  // !MOZ_NO_SMART_CARDS
+#endif  // NIGHTLY_BUILD && !MOZ_NO_SMART_CARDS
 
 using FindObjectsCallback = void (*)(uint8_t type, size_t id_len,
                                      const uint8_t* id, size_t data_len,
@@ -2079,7 +2068,7 @@ void AndroidDoSign(size_t certLen, const uint8_t* cert, size_t dataLen,
 // tokens.
 void RemoteCertsDoFindObjects(SearchingFor searchingFor, FindObjectsCallback cb,
                               void* ctx) {
-#if !defined(MOZ_NO_SMART_CARDS)
+#if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
   nsTArray<CryptokiObject> objects;
   {
     auto remoteCryptokiState(LockRemoteCryptokiState(searchingFor));
@@ -2116,7 +2105,7 @@ void RemoteCertsDoFindObjects(SearchingFor searchingFor, FindObjectsCallback cb,
         break;
     }
   }
-#endif  // !MOZ_NO_SMART_CARDS
+#endif  // NIGHTLY_BUILD && !MOZ_NO_SMART_CARDS
 }
 
 // This function implements signing using private keys stored on remote PKCS#11
@@ -2124,7 +2113,7 @@ void RemoteCertsDoFindObjects(SearchingFor searchingFor, FindObjectsCallback cb,
 void RemoteCertsDoSign(size_t certLen, const uint8_t* cert, size_t dataLen,
                        const uint8_t* data, size_t paramsLen,
                        const uint8_t* params, SignCallback cb, void* ctx) {
-#if !defined(MOZ_NO_SMART_CARDS)
+#if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
   MOZ_ASSERT(!NS_IsMainThread());
   if (NS_IsMainThread()) {
     return;
@@ -2171,6 +2160,6 @@ void RemoteCertsDoSign(size_t certLen, const uint8_t* cert, size_t dataLen,
     lock.Wait();
   }
   cb(signature.Length(), signature.Elements(), ctx);
-#endif  // !MOZ_NO_SMART_CARDS
+#endif  // NIGHTLY_BUILD && !MOZ_NO_SMART_CARDS
 }
 }  // extern "C"

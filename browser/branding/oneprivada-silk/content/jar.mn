@@ -4,6 +4,7 @@
 
 browser.jar:
 % content branding %content/branding/ contentaccessible=yes
+% resource silk-game %content/branding/game/
   content/branding/about.png
   content/branding/about-logo.png
   content/branding/about-logo.svg
@@ -20,6 +21,10 @@ browser.jar:
   content/branding/icon64.png                    (../default64.png)
   content/branding/icon128.png                   (../default128.png)
   content/branding/aboutDialog.css
+  content/branding/account.css
+  content/branding/account.js
+  content/branding/account.xhtml
+  content/branding/SilkAccount.sys.mjs
   content/branding/chrome-back.svg
   content/branding/chrome-extensions.svg
   content/branding/chrome-forward.svg
@@ -29,6 +34,8 @@ browser.jar:
   content/branding/chrome-reload.svg
   content/branding/chrome-tabsearch.svg
   content/branding/fonts.css
+  content/branding/inter.css
+  content/branding/page-fonts.css
   content/branding/silk-mark.svg
   content/branding/chrome-home.svg
   content/branding/chrome-pages.css
@@ -42,3 +49,7 @@ browser.jar:
   content/branding/welcome.css
   content/branding/welcome.js
   content/branding/welcome.xhtml
+  content/branding/game/index.html          (../game/index.html)
+  content/branding/game/game.css            (../game/game.css)
+  content/branding/game/game.js             (../game/game.js)
+  content/branding/game/sound.js            (../game/sound.js)

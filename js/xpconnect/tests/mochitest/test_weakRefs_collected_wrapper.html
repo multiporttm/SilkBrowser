@@ -26,11 +26,7 @@
         let iterator = document.fonts.values();
         weakrefs.push(new WeakRef(iterator));
 
-        // 5. DOM proxy object.
-        let nodeList = document.implementation.createHTMLDocument().childNodes;
-        weakrefs.push(new WeakRef(nodeList));
-
-        // 6. JS object in a cycle with a DOM thing.
+        // 5. JS object in a cycle with a DOM thing.
         let domThing = document.implementation.createHTMLDocument();
         let jsThing = {domThing};
         domThing.jsThing = jsThing;

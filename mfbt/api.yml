@@ -228,10 +228,6 @@ CheckedInt.h:
     - CheckedInt64
     - CheckedUint64
 
-Chunks.h:
-  types:
-    - Chunks
-
 CompactPair.h:
   types:
     - CompactPair
@@ -243,11 +239,6 @@ Compiler.h:
     - MOZ_IS_GCC
     - MOZ_GCC_VERSION_AT_LEAST
     - MOZ_GCC_VERSION_AT_MOST
-
-ConstantStringTable.h:
-  types:
-    - ConstantStringTable
-    - StringLiterals
 
 DbgMacro.h:
   macros:
@@ -943,15 +934,11 @@ Utf8.h:
     - UnsafeConvertValidUtf8toUtf16
     - ConvertUtf8toUtf16WithoutReplacement
     - IsTrailingUnit
-    - Utf16LengthOfValidUtf8
+    - DecodeOneUtf8CodePointInline
+    - DecodeOneUtf8CodePoint
+    - LossyDecodeOneUtf8CodePoint
   types:
     - Utf8Unit
-
-Utf8Iter.h:
-  functions:
-    - LossyDecodeOneUtf8Scalar
-    - DecodeOneUtf8Scalar
-    - DecodeOneUtf8ScalarToUtf16
 
 Variant.h:
   types:

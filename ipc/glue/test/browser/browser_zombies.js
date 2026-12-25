@@ -14,7 +14,7 @@
 // process management failure.
 
 const { ctypes } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs"
+  "resource://gre/modules/ctypes.sys.mjs"
 );
 
 const libc = ctypes.open("libc.so.6");

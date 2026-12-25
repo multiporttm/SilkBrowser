@@ -63,10 +63,10 @@ async function run_test(path, dirs) {
         [{ eligibleElementSelector, file }],
         obj => {
           const { FormAutofillHeuristics } = ChromeUtils.importESModule(
-            "moz-src:///toolkit/components/formautofill/shared/FormAutofillHeuristics.sys.mjs"
+            "resource://gre/modules/shared/FormAutofillHeuristics.sys.mjs"
           );
           const { FormAutofillUtils } = ChromeUtils.importESModule(
-            "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs"
+            "resource://gre/modules/shared/FormAutofillUtils.sys.mjs"
           );
 
           let eligibleFields = [];

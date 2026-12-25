@@ -94,6 +94,7 @@ import mozilla.components.feature.prompts.emailmask.EmailMaskDelegate
 import mozilla.components.feature.prompts.emailmask.EmailMaskPromptViewListener
 import mozilla.components.feature.prompts.ext.executeIfWindowedPrompt
 import mozilla.components.feature.prompts.facts.emitAddressSaveShownFact
+import mozilla.components.feature.prompts.facts.emitCreditCardSaveShownFact
 import mozilla.components.feature.prompts.facts.emitPromptConfirmedFact
 import mozilla.components.feature.prompts.facts.emitPromptDismissedFact
 import mozilla.components.feature.prompts.facts.emitPromptDisplayedFact
@@ -402,7 +403,7 @@ private constructor(
     internal var loginPicker =
         with(loginDelegate) {
             loginPickerView?.let {
-                LoginPicker(store, it, onManageLogins, customTabId, onSelectLogin)
+                LoginPicker(store, it, onManageLogins, customTabId)
             }
         }
 
@@ -474,8 +475,6 @@ private constructor(
                     .collect { state ->
                         state?.content?.let { content ->
                             if (content.promptRequests.lastOrNull() != activePromptRequest) {
-                                var updatedActivePrompt = false
-
                                 // Dismiss any active select login or credit card prompt if it does
                                 // not match the current prompt request for the session.
                                 when (activePromptRequest) {
@@ -512,9 +511,7 @@ private constructor(
                                     is MultipleChoice,
                                     is MenuChoice -> {
                                         (activePrompt?.get() as? ChoiceDialogFragment)?.let { dialog ->
-                                            if (maybeUpdateActiveChoiceDialog(dialog, content)) {
-                                                updatedActivePrompt = true
-                                            } else if (dialog.isStateSaved) {
+                                            if (dialog.isStateSaved) {
                                                 dialog.dismissAllowingStateLoss()
                                             } else {
                                                 activePromptsToDismiss.remove(dialog)
@@ -528,9 +525,7 @@ private constructor(
                                     }
                                 }
 
-                                if (!updatedActivePrompt) {
-                                    onPromptRequested(state)
-                                }
+                                onPromptRequested(state)
                             } else if (!content.loading) {
                                 promptAbuserDetector.resetJSAlertAbuseState()
                             } else {
@@ -993,6 +988,8 @@ private constructor(
                         return
                     }
 
+                    emitCreditCardSaveShownFact()
+
                     CreditCardSaveDialogFragment.newInstance(
                         sessionId = session.id,
                         promptRequestUID = promptRequest.uid,
@@ -1336,25 +1333,6 @@ private constructor(
         promptAbuserDetector.updateJSDialogAbusedState()
     }
 
-    /**
-     * Try to update a choice prompt request to the [ChoiceDialogFragment] which is already displayed for the request it
-     * replaced, so that the dialog stays open and only its content changes.
-     */
-    private fun maybeUpdateActiveChoiceDialog(
-        promptDialog: ChoiceDialogFragment,
-        content: ContentState,
-    ): Boolean {
-        content.promptRequests.lastOrNull()?.let { updatedRequest ->
-            updatedRequest.choicesOrNull()?.let { updatedChoices ->
-                if (updatedRequest.uid == promptDialog.promptRequestUID) {
-                    promptDialog.updateChoices(updatedChoices)
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
     /** If the ChoiceDialogFragment's choices data were updated, we need to dismiss the previous dialog. */
     private fun maybeDismissPreviousDialog(session: SessionState) {
         activePrompt?.get()?.let { promptDialog ->
@@ -1594,11 +1572,3 @@ internal fun BrowserStore.consumeAllSessionPrompts(
             }
     }
 }
-
-private fun PromptRequest.choicesOrNull(): Array<Choice>? =
-    when (this) {
-        is SingleChoice -> choices
-        is MultipleChoice -> choices
-        is MenuChoice -> choices
-        else -> null
-    }

@@ -47,9 +47,10 @@ DocumentChannelChild::DocumentChannelChild(nsDocShellLoadState* aLoadState,
                                            net::LoadInfo* aLoadInfo,
                                            nsLoadFlags aLoadFlags,
                                            uint32_t aCacheKey,
-                                           bool aUriModified)
+                                           bool aUriModified,
+                                           bool aIsEmbeddingBlockedError)
     : DocumentChannel(aLoadState, aLoadInfo, aLoadFlags, aCacheKey,
-                      aUriModified) {
+                      aUriModified, aIsEmbeddingBlockedError) {
   mLoadingContext = nullptr;
   LOG(("DocumentChannelChild ctor [this=%p, uri=%s]", this,
        aLoadState->URI()->GetSpecOrDefault().get()));
@@ -74,16 +75,6 @@ DocumentChannelChild::AsyncOpen(nsIStreamListener* aListener) {
   // immediately, as we've done since before e10s.
   rv = NS_CheckPortSafety(mURI);
   NS_ENSURE_SUCCESS(rv, rv);
-
-  // Also checked when deserializing in the parent, which treats it as fatal.
-  const RemoteType& effectiveRemoteType =
-      mLoadState->GetEffectiveTriggeringRemoteType();
-  if (!effectiveRemoteType.IsNotRemote() &&
-      !ContentTriggeredURILoadIsAllowed(mLoadState->URI(),
-                                        effectiveRemoteType)) {
-    MOZ_ASSERT_UNREACHABLE("Process is not allowed to load this URI");
-    return NS_ERROR_DOM_BAD_URI;
-  }
 
   bool isNotDownload = mLoadState->FileName().IsVoid();
 
@@ -129,6 +120,7 @@ DocumentChannelChild::AsyncOpen(nsIStreamListener* aListener) {
       DocumentCreationArgs docArgs;
       docArgs.loadFlags() = mLoadFlags;
       docArgs.uriModified() = mUriModified;
+      docArgs.isEmbeddingBlockedError() = mIsEmbeddingBlockedError;
 
       ipcElementCreationArgs = docArgs;
       break;

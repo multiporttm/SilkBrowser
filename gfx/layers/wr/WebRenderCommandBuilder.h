@@ -6,9 +6,7 @@
 #define GFX_WEBRENDERCOMMANDBUILDER_H
 
 #include "ImgDrawResult.h"
-#include "mozilla/Attributes.h"
 #include "mozilla/EnumeratedArray.h"
-#include "mozilla/FunctionRef.h"
 #include "mozilla/SVGIntegrationUtils.h"  // for WrFiltersHolder
 #include "mozilla/layers/ClipManager.h"
 #include "mozilla/layers/HitTestInfoManager.h"
@@ -40,30 +38,6 @@ class WebRenderImageData;
 class WebRenderFallbackData;
 class WebRenderParentCommand;
 class WebRenderUserData;
-
-// How much an item of a blob image group wants to be drawn by WebRender as
-// its own "active" item (Grouper::ConstructGroups).
-enum class ItemActivity : uint8_t {
-  /// Item must not be active.
-  No = 0,
-  /// Could be active if it has no layerization cost.
-  /// Typically active if first of an item group.
-  Could = 1,
-  /// Should be active for animation unless affected by a complex mask.
-  ShouldForAnimation = 2,
-  /// Should be active unless something external makes that less useful.
-  Should = 3,
-  /// Must be active regardless of external factors.
-  Must = 4,
-};
-
-// The size heuristic for items WebRender can draw: aBounds (in
-// aAppUnitsPerDevPixel units, scaled by aScale) under a device pixel can't be
-// active, and only large ones or ones after an active sibling should be.
-ItemActivity AssessBoundsActivity(const nsRect& aBounds,
-                                  int32_t aAppUnitsPerDevPixel,
-                                  const gfx::MatrixScales& aScale,
-                                  bool aHasActivePrecedingSibling);
 
 class WebRenderCommandBuilder final {
   typedef nsTHashSet<RefPtr<WebRenderUserData>> WebRenderUserDataRefTable;
@@ -131,8 +105,17 @@ class WebRenderCommandBuilder final {
                  const LayoutDeviceRect& aRect, const LayoutDeviceRect& aClip);
 
   // aOpacity is applied through the image's color multiplier.
+  bool PushImageProvider(nsDisplayItem* aItem,
+                         image::WebRenderImageProvider* aProvider,
+                         image::ImgDrawResult aDrawResult,
+                         mozilla::wr::DisplayListBuilder& aBuilder,
+                         mozilla::wr::IpcResourceUpdateQueue& aResources,
+                         const LayoutDeviceRect& aRect,
+                         const LayoutDeviceRect& aClip,
+                         bool aRasterizedForRect = false,
+                         float aOpacity = 1.0f);
   bool PushImageProvider(nsIFrame* aFrame, uint32_t aPerFrameKey,
-                         bool aBackfaceHidden,
+                         bool aBackfaceHidden, bool aAntialiased,
                          image::WebRenderImageProvider* aProvider,
                          image::ImgDrawResult aDrawResult,
                          mozilla::wr::DisplayListBuilder& aBuilder,
@@ -148,56 +131,11 @@ class WebRenderCommandBuilder final {
       nsDisplayListBuilder* aDisplayListBuilder,
       const LayoutDeviceRect& aBounds);
 
-  // What BuildWrMaskImage needs from a mask, without a display item.
-  struct MOZ_TEMPORARY_CLASS MaskImageSource {
-    nsIFrame* mFrame;
-    // The key the mask's WebRenderMaskData is stored under on mFrame.
-    uint32_t mPerFrameKey;
-    // The area of the mask, and the part of it that needs painting, in the
-    // reference frame's coordinates.
-    nsRect mBounds;
-    nsRect mBuildingRect;
-    nsPoint mToReferenceFrame;
-    // Whether the frame was invalidated since the mask was last painted.
-    bool mInvalid;
-    // Paints the mask into an A8 context. Returns whether the mask is
-    // complete; aMaskPainted is false if nothing was painted.
-    FunctionRef<bool(gfxContext& aContext, bool aHandleOpacity,
-                     bool* aMaskPainted)>
-        mPaint;
-  };
-  Maybe<wr::ImageMask> BuildWrMaskImage(const MaskImageSource& aSource,
-                                        wr::DisplayListBuilder& aBuilder,
-                                        wr::IpcResourceUpdateQueue& aResources,
-                                        const StackingContextHelper& aSc);
-
   bool PushItemAsImage(nsDisplayItem* aItem, wr::DisplayListBuilder& aBuilder,
                        wr::IpcResourceUpdateQueue& aResources,
                        const StackingContextHelper& aSc,
                        nsDisplayListBuilder* aDisplayListBuilder);
 
-  // What GenerateFallbackData needs from an item painted into a blob image,
-  // without a display item.
-  struct MOZ_TEMPORARY_CLASS FallbackSource {
-    nsIFrame* mFrame;
-    // The key the WebRenderFallbackData is stored under on mFrame.
-    uint32_t mPerFrameKey;
-    // The painted area, and the part of it that needs painting, in the
-    // reference frame's coordinates.
-    nsRect mBounds;
-    nsRect mBuildingRect;
-    // Whether mBounds is opaque, and snapped (like GetOpaqueRegion).
-    bool mOpaque;
-    bool mSnap;
-    // Whether the blob recorded for aData can be reused. Only called if it
-    // was recorded at the same scale and hasn't been invalidated since.
-    FunctionRef<bool(WebRenderFallbackData& aData)> mCanReuse;
-    // Called when the blob is (re)recorded.
-    FunctionRef<void(WebRenderFallbackData& aData)> mDidPaint;
-    // Paints the item into aContext, whose transform maps the reference
-    // frame's coordinates (in device pixels) to the blob.
-    FunctionRef<void(gfxContext& aContext)> mPaint;
-  };
   void CreateWebRenderCommandsFromDisplayList(
       nsDisplayList* aDisplayList, nsDisplayItem* aWrappingItem,
       nsDisplayListBuilder* aDisplayListBuilder,
@@ -216,10 +154,6 @@ class WebRenderCommandBuilder final {
       nsDisplayItem* aItem, wr::DisplayListBuilder& aBuilder,
       wr::IpcResourceUpdateQueue& aResources, const StackingContextHelper& aSc,
       nsDisplayListBuilder* aDisplayListBuilder, LayoutDeviceRect& aImageRect);
-  already_AddRefed<WebRenderFallbackData> GenerateFallbackData(
-      const FallbackSource& aSource, wr::DisplayListBuilder& aBuilder,
-      wr::IpcResourceUpdateQueue& aResources, const StackingContextHelper& aSc,
-      LayoutDeviceRect& aImageRect);
 
   void RemoveUnusedAndResetWebRenderUserData();
   void ClearCachedResources();

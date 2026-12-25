@@ -472,17 +472,17 @@ class MultiWriterQueue {
     explicit AtomicCountAndWatermark(int aCount)
         : mCount(aCount), mWatermark(aCount) {}
 
-    int Count() const { return mCount.load(); }
+    int Count() const { return int(mCount); }
 
     CountAndWatermark Get() const {
-      return CountAndWatermark{mCount.load(), mWatermark.load()};
+      return CountAndWatermark{int(mCount), int(mWatermark)};
     }
 
     int operator++() {
       int count = int(++mCount);
       // Update watermark.
       for (;;) {
-        int watermark = mWatermark.load();
+        int watermark = int(mWatermark);
         if (watermark >= count) {
           // printf("++[%p] -=> %d-%d\n", this, count, watermark);
           break;

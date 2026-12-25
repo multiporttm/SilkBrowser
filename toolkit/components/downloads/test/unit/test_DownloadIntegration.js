@@ -26,7 +26,7 @@ function notifyPromptObservers(aIsPrivate, aExpectedCount, aExpectedPBCount) {
 
   // Notify quit application requested observer.
   DownloadIntegration._testPromptDownloads = -1;
-  Services.startup.canQuit();
+  Services.obs.notifyObservers(cancelQuit, "quit-application-requested");
   Assert.equal(DownloadIntegration._testPromptDownloads, aExpectedCount);
 
   // Notify offline requested observer.

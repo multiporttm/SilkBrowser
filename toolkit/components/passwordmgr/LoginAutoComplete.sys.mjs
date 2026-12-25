@@ -21,23 +21,22 @@ XPCOMUtils.defineLazyServiceGetter(
   Ci.nsIFormFillController
 );
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
-  return console.createInstance({
-    logModule: "LoginAutoComplete",
-    maxLogLevelPref: "signon.loglevel",
+  return lazy.LoginHelper.createLogger("LoginAutoComplete");
+});
+ChromeUtils.defineLazyGetter(lazy, "passwordMgrBundle", () => {
+  return Services.strings.createBundle(
+    "chrome://passwordmgr/locale/passwordmgr.properties"
+  );
+});
+ChromeUtils.defineLazyGetter(lazy, "dateAndTimeFormatter", () => {
+  return new Services.intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
   });
 });
 ChromeUtils.defineLazyGetter(
   lazy,
   "l10n",
-  () =>
-    new Localization(
-      [
-        { path: "branding/brand.ftl", optional: true },
-        "toolkit/main-window/autocomplete.ftl",
-        "toolkit/passwordmgr/passwordmgr.ftl",
-      ],
-      true
-    )
+  () => new Localization(["toolkit/main-window/autocomplete.ftl"], true)
 );
 XPCOMUtils.defineLazyPreferenceGetter(
   lazy,
@@ -92,6 +91,13 @@ function findDuplicates(loginList) {
   return duplicates;
 }
 
+function getLocalizedString(key, ...formatArgs) {
+  if (formatArgs.length) {
+    return lazy.passwordMgrBundle.formatStringFromName(key, formatArgs);
+  }
+  return lazy.passwordMgrBundle.GetStringFromName(key);
+}
+
 class AutocompleteItem {
   constructor(style) {
     this.comment = "";
@@ -126,14 +132,14 @@ class LoginAutocompleteItem extends AutocompleteItem {
 
     let username = login.username
       ? login.username
-      : lazy.l10n.formatValueSync("password-manager-no-username-placeholder");
+      : getLocalizedString("noUsername");
 
     // If login is empty or duplicated we want to append a modification date to it.
     if (!login.username || isDuplicateUsername) {
-      username = lazy.l10n.formatValueSync("password-manager-login-with-date", {
-        username,
-        date: login.timePasswordChanged,
-      });
+      const time = lazy.dateAndTimeFormatter.format(
+        new Date(login.timePasswordChanged)
+      );
+      username = getLocalizedString("loginHostAge", username, time);
     }
 
     this.label = username;
@@ -146,7 +152,7 @@ class LoginAutocompleteItem extends AutocompleteItem {
       isOriginMatched,
       secondary:
         isOriginMatched && login.httpRealm === null
-          ? lazy.l10n.formatValueSync("autocomplete-login-from-this-website")
+          ? getLocalizedString("displaySameOrigin")
           : login.displayOrigin,
       secondaryAction: lazy.removeRecordsEnabled
         ? {
@@ -180,7 +186,7 @@ class LoginAutocompleteItem extends AutocompleteItem {
           }
         : {
             type: "edit",
-            label: lazy.l10n.formatValueSync("autocomplete-edit-login"),
+            label: getLocalizedString("autocompleteEditLogin"),
             fillMessageName: "PasswordManager:OpenPreferences",
             fillMessageData: {
               loginGuid: login.guid,
@@ -196,9 +202,7 @@ class GeneratedPasswordAutocompleteItem extends AutocompleteItem {
   constructor(generatedPassword, willAutoSaveGeneratedPassword) {
     super("generatedPassword");
 
-    this.label = lazy.l10n.formatValueSync(
-      "autocomplete-use-generated-password"
-    );
+    this.label = getLocalizedString("useASecurelyGeneratedPassword");
     this.value = generatedPassword;
     this.comment = JSON.stringify({
       fillMessageName: "PasswordManager:FillGeneratedPassword",
@@ -212,15 +216,20 @@ class GeneratedPasswordAutocompleteItem extends AutocompleteItem {
   }
 
   _autoSaveString() {
+    let brandShorterName;
     try {
-      return lazy.l10n.formatValueSync(
-        "autocomplete-generated-password-will-be-saved"
-      );
+      brandShorterName = Services.strings
+        .createBundle("chrome://branding/locale/brand.properties")
+        .GetStringFromName("brandShorterName");
     } catch (e) {
-      // The branding package isn't registered in xpcshell tests, where Fluent
-      // throws on the missing brand term.
+      // The branding package isn't always registered (e.g. in xpcshell tests),
+      // in which case we can't build the localized string.
       return "";
     }
+
+    return Services.strings
+      .createBundle("chrome://passwordmgr/locale/passwordmgr.properties")
+      .formatStringFromName("generatedPasswordWillBeSaved", [brandShorterName]);
   }
 }
 
@@ -236,12 +245,6 @@ class ImportableLearnMoreAutocompleteItem extends AutocompleteItem {
   }
 }
 
-const IMPORT_LOGINS_L10N_IDS = {
-  chrome: "autocomplete-import-logins-chrome",
-  chromium: "autocomplete-import-logins-chromium",
-  "chromium-edge": "autocomplete-import-logins-chromium-edge",
-};
-
 class ImportableLoginsAutocompleteItem extends AutocompleteItem {
   #actor;
 
@@ -255,7 +258,7 @@ class ImportableLoginsAutocompleteItem extends AutocompleteItem {
         browserId,
       },
       l10n: {
-        id: IMPORT_LOGINS_L10N_IDS[browserId],
+        id: `autocomplete-import-logins-${browserId}`,
         args: { host: hostname.replace(/^www\./, "") },
       },
       // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
@@ -276,7 +279,7 @@ class LoginsFooterAutocompleteItem extends AutocompleteItem {
   constructor(formHostname, telemetryEventData) {
     super("loginsFooter");
 
-    this.label = lazy.l10n.formatValueSync("autocomplete-manage-passwords");
+    this.label = getLocalizedString("managePasswords.label");
 
     // The comment field of `loginsFooter` results have many additional pieces of
     // information for telemetry purposes. After bug 1555209, this information

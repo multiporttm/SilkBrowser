@@ -4,11 +4,6 @@
       "value": "{popup.background.color}"
     }
   },
-  "text": {
-    "color": {
-      "value": "{popup.text.color}"
-    }
-  },
   "border": {
     "radius": {
       "value": "{popup.border.radius}"

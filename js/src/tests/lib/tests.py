@@ -27,7 +27,7 @@ JITFLAGS = {
         ],
         ["--baseline-eager", "--write-protect-code=off"],
         ["--no-blinterp", "--no-baseline", "--no-ion", "--more-compartments"],
-        ["--blinterp-eager", "--regexp-warmup-threshold=10"],
+        ["--blinterp-eager"],
     ],
     # Like 'all' above but for jstests. This has fewer jit-specific
     # configurations.

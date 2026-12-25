@@ -217,7 +217,13 @@ static inline void SetLoopHeadDepthHint(jsbytecode* pc, unsigned loopDepth) {
 }
 
 static inline bool IsBackedgePC(jsbytecode* pc) {
-  return JSOp(*pc) == JSOp::Goto && GET_JUMP_OFFSET(pc) < 0;
+  switch (JSOp(*pc)) {
+    case JSOp::Goto:
+    case JSOp::JumpIfTrue:
+      return GET_JUMP_OFFSET(pc) < 0;
+    default:
+      return false;
+  }
 }
 
 static inline bool IsBackedgeForLoopHead(jsbytecode* pc, jsbytecode* loopHead) {
@@ -318,8 +324,8 @@ static inline bool BytecodeIsJumpTarget(JSOp op) {
   }
 }
 
-// Returns the pc of the InitialYield/Yield/AwaitThenYield/Await op that
-// precedes the JSOp::AfterYield op at afterYieldPC.
+// Returns the pc of the InitialYield/Yield/Await op that precedes the
+// JSOp::AfterYield op at afterYieldPC.
 static inline jsbytecode* SuspendPCForAfterYield(jsbytecode* afterYieldPC) {
   MOZ_ASSERT(JSOp(*afterYieldPC) == JSOp::AfterYield);
 
@@ -327,13 +333,10 @@ static inline jsbytecode* SuspendPCForAfterYield(jsbytecode* afterYieldPC) {
                 "JSOp::Yield and JSOp::InitialYield must have the same length");
   static_assert(JSOpLength_Yield == JSOpLength_Await,
                 "JSOp::Yield and JSOp::Await must have the same length");
-  static_assert(
-      JSOpLength_Yield == JSOpLength_AwaitThenYield,
-      "JSOp::Yield and JSOp::AwaitThenYield must have the same length");
 
   jsbytecode* pc = afterYieldPC - JSOpLength_Yield;
   MOZ_ASSERT(JSOp(*pc) == JSOp::InitialYield || JSOp(*pc) == JSOp::Yield ||
-             JSOp(*pc) == JSOp::AwaitThenYield || JSOp(*pc) == JSOp::Await);
+             JSOp(*pc) == JSOp::Await);
   return pc;
 }
 

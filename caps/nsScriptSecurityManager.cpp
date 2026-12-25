@@ -62,6 +62,7 @@
 #include "nsIScriptError.h"
 #include "nsIScriptGlobalObject.h"
 #include "nsIScriptObjectPrincipal.h"
+#include "nsIStringBundle.h"
 #include "nsIURIFixup.h"
 #include "nsIURIMutator.h"
 #include "nsJSPrincipals.h"
@@ -82,6 +83,66 @@ using namespace mozilla::dom;
 
 StaticRefPtr<nsIIOService> nsScriptSecurityManager::sIOService;
 std::atomic<bool> nsScriptSecurityManager::sStrictFileOriginPolicy = true;
+
+namespace {
+
+class BundleHelper {
+ public:
+  NS_INLINE_DECL_REFCOUNTING(BundleHelper)
+
+  static nsIStringBundle* GetOrCreate() {
+    MOZ_ASSERT(!sShutdown);
+
+    // Already shutting down. Nothing should require the use of the string
+    // bundle when shutting down.
+    if (sShutdown) {
+      return nullptr;
+    }
+
+    if (!sSelf) {
+      sSelf = new BundleHelper();
+    }
+
+    return sSelf->GetOrCreateInternal();
+  }
+
+  static void Shutdown() {
+    sSelf = nullptr;
+    sShutdown = true;
+  }
+
+ private:
+  ~BundleHelper() = default;
+
+  nsIStringBundle* GetOrCreateInternal() {
+    if (!mBundle) {
+      nsCOMPtr<nsIStringBundleService> bundleService =
+          mozilla::components::StringBundle::Service();
+      if (NS_WARN_IF(!bundleService)) {
+        return nullptr;
+      }
+
+      nsresult rv = bundleService->CreateBundle(
+          "chrome://global/locale/security/caps.properties",
+          getter_AddRefs(mBundle));
+      if (NS_WARN_IF(NS_FAILED(rv))) {
+        return nullptr;
+      }
+    }
+
+    return mBundle;
+  }
+
+  nsCOMPtr<nsIStringBundle> mBundle;
+
+  static StaticRefPtr<BundleHelper> sSelf;
+  static bool sShutdown;
+};
+
+StaticRefPtr<BundleHelper> BundleHelper::sSelf;
+bool BundleHelper::sShutdown = false;
+
+}  // namespace
 
 ///////////////////////////
 // Convenience Functions //
@@ -529,7 +590,7 @@ nsScriptSecurityManager::CheckSameOriginURI(nsIURI* aSourceURI,
   // reportError is true.
   if (!SecurityCompareURIs(aSourceURI, aTargetURI)) {
     if (reportError) {
-      ReportError("security-check-same-origin-error"_ns, aSourceURI, aTargetURI,
+      ReportError("CheckSameOriginError", aSourceURI, aTargetURI,
                   aFromPrivateWindow);
     }
     return NS_ERROR_DOM_BAD_URI;
@@ -680,7 +741,7 @@ nsScriptSecurityManager::CheckLoadURIWithPrincipal(nsIPrincipal* aPrincipal,
         bool reportErrors =
             !(aFlags & nsIScriptSecurityManager::DONT_REPORT_ERRORS);
         if (reportErrors) {
-          ReportError("security-check-load-uri-error"_ns, sourceURI, aTargetURI,
+          ReportError("CheckLoadURI", sourceURI, aTargetURI,
                       allowList.LastElement()
                           ->OriginAttributesRef()
                           .IsPrivateBrowsing(),
@@ -928,7 +989,7 @@ nsresult nsScriptSecurityManager::CheckLoadURIFlags(
   // Note that the order of policy checks here is very important!
   // We start from most restrictive and work our way down.
   bool reportErrors = !(aFlags & nsIScriptSecurityManager::DONT_REPORT_ERRORS);
-  constexpr auto errorTag = "security-check-load-uri-error"_ns;
+  const char* errorTag = "CheckLoadURIError";
 
   nsAutoCString targetScheme;
   nsresult rv = aTargetBaseURI->GetScheme(targetScheme);
@@ -1015,10 +1076,7 @@ nsresult nsScriptSecurityManager::CheckLoadURIFlags(
           return NS_OK;
         }
       } else if (targetScheme.EqualsLiteral("chrome")) {
-        // ai: documents render AITab content with the template engine and
-        // the components it is built on, which are shipped as chrome: files.
-        if (IsTrustedUISource(aSourceURI, aSourceBaseURI) ||
-            aSourceBaseURI->SchemeIs("ai")) {
+        if (IsTrustedUISource(aSourceURI, aSourceBaseURI)) {
           return NS_OK;
         }
         // Otherwise allow the load only if the chrome package is allowlisted.
@@ -1100,7 +1158,7 @@ nsresult nsScriptSecurityManager::CheckLoadURIFlags(
   return NS_OK;
 }
 
-nsresult nsScriptSecurityManager::ReportError(const nsACString& aL10nId,
+nsresult nsScriptSecurityManager::ReportError(const char* aMessageTag,
                                               const nsACString& aSourceSpec,
                                               const nsACString& aTargetSpec,
                                               bool aFromPrivateWindow,
@@ -1109,10 +1167,18 @@ nsresult nsScriptSecurityManager::ReportError(const nsACString& aL10nId,
     return NS_OK;
   }
 
+  nsCOMPtr<nsIStringBundle> bundle = BundleHelper::GetOrCreate();
+  if (NS_WARN_IF(!bundle)) {
+    return NS_OK;
+  }
+
+  // Localize the error message
   nsAutoString message;
-  nsresult rv = nsContentUtils::FormatFluentString(
-      FluentResourceFile::DOM_SECURITY, aL10nId,
-      {{"source"_ns, aSourceSpec}, {"target"_ns, aTargetSpec}}, message);
+  AutoTArray<nsString, 2> formatStrings;
+  CopyASCIItoUTF16(aSourceSpec, *formatStrings.AppendElement());
+  CopyASCIItoUTF16(aTargetSpec, *formatStrings.AppendElement());
+  nsresult rv =
+      bundle->FormatStringFromName(aMessageTag, formatStrings, message);
   NS_ENSURE_SUCCESS(rv, rv);
 
   nsCOMPtr<nsIConsoleService> console(
@@ -1135,7 +1201,7 @@ nsresult nsScriptSecurityManager::ReportError(const nsACString& aL10nId,
   return NS_OK;
 }
 
-nsresult nsScriptSecurityManager::ReportError(const nsACString& aL10nId,
+nsresult nsScriptSecurityManager::ReportError(const char* aMessageTag,
                                               nsIURI* aSource, nsIURI* aTarget,
                                               bool aFromPrivateWindow,
                                               uint64_t aInnerWindowID) {
@@ -1151,7 +1217,7 @@ nsresult nsScriptSecurityManager::ReportError(const nsACString& aL10nId,
   rv = aTarget->GetAsciiSpec(targetSpec);
   NS_ENSURE_SUCCESS(rv, rv);
 
-  return ReportError(aL10nId, sourceSpec, targetSpec, aFromPrivateWindow,
+  return ReportError(aMessageTag, sourceSpec, targetSpec, aFromPrivateWindow,
                      aInnerWindowID);
 }
 
@@ -1425,6 +1491,7 @@ nsScriptSecurityManager::CanCreateWrapper(JSContext* cx, const nsIID& aIID,
   nsAutoCString originUTF8;
   nsIPrincipal* subjectPrincipal = nsContentUtils::SubjectPrincipal();
   GetPrincipalDomainOrigin(subjectPrincipal, originUTF8);
+  NS_ConvertUTF8toUTF16 originUTF16(originUTF8);
   nsAutoCString classInfoNameUTF8;
   if (aClassInfo) {
     aClassInfo->GetClassDescription(classInfoNameUTF8);
@@ -1433,18 +1500,23 @@ nsScriptSecurityManager::CanCreateWrapper(JSContext* cx, const nsIID& aIID,
     classInfoNameUTF8.AssignLiteral("UnnamedClass");
   }
 
+  nsCOMPtr<nsIStringBundle> bundle = BundleHelper::GetOrCreate();
+  if (NS_WARN_IF(!bundle)) {
+    return NS_OK;
+  }
+
+  NS_ConvertUTF8toUTF16 classInfoUTF16(classInfoNameUTF8);
   nsresult rv;
   nsAutoString errorMsg;
-  if (originUTF8.IsEmpty()) {
-    rv = nsContentUtils::FormatFluentString(
-        FluentResourceFile::DOM_SECURITY, "security-create-wrapper-denied"_ns,
-        {{"className"_ns, classInfoNameUTF8}}, errorMsg);
+  if (originUTF16.IsEmpty()) {
+    AutoTArray<nsString, 1> formatStrings = {std::move(classInfoUTF16)};
+    rv = bundle->FormatStringFromName("CreateWrapperDenied", formatStrings,
+                                      errorMsg);
   } else {
-    rv = nsContentUtils::FormatFluentString(
-        FluentResourceFile::DOM_SECURITY,
-        "security-create-wrapper-denied-for-origin"_ns,
-        {{"className"_ns, classInfoNameUTF8}, {"origin"_ns, originUTF8}},
-        errorMsg);
+    AutoTArray<nsString, 2> formatStrings = {std::move(classInfoUTF16),
+                                             std::move(originUTF16)};
+    rv = bundle->FormatStringFromName("CreateWrapperDeniedForOrigin",
+                                      formatStrings, errorMsg);
   }
   NS_ENSURE_SUCCESS(rv, rv);
 
@@ -1554,6 +1626,7 @@ nsScriptSecurityManager::~nsScriptSecurityManager(void) {
 
 void nsScriptSecurityManager::Shutdown() {
   sIOService = nullptr;
+  BundleHelper::Shutdown();
   SystemPrincipal::Shutdown();
 }
 

@@ -105,16 +105,6 @@ impl Drop for SpiderMonkeyRegexp {
     }
 }
 
-impl SpiderMonkeyRegexp {
-    pub unsafe fn unroot(&self) {
-        unroot_regexp_ffi(self.1);
-    }
-
-    pub unsafe fn trace(&self, closure: *mut std::ffi::c_void) {
-        trace_regexp_ffi(self.1, closure);
-    }
-}
-
 impl RegExp for SpiderMonkeyRegexp {
     fn syntax() -> RegexSyntax {
         RegexSyntax::EcmaScript
@@ -164,17 +154,17 @@ pub fn spidermonkey_regexp_parse(pattern: &str, flags: &str) -> Result<SpiderMon
     Ok(SpiderMonkeyRegexp(pattern.to_string(), regexp_wrapper))
 }
 
-pub fn spidermonkey_regexp_matches(
+pub fn spidermonkey_regexp_matches<'a>(
     regexp: &SpiderMonkeyRegexp,
-    text: &str,
+    text: &'a str,
     match_only: bool,
 ) -> Option<Vec<Option<String>>> {
-    let regexp_wrapper = regexp.1;
+    let mut regexp_wrapper = regexp.1;
     let mut match_result = false;
     let mut results: ThinVec<MaybeString> = ThinVec::new();
     let success = unsafe {
         matches_regexp_ffi(
-            &raw const regexp_wrapper,
+            &mut regexp_wrapper,
             text.as_ptr(),
             text.len(),
             match_only,
@@ -205,9 +195,9 @@ pub fn spidermonkey_regexp_matches(
 // performs the match on the inner matcher of a component with a given input string
 // this function was adapted from
 // https://github.com/denoland/rust-urlpattern/blob/main/src/matcher.rs
-pub fn matcher_matches(
+pub fn matcher_matches<'a>(
     matcher: *mut UrlPatternMatcherPtr,
-    mut input: &str,
+    mut input: &'a str,
     match_only: bool,
 ) -> Option<Vec<Option<String>>> {
     let matcher: &Matcher = unsafe { &*(matcher as *const _ as *const Matcher) };
@@ -432,10 +422,10 @@ impl From<quirks::UrlPatternInit> for UrlPatternInit {
 }
 
 // easily convert from glue::options to crate lib options
-impl From<UrlPatternOptions> for urlpattern::UrlPatternOptions {
-    fn from(options: UrlPatternOptions) -> Self {
-        Self {
-            ignore_case: options.ignore_case,
+impl Into<urlpattern::UrlPatternOptions> for UrlPatternOptions {
+    fn into(self) -> urlpattern::UrlPatternOptions {
+        urlpattern::UrlPatternOptions {
+            ignore_case: self.ignore_case,
             regex_syntax: RegexSyntax::Rust,
         }
     }
@@ -461,8 +451,4 @@ extern "C" {
     ) -> bool;
 
     fn free_regexp_ffi(regexp_wrapper: *mut RegExpObjWrapper);
-
-    fn unroot_regexp_ffi(regexp_wrapper: *mut RegExpObjWrapper);
-
-    fn trace_regexp_ffi(regexp_wrapper: *mut RegExpObjWrapper, closure: *mut std::ffi::c_void);
 }

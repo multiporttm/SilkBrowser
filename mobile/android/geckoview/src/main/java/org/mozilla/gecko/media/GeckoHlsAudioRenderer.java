@@ -81,9 +81,9 @@ public class GeckoHlsAudioRenderer extends GeckoHlsRendererBase {
      */
     final boolean decoderCapable =
         ((format.sampleRate == Format.NO_VALUE
-                || info.isAudioSampleRateSupported(format.sampleRate))
+                || info.isAudioSampleRateSupportedV21(format.sampleRate))
             && (format.channelCount == Format.NO_VALUE
-                || info.isAudioChannelCountSupported(format.channelCount)));
+                || info.isAudioChannelCountSupportedV21(format.channelCount)));
     return RendererCapabilities.create(
         decoderCapable ? C.FORMAT_HANDLED : C.FORMAT_EXCEEDS_CAPABILITIES,
         RendererCapabilities.ADAPTIVE_NOT_SEAMLESS,

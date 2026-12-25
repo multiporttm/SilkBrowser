@@ -9,7 +9,7 @@ ChromeUtils.defineLazyGetter(
   "JsonSchemaValidator",
   () =>
     ChromeUtils.importESModule(
-      "moz-src:///toolkit/components/utils/JsonSchemaValidator.sys.mjs"
+      "resource://gre/modules/components-utils/JsonSchemaValidator.sys.mjs"
     ).JsonSchemaValidator
 );
 ChromeUtils.defineLazyGetter(lazy, "logConsole", () =>

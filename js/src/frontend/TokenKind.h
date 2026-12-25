@@ -7,11 +7,7 @@
 
 #include <stdint.h>
 
-#ifdef ENABLE_DECORATORS
-#  define IF_DECORATORS(x) x
-#else
-#  define IF_DECORATORS(x)
-#endif
+#include "js/TypeDecls.h"  // IF_DECORATORS
 
 /*
  * List of token kinds and their ranges.

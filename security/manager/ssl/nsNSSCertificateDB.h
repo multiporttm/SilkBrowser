@@ -45,7 +45,7 @@ class nsNSSCertificateDB final : public nsIX509CertDB
                                 nsIInterfaceRequestor* ctx);
 
   static void DisplayCertificateAlert(nsIInterfaceRequestor* ctx,
-                                      const nsACString& aL10nId,
+                                      const char* stringID,
                                       nsIX509Cert* certToShow);
 
   nsresult getCertsFromPackage(nsTArray<nsTArray<uint8_t>>& collectArgs,

@@ -4,7 +4,6 @@
 
 package org.mozilla.focus.helpers
 
-import android.annotation.SuppressLint
 import android.os.Build
 import org.junit.rules.ExternalResource
 import org.mozilla.focus.helpers.TestHelper.allowOrPreventSystemUIFromReadingTheClipboard
@@ -18,8 +17,6 @@ import org.mozilla.focus.helpers.TestHelper.mDevice
  */
 class TestSetupRule : ExternalResource() {
 
-    // No public API to change this device setting from a test.
-    @SuppressLint("DiscouragedApi")
     override fun before() {
         if (Build.VERSION.SDK_INT == Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             allowOrPreventSystemUIFromReadingTheClipboard(allowToReadClipboard = false)

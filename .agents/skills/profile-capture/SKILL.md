@@ -1,12 +1,12 @@
 ---
 name: profile-capture
 description: >
-  Record a Firefox performance profile with the Firefox MCP. Use when
+  Record a Firefox performance profile with the firefox-devtools MCP. Use when
   diagnosing slowness in Firefox: startup, page load, an interaction, a browser
   feature, a benchmark, a reduced test case, to obtain profiles - then analyze
   with profile-analysis.
 allowed-tools:
-  - mcp__firefox__*
+  - mcp__firefox-devtools__*
   - Skill(profiler-analysis)
   - Read
   - Grep
@@ -17,7 +17,7 @@ allowed-tools:
 
 ## Recording
 
-Use the Firefox MCP:
+Use the firefox-devtools MCP:
 
 ```
 profiler_start(preset="firefox-platform")

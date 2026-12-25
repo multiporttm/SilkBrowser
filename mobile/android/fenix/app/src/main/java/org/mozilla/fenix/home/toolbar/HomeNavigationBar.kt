@@ -85,7 +85,11 @@ class HomeNavigationBar(
         DefaultNavigationBarContent()
     }
 
-    override fun build() {
+    override fun updateAddressBarVisibility(isVisible: Boolean) {
+        // no-op
+    }
+
+    override fun build(middleSearchEnabled: Boolean) {
         // no-op
     }
 }

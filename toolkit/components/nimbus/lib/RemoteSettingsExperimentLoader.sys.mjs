@@ -58,6 +58,7 @@ const lazy = XPCOMUtils.declareLazy({
 
 const TIMER_NAME = "rs-experiment-loader-timer";
 const TIMER_LAST_UPDATE_PREF = `app.update.lastUpdateTime.${TIMER_NAME}`;
+// Use the same update interval as normandy
 const RUN_INTERVAL_PREF = "app.normandy.run_interval_seconds";
 const NIMBUS_DEBUG_PREF = "nimbus.debug";
 const NIMBUS_VALIDATION_PREF = "nimbus.validation.enabled";
@@ -1169,7 +1170,7 @@ export class EnrollmentsContext {
     this.unenrolledExperimentSlugs = unenrolledExperimentSlugs;
     this.matches = 0;
 
-    this.locale = Services.locale.appLocale;
+    this.locale = Services.locale.appLocaleAsBCP47;
   }
 
   async checkRecipe(recipe) {
@@ -1377,7 +1378,7 @@ export class EnrollmentsContext {
               substitutedValue =
                 lazy._ExperimentFeature.substituteLocalizations(
                   value,
-                  localizations[Services.locale.appLocale],
+                  localizations[Services.locale.appLocaleAsBCP47],
                   missingL10nIds
                 );
             } catch (e) {

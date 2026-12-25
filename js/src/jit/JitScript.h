@@ -169,10 +169,9 @@ class alignas(uintptr_t) ICScript final : public TrailingArray<ICScript> {
 
   [[nodiscard]] bool addInlinedChild(JSContext* cx,
                                      js::UniquePtr<ICScript> child,
-                                     uint32_t pcOffset,
-                                     const gc::AutoMarkingLock& lock);
+                                     uint32_t pcOffset);
   ICScript* findInlinedChild(uint32_t pcOffset);
-  void removeInlinedChild(uint32_t pcOffset, const gc::AutoMarkingLock& lock);
+  void removeInlinedChild(uint32_t pcOffset);
   bool hasInlinedChild(uint32_t pcOffset);
 
   void purgeStubs(Zone* zone, ICStubSpace& newStubSpace);
@@ -194,11 +193,9 @@ class alignas(uintptr_t) ICScript final : public TrailingArray<ICScript> {
   void prepareForDestruction(Zone* zone);
 
   void trace(JSTracer* trc);
-  void trace(JSTracer* trc, const gc::AutoMarkingLock& lock);
   bool traceWeak(JSTracer* trc);
 
-  // The marking lock of the JitScript that owns this ICScript.
-  gc::MarkingLock& markingLock();
+  gc::MarkingLock& markingLock() { return markingLock_; }
 
 #ifdef DEBUG
   mozilla::HashNumber hash(JSContext* cx);
@@ -248,6 +245,9 @@ class alignas(uintptr_t) ICScript final : public TrailingArray<ICScript> {
 
   // Bytecode size of the JSScript corresponding to this ICScript.
   uint32_t bytecodeSize_;
+
+  // Lock used to synchronise mutation during concurrent marking.
+  gc::MarkingLock markingLock_;
 
   // Flag set when discarding JIT code to indicate this script is on the stack
   // and should not be discarded.
@@ -383,10 +383,6 @@ class alignas(uintptr_t) JitScript final
   // used for Ion hints.
   uint32_t warmUpCountAtLastICStub_ = 0;
 
-  // Lock used to synchronise mutation of data traced by JitScript::trace with
-  // concurrent marking.
-  gc::MarkingLock markingLock_;
-
   ICScript icScript_;
   // End of fields.
 
@@ -399,8 +395,6 @@ class alignas(uintptr_t) JitScript final
   ~JitScript();
 
   JSScript* owningScript() const { return owningScript_; }
-
-  gc::MarkingLock& markingLock() { return markingLock_; }
 
   [[nodiscard]] bool ensureHasCachedBaselineJitData(JSContext* cx,
                                                     HandleScript script);

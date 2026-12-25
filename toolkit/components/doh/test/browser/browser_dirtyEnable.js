@@ -19,7 +19,6 @@ add_task(async function testDirtyEnable() {
     true,
     "Disabled state recorded."
   );
-  checkOffReason("manuallyDisabled");
   ok(
     !Services.prefs.prefHasUserValue(prefs.BREADCRUMB_PREF),
     "Breadcrumb not saved."
@@ -48,7 +47,7 @@ add_task(async function testDirtyEnable() {
   );
 
   // Restart the controller for good measure.
-  await waitForOffReason(restartDoHController, "manuallyDisabled");
+  await restartDoHController();
   await ensureNoTRRModeChange(undefined);
   await ensureNoTRRSelectionTelemetry();
   await ensureNoHeuristicsTelemetry();

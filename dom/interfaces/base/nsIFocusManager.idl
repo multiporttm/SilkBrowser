@@ -93,13 +93,6 @@ interface nsIFocusManager : nsISupports
   readonly attribute Element focusedElement;
 
   /**
-   * The number of focus action ids this process has reserved so far. Each
-   * one is queued in the parent until a newer focus action supersedes it.
-   * Only for tests.
-   */
-  readonly attribute unsigned long long reservedFocusActionIdCount;
-
-  /**
    * Returns the method that was used to focus the element in window. This
    * will either be 0, FLAG_BYMOUSE or FLAG_BYKEY. If window is null, then
    * the current focusedWindow will be used by default. This has the result
@@ -260,14 +253,8 @@ interface nsIFocusManager : nsISupports
   /** Focus is changing due to a long press operation by touch or mouse. */
   const unsigned long FLAG_BYLONGPRESS = 1 << 19;
 
-  /**
-   * Focus is changing because an accessibility client, such as a screen
-   * reader, asked for it.
-   */
-  const unsigned long FLAG_BYACCESSIBILITY = 1 << 20;
-
   /** Mask with all the focus methods. */
-  const unsigned long METHOD_MASK = FLAG_BYMOUSE | FLAG_BYKEY | FLAG_BYMOVEFOCUS | FLAG_BYTOUCH | FLAG_BYJS | FLAG_BYLONGPRESS | FLAG_BYACCESSIBILITY;
+  const unsigned long METHOD_MASK = FLAG_BYMOUSE | FLAG_BYKEY | FLAG_BYMOVEFOCUS | FLAG_BYTOUCH | FLAG_BYJS | FLAG_BYLONGPRESS;
 
   /** Mask with all the focus methods, plus the SHOW / NOSHOWRING flags. */
   const unsigned long METHODANDRING_MASK = METHOD_MASK | FLAG_SHOWRING | FLAG_NOSHOWRING;

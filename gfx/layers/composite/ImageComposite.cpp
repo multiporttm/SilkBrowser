@@ -270,7 +270,7 @@ bool ImageComposite::UpdateCompositedFrame(
 
 void ImageComposite::OnFinishRendering(int aImageIndex,
                                        const TimedImage* aImage,
-                                       GeckoChildID aChildID,
+                                       base::ProcessId aProcessId,
                                        const CompositableHandle& aHandle) {
   if (mLastFrameUpdateComposition != GetCompositionOpportunityId()) {
     // The frame did not change in this composition.
@@ -279,7 +279,7 @@ void ImageComposite::OnFinishRendering(int aImageIndex,
 
   if (aHandle) {
     ImageCompositeNotificationInfo info;
-    info.mImageBridgeChildID = aChildID;
+    info.mImageBridgeProcessId = aProcessId;
     info.mNotification = ImageCompositeNotification(
         aHandle, aImage->mTimeStamp, GetCompositionTime(), mLastFrameID,
         mLastProducerID);

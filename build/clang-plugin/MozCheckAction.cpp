@@ -18,4 +18,4 @@ bool MozCheckAction::ParseArgs(const CompilerInstance &CI,
   return true;
 }
 
-StringMap<bool> InThirdPartyPathCache;
+DenseMap<StringRef, bool> InThirdPartyPathCache;

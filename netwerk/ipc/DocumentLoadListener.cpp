@@ -220,10 +220,6 @@ static auto CreateDocumentLoadInfo(CanonicalBrowsingContext* aBrowsingContext,
       aLoadState->GetTextDirectiveUserActivation() ||
       aLoadState->HasLoadFlags(nsIWebNavigation::LOAD_FLAGS_FROM_EXTERNAL));
   loadInfo->SetIsMetaRefresh(aLoadState->IsMetaRefresh());
-  int32_t reloadEncodingSource;
-  const Encoding* reloadEncoding =
-      aLoadState->GetReloadEncodingAndSource(&reloadEncodingSource);
-  loadInfo->SetReloadEncodingAndSource(reloadEncoding, reloadEncodingSource);
 
   return loadInfo.forget();
 }
@@ -662,8 +658,6 @@ void DocumentLoadListener::ActivateFromPrefetch(
 
   nsCOMPtr<nsILoadInfo> loadInfo = mChannel->LoadInfo();
   loadInfo->SetActivatedFromNavigationalPrefetch(true);
-  loadInfo->SetNavigationalPrefetchHadNetworkTransfer(
-      aRec->FinalResponseHadNetworkTransfer());
 
   // Serve the record's own response rather than whatever entry a cache lookup
   // of the navigation URL would find.
@@ -722,53 +716,24 @@ void DocumentLoadListener::AsyncOpenAfterPrefetchWait(
       });
 }
 
-/* static */
-bool DocumentLoadListener::IsRecursiveFrameLoad(nsIURI* aURI,
-                                                WindowGlobalParent* aEmbedder) {
+bool CheckRecursiveLoad(CanonicalBrowsingContext* aLoadingContext,
+                        nsDocShellLoadState* aLoadState, bool aIsDocumentLoad) {
+  if (!aLoadState->ShouldCheckForRecursion()) {
+    return true;
+  }
+
   // Bug 136580: Check for recursive frame loading excluding about:srcdoc URIs.
   // srcdoc URIs require their contents to be specified inline, so it isn't
   // possible for undesirable recursion to occur without the aid of a
   // non-srcdoc URI,  which this method will block normally.
   // Besides, URI is not enough to guarantee uniqueness of srcdoc documents.
   nsAutoCString buffer;
-  if (aURI->SchemeIs("about")) {
-    nsresult rv = aURI->GetPathQueryRef(buffer);
+  if (aLoadState->URI()->SchemeIs("about")) {
+    nsresult rv = aLoadState->URI()->GetPathQueryRef(buffer);
     if (NS_SUCCEEDED(rv) && buffer.EqualsLiteral("srcdoc")) {
       // Duplicates allowed up to depth limits
-      return false;
+      return true;
     }
-  }
-
-  int matchCount = 0;
-  CanonicalBrowsingContext* ancestorBC;
-  for (WindowGlobalParent* ancestorWGP = aEmbedder; ancestorWGP;
-       ancestorWGP = ancestorBC->GetParentWindowContext()) {
-    ancestorBC = ancestorWGP->BrowsingContext();
-    MOZ_ASSERT(ancestorBC);
-    if (nsCOMPtr<nsIURI> parentURI = ancestorWGP->GetDocumentURI()) {
-      bool equal;
-      nsresult rv = aURI->EqualsExceptRef(parentURI, &equal);
-      NS_ENSURE_SUCCESS(rv, true);
-
-      if (equal) {
-        matchCount++;
-        if (matchCount >= kMaxSameURLContentFrames) {
-          NS_WARNING(
-              "Too many nested content frames/objects have the same url "
-              "(recursion?) "
-              "so giving up");
-          return true;
-        }
-      }
-    }
-  }
-  return false;
-}
-
-bool CheckRecursiveLoad(CanonicalBrowsingContext* aLoadingContext,
-                        nsDocShellLoadState* aLoadState, bool aIsDocumentLoad) {
-  if (!aLoadState->ShouldCheckForRecursion()) {
-    return true;
   }
 
   RefPtr<WindowGlobalParent> parent;
@@ -778,7 +743,30 @@ bool CheckRecursiveLoad(CanonicalBrowsingContext* aLoadingContext,
     parent = aLoadingContext->GetParentWindowContext();
   }
 
-  return !DocumentLoadListener::IsRecursiveFrameLoad(aLoadState->URI(), parent);
+  int matchCount = 0;
+  CanonicalBrowsingContext* ancestorBC;
+  for (WindowGlobalParent* ancestorWGP = parent; ancestorWGP;
+       ancestorWGP = ancestorBC->GetParentWindowContext()) {
+    ancestorBC = ancestorWGP->BrowsingContext();
+    MOZ_ASSERT(ancestorBC);
+    if (nsCOMPtr<nsIURI> parentURI = ancestorWGP->GetDocumentURI()) {
+      bool equal;
+      nsresult rv = aLoadState->URI()->EqualsExceptRef(parentURI, &equal);
+      NS_ENSURE_SUCCESS(rv, false);
+
+      if (equal) {
+        matchCount++;
+        if (matchCount >= kMaxSameURLContentFrames) {
+          NS_WARNING(
+              "Too many nested content frames/objects have the same url "
+              "(recursion?) "
+              "so giving up");
+          return false;
+        }
+      }
+    }
+  }
+  return true;
 }
 
 // Check that the load state, potentially received from a child process, appears
@@ -917,16 +905,6 @@ static Maybe<uint32_t> SelectContainerForNavigation(
   return Some(targetContainer);
 }
 
-// A load switched into another container must not reveal where it came from,
-// as when a link is opened in a new container tab from the context menu.
-static already_AddRefed<nsIReferrerInfo> CloneReferrerInfoWithoutSending(
-    nsIReferrerInfo* aReferrerInfo) {
-  nsCOMPtr<nsIURI> originalReferrer = aReferrerInfo->GetOriginalReferrer();
-  nsCOMPtr<nsIReferrerInfo> referrerInfo = new ReferrerInfo(
-      originalReferrer, aReferrerInfo->ReferrerPolicy(), false);
-  return referrerInfo.forget();
-}
-
 auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,
                                 LoadInfo* aLoadInfo, nsLoadFlags aLoadFlags,
                                 uint32_t aCacheKey,
@@ -1057,12 +1035,6 @@ auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,
     if (targetUserContextId && *targetUserContextId != attrs.mUserContextId) {
       attrs.mUserContextId = *targetUserContextId;
       mSwitchedContainer = true;
-
-      if (nsIReferrerInfo* referrerInfo = aLoadState->GetReferrerInfo()) {
-        nsCOMPtr<nsIReferrerInfo> newReferrerInfo =
-            CloneReferrerInfoWithoutSending(referrerInfo);
-        aLoadState->SetReferrerInfo(newReferrerInfo);
-      }
     }
   }
 
@@ -1370,8 +1342,8 @@ auto DocumentLoadListener::OpenDocument(
     nsDocShellLoadState* aLoadState, nsLoadFlags aLoadFlags, uint32_t aCacheKey,
     const Maybe<uint64_t>& aChannelId, const TimeStamp& aAsyncOpenTime,
     nsDOMNavigationTiming* aTiming, Maybe<dom::ClientInfo>&& aInfo,
-    bool aUriModified, dom::ContentParent* aContentParent, nsresult* aRv)
-    -> RefPtr<OpenPromise> {
+    bool aUriModified, Maybe<bool> aIsEmbeddingBlockedError,
+    dom::ContentParent* aContentParent, nsresult* aRv) -> RefPtr<OpenPromise> {
   LOG(("DocumentLoadListener [%p] OpenDocument [uri=%s]", this,
        aLoadState->URI()->GetSpecOrDefault().get()));
 
@@ -1389,8 +1361,8 @@ auto DocumentLoadListener::OpenDocument(
     constexpr nsLoadFlags allowedDifferentLoadFlags =
         nsLoadGroup::kInheritedLoadFlags |
         nsLoadGroup::LOAD_DOCUMENT_NEEDS_COOKIE;
-    const nsLoadFlags parentLoadFlags =
-        aLoadState->CalculateChannelLoadFlags(browsingContext, aUriModified);
+    const nsLoadFlags parentLoadFlags = aLoadState->CalculateChannelLoadFlags(
+        browsingContext, aUriModified, std::move(aIsEmbeddingBlockedError));
     const nsLoadFlags differing = parentLoadFlags ^ aLoadFlags;
     if (differing & ~allowedDifferentLoadFlags) {
 #ifdef MOZ_DIAGNOSTIC_ASSERT_ENABLED
@@ -1503,12 +1475,17 @@ auto DocumentLoadListener::OpenInParent(nsDocShellLoadState* aLoadState,
       CreateDocumentLoadInfo(browsingContext, aLoadState);
 
   nsLoadFlags loadFlags = loadState->CalculateChannelLoadFlags(
-      browsingContext, loadingInfo && loadingInfo->mInfo.GetURIWasModified());
+      browsingContext, loadingInfo && loadingInfo->mInfo.GetURIWasModified(),
+      Nothing());
 
   nsresult rv;
   return Open(loadState, loadInfo, loadFlags, cacheKey, Nothing(),
               TimeStamp::Now(), timing, std::move(initialClientInfo), false,
               browsingContext->GetContentParent(), &rv);
+}
+
+base::ProcessId DocumentLoadListener::OtherPid() const {
+  return mContentParent ? mContentParent->OtherPid() : base::ProcessId{0};
 }
 
 void DocumentLoadListener::FireStateChange(uint32_t aStateFlags,
@@ -2196,7 +2173,7 @@ static bool ContextCanProcessSwitch(CanonicalBrowsingContext* aBrowsingContext,
 
 static RefPtr<dom::BrowsingContextCallbackReceivedPromise> SwitchToNewTab(
     CanonicalBrowsingContext* aLoadingBrowsingContext, int32_t aWhere,
-    const OriginAttributes& aOriginAttributes, nsIURI* aURI) {
+    const OriginAttributes& aOriginAttributes) {
   MOZ_ASSERT(aWhere == nsIBrowserDOMWindow::OPEN_NEWTAB ||
                  aWhere == nsIBrowserDOMWindow::OPEN_NEWTAB_BACKGROUND ||
                  aWhere == nsIBrowserDOMWindow::OPEN_NEWTAB_FOREGROUND ||
@@ -2234,7 +2211,6 @@ static RefPtr<dom::BrowsingContextCallbackReceivedPromise> SwitchToNewTab(
   openInfo->mForceNoOpener = true;
   openInfo->mIsRemote = true;
   openInfo->mPrincipalToInheritForAboutBlank = triggeringPrincipal;
-  openInfo->mCreationURI = aURI;
 
   // Do the actual work to open a new tab or window async.
   nsresult rv = NS_DispatchToMainThread(NS_NewRunnableFunction(
@@ -2403,9 +2379,7 @@ bool DocumentLoadListener::MaybeTriggerProcessSwitch(
     // the load ended up in.
     OriginAttributes newTabAttrs = browsingContext->OriginAttributesRef();
     newTabAttrs.mUserContextId = loadInfo->GetOriginAttributes().mUserContextId;
-    nsCOMPtr<nsIURI> uri;
-    MOZ_ALWAYS_SUCCEEDS(NS_GetFinalChannelURI(mChannel, getter_AddRefs(uri)));
-    SwitchToNewTab(browsingContext, where, newTabAttrs, uri)
+    SwitchToNewTab(browsingContext, where, newTabAttrs)
         ->Then(
             GetMainThreadSerialEventTarget(), __func__,
             [self = RefPtr{this}, options, startedIn = browsingContext,
@@ -2423,13 +2397,6 @@ bool DocumentLoadListener::MaybeTriggerProcessSwitch(
                   MOZ_LOG(gProcessIsolationLog, LogLevel::Verbose,
                           ("Process Switch: Redirected load to new tab"));
                   if (switchedContainer) {
-                    if (self->mLoadingSessionHistoryInfo) {
-                      self->mLoadingSessionHistoryInfo =
-                          aBrowsingContext->Canonical()
-                              ->RetargetLoadingSessionHistoryEntry(
-                                  startedIn, *self->mLoadingSessionHistoryInfo,
-                                  self->mChannel);
-                    }
                     BounceTrackingState::OnLoadRetargeted(
                         startedIn, aBrowsingContext->Canonical(),
                         self->mLoadIdentifier);
@@ -2745,8 +2712,11 @@ void DocumentLoadListener::TriggerRedirectToRealChannel(
 
   nsTArray<ParentEndpoint> parentEndpoints(aStreamFilterRequests.Length());
   if (!aStreamFilterRequests.IsEmpty()) {
+    base::ProcessId pid =
+        contentParent ? contentParent->OtherPid() : base::ProcessId{0};
+
     for (StreamFilterRequest& request : aStreamFilterRequests) {
-      if (!contentParent) {
+      if (!pid) {
         request.mPromise->Reject(false, __func__);
         request.mPromise = nullptr;
         continue;
@@ -3615,23 +3585,28 @@ DocumentLoadListener::AsyncOnChannelRedirect(
   mChannel->GetOriginalURI(getter_AddRefs(uri));
   loadInfoFromChannel->SetChannelCreationOriginalURI(uri);
 
-  // The container of the new channel has already been selected by
-  // SelectContainerForRedirect.
   if (CanonicalBrowsingContext* bc = GetDocumentBrowsingContext()) {
-    mSwitchedContainer =
-        loadInfoFromChannel->GetOriginAttributes().mUserContextId !=
-        bc->OriginAttributesRef().mUserContextId;
-  }
+    MOZ_ASSERT(mSwitchedContainer ||
+                   loadInfoFromChannel->GetOriginAttributes().mUserContextId ==
+                       bc->OriginAttributesRef().mUserContextId,
+               "The browsing context and the channel should be in the same "
+               "container, unless the load switched container.");
 
-  if (mSwitchedContainer) {
-    if (nsCOMPtr<nsIHttpChannel> newHttpChannel =
-            do_QueryInterface(aNewChannel)) {
-      if (nsCOMPtr<nsIReferrerInfo> referrerInfo =
-              newHttpChannel->GetReferrerInfo()) {
-        nsCOMPtr<nsIReferrerInfo> newReferrerInfo =
-            CloneReferrerInfoWithoutSending(referrerInfo);
-        (void)newHttpChannel->SetReferrerInfo(newReferrerInfo);
+    // Re-evaluate the container on a non-internal redirect, before anything
+    // below derives a principal or reads permissions off the channel. The
+    // baseline is the container the load already runs in, so a hop bound to
+    // none keeps it.
+    if (!(aFlags & nsIChannelEventSink::REDIRECT_INTERNAL) &&
+        !(mLoadingSessionHistoryInfo &&
+          mLoadingSessionHistoryInfo->mLoadIsFromSessionHistory)) {
+      OriginAttributes attrs = loadInfoFromChannel->GetOriginAttributes();
+      if (Maybe<uint32_t> targetUserContextId =
+              SelectContainerForNavigation(uri, bc, attrs.mUserContextId)) {
+        attrs.mUserContextId = *targetUserContextId;
+        loadInfoFromChannel->SetOriginAttributes(attrs);
       }
+      mSwitchedContainer =
+          attrs.mUserContextId != bc->OriginAttributesRef().mUserContextId;
     }
   }
 
@@ -3736,51 +3711,6 @@ DocumentLoadListener::AsyncOnChannelRedirect(
     aCallback->OnRedirectVerifyCallback(NS_OK);
   }
   return NS_OK;
-}
-
-/* static */
-already_AddRefed<DocumentLoadListener> DocumentLoadListener::GetForChannel(
-    nsIChannel* aChannel) {
-  MOZ_ASSERT(XRE_IsParentProcess());
-
-  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
-  RefPtr<CanonicalBrowsingContext> browsingContext =
-      CanonicalBrowsingContext::Get(loadInfo->GetBrowsingContextID());
-  if (!browsingContext) {
-    return nullptr;
-  }
-
-  RefPtr<DocumentLoadListener> load = browsingContext->GetCurrentLoad();
-  if (!load || !load->mChannel) {
-    return nullptr;
-  }
-
-  nsCOMPtr<nsIChannel> loadChannel = load->mChannel;
-  if (nsCOMPtr<nsIViewSourceChannel> vsc = do_QueryInterface(loadChannel)) {
-    loadChannel = vsc->GetInnerChannel();
-  }
-
-  if (!SameCOMIdentity(loadChannel, aChannel)) {
-    return nullptr;
-  }
-
-  return load.forget();
-}
-
-void DocumentLoadListener::SelectContainerForRedirect(
-    nsIURI* aNewURI, uint32_t aRedirectFlags, OriginAttributes& aAttrs) {
-  if ((aRedirectFlags & nsIChannelEventSink::REDIRECT_INTERNAL) ||
-      (mLoadingSessionHistoryInfo &&
-       mLoadingSessionHistoryInfo->mLoadIsFromSessionHistory)) {
-    return;
-  }
-
-  // The baseline is the container the load already runs in, so a hop bound to
-  // none keeps it.
-  if (Maybe<uint32_t> targetUserContextId = SelectContainerForNavigation(
-          aNewURI, GetDocumentBrowsingContext(), aAttrs.mUserContextId)) {
-    aAttrs.mUserContextId = *targetUserContextId;
-  }
 }
 
 nsIURI* DocumentLoadListener::GetChannelCreationURI() const {

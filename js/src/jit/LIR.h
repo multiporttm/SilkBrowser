@@ -11,7 +11,6 @@
 #include "mozilla/Array.h"
 #include "mozilla/Attributes.h"
 #include "mozilla/Casting.h"
-#include "mozilla/HashFunctions.h"
 
 #include "jit/Bailouts.h"
 #include "jit/FixedList.h"
@@ -951,7 +950,10 @@ class LNode {
   static constexpr LNode::Opcode classOpcode = LNode::Opcode::opcode;
 };
 
-const char* LIRCodeName(LNode::Opcode op);
+extern const char* const LIROpNames[];
+inline const char* LIRCodeName(LNode::Opcode op) {
+  return LIROpNames[static_cast<size_t>(op)];
+}
 
 class LInstruction : public LNode,
                      public TempObject,
@@ -1720,11 +1722,6 @@ class LSafepoint : public TempObject {
   // Used by CodeGeneratorShared::markSafepointAt to detect the "many-to-one"
   // case (a single LSafepoint recorded at more than one offset) in O(1).
   bool recordedInSafepointIndices_ = false;
-
-  // Whether an OsiPoint follows the instruction. Without one the safepoint
-  // only records live registers and must not be used for a call that can GC or
-  // invalidate.
-  bool hasOsiPoint_ = false;
 #endif
 
   // Wasm only: what is the value of masm.framePushed() that corresponds to
@@ -1783,8 +1780,6 @@ class LSafepoint : public TempObject {
   }
   // A safepoint can be recorded at more than one index.
   void setRecordedInSafepointIndices() { recordedInSafepointIndices_ = true; }
-  bool hasOsiPoint() const { return hasOsiPoint_; }
-  void setHasOsiPoint() { hasOsiPoint_ = true; }
 #endif
 #ifdef CHECK_OSIPOINT_REGISTERS
   void addClobberedRegister(AnyRegister reg) {
@@ -2192,9 +2187,7 @@ bool LDefinition::isSafepointGCType(LNode* ins) const {
 class LIRGraph {
   struct ValueHasher {
     using Lookup = Value;
-    static HashNumber hash(const Value& v) {
-      return mozilla::HashGeneric(v.asRawBits());
-    }
+    static HashNumber hash(const Value& v) { return HashNumber(v.asRawBits()); }
     static bool match(const Value& lhs, const Value& rhs) { return lhs == rhs; }
   };
 
@@ -2214,8 +2207,6 @@ class LIRGraph {
   uint32_t numSafepoints_ = 0;
   // Number of non-call instructions with a safepoint.
   uint32_t numNonCallSafepoints_ = 0;
-  // Number of safepoints without an OsiPoint.
-  uint32_t numSafepointsWithoutOsiPoint_ = 0;
 
   // Number of call-instructions in this LIR graph.
   uint32_t numCallInstructions_ = 0;
@@ -2280,13 +2271,8 @@ class LIRGraph {
     }
   }
 
-  void noteSafepointWithoutOsiPoint() { numSafepointsWithoutOsiPoint_++; }
-
   size_t numNonCallSafepoints() const { return numNonCallSafepoints_; }
   size_t numSafepoints() const { return numSafepoints_; }
-  size_t numOsiPoints() const {
-    return numSafepoints_ - numSafepointsWithoutOsiPoint_;
-  }
 
 #ifdef JS_JITSPEW
   void dump(GenericPrinter& out);
@@ -2335,6 +2321,8 @@ AnyRegister LAllocation::toAnyRegister() const {
 #elif defined(JS_CODEGEN_MIPS64)
 #  include "jit/mips-shared/LIR-mips-shared.h"
 #  include "jit/mips64/LIR-mips64.h"
+#elif defined(JS_CODEGEN_WASM32)
+#  include "jit/wasm32/LIR-wasm32.h"
 #elif defined(JS_CODEGEN_NONE)
 #  include "jit/none/LIR-none.h"
 #else

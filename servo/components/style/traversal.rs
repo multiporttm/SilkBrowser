@@ -5,7 +5,7 @@
 //! Traversing the DOM tree; the bloom filter.
 
 use crate::context::{ElementCascadeInputs, SharedStyleContext, StyleContext};
-use crate::data::{ElementData, ElementDataFlags, ElementDataWrapper, ElementStyles, RestyleKind};
+use crate::data::{ElementData, ElementDataFlags, ElementStyles, RestyleKind};
 use crate::dom::{OpaqueNode, TElement, TNode};
 use crate::invalidation::element::restyle_hints::RestyleHint;
 use crate::matching::MatchMethods;
@@ -145,9 +145,7 @@ pub trait DomTraversal<E: TElement>: Sync {
                 &mut SelectorCaches::default(),
             );
 
-            if invalidation_result.has_invalidated_siblings_or_sibling_descendants() {
-                // We need to traverse from the common ancestor of all our siblings. Due to slots,
-                // this is basically the shadow host, if we're a shadow host child.
+            if invalidation_result.has_invalidated_siblings() {
                 let actual_root = root.as_node().parent_element_or_host().expect(
                     "How in the world can you invalidate \
                          siblings without a parent?",
@@ -388,7 +386,7 @@ pub fn recalc_style_at<E, D, F>(
                 element
             );
             unsafe {
-                clear_descendant_data(element, &mut context.thread_local.detached_element_data);
+                clear_descendant_data(element);
             }
         }
 
@@ -756,13 +754,6 @@ fn note_children<E, D, F>(
     trace!("note_children: {:?}", element);
     let flags = context.shared.traversal_flags;
 
-    if element.may_have_slotted_snapshots() {
-        unsafe { element.unset_may_have_slotted_snapshots() };
-        if !is_initial_style && element.shadow_root().is_some() {
-            invalidate_shadow_host_children(context, element);
-        }
-    }
-
     // Loop over all the traversal children.
     for child_node in element.traversal_children() {
         let Some(child) = child_node.as_element() else {
@@ -816,37 +807,11 @@ fn note_children<E, D, F>(
     }
 }
 
-/// Process the snapshots of the light tree children of a shadow host before traversing its flat
-/// tree children. Due to slot reordering, a child's sibling invalidations can reach flat tree
-/// subtrees that we'd have otherwise already skipped.
-fn invalidate_shadow_host_children<E>(context: &mut StyleContext<E>, host: E)
-where
-    E: TElement,
-{
-    for child in host.as_node().dom_children() {
-        let Some(child) = child.as_element() else {
-            continue;
-        };
-        let Some(mut child_data) = child.mutate_data() else {
-            continue;
-        };
-        child_data.invalidate_style_if_needed(
-            child,
-            context.shared,
-            Some(&context.thread_local.stack_limit_checker),
-            &mut context.thread_local.selector_caches,
-        );
-    }
-}
-
 /// Clear style data for all the subtree under `root` (but not for root itself).
-///
-/// The detached data may be moved into `detached` rather than dropped, see
-/// `TElement::clear_data_into`.
 ///
 /// We use a list to avoid unbounded recursion, which we need to avoid in the
 /// parallel traversal because the rayon stacks are small.
-pub unsafe fn clear_descendant_data<E>(root: E, detached: &mut Vec<Box<ElementDataWrapper>>)
+pub unsafe fn clear_descendant_data<E>(root: E)
 where
     E: TElement,
 {
@@ -862,7 +827,7 @@ where
                 // data.
                 if kid.has_data() {
                     unsafe {
-                        kid.clear_data_into(detached);
+                        kid.clear_data();
                     }
                     parents.push(kid);
                 }
@@ -870,7 +835,7 @@ where
         }
     }
 
-    // Make sure not to clear NeedsFrame on the root.
+    // Make sure not to clear NODE_NEEDS_FRAME on the root.
     unsafe {
         root.clear_descendant_bits();
     }

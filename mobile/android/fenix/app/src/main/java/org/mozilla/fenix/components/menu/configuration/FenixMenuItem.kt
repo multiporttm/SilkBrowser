@@ -11,120 +11,114 @@ sealed interface FenixExpandableMenuItem {
     val subMenuItems: List<FenixMenuItem>
 }
 
-/**
- * All items that can be shown in the menu.
- *
- * @property id Unique identifier of this item. Persisted when the user customizes the menu, so it must never change
- *   once shipped.
- * @property isTopLevelOnly Whether this item can only be directly in its section, never inside another item.
- */
-sealed class FenixMenuItem(val id: String, val isTopLevelOnly: Boolean = false) {
+/** All items that can be shown in the menu. */
+sealed interface FenixMenuItem {
     /** A banner allowing to set this application as the default browser. */
-    data object DefaultBrowserBanner : FenixMenuItem("default_browser_banner")
-
-    /** A banner promoting the menu customization feature. */
-    data object CustomizeMenuBanner : FenixMenuItem("customize_menu_banner")
+    data object DefaultBrowserBanner : FenixMenuItem
 
     /** A menu item allowing to customize the reader view. */
-    data object CustomizeReaderView : FenixMenuItem("customize_reader_view")
+    data object CustomizeReaderView : FenixMenuItem
 
     /** A menu item allowing to view the current VPN status or change its configuration. */
-    data object IPProtection : FenixMenuItem("ip_protection")
+    data object IPProtection : FenixMenuItem
 
     /** A menu item allowing to bookmark the current page, or to edit the bookmark it already has. */
-    data object Bookmark : FenixMenuItem("bookmark")
+    data object Bookmark : FenixMenuItem
 
     /** A menu item expanding to the user's extensions, or to a list of recommended ones. */
-    data object Extensions : FenixMenuItem("extensions", isTopLevelOnly = true)
+    data object Extensions : FenixMenuItem
 
     /** A menu item allowing to start the find in page feature. */
-    data object FindInPage : FenixMenuItem("find_in_page")
+    data object FindInPage : FenixMenuItem
 
     /** A menu item allowing to switch the current page between the desktop and the mobile version. */
-    data object DesktopSite : FenixMenuItem("desktop_site")
+    data object DesktopSite : FenixMenuItem
 
     /**
      * A menu item expanding to show more general menu items related to the current webpage. *
      *
      * @property subMenuItems The other menu items to show when this is expanded.
      */
-    data class More(override val subMenuItems: List<FenixMenuItem>) : FenixMenuItem("more"), FenixExpandableMenuItem
+    data class More(override val subMenuItems: List<FenixMenuItem>) : FenixMenuItem, FenixExpandableMenuItem
 
     /** A menu item allowing to translate the current page. */
-    data object Translate : FenixMenuItem("translate")
+    data object Translate : FenixMenuItem
 
     /** A menu item allowing to summarize the current page. */
-    data object SummarizePage : FenixMenuItem("summarize_page")
+    data object SummarizePage : FenixMenuItem
 
     /** A menu item allowing to move the current private tab to a non-private tab. */
-    data object MoveToNormalTabs : FenixMenuItem("move_to_normal_tabs")
+    data object MoveToNormalTabs : FenixMenuItem
 
     /** A menu item allowing to report the current page as broken. */
-    data object ReportBrokenSite : FenixMenuItem("report_broken_site")
+    data object ReportBrokenSite : FenixMenuItem
 
     /** A menu item allowing to add or remove the current webpage from home shortcuts. */
-    data object Shortcut : FenixMenuItem("shortcut")
+    data object Shortcut : FenixMenuItem
 
     /** A menu item allowing to add the current webpage as a shortcut on the device's home screen. */
-    data object AddToHomeScreen : FenixMenuItem("add_to_home_screen")
+    data object AddToHomeScreen : FenixMenuItem
+
+    /** A menu item allowing to add the current webpage to a collection. */
+    data object SaveToCollection : FenixMenuItem
 
     /** A menu item allowing to open the current webpage in the app that handles it. */
-    data object OpenInApp : FenixMenuItem("open_in_app")
+    data object OpenInApp : FenixMenuItem
 
     /** A menu item allowing to open the current custom tab in the main application. */
-    data object OpenInFirefox : FenixMenuItem("open_in_firefox")
+    data object OpenInFirefox : FenixMenuItem
 
     /** The menu items added by the app that opened the current custom tab. */
-    data object CustomTabAppItems : FenixMenuItem("custom_tab_app_items")
+    data object CustomTabAppItems : FenixMenuItem
 
     /** A menu item allowing to save the current webpage as a PDF. */
-    data object SaveAsPdf : FenixMenuItem("save_as_pdf")
+    data object SaveAsPdf : FenixMenuItem
 
     /** A menu item allowing to print the current webpage. */
-    data object Print : FenixMenuItem("print")
+    data object Print : FenixMenuItem
 
     /** A menu item allowing to sign in or manage the current Mozilla account. */
-    data object MozillaAccount : FenixMenuItem("mozilla_account")
+    data object MozillaAccount : FenixMenuItem
 
     /** A menu item allowing to customize what the homepage shows. */
-    data object CustomizeHomepage : FenixMenuItem("customize_homepage")
+    data object CustomizeHomepage : FenixMenuItem
 
     /** A menu item allowing to open the application settings. */
-    data object Settings : FenixMenuItem("settings")
+    data object Settings : FenixMenuItem
 
     /** A menu item allowing to delete the browsing data of this session and quit the application. */
-    data object Quit : FenixMenuItem("quit")
+    data object Quit : FenixMenuItem
 
     /** A menu item allowing to navigate back. */
-    data object Back : FenixMenuItem("back")
+    data object Back : FenixMenuItem
 
     /** A menu item allowing to open the history screen. */
-    data object History : FenixMenuItem("history")
+    data object History : FenixMenuItem
 
     /** A menu item allowing to open the bookmarks screen. */
-    data object Bookmarks : FenixMenuItem("bookmarks")
+    data object Bookmarks : FenixMenuItem
 
     /** A menu item allowing to open the downloads screen. */
-    data object Downloads : FenixMenuItem("downloads")
+    data object Downloads : FenixMenuItem
 
     /** A menu item allowing to open the passwords screen. */
-    data object Passwords : FenixMenuItem("passwords")
+    data object Passwords : FenixMenuItem
 
     /** A menu item allowing to navigate forward. */
-    data object Forward : FenixMenuItem("forward")
+    data object Forward : FenixMenuItem
 
     /** A menu item allowing to share the current page. */
-    data object Share : FenixMenuItem("share")
+    data object Share : FenixMenuItem
 
     /** A menu item allowing to refresh or stop loading the current page. */
-    data object Refresh : FenixMenuItem("refresh")
+    data object Refresh : FenixMenuItem
 
     /** A menu item allowing to open a new tab in normal mode. */
-    data object NewTab : FenixMenuItem("new_tab")
+    data object NewTab : FenixMenuItem
 
     /** A menu item allowing to open a new tab in private mode. */
-    data object NewPrivateTab : FenixMenuItem("new_private_tab")
+    data object NewPrivateTab : FenixMenuItem
 
     /** A menu item allowing users to add the current tab to a tab group, or move it to another one. */
-    data object TabGroup : FenixMenuItem("tab_group")
+    data object TabGroup : FenixMenuItem
 }

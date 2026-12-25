@@ -159,7 +159,6 @@ struct PeekOffsetStruct;
 
 namespace layers {
 class Layer;
-enum class ScrollDirection : uint8_t;
 class LayerManager;
 }  // namespace layers
 
@@ -948,7 +947,6 @@ class nsIFrame : public nsQueryFrame {
       RefPtr<ComputedStyle> oldComputedStyle = std::move(mComputedStyle);
       mComputedStyle = aStyle;
       DidSetComputedStyle(oldComputedStyle);
-      ComputedStyle::ReleaseWithDeferredDrop(oldComputedStyle.forget());
     }
   }
 
@@ -982,11 +980,22 @@ class nsIFrame : public nsQueryFrame {
  *
  * Callers outside of libxul should use nsIDOMWindow::GetComputedStyle()
  * instead of these accessors.
+ *
+ * Callers can use Style*WithOptionalParam if they're in a function that
+ * accepts an *optional* pointer the style struct.
  */
-#define FRAME_STYLE_ACCESSORS(name_)                              \
-  const nsStyle##name_* Style##name_() const MOZ_NONNULL_RETURN { \
-    NS_ASSERTION(mComputedStyle, "No style found!");              \
-    return mComputedStyle->Style##name_();                        \
+#define FRAME_STYLE_ACCESSORS(name_)                                 \
+  const nsStyle##name_* Style##name_() const MOZ_NONNULL_RETURN {    \
+    NS_ASSERTION(mComputedStyle, "No style found!");                 \
+    return mComputedStyle->Style##name_();                           \
+  }                                                                  \
+  const nsStyle##name_* Style##name_##WithOptionalParam(             \
+      const nsStyle##name_* aStyleStruct) const MOZ_NONNULL_RETURN { \
+    if (aStyleStruct) {                                              \
+      MOZ_ASSERT(aStyleStruct == Style##name_());                    \
+      return aStyleStruct;                                           \
+    }                                                                \
+    return Style##name_();                                           \
   }
   FOR_EACH_STYLE_STRUCT(FRAME_STYLE_ACCESSORS, FRAME_STYLE_ACCESSORS)
 #undef FRAME_STYLE_ACCESSORS
@@ -1340,25 +1349,24 @@ class nsIFrame : public nsQueryFrame {
    *
    * Note that if this frame is sticky positioned, the sticky offset is
    * preserved. It is part of the frame's used position, which is what
-   * offsetTop/offsetLeft report. Use
-   * GetPositionIgnoringScrollingAndScrollAffecting() to ignore it as well.
+   * offsetTop/offsetLeft report. Use GetPositionIgnoringScrollingAndSticky() to
+   * ignore it as well.
    *
    * [1] https://drafts.csswg.org/css-overflow-3/#initial-scroll-position
    */
   nsPoint GetPositionIgnoringScrolling() const;
 
   /**
-   * Just like GetPositionIgnoringScrolling(), but in addition, ignore any other
-   * scroll-related position change through mechanisms as sticky positioning.
+   * Just like GetPositionIgnoringScrolling(). In addition, if this frame is
+   * sticky positioned, return the position as if its scroll container were at
+   * its initial scroll position. That is, the returned position doesn't change
+   * as its scroll container scrolls.
    *
    * Anchor positioning needs this to resolve anchor() against a
    * scroll-invariant anchor position, and to compensate by how far the anchor
    * has actually moved.
-   *
-   * TODO(dshin, bug 2101131): Ideally, this should replace
-   * `GetPositionIgnoringScrolling`.
    */
-  nsPoint GetPositionIgnoringScrollingAndScrollAffecting() const;
+  nsPoint GetPositionIgnoringScrollingAndSticky() const;
 
 #define NS_DECLARE_FRAME_PROPERTY_WITH_DTOR(prop, type, dtor)              \
   static const mozilla::FramePropertyDescriptor<type>* prop() {            \
@@ -1508,7 +1516,8 @@ class nsIFrame : public nsQueryFrame {
   bool ShouldBreakAfter(const BreakType aBreakType) const;
 
  private:
-  bool ShouldBreakBetween(const mozilla::StyleBreakBetween aBreakBetween,
+  bool ShouldBreakBetween(const nsStyleDisplay* aDisplay,
+                          const mozilla::StyleBreakBetween aBreakBetween,
                           const BreakType aBreakType) const;
 
   mozilla::LogicalSize SizeReducedBy(mozilla::WritingMode aWritingMode,
@@ -1594,23 +1603,6 @@ class nsIFrame : public nsQueryFrame {
 
   mozilla::intl::BidiEmbeddingLevel GetEmbeddingLevel() const {
     return GetBidiData().embeddingLevel;
-  }
-
-  // This frame (or its descendant) may be an anchor. This is set when the
-  // frame becomes an anchor of a positioned frame, implicit or explicit, or an
-  // ancestor of one. Note that this flag is persistent, meaning that it will
-  // remain set even if the frame stops being an anchor to any positioned frame.
-  // Note(dshin): `nsFrameState` would be a nicer place, if we free a bit at
-  // one point.
-  NS_DECLARE_FRAME_PROPERTY_SMALL_VALUE(
-      MaybeAnchorPosAnchorOrAncestorOfProperty, bool)
-
-  bool MaybeAnchorPosAnchorOrAncestorOf() const {
-    return HasProperty(MaybeAnchorPosAnchorOrAncestorOfProperty());
-  }
-
-  void SetMaybeAnchorPosAnchorOrAncestorOf() {
-    SetProperty(MaybeAnchorPosAnchorOrAncestorOfProperty(), true);
   }
 
   /**
@@ -2009,20 +2001,23 @@ class nsIFrame : public nsQueryFrame {
   virtual nscolor GetCaretColorAt(int32_t aOffset);
 
   bool IsThemed(nsITheme::Transparency* aTransparencyState = nullptr) const {
-    const nsStyleDisplay* disp = StyleDisplay();
-    if (!disp->HasNativeAppearance()) {
+    return IsThemed(StyleDisplay(), aTransparencyState);
+  }
+  bool IsThemed(const nsStyleDisplay* aDisp,
+                nsITheme::Transparency* aTransparencyState = nullptr) const {
+    if (!aDisp->HasNativeAppearance()) {
       return false;
     }
     nsIFrame* mutable_this = const_cast<nsIFrame*>(this);
     nsPresContext* pc = PresContext();
     nsITheme* theme = pc->Theme();
     if (!theme->ThemeSupportsWidget(pc, mutable_this,
-                                    disp->EffectiveAppearance())) {
+                                    aDisp->EffectiveAppearance())) {
       return false;
     }
     if (aTransparencyState) {
       *aTransparencyState = theme->GetWidgetTransparency(
-          mutable_this, disp->EffectiveAppearance());
+          mutable_this, aDisp->EffectiveAppearance());
     }
     return true;
   }
@@ -2112,25 +2107,37 @@ class nsIFrame : public nsQueryFrame {
    * Returns true if the frame is translucent or the frame has opacity
    * animations for the purposes of creating a stacking context.
    *
-   * @param aEffectSet: This function may need to look up EffectSet property.
-   *   If a caller already have one, pass it in can save property look up
-   *   time; otherwise, just leave it as nullptr.
-   */
-  bool HasOpacity(mozilla::EffectSet* aEffectSet = nullptr) const {
-    return HasOpacityInternal(1.0f, aEffectSet);
-  }
-  /**
-   * Returns true if the frame is translucent for display purposes.
+   * @param aStyleDisplay:  This function needs style display struct.
+   *
+   * @param aStyleEffects:  This function needs style effects struct.
    *
    * @param aEffectSet: This function may need to look up EffectSet property.
    *   If a caller already have one, pass it in can save property look up
    *   time; otherwise, just leave it as nullptr.
    */
-  bool HasVisualOpacity(mozilla::EffectSet* aEffectSet = nullptr) const {
+  bool HasOpacity(const nsStyleDisplay* aStyleDisplay,
+                  const nsStyleEffects* aStyleEffects,
+                  mozilla::EffectSet* aEffectSet = nullptr) const {
+    return HasOpacityInternal(1.0f, aStyleDisplay, aStyleEffects, aEffectSet);
+  }
+  /**
+   * Returns true if the frame is translucent for display purposes.
+   *
+   * @param aStyleDisplay:  This function needs style display struct.
+   *
+   * @param aStyleEffects:  This function needs style effects struct.
+   *
+   * @param aEffectSet: This function may need to look up EffectSet property.
+   *   If a caller already have one, pass it in can save property look up
+   *   time; otherwise, just leave it as nullptr.
+   */
+  bool HasVisualOpacity(const nsStyleDisplay* aStyleDisplay,
+                        const nsStyleEffects* aStyleEffects,
+                        mozilla::EffectSet* aEffectSet = nullptr) const {
     // Treat an opacity value of 0.99 and above as opaque.  This is an
     // optimization aimed at Web content which use opacity:0.99 as a hint for
     // creating a stacking context only.
-    return HasOpacityInternal(0.99f, aEffectSet);
+    return HasOpacityInternal(0.99f, aStyleDisplay, aStyleEffects, aEffectSet);
   }
 
   /**
@@ -2166,13 +2173,25 @@ class nsIFrame : public nsQueryFrame {
    * children. This requires transform-style: preserve-3d, as well as no
    * clipping or svg effects.
    *
+   * @param aStyleDisplay:  If the caller has this->StyleDisplay(), providing
+   *   it here will improve performance.
+   *
+   * @param aStyleEffects:  If the caller has this->StyleEffects(), providing
+   *   it here will improve performance.
+   *
    * @param aEffectSetForOpacity: This function may need to look up the
    *   EffectSet for opacity animations on this frame.
    *   If the caller already has looked up this EffectSet, it may pass it in to
    *   save an extra property lookup.
    */
   bool Extend3DContext(
+      const nsStyleDisplay* aStyleDisplay, const nsStyleEffects* aStyleEffects,
       mozilla::EffectSet* aEffectSetForOpacity = nullptr) const;
+  bool Extend3DContext(
+      mozilla::EffectSet* aEffectSetForOpacity = nullptr) const {
+    return Extend3DContext(StyleDisplay(), StyleEffects(),
+                           aEffectSetForOpacity);
+  }
 
   /**
    * Returns whether this frame has a parent that Extend3DContext() and has
@@ -2189,9 +2208,21 @@ class nsIFrame : public nsQueryFrame {
    */
   bool In3DContextAndBackfaceIsHidden() const;
 
+  bool IsPreserve3DLeaf(const nsStyleDisplay* aStyleDisplay,
+                        mozilla::EffectSet* aEffectSet = nullptr) const {
+    return Combines3DTransformWithAncestors() &&
+           !Extend3DContext(aStyleDisplay, StyleEffects(), aEffectSet);
+  }
+  bool IsPreserve3DLeaf(mozilla::EffectSet* aEffectSet = nullptr) const {
+    return IsPreserve3DLeaf(StyleDisplay(), aEffectSet);
+  }
+
   bool HasPerspective() const;
 
-  bool ChildrenHavePerspective() const;
+  bool ChildrenHavePerspective(const nsStyleDisplay* aStyleDisplay) const;
+  bool ChildrenHavePerspective() const {
+    return ChildrenHavePerspective(StyleDisplay());
+  }
 
   /**
    * Includes the overflow area of all descendants that participate in the
@@ -2860,10 +2891,6 @@ class nsIFrame : public nsQueryFrame {
     }
     nsIFrame* LineContainer() const { return mLineContainer; }
 
-    void AddToCurrentLineSize(nscoord aCoord) {
-      mCurrentLine = NSCoordSaturatingAdd(mCurrentLine, aCoord);
-    }
-
     // The max-content intrinsic inline size for all previous lines.
     nscoord mPrevLines = 0;
 
@@ -3169,15 +3196,19 @@ class nsIFrame : public nsQueryFrame {
 
  public:
   /**
-   * Compute a tight bounding rectangle for the frame, accounting for things
-   * that affect layout.
+   * Compute a tight bounding rectangle for the frame. This is a rectangle
+   * that encloses the pixels that are actually drawn. We're allowed to be
+   * conservative and currently we don't try very hard. The rectangle is
+   * in appunits and relative to the origin of this frame.
    *
-   * This probably only needs to include frame bounds and glyph bounds.
+   * This probably only needs to include frame bounds, glyph bounds, and
+   * text decorations, but today it sometimes includes other things that
+   * contribute to ink overflow.
    *
-   * TODO(emilio): This is only used for "foreign" content on MathML layout, but
-   * it seems we could probably just use the bounding box of the block nowadays.
+   * @param aDrawTarget a draw target that can be used if we need
+   * to do measurement
    */
-  virtual nsRect ComputeTightBounds(DrawTarget*) const;
+  virtual nsRect ComputeTightBounds(DrawTarget* aDrawTarget) const;
 
   /**
    * This function is similar to GetPrefISize and ComputeTightBounds: it
@@ -3188,7 +3219,7 @@ class nsIFrame : public nsQueryFrame {
    * frame. Currently, this function is only implemented for nsBlockFrame and
    * nsTextFrame and is used to determine intrinsic widths of MathML token
    * elements.
-   *
+
    * @param aContext a rendering context that can be used if we need
    * to do measurement
    * @param aX      computed left coordinate of the tight bounding rectangle
@@ -3339,7 +3370,8 @@ class nsIFrame : public nsQueryFrame {
                               bool aAllowNegative = true) const;
 
   // Returns the axes on which this frame should apply overflow clipping.
-  mozilla::PhysicalAxes ShouldApplyOverflowClipping() const;
+  mozilla::PhysicalAxes ShouldApplyOverflowClipping(
+      const nsStyleDisplay* aDisp) const;
 
   // Returns whether this frame is a block that was supposed to be a
   // scrollframe, but that was suppressed for print.
@@ -3457,14 +3489,13 @@ class nsIFrame : public nsQueryFrame {
   nsPoint GetOffsetToIgnoringScrolling(const nsIFrame* aOther) const;
 
   /**
-   * Just like GetOffsetToIgnoringScrolling(), but in addition, ignore any other
-   * scroll-related position change through mechanisms as sticky positioning.
-   * That is, the result does not change regardless of the scroll positions
-   * between |this| and aOther. See
-   * GetPositionIgnoringScrollingAndScrollAffecting().
+   * Just like GetOffsetToIgnoringScrolling(), but also treating a sticky
+   * element's offset as if its scroll container were at its initial scroll
+   * position. That is, the result does not change regardless of the scroll
+   * positions between |this| and aOther. See
+   * GetPositionIgnoringScrollingAndSticky().
    */
-  nsPoint GetOffsetToIgnoringScrollingAndScrollAffecting(
-      const nsIFrame* aOther) const;
+  nsPoint GetOffsetToIgnoringScrollingAndSticky(const nsIFrame* aOther) const;
 
   /**
    * Return how far |this| has shifted relative to aOther due to scrolling. The
@@ -3714,10 +3745,6 @@ class nsIFrame : public nsQueryFrame {
 #  pragma clang diagnostic pop
 #endif
 
-  bool IsFloatingFirstLetterFrame() const {
-    return GetClassID() == ClassID::nsFloatingFirstLetterFrame_id;
-  }
-
   bool IsReplaced() const;
   bool IsAtomicInline() const;
 
@@ -3827,7 +3854,11 @@ class nsIFrame : public nsQueryFrame {
     // this and return the outer scroll frame.
     SKIP_SCROLLED_FRAME = 0x01
   };
-  nsIFrame* GetContainingBlock(uint32_t aFlags = 0) const;
+  nsIFrame* GetContainingBlock(uint32_t aFlags,
+                               const nsStyleDisplay* aStyleDisplay) const;
+  nsIFrame* GetContainingBlock(uint32_t aFlags = 0) const {
+    return GetContainingBlock(aFlags, StyleDisplay());
+  }
 
   /**
    * If this frame can be a block container, i.e. whether it can serve as a
@@ -4106,11 +4137,14 @@ class nsIFrame : public nsQueryFrame {
    * the overflow areas changed.
    */
   bool FinishAndStoreOverflow(mozilla::OverflowAreas& aOverflowAreas,
-                              nsSize aNewSize);
+                              nsSize aNewSize,
+                              const nsStyleDisplay* aStyleDisplay = nullptr);
 
-  bool FinishAndStoreOverflow(ReflowOutput* aReflowOutput) {
-    return FinishAndStoreOverflow(aReflowOutput->mOverflowAreas,
-                                  aReflowOutput->PhysicalSize());
+  bool FinishAndStoreOverflow(ReflowOutput* aMetrics,
+                              const nsStyleDisplay* aStyleDisplay = nullptr) {
+    return FinishAndStoreOverflow(aMetrics->mOverflowAreas,
+                                  nsSize(aMetrics->Width(), aMetrics->Height()),
+                                  aStyleDisplay);
   }
 
   /**
@@ -4527,6 +4561,7 @@ class nsIFrame : public nsQueryFrame {
   /**
    * Determines if this frame is a stacking context.
    */
+  bool IsStackingContext(const nsStyleDisplay*, const nsStyleEffects*);
   bool IsStackingContext();
 
   // Whether we should paint backgrounds or not.
@@ -4739,7 +4774,9 @@ class nsIFrame : public nsQueryFrame {
    * The coordinates of the returned rectangle are relative to this frame's
    * origin.
    */
-  Maybe<nsRect> GetClipPropClipRect(const nsSize& aSize) const;
+  Maybe<nsRect> GetClipPropClipRect(const nsStyleDisplay* aDisp,
+                                    const nsStyleEffects* aEffects,
+                                    const nsSize& aSize) const;
 
   /** Whether this frame is a stacking context for view transitions purposes */
   bool ForcesStackingContextForViewTransition() const;
@@ -4937,11 +4974,11 @@ class nsIFrame : public nsQueryFrame {
   inline bool IsRelativelyPositioned() const;
   inline bool IsStickyPositioned() const;
 
-  inline bool IsAbsolutelyPositioned() const;
+  inline bool IsAbsolutelyPositioned(
+      const nsStyleDisplay* aStyleDisplay = nullptr) const;
   inline bool IsTrueOverflowContainer() const;
 
-  // Does this frame have "column-span: all" style, or is it a
-  // ::-moz-column-span-wrapper.
+  // Does this frame have "column-span: all" style.
   //
   // Note this only checks computed style, but not testing whether the
   // containing block formatting context was established by a multicol. Callers
@@ -5032,6 +5069,14 @@ class nsIFrame : public nsQueryFrame {
            !(IsSVGOuterSVGFrame() && HasAnyStateBits(NS_FRAME_IS_NONDISPLAY));
   }
 
+  /*
+   * @param aStyleDisplay:  If the caller has this->StyleDisplay(), providing
+   *   it here will improve performance.
+   */
+  bool BackfaceIsHidden(const nsStyleDisplay* aStyleDisplay) const {
+    MOZ_ASSERT(aStyleDisplay == StyleDisplay());
+    return aStyleDisplay->BackfaceIsHidden();
+  }
   bool BackfaceIsHidden() const { return StyleDisplay()->BackfaceIsHidden(); }
 
   /**
@@ -5370,45 +5415,12 @@ class nsIFrame : public nsQueryFrame {
 
   /**
    * Similar to GetCompositorHitTestInfo but this function doesn't consider
-   * pointer-events and visibility styles, since descendants can override them.
+   * pointer-events style.
    * This function should be used only for
    * nsDisplayBuilder::SetInheritedCompositorHitTestInfo.
    */
-  mozilla::gfx::CompositorHitTestInfo GetCompositorHitTestInfoForDescendants(
-      nsDisplayListBuilder* aBuilder);
-
-  /**
-   * The display list builder state that GetCompositorHitTestInfo depends on.
-   */
-  struct CompositorHitTestContext {
-    bool mInsidePointerEventsNoneDoc = false;
-    bool mInViewTransitionCapture = false;
-    bool mBuildingNonLayerizedScrollbar = false;
-    bool mAncestorHasApzAwareEventHandler = false;
-    bool mTouchEventPrefEnabledDoc = false;
-    mozilla::gfx::CompositorHitTestInfo mInheritedInfo;
-    mozilla::Maybe<mozilla::layers::ScrollDirection> mScrollbarDirection;
-    // Whether the scrollbar being built has a scroll target (the scroll
-    // frame is active), so its thumb gets a layer.
-    bool mScrollbarTargetActive = false;
-  };
-  static CompositorHitTestContext GetCompositorHitTestContext(
-      nsDisplayListBuilder* aBuilder);
-  mozilla::gfx::CompositorHitTestInfo GetCompositorHitTestInfo(
-      const CompositorHitTestContext& aContext);
-  mozilla::gfx::CompositorHitTestInfo GetCompositorHitTestInfoForDescendants(
-      const CompositorHitTestContext& aContext);
-
-  /**
-   * Returns the hit test area of the frame, relative to the frame.
-   */
-  nsRect GetCompositorHitTestAreaRelativeToSelf();
-
-  /**
-   * Whether the frame's content, or its shadow root or display: contents
-   * ancestors, have APZ-aware event listeners.
-   */
-  bool IsSelfOrAncestorApzAware() const;
+  mozilla::gfx::CompositorHitTestInfo
+  GetCompositorHitTestInfoWithoutPointerEvents(nsDisplayListBuilder* aBuilder);
 
   /**
    * Copies aWM to mWritingMode on 'this' and all its ancestors.
@@ -5769,7 +5781,8 @@ class nsIFrame : public nsQueryFrame {
    */
   bool SetOverflowAreas(const mozilla::OverflowAreas& aOverflowAreas);
 
-  bool HasOpacityInternal(float aThreshold,
+  bool HasOpacityInternal(float aThreshold, const nsStyleDisplay* aStyleDisplay,
+                          const nsStyleEffects* aStyleEffects,
                           mozilla::EffectSet* aEffectSet = nullptr) const;
 
   static constexpr size_t kFrameClassCount =

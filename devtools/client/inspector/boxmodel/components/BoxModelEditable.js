@@ -13,7 +13,9 @@ const {
   editableItem,
 } = require("resource://devtools/client/shared/inplace-editor.js");
 
-const BOXMODEL_L10N = require("resource://devtools/client/inspector/boxmodel/utils/l10n.js");
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+const SHARED_STRINGS_URI = "devtools/client/locales/shared.properties";
+const SHARED_L10N = new LocalizationHelper(SHARED_STRINGS_URI);
 
 const LONG_TEXT_ROTATE_LIMIT = 3;
 const HIGHLIGHT_RULE_PREF = Services.prefs.getBoolPref(
@@ -85,10 +87,11 @@ class BoxModelEditable extends PureComponent {
       dom.span(
         {
           className: "boxmodel-editable",
-          "aria-label": BOXMODEL_L10N.getStr("boxmodel-editable-label", {
+          "aria-label": SHARED_L10N.getFormatStr(
+            "boxModelEditable.accessibleLabel",
             property,
-            value: String(textContent),
-          }),
+            textContent
+          ),
           "data-box": box,
           tabIndex: box === level && focusable ? 0 : -1,
           title: property,

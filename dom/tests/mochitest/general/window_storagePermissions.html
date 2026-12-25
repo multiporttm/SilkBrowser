@@ -18,18 +18,21 @@ function is(a, b, msg) {
 
 let init = false;
 onmessage = e => {
-  if (init) {
+  if (!init) {
+    init = true;
+
+    let runnableStr = `(() => {return (${e.data});})();`;
+    let runnable = eval(runnableStr); // eslint-disable-line no-eval
+    runnable.call(this).then(_ => {
+      opener.postMessage({ type: "finish" }, "*");
+    }).catch(e => {
+      ok(false, e.data);
+    });
+
     return;
   }
-  init = true;
 
-  let runnableStr = `(() => {return (${e.data});})();`;
-  let runnable = eval(runnableStr); // eslint-disable-line no-eval
-  runnable.call(this).then(_ => {
-    opener.postMessage({ type: "finish" }, "*");
-  }).catch(e => {
-    ok(false, e.data);
-  });
+  parent.postMessage(e.data, "*");
 }
 
     </script>

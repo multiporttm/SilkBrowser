@@ -100,8 +100,8 @@ NSSCertDBTrustDomain::NSSCertDBTrustDomain(
       mBuiltInRootsModule(SECMOD_FindModule(kRootModuleName.get())),
       mOCSPFetchStatus(OCSPFetchStatus::NotFetched) {}
 
-void FindCertsWithSubject(SECMODModule* module, SECItem subject,
-                          /*out*/ nsTArray<nsTArray<uint8_t>>& certs) {
+static void FindCertsWithSubject(SECMODModule* module, SECItem subject,
+                                 /*out*/ nsTArray<nsTArray<uint8_t>>& certs) {
   MOZ_ASSERT(module);
   AutoSECMODListReadLock lock;
   for (int slotIndex = 0; slotIndex < module->slotCount; slotIndex++) {
@@ -1695,7 +1695,7 @@ bool LoadOSClientCertsModule() {
 #endif
 }
 
-#if !defined(MOZ_NO_SMART_CARDS)
+#if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
 extern "C" {
 // Extern declaration of the C_GetFunctionList function in the remotecerts
 // module. NSS calls it to obtain the list of functions comprising this module.
@@ -1707,7 +1707,7 @@ bool LoadRemoteCertsModule() {
   return LoadUserModuleFromXul(kRemoteCertsModuleName.get(),
                                RemoteCerts_C_GetFunctionList);
 }
-#endif  // !MOZ_NO_SMART_CARDS
+#endif  // NIGHTLY_BUILD && !MOZ_NO_SMART_CARDS
 
 bool LoadLoadableRoots(const nsCString& dir) {
   int unusedModType;

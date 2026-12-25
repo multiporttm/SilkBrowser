@@ -10,6 +10,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
@@ -35,7 +36,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,12 +53,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CollectionInfo
-import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.collectionInfo
-import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -65,7 +63,6 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
-import kotlin.math.ceil
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import mozilla.components.compose.base.BottomSheetHandle
@@ -89,7 +86,7 @@ import org.mozilla.fenix.theme.FirefoxTheme
 
 private val formFieldShape: Shape
     @Composable get() = MaterialTheme.shapes.large
-internal const val COLOR_PICKER_MAX_ITEMS_PER_ROW = 5
+private const val COLOR_PICKER_MAX_ITEMS_PER_ROW = 5
 internal const val MAX_TAB_GROUP_NAME_LENGTH = 256
 private val FOCUS_REQUEST_DELAY = 50.milliseconds
 
@@ -142,7 +139,7 @@ fun EditTabGroup(
         ) {
             Text(
                 text = title,
-                modifier = Modifier.weight(1f).padding(start = FirefoxTheme.layout.space.static300),
+                modifier = Modifier.weight(1f).padding(start = 24.dp),
                 style = FirefoxTheme.typography.headline7,
             )
 
@@ -167,10 +164,7 @@ fun EditTabGroup(
                 modifier =
                     Modifier.fillMaxWidth()
                         .testTag(TabsTrayTestTag.GROUP_NAME)
-                        .padding(
-                            horizontal = FirefoxTheme.layout.space.static300,
-                            vertical = FirefoxTheme.layout.space.static200,
-                        ),
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
             )
         }
 
@@ -187,8 +181,6 @@ private fun TabGroupColorPicker(theme: TabGroupTheme, onTabGroupThemeChange: (Ta
     var selectedTheme by remember {
         mutableStateOf(theme.name)
     }
-    val colorLabel = stringResource(R.string.create_tab_group_color_label)
-    val rowCount = ceil(TabGroupTheme.entries.size / COLOR_PICKER_MAX_ITEMS_PER_ROW.toFloat()).toInt()
 
     Surface(
         shape = formFieldShape,
@@ -196,11 +188,7 @@ private fun TabGroupColorPicker(theme: TabGroupTheme, onTabGroupThemeChange: (Ta
         modifier = Modifier.fillMaxWidth().padding(horizontal = FirefoxTheme.layout.space.dynamic200),
     ) {
         Column(
-            modifier =
-                Modifier.fillMaxWidth().padding(vertical = FirefoxTheme.layout.space.static200).semantics {
-                    contentDescription = colorLabel
-                    collectionInfo = CollectionInfo(rowCount = rowCount, columnCount = COLOR_PICKER_MAX_ITEMS_PER_ROW)
-                },
+            modifier = Modifier.fillMaxWidth().padding(vertical = FirefoxTheme.layout.space.static200),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(space = FirefoxTheme.layout.space.static200),
         ) {
@@ -242,6 +230,9 @@ private fun TabGroupColorPickerItem(
                 },
             animationSpec = colorPickerAnimationSpec(),
         )
+    val interactionSource = remember {
+        MutableInteractionSource()
+    }
     val outerBorderWidth by
         animateDpAsState(
             targetValue =
@@ -284,27 +275,20 @@ private fun TabGroupColorPickerItem(
                 .clip(shape = RoundedCornerShape(animatedCorner))
                 .background(color = theme.primary)
                 .testTag("$BOTTOM_SHEET_COLOR_LIST.${theme.name}")
-                .selectable(
-                    selected = selected,
-                    role = Role.RadioButton,
+                .clickable(
+                    enabled = true,
+                    interactionSource = interactionSource,
+                    onClickLabel = contentLabel,
                     onClick = {
                         onClicked(theme)
                     },
                 )
                 .semantics(mergeDescendants = true) {
                     contentDescription = contentLabel
-                    collectionItemInfo = theme.colorPickerItemInfo()
+                    role = Role.Button
                 }
     )
 }
-
-private fun TabGroupTheme.colorPickerItemInfo() =
-    CollectionItemInfo(
-        rowIndex = ordinal / COLOR_PICKER_MAX_ITEMS_PER_ROW,
-        rowSpan = 1,
-        columnIndex = ordinal % COLOR_PICKER_MAX_ITEMS_PER_ROW,
-        columnSpan = 1,
-    )
 
 @Composable
 private fun TabGroupNameTextField(
@@ -451,18 +435,13 @@ private fun EditTabGroupBottomSheetPreview(@PreviewParameter(PreviewThemeProvide
     FirefoxTheme(theme) {
         Surface {
             ModalBottomSheet(
-                // Enabling only the expanded/partially-expanded values (no hidden) allows this sheet to
-                // display properly for Previews
-                sheetState =
-                    rememberBottomSheetState(
-                        initialValue = SheetValue.Expanded,
-                        enabledValues = setOf(SheetValue.PartiallyExpanded, SheetValue.Expanded),
-                    ),
+                // rememberStandardBottomSheetState() allows this sheet to display properly for Previews
+                sheetState = rememberStandardBottomSheetState(initialValue = SheetValue.Expanded),
                 dragHandle = {
                     BottomSheetHandle(
                         onRequestDismiss = {},
                         contentDescription = "",
-                        modifier = Modifier.padding(all = FirefoxTheme.layout.space.static200),
+                        modifier = Modifier.padding(all = 16.dp),
                     )
                 },
                 onDismissRequest = {},

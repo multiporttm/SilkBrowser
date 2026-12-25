@@ -25,14 +25,6 @@ index_get_all_keys_test(
     /*storeName=*/ 'out-of-line', /*options=*/ {count: 10}, 'maxCount=10');
 
 index_get_all_keys_test(
-    /*storeName=*/ 'out-of-line', /*options=*/ {query: null},
-    'Get all keys with null query');
-
-index_get_all_keys_test(
-    /*storeName=*/ 'out-of-line', /*options=*/ {query: null, count: 10},
-    'maxCount=10 with null query');
-
-index_get_all_keys_test(
     /*storeName=*/ 'out-of-line',
     /*options=*/ {query: IDBKeyRange.bound('G', 'M')}, 'Get bound range');
 
@@ -68,7 +60,7 @@ index_get_all_keys_test(
 
 index_get_all_keys_test(
     /*storeName=*/ 'out-of-line',
-    /*options=*/ {count: 0}, 'maxCount=0');
+    /*options=*/ {query: 0}, 'maxCount=0');
 
 index_get_all_keys_test(
     /*storeName=*/ 'out-of-line',

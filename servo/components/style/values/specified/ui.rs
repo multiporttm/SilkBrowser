@@ -251,10 +251,6 @@ pub enum MozTheme {
     NonNative,
 }
 
-fn svg_pointer_events_enabled(_: &ParserContext) -> bool {
-    crate::pref!("layout.css.svg-properties.enabled", gecko = true)
-}
-
 /// The pointer-events property
 /// https://svgwg.org/svg2-draft/interact.html#PointerEventsProperty
 #[allow(missing_docs)]
@@ -278,21 +274,21 @@ fn svg_pointer_events_enabled(_: &ParserContext) -> bool {
 pub enum PointerEvents {
     Auto,
     None,
-    #[parse(condition = "svg_pointer_events_enabled")]
+    #[cfg(feature = "gecko")]
     Visiblepainted,
-    #[parse(condition = "svg_pointer_events_enabled")]
+    #[cfg(feature = "gecko")]
     Visiblefill,
-    #[parse(condition = "svg_pointer_events_enabled")]
+    #[cfg(feature = "gecko")]
     Visiblestroke,
-    #[parse(condition = "svg_pointer_events_enabled")]
+    #[cfg(feature = "gecko")]
     Visible,
-    #[parse(condition = "svg_pointer_events_enabled")]
+    #[cfg(feature = "gecko")]
     Painted,
-    #[parse(condition = "svg_pointer_events_enabled")]
+    #[cfg(feature = "gecko")]
     Fill,
-    #[parse(condition = "svg_pointer_events_enabled")]
+    #[cfg(feature = "gecko")]
     Stroke,
-    #[parse(condition = "svg_pointer_events_enabled")]
+    #[cfg(feature = "gecko")]
     All,
 }
 

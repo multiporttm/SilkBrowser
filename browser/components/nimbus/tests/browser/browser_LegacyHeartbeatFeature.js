@@ -13,6 +13,9 @@ const { LegacyHeartbeatFeature } = ChromeUtils.importESModule(
 const { NimbusTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/NimbusTestUtils.sys.mjs"
 );
+const { JsonSchema } = ChromeUtils.importESModule(
+  "resource://gre/modules/JsonSchema.sys.mjs"
+);
 
 const TIMER_LAST_UPDATE_PREF = "app.update.lastUpdateTime.legacy-heartbeat";
 
@@ -27,9 +30,80 @@ const SURVEY = {
   repeatOption: "once",
 };
 
+// See properties.payload in
+// https://github.com/mozilla-services/mozilla-pipeline-schemas/blob/main/schemas/telemetry/heartbeat/heartbeat.4.schema.json
+
+const PAYLOAD_SCHEMA = {
+  additionalProperties: false,
+  anyOf: [
+    {
+      required: ["closedTS"],
+    },
+    {
+      required: ["windowClosedTS"],
+    },
+  ],
+  properties: {
+    closedTS: {
+      minimum: 0,
+      type: "integer",
+    },
+    engagedTS: {
+      minimum: 0,
+      type: "integer",
+    },
+    expiredTS: {
+      minimum: 0,
+      type: "integer",
+    },
+    flowId: {
+      pattern:
+        "^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$",
+      type: "string",
+    },
+    learnMoreTS: {
+      minimum: 0,
+      type: "integer",
+    },
+    offeredTS: {
+      minimum: 0,
+      type: "integer",
+    },
+    score: {
+      minimum: 1,
+      type: "integer",
+    },
+    surveyId: {
+      type: "string",
+    },
+    surveyVersion: {
+      pattern: "^([0-9]+|[a-fA-F0-9]{64})$",
+      type: "string",
+    },
+    testing: {
+      type: "boolean",
+    },
+    version: {
+      maximum: 1,
+      minimum: 1,
+      type: "number",
+    },
+    votedTS: {
+      minimum: 0,
+      type: "integer",
+    },
+    windowClosedTS: {
+      minimum: 0,
+      type: "integer",
+    },
+  },
+  required: ["version", "flowId", "offeredTS", "surveyId", "surveyVersion"],
+  type: "object",
+};
+
 function assertSurvey(actual, expected) {
   for (const key of Object.keys(actual)) {
-    if (["flowId", "postAnswerUrl"].includes(key)) {
+    if (["flowId", "postAnswerUrl", "surveyVersion"].includes(key)) {
       continue;
     }
 
@@ -40,6 +114,7 @@ function assertSurvey(actual, expected) {
     );
   }
 
+  Assert.equal(actual.surveyVersion, "1");
   Assert.ok(actual.postAnswerUrl.startsWith(expected.postAnswerUrl));
 }
 
@@ -59,6 +134,15 @@ async function enrollWithoutAutomaticRun() {
     runStub.restore();
   }
 }
+
+add_setup(async function setup() {
+  await SpecialPowers.pushPrefEnv({
+    set: [
+      ["app.normandy.enabled", true],
+      ["app.normandy.api_url", "https://example.com/api/v1"],
+    ],
+  });
+});
 
 decorate_task(
   withStubbedHeartbeat(),
@@ -134,6 +218,33 @@ decorate_task(
   }
 );
 
+decorate_task(
+  withStubbedHeartbeat(),
+  withClearStorage(),
+  async function testDisabled({ heartbeatClassStub }) {
+    const doEnrollmentCleanup = await enrollWithoutAutomaticRun();
+
+    for (const prefs of [
+      [["app.normandy.enabled", false]],
+      [["app.normandy.api_url", ""]],
+      // eslint-disable-next-line sdl/no-insecure-url
+      [["app.normandy.api_url", "http://example.com/api/v1"]],
+    ]) {
+      await SpecialPowers.pushPrefEnv({ set: prefs });
+      await LegacyHeartbeatFeature.run();
+      await SpecialPowers.popPrefEnv();
+    }
+
+    Assert.equal(
+      heartbeatClassStub.args.length,
+      0,
+      "Heartbeat should not be shown when disabled"
+    );
+
+    await doEnrollmentCleanup();
+  }
+);
+
 add_task(async function testRunIntervalPrefChange() {
   const setTimerStub = sinon.stub(LegacyHeartbeatFeature, "setTimer");
   try {
@@ -182,10 +293,9 @@ decorate_task(
 
       const payload = await telemetrySentPromise;
 
-      Assert.equal(payload.surveyId, SURVEY.surveyId);
-      Assert.equal(payload.flowId, heartbeat.options.flowId);
-      Assert.equal(typeof payload.offeredTS, "number");
-      Assert.equal(typeof payload.closedTS, "number");
+      const result = JsonSchema.validate(payload, PAYLOAD_SCHEMA);
+      Assert.ok(result.valid);
+      Assert.equal(payload.surveyVersion, "1");
     } finally {
       HeartbeatSurvey.overrideHeartbeatForTests();
       await doEnrollmentCleanup();

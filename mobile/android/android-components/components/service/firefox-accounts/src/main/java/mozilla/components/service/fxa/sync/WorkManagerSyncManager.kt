@@ -160,7 +160,9 @@ internal class WorkManagerSyncManager(
         }
     }
 
-    override suspend fun connect(): ConnectResult {
+    override suspend fun connect(params: ConnectParams): ConnectResult {
+        if (params.initiateSync) checkSupportedEngines(params.engines)
+
         return withContext(coroutineContext) {
             logger.info("connect - setting up sync")
 
@@ -169,7 +171,7 @@ internal class WorkManagerSyncManager(
                 when {
                     account == null -> ConnectResult.Failure.NeedsAuthentication
                     !account.hasScope(SCOPE_SYNC) -> ConnectResult.Failure.NeedsSyncAuthorization
-                    else -> connectSync()
+                    else -> connectSync(params)
                 }
             logger.info("connect - result = $result")
             result
@@ -186,24 +188,26 @@ internal class WorkManagerSyncManager(
         }
     }
 
-    private suspend fun connectSync(): ConnectResult.Success {
+    private suspend fun connectSync(params: ConnectParams): ConnectResult.Success {
         syncStateStorageProvider.get().storeSyncConnected(connected = true)
 
         // Call start only if we don't already have a sync dispatcher
         if (syncDispatcher == null) start()
-
-        now(
-            reason = SyncReason.FirstSync,
-            debounce = false,
-        )
+        if (params.initiateSync) {
+            now(
+                reason = params.reason,
+                debounce = false,
+                customEngineSubset = params.engines.toList(),
+            )
+        }
 
         return ConnectResult.Success
     }
 
-    override fun createDispatcher(syncConfig: SyncConfig): SyncDispatcher {
+    override fun createDispatcher(supportedEngines: Set<SyncEngine>): SyncDispatcher {
         return WorkManagerSyncDispatcher(
             context = context,
-            syncConfig = syncConfig,
+            supportedEngines = supportedEngines,
             coroutineContext = coroutineContext,
         )
     }
@@ -276,7 +280,7 @@ internal object WorkersLiveDataObserver {
 
 internal class WorkManagerSyncDispatcher(
     private val context: Context,
-    private val syncConfig: SyncConfig,
+    private val supportedEngines: Set<SyncEngine>,
     private val coroutineContext: CoroutineContext,
 ) : SyncDispatcher, Observable<SyncStatusObserver> by ObserverRegistry(), Closeable {
     private val logger = Logger("WMSyncDispatcher")
@@ -332,12 +336,13 @@ internal class WorkManagerSyncDispatcher(
         // Use the 'keep' policy to minimize overhead from multiple "sync now" operations coming in
         // at the same time. However, this policy means that if we are in a "retry" state the sync
         // doesn't happen until that retry expires - which could be 5 hours!
-        // So a full user-requested or first sync replaces pending work instead. We rely on the UI
-        // disabling the "sync now" button to avoid multiple user-requested syncs.
+        // So if the user is requesting a "sync now" then we do not want that retry state to be
+        // enforced, and we rely on the UI disabling the "sync now" button to avoid multi
+        // user-requested syncs.
         // Only a sync of every engine gets to replace a scheduled work manager sync work: a subset sync would otherwise
         // cancel a broader sync that hasn't started yet, dropping the engines it doesn't cover.
         val policy =
-            if ((reason == SyncReason.User || reason == SyncReason.FirstSync) && customEngineSubset.isEmpty()) {
+            if (reason == SyncReason.User && customEngineSubset.isEmpty()) {
                 ExistingWorkPolicy.REPLACE
             } else {
                 ExistingWorkPolicy.KEEP
@@ -352,17 +357,7 @@ internal class WorkManagerSyncDispatcher(
     }
 
     override fun setEngineEnabled(engine: SyncEngine, enabled: Boolean) {
-        if (syncConfig.perDeviceSyncing) {
-            val storage = SyncEnginesStorage(context)
-            storage.setDeviceStatus(engine, enabled, syncConfig.supportedEngines)
-            SyncTelemetry.processEngineToggledTelemetry(
-                engine = engine.nativeName,
-                enabled = enabled,
-                enabledCount = storage.enabledEngines().orEmpty().size,
-            )
-        } else {
-            SyncEnginesStorage(context).setStatus(engine, enabled)
-        }
+        SyncEnginesStorage(context).setStatus(engine, enabled)
         syncNow(SyncReason.EngineChange, debounce = false)
     }
 
@@ -402,7 +397,7 @@ internal class WorkManagerSyncDispatcher(
     }
 
     private fun periodicSyncWorkRequest(unit: TimeUnit, period: Long, initialDelay: Long): PeriodicWorkRequest {
-        val data = getWorkerData(reason = SyncReason.Scheduled, syncConfig = syncConfig)
+        val data = getWorkerData(reason = SyncReason.Scheduled, supportedEngines = supportedEngines)
         // Periodic interval must be at least PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS,
         // e.g. not more frequently than 15 minutes.
         return PeriodicWorkRequestBuilder<WorkManagerSyncWorker>(period, unit, initialDelay, unit)
@@ -427,7 +422,7 @@ internal class WorkManagerSyncDispatcher(
         val data =
             getWorkerData(
                 reason = reason,
-                syncConfig = syncConfig,
+                supportedEngines = supportedEngines,
                 customEngineSubset = customEngineSubset,
             )
         return OneTimeWorkRequestBuilder<WorkManagerSyncWorker>()
@@ -450,20 +445,20 @@ internal class WorkManagerSyncDispatcher(
          * Creates the worker data for [WorkManagerSyncWorker]
          *
          * @param reason The [SyncReason] for the sync
-         * @param syncConfig The [SyncConfig], defining the supported [SyncEngine]s
+         * @param supportedEngines The set of supported [SyncEngine] defined by [SyncConfig]
          * @param customEngineSubset The specific set of [SyncEngine]s which are to be synced. The collection must be a
-         *   subset of the supported engines. An empty collection implies that we want to sync all of the user's active
+         *   subset of [supportedEngines]. An empty collection implies that we want to sync all of the user's active
          *   engines (full sync) and a non-empty collection implies that these are the specific engines that we want to
          *   sync.
          */
         internal fun getWorkerData(
             reason: SyncReason,
-            syncConfig: SyncConfig,
+            supportedEngines: Set<SyncEngine>,
             customEngineSubset: List<SyncEngine> = listOf(),
         ): Data {
             // an empty list of engine subset implies "do a full sync of all the user's enabled engines"
             val isFullSync = customEngineSubset.isEmpty()
-            val enginesToSync = customEngineSubset.takeIf { it.isNotEmpty() } ?: syncConfig.supportedEngines
+            val enginesToSync = customEngineSubset.takeIf { it.isNotEmpty() } ?: supportedEngines
             return Data.Builder()
                 .putStringArray(KEY_DATA_STORES, enginesToSync.map { it.nativeName }.toTypedArray())
                 .putBoolean(KEY_IS_FULL_SYNC, isFullSync)
@@ -501,9 +496,6 @@ internal class WorkManagerSyncWorker(
      */
     private val isFullSync by lazy { params.inputData.getBoolean(KEY_IS_FULL_SYNC, true) }
 
-    /** Whether the choice of engines to sync is specific to this device. See [SyncConfig.perDeviceSyncing]. */
-    private val isPerDevice by lazy { accountManager.isPerDeviceSyncing() }
-
     @VisibleForTesting
     internal fun isDebounced(): Boolean {
         return params.tags.contains(SyncWorkerTag.Debounce.name)
@@ -522,62 +514,47 @@ internal class WorkManagerSyncWorker(
         withContext(GlobalAccountManager.syncIoDispatcher) {
             logger.debug("Starting sync... Tagged as: ${params.tags}")
 
-            val requestedEngines =
-                params.inputData.getNullableStringArray(KEY_DATA_STORES)?.filterNotNull()?.map { it.toSyncableEngine() }
-                    ?: emptyList()
-            // With per-device engine choices, the supported engines this device chose, read once so what we sync and
-            // what we declare agree. `null` before it has made any, when the sync skips those the account declined.
-            val chosenEngines =
-                if (isPerDevice) {
-                    val supported = accountManager.supportedSyncEngines().orEmpty()
-                    SyncEnginesStorage(context).enabledEngines()?.filter { it in supported }
-                } else {
-                    null
-                }
-            val enginesToSync = requestedEngines.filter { chosenEngines == null || it in chosenEngines }
-
-            val availableStores = enginesToSync.map { engine ->
-                engine to
-                    checkNotNull(GlobalSyncableStoreProvider.getLazyStoreWithKey(engine)) {
-                        "SyncableStore missing from GlobalSyncableStoreProvider: ${engine.nativeName}"
-                    }
-            }
-
             // We will need a list of SyncableStores.
             val syncableStores =
-                availableStores
-                    .filter { !lastSyncedWithinStaggerBuffer(it.first.nativeName) }
-                    .onEach { recordEngineSyncedTime(it.first.nativeName) }
-                    .toMap()
+                params.inputData
+                    .getNullableStringArray(KEY_DATA_STORES)
+                    ?.filterNotNull()
+                    ?.filter {
+                        !lastSyncedWithinStaggerBuffer(it)
+                    }
+                    ?.associate {
+                        // Convert from a string back to our SyncEngine type.
+                        val engine =
+                            when (it) {
+                                SyncEngine.History.nativeName -> SyncEngine.History
+                                SyncEngine.Bookmarks.nativeName -> SyncEngine.Bookmarks
+                                SyncEngine.Passwords.nativeName -> SyncEngine.Passwords
+                                SyncEngine.Tabs.nativeName -> SyncEngine.Tabs
+                                SyncEngine.CreditCards.nativeName -> SyncEngine.CreditCards
+                                SyncEngine.Addresses.nativeName -> SyncEngine.Addresses
+                                else -> throw IllegalStateException("Invalid syncable store: $it")
+                            }
 
-            // With per-device engine choices, a full sync of a device with nothing to sync still syncs the clients
-            // engine, to keep this device's record fresh.
-            val syncClientsOnly = isPerDevice && isFullSync && availableStores.isEmpty()
+                        recordEngineSyncedTime(engine.nativeName)
+                        engine to
+                            checkNotNull(GlobalSyncableStoreProvider.getLazyStoreWithKey(engine)) {
+                                "SyncableStore missing from GlobalSyncableStoreProvider: ${engine.nativeName}"
+                            }
+                    }
 
-            if (syncableStores.isEmpty() && !syncClientsOnly) {
+            if (syncableStores.isNullOrEmpty()) {
                 // Short-circuit if there are no configured stores.
                 // Don't update the "last-synced" timestamp because we haven't actually synced anything.
                 Result.success()
             } else {
                 SyncOperationTracker.executeSyncOperation {
-                    doSync(syncableStores, chosenEngines?.map { it.nativeName })
+                    doSync(syncableStores)
                 }
             }
         }
 
-    private fun String.toSyncableEngine(): SyncEngine =
-        SYNCABLE_ENGINES.find { it.nativeName == this } ?: throw IllegalStateException("Invalid syncable store: $this")
-
-    /**
-     * @param syncableStores The engines to sync, and their stores.
-     * @param declaredEngines With per-device engine choices, all the engines this device chose, or `null` if it hasn't
-     *   made any choices yet.
-     */
     @Suppress("LongMethod", "CyclomaticComplexMethod")
-    private suspend fun doSync(
-        syncableStores: Map<SyncEngine, LazyStoreWithKey>,
-        declaredEngines: List<String>?,
-    ): Result {
+    private suspend fun doSync(syncableStores: Map<SyncEngine, LazyStoreWithKey>): Result {
         val engineKeyProviders = mutableMapOf<SyncEngine, KeyProvider>()
         val syncStateStorage = syncStateStorageProvider.get()
 
@@ -627,11 +604,10 @@ internal class WorkManagerSyncWorker(
         // We pass this state if user changed it (EngineChange) or if we're in a first sync situation.
         // A "first sync" will happen after signing up or signing in.
         // In both cases, user may have been asked which engines they'd like to sync.
-        // With per-device engine choices, there is no global state.
         val enabledChanges =
-            when {
-                isPerDevice -> emptyMap()
-                reason == SyncReason.EngineChange || reason == SyncReason.FirstSync -> {
+            when (reason) {
+                SyncReason.EngineChange,
+                SyncReason.FirstSync -> {
                     val engineMap = SyncEnginesStorage(context).getStatus().toMutableMap()
                     // For historical reasons, a "history engine" really means two sync collections: history and forms.
                     // Underlying library doesn't manage this for us, and other clients will get confused
@@ -669,21 +645,13 @@ internal class WorkManagerSyncWorker(
                     it.value.getOrGenerateKey().key
                 }
 
-        val engineChoicesModel =
-            if (isPerDevice) {
-                EngineChoicesModel.Device
-            } else {
-                EngineChoicesModel.Account(enabledChanges = enabledChanges)
-            }
-
         // We're now ready to sync.
         val syncParams =
             SyncParams(
                 reason = reason.toRustSyncReason(),
                 engines = enginesToSync,
                 authInfo = syncAuthInfo,
-                engineChoicesModel = engineChoicesModel,
-                enabledEngines = declaredEngines,
+                engineChoicesModel = EngineChoicesModel.Account(enabledChanges = enabledChanges),
                 persistedState = currentSyncState,
                 deviceSettings = deviceSettings,
                 localEncryptionKeys = localEncryptionKeys,
@@ -704,31 +672,20 @@ internal class WorkManagerSyncWorker(
             logger.info("Successfully synced $it")
         }
 
-        if (isPerDevice) {
-            // The account's choices only matter until this device has made its own.
-            syncResult.accountEngineChoices?.let {
-                SyncEnginesStorage(context)
-                    .maybeAdoptAccountChoices(
-                        it.declined,
-                        accountManager.supportedSyncEngines().orEmpty(),
-                    )
-            }
-        } else {
-            // Process any changes to the list of declined/accepted engines.
-            // NB: We may have received engine state information about an engine we're unfamiliar with.
-            // `SyncEngine.Other(string)` stands in for unknown engines.
-            val declinedEngines = syncResult.declined?.map { it.toSyncEngine() }?.toSet() ?: emptySet()
-            // We synthesize the 'accepted' list ourselves: engines we know about - declined engines.
-            // This assumes that "engines we know about" is a subset of engines RustSyncManager knows about.
-            // RustSyncManager will handle this, eventually.
-            // See: https://github.com/mozilla/application-services/issues/1685
-            val acceptedEngines = syncableStores.keys.filter { !declinedEngines.contains(it) }
+        // Process any changes to the list of declined/accepted engines.
+        // NB: We may have received engine state information about an engine we're unfamiliar with.
+        // `SyncEngine.Other(string)` stands in for unknown engines.
+        val declinedEngines = syncResult.declined?.map { it.toSyncEngine() }?.toSet() ?: emptySet()
+        // We synthesize the 'accepted' list ourselves: engines we know about - declined engines.
+        // This assumes that "engines we know about" is a subset of engines RustSyncManager knows about.
+        // RustSyncManager will handle this, eventually.
+        // See: https://github.com/mozilla/application-services/issues/1685
+        val acceptedEngines = syncableStores.keys.filter { !declinedEngines.contains(it) }
 
-            // Persist engine state changes.
-            with(SyncEnginesStorage(context)) {
-                declinedEngines.forEach { setStatus(it, status = false) }
-                acceptedEngines.forEach { setStatus(it, status = true) }
-            }
+        // Persist engine state changes.
+        with(SyncEnginesStorage(context)) {
+            declinedEngines.forEach { setStatus(it, status = false) }
+            acceptedEngines.forEach { setStatus(it, status = true) }
         }
 
         // Process telemetry.
@@ -810,17 +767,6 @@ internal class WorkManagerSyncWorker(
 
     companion object {
         @VisibleForTesting internal const val SYNC_STAGGER_BUFFER_MS = 5 * 1000L // 5 seconds.
-
-        /** The engines we can sync, which are all the engines application-services knows. */
-        private val SYNCABLE_ENGINES =
-            listOf(
-                SyncEngine.History,
-                SyncEngine.Bookmarks,
-                SyncEngine.Passwords,
-                SyncEngine.Tabs,
-                SyncEngine.CreditCards,
-                SyncEngine.Addresses,
-            )
 
         @VisibleForTesting internal val engineSyncTimestamp = ConcurrentHashMap<String, Long>()
     }

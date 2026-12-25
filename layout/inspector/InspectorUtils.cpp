@@ -1682,7 +1682,6 @@ void InspectorUtils::GetComputationSteps(GlobalObject& aGlobalObject,
 
 /* static */
 void InspectorUtils::GetSubstitutedValue(GlobalObject& aGlobalObject,
-                                         const nsACString& aProperty,
                                          const nsACString& aExpression,
                                          Element& aElement,
                                          const nsAString& aPseudo,
@@ -1708,7 +1707,7 @@ void InspectorUtils::GetSubstitutedValue(GlobalObject& aGlobalObject,
   }
 
   Servo_GetSubstitutedValue(
-      &aProperty, &aExpression, &aElement, pseudo->mType, computedStyle,
+      &aExpression, &aElement, pseudo->mType, computedStyle,
       aElement.OwnerDoc()->EnsureStyleSet().RawData(), &aResult);
 }
 

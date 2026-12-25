@@ -17,8 +17,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import mozilla.components.feature.tab.settings.data.TabSettings
-import mozilla.components.feature.tab.settings.repository.TabSettingsRepository
 import mozilla.components.feature.tabdata.coordinator.data.Tab
 import mozilla.components.feature.tabdata.coordinator.data.TabGroup
 import mozilla.components.feature.tabdata.coordinator.data.TabsSnapshot
@@ -35,33 +33,20 @@ import mozilla.components.support.utils.DateTimeProvider
 import mozilla.components.support.utils.DefaultDateTimeProvider
 
 /** Value class representing the combined data model of all tab data inputs before being transformed. */
-private data class CombinedTabData(
-    val tabs: List<Tab>,
-    val selectedTabId: String?,
-    val tabGroups: List<StoredTabGroup>,
-    val tabGroupAssignments: Map<String, String>, // tab ID -> tab group ID
-    val settings: TabSettings,
-) {
+@JvmInline
+private value class CombinedTabData(private val combinedData: Pair<TabRepository.Data, TabGroupData>) {
+    val tabs: List<Tab>
+        get() = combinedData.first.tabs
 
-    constructor(
-        tabData: TabRepository.Data,
-        tabGroupData: TabGroupData,
-        tabSettings: TabSettings,
-    ) : this(
-        tabs = tabData.tabs,
-        selectedTabId = tabData.selectedTabId,
-        tabGroups = tabGroupData.tabGroups,
-        tabGroupAssignments = tabGroupData.tabGroupAssignments,
-        settings = tabSettings,
-    )
+    val selectedTabId: String?
+        get() = combinedData.first.selectedTabId
+
+    val tabGroups: List<StoredTabGroup>
+        get() = combinedData.second.tabGroups
+
+    val tabGroupAssignments: Map<String, String> // tab ID -> tab group ID
+        get() = combinedData.second.tabGroupAssignments
 }
-
-/**
- * The current [TabDataCoordinator.tabSettings], or [TabDataCoordinator.defaultTabSettings] while the settings have not
- * been read from disk yet.
- */
-val TabDataCoordinator.currentTabSettings: TabSettings
-    get() = tabSettings.value ?: defaultTabSettings
 
 /**
  * Abstraction for observing and updating tab data.
@@ -75,15 +60,6 @@ interface TabDataCoordinator {
      * not fully initialized.
      */
     val tabsSnapshot: StateFlow<TabsSnapshot?>
-
-    /**
-     * The [StateFlow] which emits the tab-related user [TabSettings]. Unlike [tabsSnapshot], this does not wait for tab
-     * data to load. Emits null until the settings have been read from disk.
-     */
-    val tabSettings: StateFlow<TabSettings?>
-
-    /** The [TabSettings] used for any setting that has not been read from disk yet. */
-    val defaultTabSettings: TabSettings
 
     /** Initializes the coordinator so it starts collecting from its aggregate of data sources. */
     fun initialize()
@@ -210,12 +186,6 @@ interface TabDataCoordinator {
      * @param placeAfter Whether the moved item is placed after, rather than before, the destination.
      */
     suspend fun reorderItem(sourceId: String, destinationId: String?, placeAfter: Boolean)
-
-    /** Sets whether the tab groups feature is enabled. */
-    fun setTabGroupsEnabled(enabled: Boolean)
-
-    /** Sets whether the inactive tabs feature is enabled. */
-    fun setInactiveTabsEnabled(enabled: Boolean)
 }
 
 /**
@@ -223,7 +193,8 @@ interface TabDataCoordinator {
  *
  * @param tabRepository Repository used to observe, and perform updates to, tab data.
  * @param tabGroupRepository Repository used to observe, and perform updates to, tab group data.
- * @param tabSettingsRepository Repository used to observe, and perform updates to, tab-related user settings.
+ * @param isInactiveTabsEnabled Fetch whether the inactive tabs feature is enabled.
+ * @param isTabGroupsEnabled Fetch whether the tab groups feature is enabled.
  * @param scope [CoroutineScope] used to transform the data sources inputs into an outputted [StateFlow].
  * @param dispatcher [CoroutineDispatcher] the tab data transformation is performed on.
  * @param dateTimeProvider [DateTimeProvider] used to stamp tab group updates.
@@ -231,7 +202,8 @@ interface TabDataCoordinator {
 class DefaultTabDataCoordinator(
     private val tabRepository: TabRepository,
     private val tabGroupRepository: TabGroupRepository,
-    private val tabSettingsRepository: TabSettingsRepository,
+    private val isInactiveTabsEnabled: () -> Boolean,
+    private val isTabGroupsEnabled: () -> Boolean,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val dateTimeProvider: DateTimeProvider = DefaultDateTimeProvider(),
@@ -241,9 +213,8 @@ class DefaultTabDataCoordinator(
         combine(
                 flow = tabRepository.tabFlow.distinctUntilChanged(),
                 flow2 = tabGroupRepository.tabGroupDataFlow.distinctUntilChanged(),
-                flow3 = tabSettingsRepository.settingsSnapshot.filterNotNull(),
-            ) { tabData, tabGroupData, tabSettings ->
-                CombinedTabData(tabData = tabData, tabGroupData = tabGroupData, tabSettings = tabSettings)
+            ) { tabData, tabGroupData ->
+                CombinedTabData(combinedData = Pair(tabData, tabGroupData))
             }
             .flowOn(dispatcher)
             .stateIn(
@@ -258,14 +229,7 @@ class DefaultTabDataCoordinator(
     override val tabsSnapshot: StateFlow<TabsSnapshot?>
         field = MutableStateFlow<TabsSnapshot?>(null)
 
-    override val tabSettings: StateFlow<TabSettings?>
-        get() = tabSettingsRepository.settingsSnapshot
-
-    override val defaultTabSettings: TabSettings
-        get() = tabSettingsRepository.defaultSettings
-
     override fun initialize() {
-        tabSettingsRepository.initialize()
         scope.launch {
             combinedDataFlow.filterNotNull().collect { data ->
                 withContext(dispatcher) {
@@ -358,8 +322,8 @@ class DefaultTabDataCoordinator(
     override suspend fun deleteTabGroupAndTabs(tabGroupId: String) {
         val snapshot = tabsSnapshot.value
         val inactiveTabIds =
-            if (snapshot?.settings?.inactiveTabsEnabled == true) {
-                snapshot.inactiveTabs.mapTo(mutableSetOf()) { it.id }
+            if (isInactiveTabsEnabled()) {
+                snapshot?.inactiveTabs?.mapTo(mutableSetOf()) { it.id } ?: emptySet()
             } else {
                 emptySet()
             }
@@ -448,17 +412,10 @@ class DefaultTabDataCoordinator(
     private fun List<String>.sequentiallyFirstTabId(): String =
         tabsSnapshot.value?.normalTabs?.firstOrNull { it.id in this }?.id ?: first()
 
-    override fun setTabGroupsEnabled(enabled: Boolean) {
-        tabSettingsRepository.setTabGroupsEnabled(enabled)
-    }
-
-    override fun setInactiveTabsEnabled(enabled: Boolean) {
-        tabSettingsRepository.setInactiveTabsEnabled(enabled)
-    }
-
     /** Transforms the inputted data into the final [TabsSnapshot] model. */
     private fun transformTabData(tabData: CombinedTabData): TabsSnapshot {
-        val isInactiveTabsEnabled = tabData.settings.inactiveTabsEnabled
+        val isInactiveTabsEnabled = isInactiveTabsEnabled()
+        val isTabGroupsEnabled = isTabGroupsEnabled()
         val privateTabs = tabData.tabs.filter { tab -> tab.private }
         val (normalTabsWithGroupAssignments, closedTabGroupIds, transformedTabGroups) =
             processTabGroups(tabData = tabData)
@@ -472,7 +429,6 @@ class DefaultTabDataCoordinator(
             filterBrowsableTabsFromNormalTabs(
                 normalTabs = normalTabsWithGroupAssignments,
                 closedTabGroupIds = closedTabGroupIds,
-                isInactiveTabsEnabled = isInactiveTabsEnabled,
             )
         val selectedTab =
             normalTabsWithGroupAssignments.find { it.id == tabData.selectedTabId }
@@ -486,7 +442,8 @@ class DefaultTabDataCoordinator(
             inactiveTabs = inactiveTabs,
             tabGroups = transformedTabGroups,
             openTabGroups = transformedTabGroups.filter { !it.closed },
-            settings = tabData.settings,
+            inactiveTabsEnabled = isInactiveTabsEnabled,
+            tabGroupsEnabled = isTabGroupsEnabled,
         )
     }
 
@@ -505,7 +462,7 @@ class DefaultTabDataCoordinator(
         val closedTabGroupIds: Set<String>
         val transformedTabGroups: List<TabGroup>
 
-        if (tabData.settings.tabGroupsEnabled) {
+        if (isTabGroupsEnabled()) {
             closedTabGroupIds = tabData.tabGroups.filter { it.closed }.mapTo(mutableSetOf()) { it.id }
             transformedTabGroups =
                 tabData.tabGroups.map { group ->
@@ -543,10 +500,9 @@ class DefaultTabDataCoordinator(
     private fun filterBrowsableTabsFromNormalTabs(
         normalTabs: List<Tab>,
         closedTabGroupIds: Set<String>,
-        isInactiveTabsEnabled: Boolean,
     ): List<Tab> {
         return normalTabs.filterNot { tab ->
-            (isInactiveTabsEnabled && tab.inactive) || tab.tabGroupId in closedTabGroupIds
+            (isInactiveTabsEnabled() && tab.inactive) || tab.tabGroupId in closedTabGroupIds
         }
     }
 }

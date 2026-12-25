@@ -398,11 +398,14 @@ add_task(async function testCookiesSubViewAllowedHeuristic() {
   let [tab] = await Promise.all([promise, waitForContentBlockingEvent(5)]);
   let browser = tab.linkedBrowser;
 
-  let popupLoaded = BrowserTestUtils.waitForNewWindow({
-    url:
-      trackerPrincipal.origin +
-      "/browser/browser/base/content/test/browser-protectionsUI/cookieServer.sjs",
-  });
+  let popup;
+  let windowCreated = TestUtils.topicObserved(
+    "chrome-document-global-created",
+    subject => {
+      popup = subject;
+      return true;
+    }
+  );
   let permChanged = TestUtils.topicObserved("perm-changed", (subject, data) => {
     return (
       subject &&
@@ -416,14 +419,7 @@ add_task(async function testCookiesSubViewAllowedHeuristic() {
   await SpecialPowers.spawn(browser, [], function () {
     content.postMessage("window-open", "*");
   });
-  let popup = await popupLoaded;
-
-  // Interact with the popup so that the opener heuristic grants storage access
-  // to the tracker.
-  await SpecialPowers.spawn(popup.gBrowser.selectedBrowser, [], function () {
-    content.document.userInteractionForTesting();
-  });
-  await permChanged;
+  await Promise.all([windowCreated, permChanged]);
 
   await new Promise(resolve => waitForFocus(resolve, popup));
   await new Promise(resolve => waitForFocus(resolve, window));

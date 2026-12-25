@@ -13,16 +13,10 @@ CARGOFLAGS="-vv --frozen --target=${TARGET_TRIPLE}" \
     ci-scripts/macos-debug-tests.sh
 # Package up the test binaries
 cd "target/${TARGET_TRIPLE}"
-mkdir -p cargo-test-binaries/debug/deps
-# Cargo suffixes each test executable with its build directory's hash.
-find debug/build -regextype posix-extended -mindepth 4 -maxdepth 4 \
-    -type f -executable -regex 'debug/build/[^/]+/([[:xdigit:]]+)/out/[^/]+-\1' \
-    -exec cp -t cargo-test-binaries/debug/deps {} +
-if ! compgen -G 'cargo-test-binaries/debug/deps/*' > /dev/null; then
-    echo "No Cargo test executables found under debug/build" >&2
-    exit 1
-fi
-tar cjf cargo-test-binaries.tar.bz2 cargo-test-binaries
+mkdir cargo-test-binaries
+mv debug cargo-test-binaries/
+find cargo-test-binaries/debug/deps -type f -maxdepth 1 -executable -print0 > binaries.lst
+tar cjf cargo-test-binaries.tar.bz2 --null -T binaries.lst
 mv cargo-test-binaries.tar.bz2 "${UPLOAD_DIR}"
 # Clean the build
 cd "${GECKO_PATH}/gfx/wr"

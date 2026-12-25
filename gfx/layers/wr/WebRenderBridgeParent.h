@@ -85,8 +85,6 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
   static already_AddRefed<WebRenderBridgeParent> CreateDestroyed(
       const wr::PipelineId& aPipelineId, nsCString&& aError);
 
-  static void ShutdownRenderIdleCheck();
-
   // Ensures the WebRenderBridgeParent has completed initialization, returning
   // true if successful, or false if initialization failed or the bridge is
   // alreay destroyed. Must only be called from Compositor thread.
@@ -211,7 +209,7 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
 
   // CompositableParentManager
   bool IsSameProcess() const override;
-  GeckoChildID GetChildID() override;
+  base::ProcessId GetChildProcessId() override;
   dom::ContentParentId GetContentId() override;
   void NotifyNotUsed(PTextureParent* aTexture,
                      uint64_t aTransactionId) override;
@@ -284,11 +282,11 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
 
   /**
    * AnimationHelper::GetNextCompositorAnimationsId() encodes the child
-   * process's GeckoChildID in the upper 32 bits of the id, verify that this is
-   * as expected.
+   * process PID in the upper 32 bits of the id, verify that this is as
+   * expected.
    */
   bool OwnsCompositorAnimationsId(uint64_t aId) const {
-    return (aId >> 32) == (uint64_t)OtherChildID();
+    return (aId >> 32) == (uint64_t)OtherPid();
   }
 
   void FlushRendering(wr::RenderReasons aReasons, bool aBlocking);
@@ -457,9 +455,6 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
   void SetAPZSampleTime();
 
   wr::Epoch GetNextWrEpoch();
-  // Registers mPipelineId with the AsyncImagePipelineManager and moves
-  // mWrEpoch to the minimum epoch of the registration.
-  void RegisterPipeline();
   // This function is expected to be used when GetNextWrEpoch() is called,
   // but TransactionBuilder does not have resource updates nor display list.
   // In this case, ScheduleGenerateFrame is not triggered via SceneBuilder.
@@ -557,9 +552,6 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
   std::deque<PendingTransactionId> mPendingTransactionIds;
   std::queue<CompositorAnimationIdsForEpoch> mCompositorAnimationsToDelete;
   wr::Epoch mWrEpoch{0};
-  // Generation of the current registration of mPipelineId with the
-  // AsyncImagePipelineManager.
-  uint64_t mPipelineGeneration = 0;
   CompositionOpportunityId mCompositionOpportunityId;
   nsCString mInitError;
 

@@ -5,7 +5,7 @@ http://creativecommons.org/publicdomain/zero/1.0/ */
 /* global add_heuristic_tests */
 
 const { FormAutofillML } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/FormAutofillML.sys.mjs"
+  "resource://gre/modules/shared/FormAutofillML.sys.mjs"
 );
 
 let detectedFields = [

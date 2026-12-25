@@ -41,10 +41,7 @@ add_task(async function basic() {
   for (let topPick of [true, false]) {
     info("Setting yelpPriority: " + topPick);
     await SpecialPowers.pushPrefEnv({
-      set: [
-        ["browser.urlbar.quicksuggest.yelpPriority", topPick],
-        ["browser.urlbar.uiImprovements2098337.featureGate", false],
-      ],
+      set: [["browser.urlbar.quicksuggest.yelpPriority", topPick]],
     });
 
     await UrlbarTestUtils.promiseAutocompleteResultPopup({
@@ -75,7 +72,7 @@ add_task(async function basic() {
     Assert.equal(icon.src, "chrome://global/skin/icons/defaultFavicon.svg");
     const title = row.querySelector(".urlbarView-title");
     Assert.equal(title.textContent, "Top results for RaMeN iN Tokyo, Tokyo-to");
-    const subtitle = row.querySelector(".urlbarView-bottom-url-subtitle");
+    const subtitle = row.querySelector(".urlbarView-subtitle");
     Assert.equal(subtitle.textContent, "Yelp");
     const description = row.querySelector(".urlbarView-row-body-description");
     Assert.equal(description.textContent, "");
@@ -90,66 +87,6 @@ add_task(async function basic() {
     await UrlbarTestUtils.promisePopupClose(window);
     await SpecialPowers.popPrefEnv();
   }
-});
-
-add_task(async function sponsoredReason() {
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.urlbar.uiImprovements2098337.featureGate", true]],
-  });
-
-  await UrlbarTestUtils.promiseAutocompleteResultPopup({
-    window,
-    value: "RaMeN iN tOkYo",
-  });
-  Assert.equal(UrlbarTestUtils.getResultCount(window), 2);
-
-  let { element } = await UrlbarTestUtils.getDetailsOfResultAt(window, 1);
-  let { row } = element;
-  Assert.equal(
-    row.querySelector(".urlbarView-title").textContent,
-    "Top results for RaMeN iN Tokyo, Tokyo-to"
-  );
-  Assert.equal(row.querySelector(".urlbarView-subtitle").textContent, "Yelp");
-
-  Assert.ok(row.hasAttribute("has-reason"), "The row should have a reason");
-  Assert.ok(!row.hasAttribute("has-url"), "The row should not show a URL");
-
-  let results = gURLBar.view.panel.querySelector(".urlbarView-results");
-  let title = row.querySelector(".urlbarView-title");
-  let reason = row.querySelector(".urlbarView-reason");
-  let separator = row.querySelector(".urlbarView-title-separator");
-  Assert.deepEqual(
-    document.l10n.getAttributes(reason),
-    { id: "urlbar-result-action-sponsored", args: null },
-    "The reason should have the expected l10n"
-  );
-  Assert.ok(BrowserTestUtils.isVisible(reason), "The reason should be visible");
-  Assert.notEqual(
-    window.getComputedStyle(separator, "::before").marginInlineStart,
-    "0px",
-    "The separator should precede the reason when the row is not wrapped"
-  );
-  Assert.less(
-    reason.getBoundingClientRect().top,
-    title.getBoundingClientRect().bottom,
-    "The reason should be on the first line when the row is not wrapped"
-  );
-
-  results.toggleAttribute("wrap", true);
-  Assert.greaterOrEqual(
-    reason.getBoundingClientRect().top,
-    title.getBoundingClientRect().bottom,
-    "The reason should be on the second line when the row wraps"
-  );
-  Assert.equal(
-    window.getComputedStyle(separator).display,
-    "none",
-    "The separator should be hidden when the reason is on the second line"
-  );
-  results.removeAttribute("wrap");
-
-  await UrlbarTestUtils.promisePopupClose(window);
-  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function businessSubject() {
@@ -385,7 +322,6 @@ async function doShowLessFrequently({
 add_task(async function resultMenu_dismiss() {
   await doDismiss({
     menu: "dismiss",
-    expectDismissalAcknowledgment: false,
     assert: result => {
       Assert.ok(
         QuickSuggest.isResultDismissed(result),
@@ -397,7 +333,7 @@ add_task(async function resultMenu_dismiss() {
   await QuickSuggest.clearDismissedSuggestions();
 });
 
-async function doDismiss({ menu, assert, expectDismissalAcknowledgment }) {
+async function doDismiss({ menu, assert }) {
   await UrlbarTestUtils.promiseAutocompleteResultPopup({
     window,
     value: "ramen",
@@ -420,50 +356,47 @@ async function doDismiss({ menu, assert, expectDismissalAcknowledgment }) {
   info("Awaiting dismissal promise");
   await dismissalPromise;
 
+  // The row should be a tip now.
   Assert.ok(gURLBar.view.isOpen, "The view should remain open after dismissal");
+  Assert.equal(
+    UrlbarTestUtils.getResultCount(window),
+    resultCount,
+    "The result count should not haved changed after dismissal"
+  );
+  details = await UrlbarTestUtils.getDetailsOfResultAt(window, resultIndex);
+  Assert.equal(
+    details.type,
+    UrlbarShared.RESULT_TYPE.TIP,
+    "Row should be a tip after dismissal"
+  );
+  Assert.equal(
+    details.result.payload.type,
+    "dismissalAcknowledgment",
+    "Tip type should be dismissalAcknowledgment"
+  );
+  Assert.ok(
+    !details.element.row.hasAttribute("feedback-acknowledgment"),
+    "Row should not have feedback acknowledgment after dismissal"
+  );
 
-  if (expectDismissalAcknowledgment) {
-    // The row should be a tip now.
-    Assert.equal(
-      UrlbarTestUtils.getResultCount(window),
-      resultCount,
-      "The result count should not haved changed after dismissal"
-    );
-    details = await UrlbarTestUtils.getDetailsOfResultAt(window, resultIndex);
-    Assert.equal(
-      details.type,
-      UrlbarShared.RESULT_TYPE.TIP,
-      "Row should be a tip after dismissal"
-    );
-    Assert.equal(
-      details.result.payload.type,
-      "dismissalAcknowledgment",
-      "Tip type should be dismissalAcknowledgment"
-    );
-    Assert.ok(
-      !details.element.row.hasAttribute("feedback-acknowledgment"),
-      "Row should not have feedback acknowledgment after dismissal"
-    );
-
-    // Get the dismissal acknowledgment's "Got it" button and click it.
-    let gotItButton = UrlbarTestUtils.getButtonForResultIndex(
-      window,
-      "0",
-      resultIndex
-    );
-    Assert.ok(gotItButton, "Row should have a 'Got it' button");
-    EventUtils.synthesizeMouseAtCenter(gotItButton, {}, window);
-  }
+  // Get the dismissal acknowledgment's "Got it" button and click it.
+  let gotItButton = UrlbarTestUtils.getButtonForResultIndex(
+    window,
+    "0",
+    resultIndex
+  );
+  Assert.ok(gotItButton, "Row should have a 'Got it' button");
+  EventUtils.synthesizeMouseAtCenter(gotItButton, {}, window);
 
   // The view should remain open and the tip row should be gone.
   Assert.ok(
     gURLBar.view.isOpen,
-    "The view should remain open after dismissal and acknowledgment"
+    "The view should remain open clicking the 'Got it' button"
   );
   Assert.equal(
     UrlbarTestUtils.getResultCount(window),
     resultCount - 1,
-    "The result count should be one less after dismissal and acknowledgment"
+    "The result count should be one less after clicking 'Got it' button"
   );
 
   for (let i = 0; i < UrlbarTestUtils.getResultCount(window); i++) {

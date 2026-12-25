@@ -10,8 +10,6 @@ import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessContext
 import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessContract
 import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessEvaluation
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
-import org.mozilla.fenix.ui.efficiency.helpers.SwipeDirection
-import org.mozilla.fenix.ui.efficiency.helpers.opposite
 import org.mozilla.fenix.ui.efficiency.logging.TimedReporter
 
 /**
@@ -365,39 +363,6 @@ fun <T : VerbHost> T.driveUntil(
 }
 
 /**
- * Bring [selector] into view when it may lie on either side of the current position: swipe [primary] up to [maxSwipes]
- * times, then reverse and go up to twice as far (to cross back past the start). The whole scan runs inside a single
- * [driveUntil] call - one presence check, settle and reported outcome - so the direction flips mid-loop rather than by
- * catching the primary pass's failure. Deciding on an [AssertionError] instead would both report a failed swipe for a
- * target that was simply in the other direction, and let a swipe that genuinely threw be masked by a later success.
- *
- * @return the receiver
- */
-fun <T : VerbHost> T.driveUntilEitherDirection(
-    verb: String,
-    selector: Selector,
-    primary: SwipeDirection,
-    maxSwipes: Int,
-    probe: (UiElement) -> Boolean = { ElementState.probe(it, ElementState.Trait.DISPLAYED) },
-    settle: () -> Unit = {},
-    step: (SwipeDirection) -> Unit,
-): T {
-    var swipes = 0
-    return driveUntil(
-        verb = verb,
-        selector = selector,
-        attempts = maxSwipes * 3,
-        want = true,
-        dumpOnFailure = true,
-        probe = probe,
-        settle = settle,
-    ) {
-        step(if (swipes < maxSwipes) primary else primary.opposite())
-        swipes++
-    }
-}
-
-/**
  * Poll a condition with no selector behind it - the soft keyboard being up, a foreign package coming to the
  * foreground - with the same reporting and failure shape as the selector verbs.
  */
@@ -656,12 +621,6 @@ fun VerbHost.pageReady(
     val profile = context.profile.name.lowercase()
     val label = "${context.page}_$profile"
     val cmd = cmd("page_readiness", label, "Checking '$label'...")
-    // The page we are arriving at can also be a registered blocking overlay (the Add to Home screen dialog is both).
-    // Its
-    // own anchors must be spared from overlay dismissal, or a poll landing mid-entrance would cancel the dialog it
-    // waits
-    // for. Other overlays genuinely covering the page are still cleared.
-    val arrivalAnchors = contract.declaredSelectors(context.profile)
     fun evaluate(): ReadinessObservation {
         var lastRetryableProblem: Pair<Selector, LookupProblem>? = null
         val evaluation =
@@ -689,7 +648,7 @@ fun VerbHost.pageReady(
             terminal = {
                 !it.evaluation.hasContract || it.retryableProblem?.second?.retryable == false
             },
-            recover = { _, _ -> dismissOverlays(excluding = arrivalAnchors) },
+            recover = { _, _ -> dismissOverlays() },
         )
     val evaluation = wait.lastObservation.evaluation
     if (!evaluation.satisfied && (policy is WaitPolicy.Poll || wait.terminal)) {

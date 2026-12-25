@@ -13,7 +13,7 @@ const { JourneyStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/journeys/JourneyStore.sys.mjs"
 );
 const { MemoryStore } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/memories/MemoryStore.sys.mjs"
+  "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs"
 );
 const { setGenerationRunError } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/memories/Memories.sys.mjs"
@@ -31,7 +31,7 @@ const { PURPOSES } = ChromeUtils.importESModule(
 const { ChatStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs"
 );
-const { MockEngineManager } = ChromeUtils.importESModule(
+const { AIWindowTestUtils, MockEngineManager } = ChromeUtils.importESModule(
   "resource://testing-common/AIWindowTestUtils.sys.mjs"
 );
 
@@ -142,9 +142,7 @@ async function answerGeneration(summaries) {
       summaries.map(summary => ({
         reasoning: "Repeatedly read about this topic",
         category: "Internet & Telecom",
-        // A non-digest intent and no evidence keep these memories from
-        // backing digest suggestions or journeys, which would send more requests
-        intent: "Entertain / Relax",
+        intent: "Research / Learn",
         memory_summary: summary,
         score: 4,
         evidence: [],

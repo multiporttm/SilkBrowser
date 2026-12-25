@@ -152,7 +152,7 @@ constructor(
     private val notificationIconView: ImageView
 
     init {
-        inflate(context, R.layout.mozac_browser_menu_button, this)
+        View.inflate(context, R.layout.mozac_browser_menu_button, this)
         setOnClickListener(this)
         menuIcon = findViewById(R.id.icon)
         highlightView = findViewById(R.id.highlight)
@@ -207,17 +207,17 @@ constructor(
         when (effect) {
             is HighPriorityHighlightEffect -> {
                 highlightView.imageTintList = ColorStateList.valueOf(effect.backgroundTint)
-                highlightView.visibility = VISIBLE
-                notificationIconView.visibility = GONE
+                highlightView.visibility = View.VISIBLE
+                notificationIconView.visibility = View.GONE
             }
             is LowPriorityHighlightEffect -> {
                 notificationIconView.setColorFilter(effect.notificationTint)
-                highlightView.visibility = GONE
-                notificationIconView.visibility = VISIBLE
+                highlightView.visibility = View.GONE
+                notificationIconView.visibility = View.VISIBLE
             }
             null -> {
-                highlightView.visibility = GONE
-                notificationIconView.visibility = GONE
+                highlightView.visibility = View.GONE
+                notificationIconView.visibility = View.GONE
             }
         }
     }

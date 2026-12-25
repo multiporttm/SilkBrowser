@@ -16,12 +16,11 @@ class ListenToPageFacts {
         const val CHUNK_SYNTHESIZED = "chunk_synthesized"
         const val OPENING_SYNTHESIS_STARTED = "opening_synthesis_started"
         const val ENGINE_BOUND = "engine_bound"
-        const val AUDIO_RECLAIMED = "audio_reclaimed"
-        const val AUDIO_CACHE_SIZE = "audio_cache_size"
         const val PLAY_PRESSED = "play_pressed"
         const val PAUSE_PRESSED = "pause_pressed"
         const val SKIP_BACK_PRESSED = "skip_back_pressed"
         const val SKIP_FORWARD_PRESSED = "skip_forward_pressed"
+        const val SPEED_SELECTED = "speed_selected"
     }
 
     /** Keys of the metadata a fact carries. */
@@ -72,31 +71,6 @@ internal fun emitEngineBoundFact(enginePackageName: String) {
         .collect()
 }
 
-/** Reports that the system removed a chunk's audio from disk before the feature was done with it. */
-internal fun emitAudioReclaimedFact() {
-    Fact(
-            component = Component.FEATURE_LISTENTOPAGE,
-            action = Action.IMPLEMENTATION_DETAIL,
-            item = ListenToPageFacts.Items.AUDIO_RECLAIMED,
-        )
-        .collect()
-}
-
-/**
- * Reports how much disk a session's audio took up when it ended, just before it was cleared.
- *
- * @param bytes The size of the audio cache.
- */
-internal fun emitAudioCacheSizeFact(bytes: Long) {
-    Fact(
-            component = Component.FEATURE_LISTENTOPAGE,
-            action = Action.IMPLEMENTATION_DETAIL,
-            item = ListenToPageFacts.Items.AUDIO_CACHE_SIZE,
-            value = bytes.toString(),
-        )
-        .collect()
-}
-
 internal fun emitChunkSynthesizedFact(chunkSynthesis: ListenToPageFacts.ChunkSynthesis) {
     Fact(
             component = Component.FEATURE_LISTENTOPAGE,
@@ -110,13 +84,15 @@ internal fun emitChunkSynthesizedFact(chunkSynthesis: ListenToPageFacts.ChunkSyn
 /**
  * Reports a control pressed in the notification or the lock screen.
  *
- * @param item Which control was pressed, one of the `*_PRESSED` items.
+ * @param item Which control was pressed, one of the `*_PRESSED` items or [ListenToPageFacts.Items.SPEED_SELECTED].
+ * @param value The speed moved to, for [ListenToPageFacts.Items.SPEED_SELECTED].
  */
-internal fun emitMediaControlFact(item: String) {
+internal fun emitMediaControlFact(item: String, value: String? = null) {
     Fact(
             component = Component.FEATURE_LISTENTOPAGE,
             action = Action.CLICK,
             item = item,
+            value = value,
         )
         .collect()
 }

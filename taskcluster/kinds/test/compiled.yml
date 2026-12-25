@@ -14,7 +14,7 @@ task-defaults:
             windows11-64-24h2-asan/.*: win11-64-25h2-large
             windows11-(32|64)-24h2(-ccov|-devedition|-mingwclang|-shippable)?/.*: win11-64-25h2
             windows11-aarch64-24h2(-devedition|-shippable)?/.*: win11-a64-25h2
-            android-hw-p6.*: t-bitbar-gw-perf-p6
+            android-hw.*: t-bitbar-gw-perf-p6
             default: default
     mozharness:
         script:
@@ -80,9 +80,7 @@ gtest:
                 by-test-platform:
                     .*android.*: built-projects
                     .*-devedition.*: []
-                    linux.*-wayland/debug: ['autoland', 'mozilla-central']
-                    linux.*-wayland/opt: ['autoland']
-                    linux.*-wayland-shippable/opt: ['mozilla-central']
+                    .*-wayland.*: []
                     default: built-projects
             inc-origin-init: []
             default: []
@@ -96,8 +94,6 @@ gtest:
                         # process.
                         .*-tsan.*:
                             - --combine-suites
-                        linux.*-wayland.*:
-                            - --filter-set=linux-wayland-ci
                         default: []
                 inc-origin-init:
                     - --disable-e10s

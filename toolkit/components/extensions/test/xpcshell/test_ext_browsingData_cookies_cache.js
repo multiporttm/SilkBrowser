@@ -66,26 +66,14 @@ async function setUpCache() {
 
   // Add cache entries for different domains.
   for (const domain of ["example.net", "example.org", "example.com"]) {
-    await SiteDataTestUtils.addCacheEntry(`http://${domain}/disk`, "disk");
-    await SiteDataTestUtils.addCacheEntry(`http://${domain}/memory`, "memory");
+    await SiteDataTestUtils.addCacheEntry(`http://${domain}/`, "disk");
+    await SiteDataTestUtils.addCacheEntry(`http://${domain}/`, "memory");
   }
 }
 
-async function hasCacheEntry(domain) {
-  // Wait for the cache I/O thread to drop removed entries from the cache
-  // index, which exists() reads for disk entries; a disk storage visit calls
-  // back after that.
-  await new Promise(resolve => {
-    Services.cache2
-      .diskCacheStorage(Services.loadContextInfo.default)
-      .asyncVisitStorage({ onCacheStorageInfo: resolve }, false);
-  });
-
-  const disk = SiteDataTestUtils.hasCacheEntry(`http://${domain}/disk`, "disk");
-  const memory = SiteDataTestUtils.hasCacheEntry(
-    `http://${domain}/memory`,
-    "memory"
-  );
+function hasCacheEntry(domain) {
+  const disk = SiteDataTestUtils.hasCacheEntry(`http://${domain}/`, "disk");
+  const memory = SiteDataTestUtils.hasCacheEntry(`http://${domain}/`, "memory");
 
   equal(
     disk,
@@ -120,9 +108,9 @@ add_task(async function testCache() {
     extension.sendMessage(method);
     await extension.awaitMessage("cacheRemoved");
 
-    ok(!(await hasCacheEntry("example.net")), "example.net cache was removed");
-    ok(!(await hasCacheEntry("example.org")), "example.org cache was removed");
-    ok(!(await hasCacheEntry("example.com")), "example.com cache was removed");
+    ok(!hasCacheEntry("example.net"), "example.net cache was removed");
+    ok(!hasCacheEntry("example.org"), "example.org cache was removed");
+    ok(!hasCacheEntry("example.com"), "example.com cache was removed");
   }
 
   await extension.startup();
@@ -282,9 +270,9 @@ add_task(async function testCacheAndCookies() {
   );
 
   // Cache does not support |since| and deletes everything!
-  ok(!(await hasCacheEntry("example.net")), "example.net cache was removed");
-  ok(!(await hasCacheEntry("example.org")), "example.org cache was removed");
-  ok(!(await hasCacheEntry("example.com")), "example.com cache was removed");
+  ok(!hasCacheEntry("example.net"), "example.net cache was removed");
+  ok(!hasCacheEntry("example.org"), "example.org cache was removed");
+  ok(!hasCacheEntry("example.com"), "example.com cache was removed");
 
   // Clear cache and cookies with an old since value.
   await setUpCookies();
@@ -293,9 +281,9 @@ add_task(async function testCacheAndCookies() {
   await extension.awaitMessage("cacheAndCookiesRemoved");
 
   // Cache does not support |since| and deletes everything!
-  ok(!(await hasCacheEntry("example.net")), "example.net cache was removed");
-  ok(!(await hasCacheEntry("example.org")), "example.org cache was removed");
-  ok(!(await hasCacheEntry("example.com")), "example.com cache was removed");
+  ok(!hasCacheEntry("example.net"), "example.net cache was removed");
+  ok(!hasCacheEntry("example.org"), "example.org cache was removed");
+  ok(!hasCacheEntry("example.com"), "example.com cache was removed");
 
   ok(
     !Services.cookies.cookieExists(
@@ -342,9 +330,9 @@ add_task(async function testCacheAndCookies() {
     `Cookie ${COOKIE_ORG.name}  was removed.`
   );
 
-  ok(!(await hasCacheEntry("example.net")), "example.net cache was removed");
-  ok(!(await hasCacheEntry("example.org")), "example.org cache was removed");
-  ok(await hasCacheEntry("example.com"), "example.com cache was not removed");
+  ok(!hasCacheEntry("example.net"), "example.net cache was removed");
+  ok(!hasCacheEntry("example.org"), "example.org cache was removed");
+  ok(hasCacheEntry("example.com"), "example.com cache was not removed");
 
   // Clear cache and cookies with (empty) hostnames value.
   await setUpCookies();
@@ -375,9 +363,9 @@ add_task(async function testCacheAndCookies() {
     `Cookie ${COOKIE_ORG.name}  was not removed.`
   );
 
-  ok(await hasCacheEntry("example.net"), "example.net cache was not removed");
-  ok(await hasCacheEntry("example.org"), "example.org cache was not removed");
-  ok(await hasCacheEntry("example.com"), "example.com cache was not removed");
+  ok(hasCacheEntry("example.net"), "example.net cache was not removed");
+  ok(hasCacheEntry("example.org"), "example.org cache was not removed");
+  ok(hasCacheEntry("example.com"), "example.com cache was not removed");
 
   // Clear cache and cookies with both hostnames and since values.
   await setUpCache();
@@ -417,9 +405,9 @@ add_task(async function testCacheAndCookies() {
     "Cookie with different hostname was not removed"
   );
 
-  ok(await hasCacheEntry("example.net"), "example.net cache was not removed");
-  ok(await hasCacheEntry("example.org"), "example.org cache was not removed");
-  ok(!(await hasCacheEntry("example.com")), "example.com cache was removed");
+  ok(hasCacheEntry("example.net"), "example.net cache was not removed");
+  ok(hasCacheEntry("example.org"), "example.org cache was not removed");
+  ok(!hasCacheEntry("example.com"), "example.com cache was removed");
 
   // Clear cache and cookies with no since or hostnames value.
   await setUpCache();
@@ -459,9 +447,9 @@ add_task(async function testCacheAndCookies() {
     `Cookie ${COOKIE_ORG.name}  was removed.`
   );
 
-  ok(!(await hasCacheEntry("example.net")), "example.net cache was removed");
-  ok(!(await hasCacheEntry("example.org")), "example.org cache was removed");
-  ok(!(await hasCacheEntry("example.com")), "example.com cache was removed");
+  ok(!hasCacheEntry("example.net"), "example.net cache was removed");
+  ok(!hasCacheEntry("example.org"), "example.org cache was removed");
+  ok(!hasCacheEntry("example.com"), "example.com cache was removed");
 
   await extension.unload();
 });

@@ -25,54 +25,23 @@ mozilla::ipc::IPCResult RemoteQuotaObjectParent::RecvMaybeUpdateSize(
   MOZ_ASSERT(!mozilla::ipc::IsOnBackgroundThread());
   MOZ_ASSERT(!GetCurrentThreadWorkerPrivate());
 
-  if (!mAcceptSizeUpdates) {
-    *aResult = false;
-    return IPC_OK();
-  }
-
   QM_TRY(OkIf(aSize >= 0), [&aResult](const auto&) {
     *aResult = false;
     return IPC_OK();
   });
-
-  if (mTracker) {
-    mTracker->BeforeRemoteWrite();
-  }
 
   *aResult = mCanonicalQuotaObject->MaybeUpdateSize(aSize, aTruncate);
   return IPC_OK();
 }
 
 void RemoteQuotaObjectParent::ActorDestroy(ActorDestroyReason aWhy) {
-  if (!mUsageAccountingFinished) {
-    QM_WARNONLY_TRY(MOZ_TO_RESULT(CheckFileAfterClose()));
-  }
+  QM_WARNONLY_TRY(MOZ_TO_RESULT(CheckFileAfterClose()));
 
   mCanonicalQuotaObject = nullptr;
 
   if (mTracker) {
     mTracker->UnregisterRemoteQuotaObjectParent(WrapNotNullUnchecked(this));
   }
-}
-
-nsresult RemoteQuotaObjectParent::FinishUsageAccounting() {
-  MOZ_ASSERT(GetActorEventTarget()->IsOnCurrentThread());
-
-  mAcceptSizeUpdates = false;
-  if (mUsageAccountingFinished) {
-    return NS_OK;
-  }
-
-  QM_TRY(MOZ_TO_RESULT(CheckFileAfterClose()));
-  mUsageAccountingFinished = true;
-  return NS_OK;
-}
-
-void RemoteQuotaObjectParent::AbandonUsageAccounting() {
-  MOZ_ASSERT(GetActorEventTarget()->IsOnCurrentThread());
-
-  mAcceptSizeUpdates = false;
-  mUsageAccountingFinished = true;
 }
 
 nsresult RemoteQuotaObjectParent::CheckFileAfterClose() {
@@ -83,9 +52,9 @@ nsresult RemoteQuotaObjectParent::CheckFileAfterClose() {
 
   QM_TRY_UNWRAP(auto size, MOZ_TO_RESULT_INVOKE_MEMBER(file, GetFileSize));
 
-  QM_TRY(
-      OkIf(mCanonicalQuotaObject->MaybeUpdateSize(size, /* aTruncate */ true)),
-      NS_ERROR_FILE_NO_DEVICE_SPACE);
+  DebugOnly<bool> res =
+      mCanonicalQuotaObject->MaybeUpdateSize(size, /* aTruncate */ true);
+  MOZ_ASSERT(res);
 
   return NS_OK;
 }

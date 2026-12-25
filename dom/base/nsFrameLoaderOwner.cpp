@@ -434,8 +434,6 @@ bool nsFrameLoaderOwner::RestoreFrameLoaderFromBFCache(
   Maybe<LayerState> layerState = GetLayerState();
 
   mFrameLoader = aNewFrameLoader;
-  mFrameLoader->MaybeUpdatePrimaryBrowserParent(
-      nsFrameLoader::eBrowserParentChanged);
 
   if (auto* browserParent = mFrameLoader->GetBrowserParent()) {
     browserParent->AddWindowListeners();

@@ -1958,7 +1958,7 @@ sealed class ViaductException: kotlin.Exception() {
             get() = "v1=${ v1 }"
     }
     
-    class NetworkException(
+    class BackendException(
         
         val v1: kotlin.String
         ) : ViaductException() {
@@ -1966,19 +1966,7 @@ sealed class ViaductException: kotlin.Exception() {
             get() = "v1=${ v1 }"
     }
     
-    class NetworkTimeoutException(
-        ) : ViaductException() {
-        override val message
-            get() = ""
-    }
-    
-    /**
-     * Unknown backend error
-     *
-     * If possible, return specific errors like `NetworkError` or `NetworkTimeoutError` rather than
-     * this.
-     */
-    class BackendException(
+    class NetworkException(
         
         val v1: kotlin.String
         ) : ViaductException() {
@@ -2046,14 +2034,6 @@ sealed class ViaductException: kotlin.Exception() {
             get() = "v1=${ v1 }"
     }
     
-    class OhttpResponseHttpException(
-        
-        val `status`: kotlin.UShort
-        ) : ViaductException() {
-        override val message
-            get() = "status=${ `status` }"
-    }
-    
     class OhttpResponseException(
         
         val v1: kotlin.String
@@ -2090,36 +2070,32 @@ public object FfiConverterTypeViaductError : FfiConverterRustBuffer<ViaductExcep
             1 -> ViaductException.RequestHeaderException(
                 FfiConverterString.read(buf),
                 )
-            2 -> ViaductException.NetworkException(
+            2 -> ViaductException.BackendException(
                 FfiConverterString.read(buf),
                 )
-            3 -> ViaductException.NetworkTimeoutException()
-            4 -> ViaductException.BackendException(
+            3 -> ViaductException.NetworkException(
                 FfiConverterString.read(buf),
                 )
-            5 -> ViaductException.BackendAlreadyInitialized()
-            6 -> ViaductException.BackendNotInitialized()
-            7 -> ViaductException.SetBackendException()
-            8 -> ViaductException.UrlException(
+            4 -> ViaductException.BackendAlreadyInitialized()
+            5 -> ViaductException.BackendNotInitialized()
+            6 -> ViaductException.SetBackendException()
+            7 -> ViaductException.UrlException(
                 FfiConverterString.read(buf),
                 )
-            9 -> ViaductException.NonTlsUrl()
-            10 -> ViaductException.OhttpChannelNotConfigured(
+            8 -> ViaductException.NonTlsUrl()
+            9 -> ViaductException.OhttpChannelNotConfigured(
                 FfiConverterString.read(buf),
                 )
-            11 -> ViaductException.OhttpConfigFetchFailed(
+            10 -> ViaductException.OhttpConfigFetchFailed(
                 FfiConverterString.read(buf),
                 )
-            12 -> ViaductException.OhttpRequestException(
+            11 -> ViaductException.OhttpRequestException(
                 FfiConverterString.read(buf),
                 )
-            13 -> ViaductException.OhttpResponseHttpException(
-                FfiConverterUShort.read(buf),
-                )
-            14 -> ViaductException.OhttpResponseException(
+            12 -> ViaductException.OhttpResponseException(
                 FfiConverterString.read(buf),
                 )
-            15 -> ViaductException.OhttpNotSupported()
+            13 -> ViaductException.OhttpNotSupported()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -2131,16 +2107,12 @@ public object FfiConverterTypeViaductError : FfiConverterRustBuffer<ViaductExcep
                 4UL
                 + FfiConverterString.allocationSize(value.v1)
             )
-            is ViaductException.NetworkException -> (
+            is ViaductException.BackendException -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterString.allocationSize(value.v1)
             )
-            is ViaductException.NetworkTimeoutException -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-            )
-            is ViaductException.BackendException -> (
+            is ViaductException.NetworkException -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterString.allocationSize(value.v1)
@@ -2181,11 +2153,6 @@ public object FfiConverterTypeViaductError : FfiConverterRustBuffer<ViaductExcep
                 4UL
                 + FfiConverterString.allocationSize(value.v1)
             )
-            is ViaductException.OhttpResponseHttpException -> (
-                // Add the size for the Int that specifies the variant plus the size needed for all fields
-                4UL
-                + FfiConverterUShort.allocationSize(value.`status`)
-            )
             is ViaductException.OhttpResponseException -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
@@ -2205,68 +2172,59 @@ public object FfiConverterTypeViaductError : FfiConverterRustBuffer<ViaductExcep
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }
-            is ViaductException.NetworkException -> {
+            is ViaductException.BackendException -> {
                 buf.putInt(2)
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }
-            is ViaductException.NetworkTimeoutException -> {
+            is ViaductException.NetworkException -> {
                 buf.putInt(3)
-                Unit
-            }
-            is ViaductException.BackendException -> {
-                buf.putInt(4)
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }
             is ViaductException.BackendAlreadyInitialized -> {
-                buf.putInt(5)
+                buf.putInt(4)
                 Unit
             }
             is ViaductException.BackendNotInitialized -> {
-                buf.putInt(6)
+                buf.putInt(5)
                 Unit
             }
             is ViaductException.SetBackendException -> {
-                buf.putInt(7)
+                buf.putInt(6)
                 Unit
             }
             is ViaductException.UrlException -> {
-                buf.putInt(8)
+                buf.putInt(7)
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }
             is ViaductException.NonTlsUrl -> {
-                buf.putInt(9)
+                buf.putInt(8)
                 Unit
             }
             is ViaductException.OhttpChannelNotConfigured -> {
-                buf.putInt(10)
+                buf.putInt(9)
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }
             is ViaductException.OhttpConfigFetchFailed -> {
-                buf.putInt(11)
+                buf.putInt(10)
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }
             is ViaductException.OhttpRequestException -> {
+                buf.putInt(11)
+                FfiConverterString.write(value.v1, buf)
+                Unit
+            }
+            is ViaductException.OhttpResponseException -> {
                 buf.putInt(12)
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }
-            is ViaductException.OhttpResponseHttpException -> {
-                buf.putInt(13)
-                FfiConverterUShort.write(value.`status`, buf)
-                Unit
-            }
-            is ViaductException.OhttpResponseException -> {
-                buf.putInt(14)
-                FfiConverterString.write(value.v1, buf)
-                Unit
-            }
             is ViaductException.OhttpNotSupported -> {
-                buf.putInt(15)
+                buf.putInt(13)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

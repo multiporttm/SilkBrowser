@@ -238,7 +238,7 @@ nsNSSCertificate::GetEmailAddress(nsAString& aEmailAddress) {
   if (cert->emailAddr) {
     CopyUTF8toUTF16(MakeStringSpan(cert->emailAddr), aEmailAddress);
   } else {
-    GetPIPNSSString("pipnss-cert-no-email-address"_ns, aEmailAddress);
+    GetPIPNSSBundleString("CertNoEmailAddress", aEmailAddress);
   }
   return NS_OK;
 }

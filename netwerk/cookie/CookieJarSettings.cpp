@@ -463,9 +463,7 @@ void CookieJarSettings::Serialize(CookieJarSettingsArgs& aData) {
   cookieJarSettings->mShouldResistFingerprinting =
       aData.shouldResistFingerprinting();
 
-  // The key is an HMAC-SHA256 digest.
-  if (aData.hasFingerprintingRandomizationKey() &&
-      aData.fingerprintingRandomizationKey().Length() == 32) {
+  if (aData.hasFingerprintingRandomizationKey()) {
     cookieJarSettings->mFingerprintingRandomKey.emplace(
         aData.fingerprintingRandomizationKey().Clone());
   }

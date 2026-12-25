@@ -53,7 +53,6 @@ add_task(async function test_track_ad_on_DOMContentLoaded() {
       )
     );
   });
-  let adImpressionsReported = waitForPageWithAdImpressions();
 
   let tab = await BrowserTestUtils.openNewForegroundTab(
     gBrowser,
@@ -63,7 +62,6 @@ add_task(async function test_track_ad_on_DOMContentLoaded() {
   // Observe ad was counted on DOMContentLoaded.
   // We do not count the ad again on load.
   await observeAdPreviouslyRecorded;
-  await adImpressionsReported;
 
   await assertSearchSourcesTelemetry(
     {},

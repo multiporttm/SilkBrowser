@@ -28,7 +28,6 @@ import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.feature.listentopage.content.Content
 import mozilla.components.feature.listentopage.content.ContentExtractor
 import mozilla.components.feature.listentopage.content.TextChunker
-import mozilla.components.feature.listentopage.facts.emitAudioCacheSizeFact
 import mozilla.components.feature.listentopage.facts.emitEngineBoundFact
 import mozilla.components.feature.listentopage.playback.ArticleDisplayData
 import mozilla.components.feature.listentopage.playback.AudioFileCache
@@ -37,7 +36,6 @@ import mozilla.components.feature.listentopage.playback.ChunkFile
 import mozilla.components.feature.listentopage.playback.ChunkPosition
 import mozilla.components.feature.listentopage.playback.PlaybackController
 import mozilla.components.feature.listentopage.playback.PlaybackIntent
-import mozilla.components.feature.listentopage.playback.PlaybackPhase
 import mozilla.components.feature.listentopage.playback.SEEK_BACK_INCREMENT_MS
 import mozilla.components.feature.listentopage.playback.SEEK_FORWARD_INCREMENT_MS
 import mozilla.components.feature.listentopage.playback.SynthesisJobPriorityLock
@@ -51,7 +49,6 @@ import mozilla.components.feature.listentopage.synthesis.NoOfflineVoiceAvailable
 import mozilla.components.feature.listentopage.synthesis.NothingToReadException
 import mozilla.components.feature.listentopage.synthesis.SpeechSynthesizer
 import mozilla.components.feature.listentopage.synthesis.SynthesisQueue
-import mozilla.components.feature.listentopage.voices.Voice
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
 import mozilla.components.support.base.log.logger.Logger
@@ -75,7 +72,7 @@ import mozilla.components.support.ktx.kotlin.stripCommonSubdomains
  * @property ioDispatcher The dispatcher for the work that must not run on the thread the store dispatched on.
  * @property chunker Splits article text into the chunks.
  */
-@Suppress("TooManyFunctions", "LargeClass")
+@Suppress("TooManyFunctions")
 class ListenMiddleware(
     private val browserStore: BrowserStore,
     private val contentExtractor: ContentExtractor,
@@ -149,18 +146,18 @@ class ListenMiddleware(
         next(action)
 
         when (action) {
-            is ListenAction.User.Session.ListenRequested -> {
+            is ListenAction.Session.ListenRequested -> {
                 store.endSession()
                 observePlayback(store)
                 requestContent(store, action.tabId)
                 trackTabClosure(store, action.tabId)
             }
 
-            is ListenAction.User.Session.StopRequested -> store.endSession()
+            is ListenAction.Session.StopRequested -> store.endSession()
 
-            is ListenAction.System.Content.ContentReady -> store.loadVoicesAndPlay(action.languageTag)
+            is ListenAction.Content.ContentReady -> store.loadVoicesAndPlay(action.languageTag)
 
-            is ListenAction.User.Voices.VoiceSelected -> {
+            is ListenAction.Voices.VoiceSelected -> {
                 // Saved even when the voice is the one already reading, because the voice a load picks for itself is
                 // put in the store without being saved: the first tap on it is what makes the choice the user's own.
                 store.state.languageTag?.let { action.voice.persistChoiceFor(it) }
@@ -172,31 +169,27 @@ class ListenMiddleware(
                 }
             }
 
-            is ListenAction.User.Controls.SeekRequested -> {
+            is ListenAction.Playback.SeekRequested -> {
                 store.seekToArticlePosition(
                     positionMs = store.state.articleProgress.positionMs,
                     progressBeforeSeek = previousProgress,
                 )
             }
-            ListenAction.User.Controls.PlayPauseClicked -> store.togglePlayback()
-            ListenAction.User.Controls.RewindClicked -> store.skipBy(-SEEK_BACK_INCREMENT_MS)
-            ListenAction.User.Controls.ForwardClicked -> store.skipBy(SEEK_FORWARD_INCREMENT_MS)
-            ListenAction.User.Voices.VoicesClicked -> store.refreshVoices()
-            is ListenAction.User.Controls.PlaybackSpeedSelected ->
-                scope.launch {
-                    playbackController.setSpeed(action.playbackSpeed)
-                    withContext(ioDispatcher) { settings.setSelectedSpeed(action.playbackSpeed) }
-                }
-            is ListenAction.System.Playback,
-            is ListenAction.User.Controls,
-            ListenAction.User.Voices.VoicesDismissed,
-            ListenAction.System.Content.ContentUnavailable,
-            is ListenAction.System.Voices.AvailableVoicesLoaded,
-            ListenAction.System.Voices.NoOfflineVoicesAvailable,
-            is ListenAction.System.Synthesis,
+            ListenAction.Controls.PlayPauseClicked -> store.togglePlayback()
+            ListenAction.Controls.RewindClicked -> store.skipBy(-SEEK_BACK_INCREMENT_MS)
+            ListenAction.Controls.ForwardClicked -> store.skipBy(SEEK_FORWARD_INCREMENT_MS)
+            ListenAction.Controls.VoicesClicked -> store.refreshVoices()
+            is ListenAction.Controls.PlaybackSpeedSelected ->
+                scope.launch { playbackController.setSpeed(action.playbackSpeed) }
+            is ListenAction.Playback,
+            is ListenAction.Controls,
+            ListenAction.Content.ContentUnavailable,
+            is ListenAction.Voices.AvailableVoicesLoaded,
+            ListenAction.Voices.NoOfflineVoicesAvailable,
+            is ListenAction.Synthesis,
             is PlaylistAction,
-            is ListenAction.User.ModeChanged,
-            ListenAction.User.ErrorDismissed -> Unit
+            is ListenAction.ModeChanged,
+            ListenAction.ErrorDismissed -> Unit
         }
     }
 
@@ -213,16 +206,12 @@ class ListenMiddleware(
             launch {
                 playbackController.sessionEnded.first()
                 store.dispatch(
-                    ListenAction.User.Session.StopRequested(
-                        ListenAction.User.Session.StopSource.MediaSessionEndedOutsideApp
-                    )
+                    ListenAction.Session.StopRequested(ListenAction.Session.StopSource.MediaSessionEndedOutsideApp)
                 )
             }
             launch {
                 settings.enabled.first { it == ListenEnabledState.Disabled }
-                store.dispatch(
-                    ListenAction.User.Session.StopRequested(ListenAction.User.Session.StopSource.FeatureDisabled)
-                )
+                store.dispatch(ListenAction.Session.StopRequested(ListenAction.Session.StopSource.FeatureDisabled))
             }
             playbackController.status.collect { store.reportPlayback(it) }
         }
@@ -252,13 +241,13 @@ class ListenMiddleware(
 
             // If the player reaches a chunk that is not playing yet, it indicates the chunk is still loading
             PlaybackPhase.Playing if playback.chunk.index != playlist.playingChunkIndex -> {
-                dispatch(ListenAction.System.Playback.PlaybackStarted(playback.chunk, playback.positionMs))
+                dispatch(ListenAction.Playback.PlaybackStarted(playback.chunk, playback.positionMs))
                 synthesizing(this::dispatch) {
                     synthesisQueue?.let { workAheadOf(it, playlist.playingChunkIndex) }
                 }
             }
 
-            else -> dispatch(ListenAction.System.Playback.StateChangeObserved(playback))
+            else -> dispatch(ListenAction.Playback.StateChangeObserved(playback))
         }
     }
 
@@ -276,17 +265,17 @@ class ListenMiddleware(
                     .mapNotNull { state ->
                         val tab = state.findTab(tabId)
                         when {
-                            tab == null -> ListenAction.User.Session.StopSource.TabClosed
+                            tab == null -> ListenAction.Session.StopSource.TabClosed
                             // checks if the tab's url has been updated while listening to the tab
                             tab.content.url != startingTabUrl && tab.pageUrl != startingTabPageUrl ->
-                                ListenAction.User.Session.StopSource.TabClosed
+                                ListenAction.Session.StopSource.TabClosed
                             startedInReaderMode && !tab.readerState.active ->
-                                ListenAction.User.Session.StopSource.ReaderModeClosed
+                                ListenAction.Session.StopSource.ReaderModeClosed
                             else -> null
                         }
                     }
                     .first()
-            store.dispatch(ListenAction.User.Session.StopRequested(source))
+            store.dispatch(ListenAction.Session.StopRequested(source))
         }
     }
 
@@ -302,7 +291,7 @@ class ListenMiddleware(
 
             content
                 .onSuccess { store.readArticle(tabId, it) }
-                .onFailure { store.dispatch(ListenAction.System.Content.ContentUnavailable) }
+                .onFailure { store.dispatch(ListenAction.Content.ContentUnavailable) }
         }
     }
 
@@ -315,7 +304,7 @@ class ListenMiddleware(
      */
     private fun ListenStore.readArticle(tabId: String, content: Content) {
         if (content.text.isBlank()) {
-            dispatch(ListenAction.System.Content.ContentUnavailable)
+            dispatch(ListenAction.Content.ContentUnavailable)
             return
         }
 
@@ -329,7 +318,7 @@ class ListenMiddleware(
                 displayData = displayData,
             )
         dispatch(
-            ListenAction.System.Content.ContentReady(
+            ListenAction.Content.ContentReady(
                 languageTag = language,
                 languageSource = content.languageSource,
                 title = displayData.title,
@@ -348,18 +337,12 @@ class ListenMiddleware(
      */
     private fun ListenStore.loadVoicesAndPlay(langTag: String) {
         // Shown as buffering from here until the opening plays
-        dispatch(ListenAction.System.Playback.PlaybackWaiting)
+        dispatch(ListenAction.Playback.PlaybackWaiting)
         voicesJob?.cancel()
         voicesJob = scope.launch {
             if (state.voiceState.loadState != VoiceLoadState.Loaded && !loadVoices(langTag)) {
                 return@launch
             }
-
-            withContext(ioDispatcher) { settings.getSelectedSpeed() }
-                ?.let {
-                    dispatch(ListenAction.System.Playback.PlaybackSpeedRestoredFromSettings(it))
-                    playbackController.setSpeed(it)
-                }
 
             synthesizeAndPlay(state.tabId)
         }
@@ -375,7 +358,7 @@ class ListenMiddleware(
             PlaybackPhase.Failed -> scope.launch { playbackController.resume() }
 
             PlaybackPhase.Ended -> {
-                dispatch(ListenAction.System.Playback.PlaybackWaiting)
+                dispatch(ListenAction.Playback.PlaybackWaiting)
                 seekToArticlePosition(0)
                 scope.launch { playbackController.resume() }
             }
@@ -397,12 +380,12 @@ class ListenMiddleware(
             val voices = engine.loadAvailableVoices(langTag)
 
             if (voices.isEmpty()) {
-                dispatch(ListenAction.System.Voices.NoOfflineVoicesAvailable)
+                dispatch(ListenAction.Voices.NoOfflineVoicesAvailable)
                 false
             } else {
                 val selected = voices.loadSavedVoiceFor(langTag)
                 engine.setVoice(selected)
-                dispatch(ListenAction.System.Voices.AvailableVoicesLoaded(voices, selected))
+                dispatch(ListenAction.Voices.AvailableVoicesLoaded(voices, selected))
                 true
             }
         }
@@ -429,11 +412,11 @@ class ListenMiddleware(
                     ) {
                         playbackController.pause()
                     }
-                    dispatch(ListenAction.System.Voices.NoOfflineVoicesAvailable)
+                    dispatch(ListenAction.Voices.NoOfflineVoicesAvailable)
                 }
                 selected != null && selected in voices ->
                     dispatch(
-                        ListenAction.System.Voices.AvailableVoicesLoaded(
+                        ListenAction.Voices.AvailableVoicesLoaded(
                             voices = voices,
                             selectedVoice = selected,
                         )
@@ -441,14 +424,9 @@ class ListenMiddleware(
                 else -> {
                     val fallback = voices.loadSavedVoiceFor(languageTag)
                     dispatch(
-                        ListenAction.System.Voices.AvailableVoicesLoaded(
-                            voices = voices,
-                            selectedVoice = selected ?: fallback,
-                        )
+                        ListenAction.Voices.AvailableVoicesLoaded(voices = voices, selectedVoice = selected ?: fallback)
                     )
-                    dispatch(
-                        ListenAction.User.Voices.VoiceSelected(fallback, ListenAction.User.Voices.VoiceSource.Fallback)
-                    )
+                    dispatch(ListenAction.Voices.VoiceSelected(fallback, ListenAction.Voices.VoiceSource.Fallback))
                 }
             }
         }
@@ -492,7 +470,7 @@ class ListenMiddleware(
             // The voice before stops at once, rather than reading on until the new one is ready.
             if (textPositionAfterVoiceChanged != null) {
                 playbackController.stopAndBufferAt(progress.positionMs)
-                dispatch(ListenAction.System.Playback.PlaybackWaiting)
+                dispatch(ListenAction.Playback.PlaybackWaiting)
             }
 
             // Only this article's audio goes: the playback and the engine are kept, because the new voice reads over
@@ -601,11 +579,11 @@ class ListenMiddleware(
         // Exit early if there are no additional chunks to synthesize
         val missing = playlist.nextToQueue
         if (missing >= chunkCount) {
-            dispatch(ListenAction.System.Playback.PlaybackEnded)
+            dispatch(ListenAction.Playback.PlaybackEnded)
             return
         }
 
-        dispatch(ListenAction.System.Playback.PlaybackWaiting)
+        dispatch(ListenAction.Playback.PlaybackWaiting)
 
         synthesizing(this::dispatch) {
             // In case we receive a repeated report of playback ending we check to see if the next chunk has already
@@ -630,7 +608,7 @@ class ListenMiddleware(
         val target = progress.chunkDurationsMs.chunkPositionAt(progress.positionMs)
         if (queue == null || target == null) {
             // No way to remake a chunk that we can't find
-            dispatch(ListenAction.System.Playback.PlaybackFailed)
+            dispatch(ListenAction.Playback.PlaybackFailed)
             return
         }
 
@@ -643,7 +621,7 @@ class ListenMiddleware(
 
         if (recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) {
             lock.release()
-            dispatch(ListenAction.System.Playback.PlaybackFailed)
+            dispatch(ListenAction.Playback.PlaybackFailed)
             return
         }
         recoveryAttempts += 1
@@ -716,12 +694,12 @@ class ListenMiddleware(
         val articleEndMs = state.articleProgress.durationMs
         dispatch(PlaylistAction.Finished)
         scope.launch { playbackController.finishAt(articleEndMs) }
-        dispatch(ListenAction.System.Playback.PlaybackEnded)
+        dispatch(ListenAction.Playback.PlaybackEnded)
     }
 
     private fun ListenStore.revertArticleProgress(progress: ArticleProgress) {
         dispatch(
-            ListenAction.System.Playback.ArticleProgressReverted(
+            ListenAction.Playback.ArticleProgressReverted(
                 positionMs = progress.positionMs,
                 durationMs = progress.durationMs,
                 chunkDurationsMs = progress.chunkDurationsMs,
@@ -737,7 +715,7 @@ class ListenMiddleware(
     private fun ListenStore.seekFromNotification(positionMs: Long) {
         val shownDurationMs = state.articleProgress.shownDurationMs()
         if (shownDurationMs > 0) {
-            dispatch(ListenAction.User.Controls.SeekRequested(positionMs.toFloat() / shownDurationMs))
+            dispatch(ListenAction.Playback.SeekRequested(positionMs.toFloat() / shownDurationMs))
         }
     }
 
@@ -758,7 +736,7 @@ class ListenMiddleware(
         val targetChunkStartMs = chunkDurationsBeforeTargetChunk.sum()
         scope.launch { playbackController.stopAndBufferAt(targetChunkStartMs + targetPosition.offsetMs) }
 
-        dispatch(ListenAction.System.Playback.PlaybackWaiting)
+        dispatch(ListenAction.Playback.PlaybackWaiting)
 
         stopSynthesizing {}
 
@@ -895,14 +873,14 @@ class ListenMiddleware(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: NothingToReadException) {
-                dispatch(ListenAction.System.Content.ContentUnavailable)
+                dispatch(ListenAction.Content.ContentUnavailable)
             } catch (_: NoOfflineVoiceAvailableException) {
                 // The engine only reaches for the network when it has no offline voice for the language, so a network
                 // failure during synthesis means the same thing to the user as an empty voice list.
-                dispatch(ListenAction.System.Voices.NoOfflineVoicesAvailable)
+                dispatch(ListenAction.Voices.NoOfflineVoicesAvailable)
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 logger.error("Could not read the article out loud", e)
-                dispatch(ListenAction.System.Synthesis.SynthesisFailed)
+                dispatch(ListenAction.Synthesis.SynthesisFailed)
             }
         }
     }
@@ -946,10 +924,6 @@ class ListenMiddleware(
             // The engine is an IPC binding into the text to speech app, which stays alive for the rest of this
             // app's life unless it is shut down. Closing is terminal, which is why the next session builds its own.
             withContext(ioDispatcher) { closing?.close() }
-
-            if (closing != null) {
-                audioCache.sizeBytes()?.let(::emitAudioCacheSizeFact)
-            }
 
             // Nothing else deletes the audio, so without this a session leaves its files behind for as long as the
             // system keeps the cache directory. Only safe once the playback above has given up the files.

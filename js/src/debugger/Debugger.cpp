@@ -15,6 +15,7 @@
 #include "mozilla/Vector.h"            // for Vector, Vector<>::ConstRange
 
 #include <algorithm>    // for std::find, std::max
+#include <functional>   // for function
 #include <stddef.h>     // for size_t
 #include <stdint.h>     // for uint32_t, uint64_t, int32_t
 #include <string.h>     // for strlen, strcmp
@@ -737,14 +738,10 @@ bool Debugger::getFrame(JSContext* cx, const FrameIter& iter,
       return false;
     }
 
-    // Creating the Debugger.Frame above (and the allocations below) can GC,
-    // which may finalize a suspended wasm continuation and remove entries from
-    // `frames` via terminateDebuggerFrame, invalidating `p`. Re-validate it.
-    if (!frames.relookupOrAdd(p, referent, frame)) {
+    if (!frames.add(p, referent, frame)) {
       ReportOutOfMemory(cx);
       return false;
     }
-    MOZ_ASSERT(p->value() == frame);
 
 #ifdef ENABLE_WASM_JSPI
     if (frame->isWasmContFrame()) {
@@ -799,8 +796,8 @@ bool Debugger::getFrame(JSContext* cx, Handle<AbstractGeneratorObject*> genObj,
   return true;
 }
 
-template <typename Predicate>
-static bool DebuggerExists(GlobalObject* global, Predicate predicate) {
+static bool DebuggerExists(
+    GlobalObject* global, const std::function<bool(Debugger* dbg)>& predicate) {
   // The GC analysis can't determine that the predicate can't GC, so let it know
   // explicitly.
   JS::AutoSuppressGCAnalysis nogc;
@@ -2101,7 +2098,6 @@ Completion Completion::fromJSFramePop(JSContext* cx, AbstractFramePtr frame,
         return Completion(InitialYield(generatorObj));
 
       case JSOp::Yield:
-      case JSOp::AwaitThenYield:
         return Completion(Yield(generatorObj, frame.returnValue()));
 
       case JSOp::Await:

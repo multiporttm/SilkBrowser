@@ -8,6 +8,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.core.net.toUri
 import java.io.File
+import java.net.URLDecoder
 
 private const val EXTERNAL_STORAGE_PROVIDER_AUTHORITY = "com.android.externalstorage.documents"
 private const val PRIMARY_VOLUME_ID = "primary"
@@ -95,8 +96,9 @@ class DefaultDownloadLocationFormatter(private val fileUtils: AndroidFileUtils) 
 
     private fun formatExternalStorageTreeUri(uri: Uri): String {
         val documentId = fileUtils.getTreeDocumentId(uri) ?: return uri.toString()
-        val volumeId = documentId.substringBefore(DELIMITER, "")
-        val path = documentId.substringAfter(DELIMITER, documentId)
+        val decodedId = URLDecoder.decode(documentId, "UTF-8")
+        val volumeId = decodedId.substringBefore(DELIMITER, "")
+        val path = decodedId.substringAfter(DELIMITER, decodedId)
 
         val volumeName = fileUtils.getExternalStorageVolumeName(volumeId)
         return if (volumeName.isNullOrBlank() && path.isBlank()) {

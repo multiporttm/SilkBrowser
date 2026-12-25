@@ -3,11 +3,7 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  normalizeLinkId,
-  resolveFrameVariant,
-} from "common/WidgetsRegistry.mjs";
-import { usePageVisible } from "./usePageVisible";
+import { resolveFrameVariant } from "common/WidgetsRegistry.mjs";
 
 // Protocol v1 rules from the framed-widgets host integration doc.
 const TOKEN = /^[a-z][a-z0-9_]{0,63}$/;
@@ -23,27 +19,8 @@ const TELEMETRY_VALIDATORS = {
   user_event: p =>
     onlyKeys(p, ["user_action", "action_value"]) &&
     isToken(p.user_action) &&
-    p.user_action !== "link_open" &&
     (p.action_value === undefined || isValue(p.action_value)),
-  link_open: p => onlyKeys(p, ["link_id"]) && typeof p.link_id === "string",
 };
-
-function normalizeTelemetry(widget, type, message, payload) {
-  if (type === "telemetry" && message === "link_open") {
-    return [
-      type,
-      "user_event",
-      {
-        user_action: "link_open",
-        action_value: normalizeLinkId(
-          payload.link_id,
-          widget.frameUserEvents?.link_open
-        ),
-      },
-    ];
-  }
-  return [type, message, payload];
-}
 
 // Payload checks by message type. Messages of any other type, or that fail
 // their check, are dropped.
@@ -107,13 +84,11 @@ export function useFramedWidgetMessages({ widget, src, iframeRef, onMessage }) {
       ) {
         return;
       }
-      onMessageRef.current(
-        ...normalizeTelemetry(widget, data.type, data.message, data.payload)
-      );
+      onMessageRef.current(data.type, data.message, data.payload);
     }
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [frameOrigin, channel, iframeRef, widget]);
+  }, [frameOrigin, channel, iframeRef]);
 }
 
 /**
@@ -121,28 +96,16 @@ export function useFramedWidgetMessages({ widget, src, iframeRef, onMessage }) {
  * frame can stay hidden until it has, and the variant it sent with it when
  * the widget's frameVariants list it. Calls onError with (reason, terminal)
  * for widget_errors, and with ("load_timeout", true) when widget_ready doesn't
- * arrive in time. The timeout only runs while the page is visible, since a
- * hidden tab can hold back the frame's load, and it starts over each time the
- * page is shown again: a frame that never loads only times out once the page
- * has been visible for the whole timeout in one stretch. So a frame can't flood
- * telemetry, each load reports a non-terminal reason once and nothing after
- * its first terminal error. A terminal error means the widget is unusable.
- * readyPayload is a new object for every widget_ready, including one from a
- * reload inside the frame.
+ * arrive in time. So a frame can't flood telemetry, each load reports a
+ * non-terminal reason once and nothing after its first terminal error. A
+ * terminal error means the widget is unusable. readyPayload is a new object
+ * for every widget_ready, including one from a reload inside the frame.
  *
  * @param {object} options - see useFramedWidgetMessages, without onMessage
  * @param {Function} options.onError - called with (reason, terminal)
- * @param {*} [options.reloadKey] - changes when the caller remounts the iframe
- *   with the same src, which starts a new load just like a new src
  * @returns {{ready: boolean, readyPayload: object|null, variant: string|undefined}}
  */
-export function useFramedWidgetReady({
-  widget,
-  src,
-  iframeRef,
-  onError,
-  reloadKey,
-}) {
+export function useFramedWidgetReady({ widget, src, iframeRef, onError }) {
   const [readyPayload, setReadyPayload] = useState(null);
   const ready = readyPayload !== null;
   const onErrorRef = useRef(onError);
@@ -154,12 +117,11 @@ export function useFramedWidgetReady({
     setReadyPayload(null);
     reportedReasons.clear();
     failedRef.current = false;
-  }, [src, reloadKey, reportedReasons]);
+  }, [src, reportedReasons]);
 
-  const isPageVisible = usePageVisible();
   useEffect(() => {
     // Without a document there is nothing to wait for.
-    if (ready || !src || !isPageVisible) {
+    if (ready || !src) {
       return undefined;
     }
     const timer = setTimeout(() => {
@@ -169,7 +131,7 @@ export function useFramedWidgetReady({
       }
     }, FRAMED_WIDGET_LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [src, reloadKey, ready, isPageVisible]);
+  }, [src, ready]);
 
   useFramedWidgetMessages({
     widget,
@@ -203,20 +165,26 @@ export function useFramedWidgetReady({
  * Returns the size a framed widget's document last asked for with a
  * `change_size` action (or null), and a function that drops it. Only the
  * widget's validSizes are accepted. The request is never written to the
- * widget's size pref. It is dropped when the widget's URL changes, and it
- * survives changes to the size pref (e.g. the user sets every widget to
- * medium), so the widget stays at the size it needs. Call clearRequestedSize
- * when the user picks a size for this widget, so their choice wins.
+ * widget's size pref. It is dropped when the widget's URL or its own size
+ * changes; call clearRequestedSize when the user picks a size, so their
+ * choice wins even when it matches the size pref.
  *
  * @param {object} options - see useFramedWidgetMessages, without onMessage
+ * @param {string} options.widgetSize - the widget's size from its prefs
  * @param {Function} [options.onAction] - called with (message, payload) for
  *   every action, change_size included
  * @returns {{requestedSize: string|null, clearRequestedSize: Function}}
  */
-export function useFramedWidgetSize({ widget, src, iframeRef, onAction }) {
+export function useFramedWidgetSize({
+  widget,
+  src,
+  iframeRef,
+  widgetSize,
+  onAction,
+}) {
   const [requestedSize, setRequestedSize] = useState(null);
 
-  useEffect(() => setRequestedSize(null), [src]);
+  useEffect(() => setRequestedSize(null), [src, widgetSize]);
 
   useFramedWidgetMessages({
     widget,

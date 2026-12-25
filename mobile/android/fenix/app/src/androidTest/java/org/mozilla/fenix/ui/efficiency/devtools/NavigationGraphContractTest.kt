@@ -46,6 +46,7 @@ class NavigationGraphContractTest : BaseTest() {
                 "AppEntry->HomePage",
                 "AppEntry->OnboardingPage",
                 "BrowserPage->ToolbarComponent",
+                "CustomTabsPage->BrowserPage",
                 "HomePage->ToolbarComponent",
                 "MainMenuPage->BrowserPage",
             ),

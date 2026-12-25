@@ -13,6 +13,8 @@ ChromeUtils.defineESModuleGetters(this, {
     "moz-src:///browser/components/taskbartabs/TaskbarTabsPinWin.sys.mjs",
   TaskbarTabsRegistry:
     "moz-src:///browser/components/taskbartabs/TaskbarTabsRegistry.sys.mjs",
+  TaskbarTabsUtils:
+    "moz-src:///browser/components/taskbartabs/TaskbarTabsUtils.sys.mjs",
   XPCOMUtils: "resource://gre/modules/XPCOMUtils.sys.mjs",
 });
 
@@ -51,15 +53,19 @@ const registry = createInMemoryRegistry();
 do_get_profile();
 
 async function attemptPin(aTaskbarTab, aDestFolder, aShortcutRelativePath) {
-  await saveTaskbarTabIconFile(aTaskbarTab);
   Assert.equal(
-    (await TaskbarTabsPin.pinTaskbarTab(aTaskbarTab)).shortcut,
+    (
+      await TaskbarTabsPin.pinTaskbarTab(
+        aTaskbarTab,
+        await TaskbarTabsUtils.getDefaultIcon()
+      )
+    ).shortcut,
     aShortcutRelativePath,
     "pinTaskbarTab returned expected relative path."
   );
   ok(
-    !ShellService.writeShortcutIcon.called,
-    `Pinning should use the icon that was already saved.`
+    ShellService.writeShortcutIcon.calledOnce,
+    `Icon creation should have been called.`
   );
   ok(
     kMockNativeShellService.createShortcut.calledOnce,
@@ -195,14 +201,19 @@ add_task(async function test_pin_rejected() {
   const parsedURI = Services.io.newURI("https://www.example.com");
   const taskbarTab = createTaskbarTab(registry, parsedURI, 0);
   const { pinShortcutToTaskbar } = kMockNativeShellService;
-  await saveTaskbarTabIconFile(taskbarTab);
 
   pinShortcutToTaskbar.resolves(Ci.nsIWindowsShellService.PINNED);
-  let result = await TaskbarTabsPin.pinTaskbarTab(taskbarTab);
+  let result = await TaskbarTabsPin.pinTaskbarTab(
+    taskbarTab,
+    await TaskbarTabsUtils.getDefaultIcon()
+  );
   Assert.equal(result.rejected, false, "An accepted pin is not rejected");
 
   pinShortcutToTaskbar.resolves(Ci.nsIWindowsShellService.REJECTED);
-  result = await TaskbarTabsPin.pinTaskbarTab(taskbarTab);
+  result = await TaskbarTabsPin.pinTaskbarTab(
+    taskbarTab,
+    await TaskbarTabsUtils.getDefaultIcon()
+  );
   Assert.equal(result.rejected, true, "A declined pin is reported");
   Assert.ok(result.shortcut, "The shortcut path is still returned");
 
@@ -215,10 +226,12 @@ add_task(async function test_pin_error_returns_shortcut() {
   const taskbarTab = createTaskbarTab(registry, parsedURI, 0);
   const { pinShortcutToTaskbar } = kMockNativeShellService;
   sinon.resetHistory();
-  await saveTaskbarTabIconFile(taskbarTab);
 
   pinShortcutToTaskbar.rejects(new Error("Pin failed"));
-  let result = await TaskbarTabsPin.pinTaskbarTab(taskbarTab);
+  let result = await TaskbarTabsPin.pinTaskbarTab(
+    taskbarTab,
+    await TaskbarTabsUtils.getDefaultIcon()
+  );
 
   Assert.strictEqual(
     result.shortcut,
@@ -229,23 +242,4 @@ add_task(async function test_pin_error_returns_shortcut() {
 
   pinShortcutToTaskbar.resolves();
   registry.removeTaskbarTab(taskbarTab.id);
-});
-
-add_task(async function test_unpin_without_shortcut() {
-  const exampleUrl = Services.io.newURI("https://unpinned.example.com");
-  const tt = createTaskbarTab(registry, exampleUrl, 0);
-
-  sinon.resetHistory();
-  await TaskbarTabsPin.unpinTaskbarTab(tt);
-
-  ok(
-    kMockNativeShellService.unpinShortcutFromTaskbar.notCalled,
-    "Nothing should be unpinned when no shortcut was created."
-  );
-  ok(
-    kMockNativeShellService.deleteShortcut.notCalled,
-    "Nothing should be deleted when no shortcut was created."
-  );
-
-  registry.removeTaskbarTab(tt.id);
 });

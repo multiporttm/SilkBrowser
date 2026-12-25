@@ -28,8 +28,10 @@ add_task(async function run_test() {
     "Adding a module with an empty name should fail."
   );
 
-  let l10n = new Localization(["security/pipnss/pipnss.ftl"], true);
-  let rootsModuleName = l10n.formatValueSync("pipnss-root-cert-module-name");
+  let bundle = Services.strings.createBundle(
+    "chrome://pipnss/locale/pipnss.properties"
+  );
+  let rootsModuleName = bundle.GetStringFromName("RootCertModuleName");
   let foundRootsModule = false;
   for (let module of await moduleDB.listModules()) {
     if (module.name == rootsModuleName) {

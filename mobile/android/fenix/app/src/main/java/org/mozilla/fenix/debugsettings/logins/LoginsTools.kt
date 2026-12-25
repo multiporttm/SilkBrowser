@@ -26,6 +26,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import java.util.UUID
 import kotlinx.coroutines.launch
 import mozilla.components.browser.state.selector.findTab
@@ -33,7 +34,6 @@ import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.compose.base.button.FilledButton
-import mozilla.components.compose.base.list.TextListItem
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.concept.storage.Login
@@ -43,6 +43,7 @@ import mozilla.components.lib.state.ext.observeAsComposableState
 import mozilla.components.support.ktx.kotlin.tryGetHostFromUrl
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.TextListItem
 import org.mozilla.fenix.debugsettings.ui.DebugDrawer
 import org.mozilla.fenix.theme.FirefoxTheme
 
@@ -109,7 +110,7 @@ private fun LoginsContent(
     onAddFakeLogin: () -> Unit,
     onDeleteLogin: (Login) -> Unit,
 ) {
-    Column(modifier = Modifier.padding(FirefoxTheme.layout.space.static200)) {
+    Column(modifier = Modifier.padding(16.dp)) {
         Text(
             text = stringResource(R.string.debug_drawer_logins_title),
             style = FirefoxTheme.typography.headline5,
@@ -124,7 +125,7 @@ private fun LoginsContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.height(16.dp))
 
         FilledButton(
             text = stringResource(R.string.debug_drawer_logins_add_login_button),

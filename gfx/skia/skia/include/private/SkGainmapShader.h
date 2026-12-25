@@ -9,11 +9,11 @@
 #define SkGainmapShader_DEFINED
 
 #include "include/core/SkRefCnt.h"
-#include "include/private/SkAPI.h"
+#include "include/private/base/SkAPI.h"
 
 class SkColorSpace;
-class SkImage;
 class SkShader;
+class SkImage;
 struct SkGainmapInfo;
 struct SkRect;
 struct SkSamplingOptions;

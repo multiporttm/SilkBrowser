@@ -29,10 +29,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "resource://autofill/FormAutofillStorageBase.sys.mjs",
   AutofillApiError:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAutofill.sys.mjs",
-  AutofillDataTypes:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs",
-  CreditCardRecord:
-    "moz-src:///toolkit/components/formautofill/shared/CreditCardRecord.sys.mjs",
+  AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
+  CreditCardRecord: "resource://gre/modules/shared/CreditCardRecord.sys.mjs",
   CreditCardBulkResultEntry:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAutofill.sys.mjs",
   CreditCardBulkTombstoneResultEntry:
@@ -46,8 +44,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   UpdatableCreditCardFieldsWithMeta:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAutofill.sys.mjs",
   FormAutofill: "resource://autofill/FormAutofill.sys.mjs",
-  FormAutofillUtils:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs",
+  FormAutofillUtils: "resource://gre/modules/shared/FormAutofillUtils.sys.mjs",
   NoSuchRecord:
     "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAutofill.sys.mjs",
   UpdatableCreditCardFields:
@@ -65,7 +62,6 @@ const logger = console.createInstance({
 const JS_TO_RUST_STRING_FIELD = {
   "cc-name": "ccName",
   "cc-type": "ccType",
-  "cc-label": "ccLabel",
 };
 
 // Split from the strings above only because these columns are i64: an empty
@@ -94,7 +90,7 @@ const VALID_FIELDS = [
 ];
 
 const storedFields = new Set([
-  ...VALID_FIELDS.filter(field => field != "cc-csc" && field != "cc-label"),
+  ...VALID_FIELDS.filter(field => field != "cc-csc"),
   ...INTERNAL_FIELDS,
 ]);
 
@@ -118,8 +114,7 @@ const storedFields = new Set([
  * The name components and cc-exp are excluded for that reason.
  *
  * cc-csc is excluded too: the copy out of this store leaves it behind -- see
- * _recordForMigrationExport. So is cc-label, which the JSON store keeps only
- * as an unknown field.
+ * _recordForMigrationExport.
  *
  * cc-number is included, but compared by its cleartext rather than its mask
  * -- see AutofillStorageMigrator.#verify.
@@ -240,7 +235,7 @@ function creditCardToJsRecord(creditCard) {
 
   for (const [jsKey, rustKey] of Object.entries(JS_TO_RUST_STRING_FIELD)) {
     const value = creditCard[rustKey];
-    if (value != null && value !== "") {
+    if (value !== undefined && value !== "") {
       record[jsKey] = value;
     }
   }
@@ -338,9 +333,17 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
   }
 
   // Every record is built from a CreditCardCandidate, which holds no encrypted
-  // field and never needs the key.
-  _get(store, guid) {
-    return this.#read(store, () => store.getCreditCardCandidate(guid), guid);
+  // field and never needs the key. The store lists candidates but has no read
+  // for a single one.
+  // TODO: Bug 2091679 - read the one candidate once the store can.
+  async _get(store, guid) {
+    const candidate = (await this._getAll(store)).find(
+      card => card.guid == guid
+    );
+    if (!candidate) {
+      throw new lazy.NoSuchRecord(guid);
+    }
+    return candidate;
   }
 
   _getAll(store) {
@@ -485,8 +488,7 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
    * CreditCardsBase.getMatchRecords.
    *
    * The secrets are compared in the clear: the stored record does not hold
-   * them. The label is not compared: it names the card for the user and is
-   * no part of the card, so the same card under another label still matches.
+   * them.
    *
    * @param {object} record A normalised credit card record.
    * @yields {object} Each stored record the given one is a subset of.
@@ -496,13 +498,11 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
     for await (const { candidate, secrets } of this.#duplicates(record)) {
       const stored = this._recordFromRust(candidate);
       if (
-        this._validFields.every(
-          field =>
-            field == "cc-label" ||
-            agrees(
-              field,
-              SECRET_FIELDS.has(field) ? secrets[field] : stored[field]
-            )
+        this._validFields.every(field =>
+          agrees(
+            field,
+            SECRET_FIELDS.has(field) ? secrets[field] : stored[field]
+          )
         )
       ) {
         yield stored;
@@ -608,12 +608,10 @@ export class RustAutofillCreditCardsAdapter extends RustAutofillAdapterBase {
    */
   async #candidates(store, guid) {
     try {
-      if (guid) {
-        return [await store.getCreditCardCandidate(guid)];
-      }
-      return await store.listCreditCardCandidates();
-    } catch (e) {
-      return e instanceof lazy.NoSuchRecord ? [] : null;
+      const cards = await store.listCreditCardCandidates();
+      return cards.filter(card => !guid || card.guid === guid);
+    } catch {
+      return null;
     }
   }
 

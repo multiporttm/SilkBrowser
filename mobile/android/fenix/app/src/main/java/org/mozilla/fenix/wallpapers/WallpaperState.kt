@@ -24,7 +24,7 @@ data class WallpaperState(
     companion object {
         val default =
             WallpaperState(
-                currentWallpaper = Wallpaper.Solid,
+                currentWallpaper = Wallpaper.Default,
                 availableWallpapers = listOf(),
             )
     }
@@ -53,7 +53,7 @@ data class WallpaperState(
     val buttonBackgroundColor: Color
         @Composable
         get() =
-            if (isCurrentWallpaperSolid()) {
+            if (isCurrentWallpaperDefault()) {
                 ButtonDefaults.buttonColors().containerColor
             } else {
                 MaterialTheme.colorScheme.surface
@@ -63,7 +63,7 @@ data class WallpaperState(
     val buttonTextColor: Color
         @Composable
         get() =
-            if (isCurrentWallpaperSolid()) {
+            if (isCurrentWallpaperDefault()) {
                 ButtonDefaults.buttonColors().contentColor
             } else {
                 MaterialTheme.colorScheme.onSurface
@@ -73,7 +73,7 @@ data class WallpaperState(
     val textColor: Color
         @Composable get() = currentWallpaper.textColor?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
 
-    private fun isCurrentWallpaperSolid(): Boolean = Wallpaper.nameIsSolid(currentWallpaper.name)
+    private fun isCurrentWallpaperDefault(): Boolean = Wallpaper.nameIsDefault(currentWallpaper.name)
 
     /** Run the Composable [run] block only if the current wallpaper's card colors are available. */
     @Composable

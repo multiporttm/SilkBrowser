@@ -226,9 +226,7 @@ add_task(async function test_static_generator_embeds_after_idle_shutdown() {
   };
 
   try {
-    const before = await staticGenerator.embed("the quick brown fox", {
-      purpose: "test",
-    });
+    const before = await staticGenerator.embed("the quick brown fox");
     is(
       before.output[0].length,
       dimensions,
@@ -247,9 +245,7 @@ add_task(async function test_static_generator_embeds_after_idle_shutdown() {
       "The static engine is suspended after the idle shutdown"
     );
 
-    const after = await staticGenerator.embed("the quick brown fox", {
-      purpose: "test",
-    });
+    const after = await staticGenerator.embed("the quick brown fox");
     Assert.deepEqual(
       after.output,
       before.output,

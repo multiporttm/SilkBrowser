@@ -1,5 +1,7 @@
 // Preference file for the reftest harness.
 /* globals user_pref */
+// Make sure Shield doesn't hit the network.
+user_pref("app.normandy.api_url", "https://localhost/selfsupport-dummy/");
 user_pref("app.update.staging.enabled", false);
 user_pref("browser.safebrowsing.blockedURIs.enabled", false);
 user_pref("browser.safebrowsing.downloads.enabled", false);
@@ -104,7 +106,7 @@ user_pref("toolkit.telemetry.enabled", false);
 user_pref("toolkit.telemetry.server", "https://%(server)s/telemetry-dummy/");
 // Default Glean to "record but don't report" mode, and to never trigger
 // activity-based ping submission. Docs:
-// https://source.firefox.dev/docs/toolkit/components/glean/dev/preferences.html
+// https://firefox-source-docs.mozilla.org/toolkit/components/glean/dev/preferences.html
 user_pref("telemetry.fog.test.localhost_port", -1);
 user_pref("telemetry.fog.test.activity_limit", -1);
 user_pref("telemetry.fog.test.inactivity_limit", -1);

@@ -5,8 +5,7 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  SafeBrowsing:
-    "moz-src:///toolkit/components/url-classifier/SafeBrowsing.sys.mjs",
+  SafeBrowsing: "resource://gre/modules/SafeBrowsing.sys.mjs",
 });
 
 function getSiteBlockedErrorDetails(docShell) {

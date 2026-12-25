@@ -8,8 +8,9 @@ Mozilla.
 
 ## Features
 
-- **Blocking:** [uBlock Origin](https://github.com/gorhill/uBlock) is installed
-  on first run, and Firefox's tracking protection is set to Strict.
+- **Blocking:** Firefox's tracking protection is set to Strict, and the
+  first-run screen offers [uBlock Origin](https://github.com/gorhill/uBlock),
+  already ticked. NordPass is ticked too.
 - **Private defaults:** DuckDuckGo search without search suggestions, HTTPS-Only
   Mode, Global Privacy Control, DNS over HTTPS with a system fallback, telemetry
   and studies off, and no sponsored content.
@@ -17,7 +18,12 @@ Mozilla.
   under Settings → Appearance → Browser look.
 - **PortAI in the sidebar:** AI chat from
   [portai.multiportllc.com](https://portai.multiportllc.com/).
-- **Optional add-ons:** the first-run screen offers TextBit and Hello New Tab.
+- **Optional add-ons:** the first-run screen also offers Proton VPN, NordPass,
+  TextBit and Hello New Tab.
+- **Forget and Screenshot buttons:** clear your last five minutes, two hours or
+  day, or capture a page, from the toolbar.
+- **Floating video:** a playing video follows you when you switch tabs.
+- **8-Bit Challenge:** built in at `com.surf/8bitgame`.
 - **Lighter on memory:** fewer processes and a smaller cache, for 8 GB machines.
 - **`com.surf/` addresses:** internal pages such as `com.surf/preferences` are
   shown in place of `about:` pages.
@@ -25,7 +31,7 @@ Mozilla.
 ## Download
 
 Installers for Apple Silicon Macs and 64-bit Windows are published on the
-[Releases page](https://github.com/multiporttm/firefox/releases) once a build
+[Releases page](https://github.com/multiporttm/SilkBrowser/releases) once a build
 succeeds. They are not signed with Apple or Microsoft certificates, so macOS and
 Windows warn before opening them.
 

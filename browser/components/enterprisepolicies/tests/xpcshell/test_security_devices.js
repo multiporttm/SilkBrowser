@@ -4,7 +4,7 @@
 "use strict";
 
 const { ctypes } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs"
+  "resource://gre/modules/ctypes.sys.mjs"
 );
 
 const { TestUtils } = ChromeUtils.importESModule(

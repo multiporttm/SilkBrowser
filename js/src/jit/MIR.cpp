@@ -30,7 +30,6 @@
 #include "js/Conversions.h"
 #include "js/Date.h"
 #include "js/experimental/JitInfo.h"  // JSJitInfo, JSTypedMethodJitInfo
-#include "js/friend/DOMProxy.h"       // JS::ExpandoAndGeneration
 #include "js/ScalarType.h"            // js::Scalar::Type
 #include "util/PortableMath.h"
 #include "util/Text.h"
@@ -39,7 +38,6 @@
 #include "vm/Float16.h"
 #include "vm/Iteration.h"    // js::NativeIterator
 #include "vm/PlainObject.h"  // js::PlainObject
-#include "vm/Realm.h"
 #include "vm/Uint8Clamped.h"
 
 #include "vm/BytecodeUtil-inl.h"
@@ -510,20 +508,13 @@ HashNumber MUnaryInstruction::valueHash() const {
 }
 
 HashNumber MBinaryInstruction::valueHash() const {
-  // Order commutative operands as in binaryCongruentTo.
-  uint32_t lhsId = getOperand(0)->id();
-  uint32_t rhsId = getOperand(1)->id();
-  bool swap = isCommutative() && lhsId > rhsId;
-  if (swap) {
-    std::swap(lhsId, rhsId);
-  }
   HashNumber hash = HashNumber(op());
-  hash = addU32ToHash(hash, lhsId);
-  hash = addU32ToHash(hash, rhsId);
+  hash = addU32ToHash(hash, getOperand(0)->id());
+  hash = addU32ToHash(hash, getOperand(1)->id());
   if (MDefinition* dep = dependency()) {
     hash = addU32ToHash(hash, dep->id());
   }
-  MOZ_ASSERT_IF(!swap, hash == MDefinition::valueHash());
+  MOZ_ASSERT(hash == MDefinition::valueHash());
   return hash;
 }
 
@@ -536,22 +527,6 @@ HashNumber MTernaryInstruction::valueHash() const {
     hash = addU32ToHash(hash, dep->id());
   }
   MOZ_ASSERT(hash == MDefinition::valueHash());
-  return hash;
-}
-
-HashNumber MBigIntMulMod::valueHash() const {
-  uint32_t lhsId = lhs()->id();
-  uint32_t rhsId = rhs()->id();
-  if (lhsId > rhsId) {
-    std::swap(lhsId, rhsId);
-  }
-  HashNumber hash = HashNumber(op());
-  hash = addU32ToHash(hash, lhsId);
-  hash = addU32ToHash(hash, rhsId);
-  hash = addU32ToHash(hash, modulus()->id());
-  if (MDefinition* dep = dependency()) {
-    hash = addU32ToHash(hash, dep->id());
-  }
   return hash;
 }
 
@@ -1961,14 +1936,6 @@ MDefinition* MStringLength::foldsTo(TempAllocator& alloc) {
   return this;
 }
 
-#ifdef DEBUG
-void MConcat::assertValid() const {
-  // At least one input should be definitely string
-  MOZ_ASSERT(left()->type() == MIRType::String ||
-             right()->type() == MIRType::String);
-}
-#endif
-
 MDefinition* MConcat::foldsTo(TempAllocator& alloc) {
   if (lhs()->isConstant() && lhs()->toConstant()->toString()->empty()) {
     return rhs();
@@ -2405,13 +2372,6 @@ MGoto* MGoto::New(TempAllocator::Fallible alloc, MBasicBlock* target) {
 }
 
 MGoto* MGoto::New(TempAllocator& alloc) { return new (alloc) MGoto(nullptr); }
-
-#ifdef DEBUG
-void MBox::assertValid() const {
-  // Cannot box a box.
-  MOZ_ASSERT(input()->type() != MIRType::Value);
-}
-#endif
 
 MDefinition* MBox::foldsTo(TempAllocator& alloc) {
   if (input()->isUnbox()) {
@@ -3686,20 +3646,6 @@ MDefinition* MPow::foldsTo(TempAllocator& alloc) {
   return this;
 }
 
-MDefinition* MBigIntMod::foldsTo(TempAllocator& alloc) {
-  // Fuse `(x * y) % m`, so that the product isn't allocated.
-  if (lhs()->isBigIntMul() && lhs()->hasOneDefUse()) {
-    MBigIntMul* mul = lhs()->toBigIntMul();
-    auto* mulMod = MBigIntMulMod::New(alloc, mul->lhs(), mul->rhs(), rhs());
-    if (mulMod->isEffectful()) {
-      MOZ_ASSERT(resumePoint());
-      mulMod->stealResumePoint(this);
-    }
-    return mulMod;
-  }
-  return this;
-}
-
 MDefinition* MBigIntPow::foldsTo(TempAllocator& alloc) {
   auto* base = lhs();
   MOZ_ASSERT(base->type() == MIRType::BigInt);
@@ -3943,28 +3889,11 @@ bool MBigIntPtrBinaryArithInstruction::isMaybeNegative(MDefinition* ins) {
   return true;
 }
 
-static MDefinition* FoldBigIntPtrConstantOperands(TempAllocator& alloc,
-                                                  MBinaryInstruction* ins) {
-  if (auto* folded = EvaluateIntPtrConstantOperands(alloc, ins)) {
+MDefinition* MBigIntPtrBinaryArithInstruction::foldsTo(TempAllocator& alloc) {
+  if (auto* folded = EvaluateIntPtrConstantOperands(alloc, this)) {
     return folded;
   }
-  return ins;
-}
-
-MDefinition* MBigIntPtrBinaryArithInstruction::foldsTo(TempAllocator& alloc) {
-  return FoldBigIntPtrConstantOperands(alloc, this);
-}
-
-MDefinition* MBigIntPtrAdd::foldsTo(TempAllocator& alloc) {
-  return FoldBigIntPtrConstantOperands(alloc, this);
-}
-
-MDefinition* MBigIntPtrSub::foldsTo(TempAllocator& alloc) {
-  return FoldBigIntPtrConstantOperands(alloc, this);
-}
-
-MDefinition* MBigIntPtrMul::foldsTo(TempAllocator& alloc) {
-  return FoldBigIntPtrConstantOperands(alloc, this);
+  return this;
 }
 
 MDefinition* MBigIntPtrPow::foldsTo(TempAllocator& alloc) {
@@ -4021,19 +3950,10 @@ MDefinition* MBigIntPtrPow::foldsTo(TempAllocator& alloc) {
 }
 
 MDefinition* MBigIntPtrBinaryBitwiseInstruction::foldsTo(TempAllocator& alloc) {
-  return FoldBigIntPtrConstantOperands(alloc, this);
-}
-
-MDefinition* MBigIntPtrBitAnd::foldsTo(TempAllocator& alloc) {
-  return FoldBigIntPtrConstantOperands(alloc, this);
-}
-
-MDefinition* MBigIntPtrBitOr::foldsTo(TempAllocator& alloc) {
-  return FoldBigIntPtrConstantOperands(alloc, this);
-}
-
-MDefinition* MBigIntPtrBitXor::foldsTo(TempAllocator& alloc) {
-  return FoldBigIntPtrConstantOperands(alloc, this);
+  if (auto* folded = EvaluateIntPtrConstantOperands(alloc, this)) {
+    return folded;
+  }
+  return this;
 }
 
 MDefinition* MBigIntPtrBitNot::foldsTo(TempAllocator& alloc) {
@@ -6821,12 +6741,6 @@ MDefinition::AliasType MLoadFixedSlotAndUnbox::mightAlias(
   return AliasType::MayAlias;
 }
 
-HashNumber MLoadFixedSlotAndUnbox::valueHash() const {
-  HashNumber hash = MUnaryInstruction::valueHash();
-  hash = addU32ToHash(hash, slot());
-  return hash;
-}
-
 MDefinition* MLoadFixedSlotAndUnbox::foldsTo(TempAllocator& alloc) {
   if (MDefinition* def = foldsToStore(alloc)) {
     return def;
@@ -6864,12 +6778,6 @@ MDefinition* MLoadDynamicSlot::foldsTo(TempAllocator& alloc) {
   }
 
   return this;
-}
-
-HashNumber MLoadDynamicSlotAndUnbox::valueHash() const {
-  HashNumber hash = MUnaryInstruction::valueHash();
-  hash = addU32ToHash(hash, slot());
-  return hash;
 }
 
 #ifdef JS_JITSPEW
@@ -7033,13 +6941,6 @@ MDefinition::AliasType MLoadElement::mightAlias(const MDefinition* def) const {
   }
   return AliasType::MayAlias;
 }
-
-#ifdef DEBUG
-void MStoreElementHole::assertValid() const {
-  MOZ_ASSERT(index()->type() == MIRType::Int32);
-  MOZ_ASSERT(value()->type() != MIRType::MagicHole);
-}
-#endif
 
 MDefinition* MLoadElement::foldsTo(TempAllocator& alloc) {
   if (MDefinition* def = foldsToStore(alloc)) {
@@ -7235,10 +7136,6 @@ bool MResizableDataViewByteLength::congruentTo(const MDefinition* ins) const {
   return congruentIfOperandsEqual(ins);
 }
 
-#ifdef DEBUG
-void MAdjustDataViewLength::assertValid() const { MOZ_ASSERT(byteSize() > 1); }
-#endif
-
 MDefinition* MGuardNumberToIntPtrIndex::foldsTo(TempAllocator& alloc) {
   MDefinition* input = this->input();
 
@@ -7331,47 +7228,6 @@ MDefinition* MGuardIsNotObject::foldsTo(TempAllocator& alloc) {
   return input;
 }
 
-static MDefinition::AliasType PrototypeLoadMightAlias(const MDefinition* def) {
-  // These instructions never modify the [[Prototype]].
-  if (def->isAddAndStoreSlot() || def->isAllocateAndStoreSlot()) {
-    return MDefinition::AliasType::NoAlias;
-  }
-  return MDefinition::AliasType::MayAlias;
-}
-
-MDefinition::AliasType MGuardNullProto::mightAlias(
-    const MDefinition* def) const {
-  return PrototypeLoadMightAlias(def);
-}
-
-#ifdef DEBUG
-void MGuardProto::assertValid() const {
-  MOZ_ASSERT(expected()->isConstant() || expected()->isNurseryObject());
-}
-#endif
-
-MDefinition::AliasType MGuardProto::mightAlias(const MDefinition* def) const {
-  return PrototypeLoadMightAlias(def);
-}
-
-#ifdef DEBUG
-void MGuardFunctionFlags::assertValid() const {
-  MOZ_ASSERT((expectedFlags() & unexpectedFlags()) == 0,
-             "Can't guard inconsistent flags");
-  MOZ_ASSERT((expectedFlags() | unexpectedFlags()) != 0,
-             "Can't guard zero flags");
-}
-#endif
-
-MDefinition::AliasType MObjectStaticProto::mightAlias(
-    const MDefinition* def) const {
-  // StoreElementHole and ArrayPush also never modify the [[Prototype]].
-  if (def->isStoreElementHole() || def->isArrayPush()) {
-    return AliasType::NoAlias;
-  }
-  return PrototypeLoadMightAlias(def);
-}
-
 MDefinition* MGuardObjectIdentity::foldsTo(TempAllocator& alloc) {
   if (object()->isConstant() && expected()->isConstant()) {
     JSObject* obj = &object()->toConstant()->toObject();
@@ -7398,12 +7254,6 @@ MDefinition* MGuardObjectIdentity::foldsTo(TempAllocator& alloc) {
 
   return this;
 }
-
-#ifdef DEBUG
-void MGuardSpecificFunction::assertValid() const {
-  MOZ_ASSERT(expected()->isConstant() || expected()->isNurseryObject());
-}
-#endif
 
 MDefinition* MGuardSpecificFunction::foldsTo(TempAllocator& alloc) {
   if (function()->isConstant() && expected()->isConstant()) {
@@ -7683,12 +7533,6 @@ MDefinition* MGuardToClass::foldsTo(TempAllocator& alloc) {
   return object();
 }
 
-#ifdef DEBUG
-void MGuardToFunction::assertValid() const {
-  MOZ_ASSERT(object()->type() == MIRType::Object);
-}
-#endif
-
 MDefinition* MGuardToFunction::foldsTo(TempAllocator& alloc) {
   if (GetObjectKnownClass(object()) != KnownClass::Function) {
     return this;
@@ -7698,20 +7542,14 @@ MDefinition* MGuardToFunction::foldsTo(TempAllocator& alloc) {
   return object();
 }
 
-#ifdef DEBUG
-void MHasClass::assertValid() const {
-  MOZ_ASSERT(object()->type() == MIRType::Object);
-}
-#endif
-
 MDefinition* MHasClass::foldsTo(TempAllocator& alloc) {
-  const JSClass* knownClasp = GetObjectKnownJSClass(object());
-  if (!knownClasp) {
+  const JSClass* clasp = GetObjectKnownJSClass(object());
+  if (!clasp) {
     return this;
   }
 
   AssertKnownClass(alloc, this, object());
-  return MConstant::NewBoolean(alloc, clasp() == knownClasp);
+  return MConstant::NewBoolean(alloc, getClass() == clasp);
 }
 
 MDefinition* MIsCallable::foldsTo(TempAllocator& alloc) {
@@ -8215,39 +8053,3 @@ MDefinition* MTimeClip::foldsTo(TempAllocator& alloc) {
 }
 
 JSOp MBinaryCache::jsop() const { return JSOp(*resumePoint()->pc()); }
-
-#ifdef JS_JITSPEW
-static void AddEffectiveAddressExtras(ExtrasCollector* extras,
-                                      int32_t displacement, Scale scale) {
-  char buf[64];
-  SprintfLiteral(buf, "(disp=%d, scale=%s)", int(displacement),
-                 StringFromScale(scale));
-  extras->add(buf);
-}
-
-void MEffectiveAddress3::getExtras(ExtrasCollector* extras) const {
-  AddEffectiveAddressExtras(extras, displacement(), scale());
-}
-
-void MEffectiveAddress2::getExtras(ExtrasCollector* extras) const {
-  AddEffectiveAddressExtras(extras, displacement(), scale());
-}
-#endif
-
-#ifdef DEBUG
-void MTypeOfIs::assertValid() const {
-  MOZ_ASSERT(input()->type() == MIRType::Object ||
-             input()->type() == MIRType::Value);
-}
-#endif
-
-#ifdef FUZZING_JS_FUZZILLI
-AliasSet MFuzzilliHash::getAliasSet() const {
-  if (input()->type() == MIRType::Object || input()->type() == MIRType::Value) {
-    return AliasSet::Load(AliasSet::ObjectFields | AliasSet::FixedSlot |
-                          AliasSet::DynamicSlot | AliasSet::Element |
-                          AliasSet::UnboxedElement);
-  }
-  return AliasSet::None();
-}
-#endif

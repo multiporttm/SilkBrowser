@@ -27,14 +27,13 @@ const reducers = {
 
   [EXTENSION_SIDEBAR_EXPRESSION_RESULT_VIEW_UPDATE](
     sidebar,
-    { sidebarId, targetFront, expressionResult, rootTitle }
+    { sidebarId, expressionResult, rootTitle }
   ) {
     // Update the sidebar to a "object-treeview" which shows
     // the passed object.
     return Object.assign({}, sidebar, {
       [sidebarId]: {
         viewMode: "object-value-grip-view",
-        targetFront,
         expressionResult,
         rootTitle,
       },

@@ -211,7 +211,7 @@ LoadInfo::LoadInfo(
                         !nsContentUtils::IsNonSubresourceInternalPolicyType(
                             mInternalContentPolicyType));
 
-  // TODO(bug 1259873): Above, we initialize mIsInThirdPartyContext to false
+  // TODO(bug 1259873): Above, we initialize mIsThirdPartyContext to false
   // meaning that consumers of LoadInfo that don't pass a context or pass a
   // context from which we can't find a window will default to assuming that
   // they're 1st party. It would be nice if we could default "safe" and assume
@@ -723,6 +723,7 @@ LoadInfo::LoadInfo(const LoadInfo& rhs)
       LOADINFO_FOR_EACH_FIELD(DEFINE_INIT, LOADINFO_DUMMY_SETTER)
 #undef DEFINE_INIT
           mInitialSecurityCheckDone(rhs.mInitialSecurityCheckDone),
+      mIsThirdPartyContext(rhs.mIsThirdPartyContext),
       mIsThirdPartyContextToTopWindow(rhs.mIsThirdPartyContextToTopWindow),
       mOriginAttributes(rhs.mOriginAttributes),
       mRedirectChainIncludingInternalRedirects(
@@ -743,8 +744,6 @@ LoadInfo::LoadInfo(const LoadInfo& rhs)
       mInterceptionInfo(rhs.mInterceptionInfo),
       mSchemelessInput(rhs.mSchemelessInput),
       mUserNavigationInvolvement(rhs.mUserNavigationInvolvement),
-      mReloadEncoding(rhs.mReloadEncoding),
-      mReloadEncodingSource(rhs.mReloadEncodingSource),
       mSkipHTTPSUpgrade(rhs.mSkipHTTPSUpgrade) {
 }
 
@@ -767,6 +766,7 @@ LoadInfo::LoadInfo(
 #undef DEFINE_PARAMETER
 
         bool aInitialSecurityCheckDone,
+    bool aIsThirdPartyContext,
     const Maybe<bool>& aIsThirdPartyContextToTopWindow,
     const OriginAttributes& aOriginAttributes,
     RedirectHistoryArray&& aRedirectChainIncludingInternalRedirects,
@@ -807,6 +807,7 @@ LoadInfo::LoadInfo(
 #undef DEFINE_INIT
 
           mInitialSecurityCheckDone(aInitialSecurityCheckDone),
+      mIsThirdPartyContext(aIsThirdPartyContext),
       mIsThirdPartyContextToTopWindow(aIsThirdPartyContextToTopWindow),
       mOriginAttributes(aOriginAttributes),
       mRedirectChainIncludingInternalRedirects(
@@ -857,7 +858,7 @@ void LoadInfo::ComputeIsThirdPartyContext(nsPIDOMWindowOuter* aOuterWindow) {
           mInternalContentPolicyType);
   if (type == ExtContentPolicy::TYPE_DOCUMENT) {
     // Top-level loads are never third-party.
-    mIsInThirdPartyContext = false;
+    mIsThirdPartyContext = false;
     return;
   }
 
@@ -866,14 +867,14 @@ void LoadInfo::ComputeIsThirdPartyContext(nsPIDOMWindowOuter* aOuterWindow) {
     return;
   }
 
-  util->IsThirdPartyWindow(aOuterWindow, nullptr, &mIsInThirdPartyContext);
+  util->IsThirdPartyWindow(aOuterWindow, nullptr, &mIsThirdPartyContext);
 }
 
 void LoadInfo::ComputeIsThirdPartyContext(dom::WindowGlobalParent* aGlobal) {
   if (nsILoadInfo::GetExternalContentPolicyType() ==
       ExtContentPolicy::TYPE_DOCUMENT) {
     // Top-level loads are never third-party.
-    mIsInThirdPartyContext = false;
+    mIsThirdPartyContext = false;
     return;
   }
 
@@ -881,7 +882,7 @@ void LoadInfo::ComputeIsThirdPartyContext(dom::WindowGlobalParent* aGlobal) {
   if (!thirdPartyUtil) {
     return;
   }
-  thirdPartyUtil->IsThirdPartyGlobal(aGlobal, &mIsInThirdPartyContext);
+  thirdPartyUtil->IsThirdPartyGlobal(aGlobal, &mIsThirdPartyContext);
 }
 
 NS_IMPL_ISUPPORTS(LoadInfo, nsILoadInfo)
@@ -1025,17 +1026,6 @@ LoadInfo::SetUserNavigationInvolvement(uint8_t aUserNavigationInvolvement) {
   return NS_OK;
 }
 
-const Encoding* LoadInfo::GetReloadEncodingAndSource(int32_t* aSource) {
-  *aSource = mReloadEncodingSource;
-  return mReloadEncoding;
-}
-
-void LoadInfo::SetReloadEncodingAndSource(const Encoding* aEncoding,
-                                          int32_t aSource) {
-  mReloadEncoding = aEncoding;
-  mReloadEncodingSource = aEncoding ? aSource : kCharsetUninitialized;
-}
-
 nsINode* LoadInfo::LoadingNode() {
   nsCOMPtr<nsINode> node = do_QueryReferent(mLoadingContext);
   return node;
@@ -1083,6 +1073,18 @@ NS_IMETHODIMP
 LoadInfo::GetSecurityMode(uint32_t* aFlags) {
   *aFlags = nsContentSecurityManager::ComputeSecurityMode(mSecurityFlags);
 
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+LoadInfo::GetIsInThirdPartyContext(bool* aIsInThirdPartyContext) {
+  *aIsInThirdPartyContext = mIsThirdPartyContext;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+LoadInfo::SetIsInThirdPartyContext(bool aIsInThirdPartyContext) {
+  mIsThirdPartyContext = aIsInThirdPartyContext;
   return NS_OK;
 }
 
@@ -1968,11 +1970,9 @@ already_AddRefed<nsIContentSecurityPolicy> LoadInfo::GetPreloadCsp() {
   if (cspInfo.isNothing()) {
     return nullptr;
   }
-  auto cspOrErr = CSPInfoToCSP(cspInfo.ref(), doc);
-  if (NS_WARN_IF(cspOrErr.isErr())) {
-    return nullptr;
-  }
-  return cspOrErr.unwrap();
+  nsCOMPtr<nsIContentSecurityPolicy> preloadCSP =
+      CSPInfoToCSP(cspInfo.ref(), doc);
+  return preloadCSP.forget();
 }
 
 already_AddRefed<nsIPolicyContainer> LoadInfo::GetPolicyContainer() {
@@ -2016,12 +2016,10 @@ already_AddRefed<nsIPolicyContainer> LoadInfo::GetPolicyContainer() {
   if (policyContainerArgs.isNothing()) {
     return nullptr;
   }
-  auto policyContainerOrErr =
-      PolicyContainer::FromArgs(policyContainerArgs.ref(), doc);
-  if (NS_WARN_IF(policyContainerOrErr.isErr())) {
-    return nullptr;
-  }
-  return policyContainerOrErr.unwrap();
+  RefPtr<PolicyContainer> clientPolicyContainer;
+  PolicyContainer::FromArgs(policyContainerArgs.ref(), doc,
+                            getter_AddRefs(clientPolicyContainer));
+  return clientPolicyContainer.forget();
 }
 
 void LoadInfo::SetPolicyContainerToInherit(

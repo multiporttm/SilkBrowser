@@ -50,7 +50,7 @@ class DefaultPrivateBrowsingController(
         Homepage.privateModeIconTapped.record(NoExtras())
 
         if (settings.enableHomepageAsNewTab) {
-            fenixBrowserUseCases.selectOrAddHomepageTab(private = newMode.isPrivate)
+            fenixBrowserUseCases.addNewHomepageTab(private = newMode.isPrivate)
         }
 
         browsingModeManager.mode = newMode

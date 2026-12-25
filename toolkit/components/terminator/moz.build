@@ -15,6 +15,10 @@ EXPORTS += [
     "nsTerminator.h",
 ]
 
+EXTRA_COMPONENTS += [
+    "terminator.manifest",
+]
+
 XPIDL_SOURCES += [
     "nsITerminatorTest.idl",
 ]

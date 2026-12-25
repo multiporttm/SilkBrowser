@@ -51,9 +51,9 @@ const STATES = [
                   {
                     url: "http://example.com",
                     triggeringPrincipal_base64,
+                    index: 1,
                   },
                 ],
-                index: 1,
               },
             },
           ],
@@ -87,12 +87,12 @@ add_task(async function test_bug_490040() {
     let curClosedWindowCount = ss.getClosedWindowCount();
     let win = await BrowserTestUtils.openNewBrowserWindow();
 
-    let tabRestored = BrowserTestUtils.waitForEvent(
-      win.gBrowser.tabContainer,
-      "SSTabRestored"
-    );
     await setWindowState(win, state.windowState, true);
-    await tabRestored;
+    if (state.windowState.windows[0].tabs.length) {
+      await BrowserTestUtils.browserLoaded(win.gBrowser.selectedBrowser, {
+        wantLoad: () => true,
+      });
+    }
 
     await BrowserTestUtils.closeWindow(win);
 

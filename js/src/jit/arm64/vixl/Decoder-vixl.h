@@ -52,7 +52,6 @@
   V(ConditionalBranch)                  \
   V(System)                             \
   V(Exception)                          \
-  V(Reserved)                           \
   V(LoadStorePairPostIndex)             \
   V(LoadStorePairOffset)                \
   V(LoadStorePairPreIndex)              \

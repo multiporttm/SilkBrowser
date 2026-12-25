@@ -60,21 +60,18 @@ async function withFullyLoadedAboutHome(taskFn) {
   });
 
   return BrowserTestUtils.withNewTab("about:home", async browser => {
-    try {
-      await SpecialPowers.spawn(browser, [], async () => {
-        await ContentTaskUtils.waitForCondition(
-          () =>
-            content.document.querySelectorAll(
-              "[data-section-id='topstories'] .ds-card-link"
-            ).length,
-          "Waiting for Discovery Stream to be rendered."
-        );
-      });
+    await SpecialPowers.spawn(browser, [], async () => {
+      await ContentTaskUtils.waitForCondition(
+        () =>
+          content.document.querySelectorAll(
+            "[data-section-id='topstories'] .ds-card-link"
+          ).length,
+        "Waiting for Discovery Stream to be rendered."
+      );
+    });
 
-      await taskFn(browser);
-    } finally {
-      sandbox.restore();
-    }
+    await taskFn(browser);
+    sandbox.restore();
   });
 }
 

@@ -51,7 +51,6 @@ promise_test(async t => {
         {dataType: 'float32', shape: avgPool2dInputShape, writable: true}),
     context.createTensor({dataType: 'float32', shape: newShape, readable: true})
   ]);
-  t.add_cleanup(() => graph.destroy());
 
   context.writeTensor(
       inputTensor,
@@ -104,7 +103,6 @@ promise_test(async t => {
         {dataType: 'float32', shape: reduceMeanInputShape, writable: true}),
     context.createTensor({dataType: 'float32', shape: newShape, readable: true})
   ]);
-  t.add_cleanup(() => graph.destroy());
 
   context.writeTensor(
       inputTensor,

@@ -10,14 +10,7 @@ topsrcdir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 # directory. It makes no sense to list them in ThirdPartyPaths.txt as they don't
 # exist in such paths in the topsrcdir.
 
-FORCE_LIST = (
-    "fmt",
-    "function2",
-    "rlbox/rlbox_sandbox.hpp",
-    "unicode",
-    "mozpkix",
-    "zmij",
-)
+FORCE_LIST = ("fmt", "function2", "rlbox/rlbox_sandbox.hpp", "unicode", "mozpkix")
 
 
 def generate(output, *input_paths):
@@ -65,10 +58,3 @@ extern const uint32_t MOZ_THIRD_PARTY_PATHS_COUNT = {len(tpp_list)};
 
 """
     )
-
-
-if __name__ == "__main__":
-    import sys
-
-    with open(sys.argv[1], "w") as output:
-        generate(output, *sys.argv[2:])

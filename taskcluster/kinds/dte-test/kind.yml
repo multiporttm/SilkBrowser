@@ -35,7 +35,7 @@ task-defaults:
               name: public/dte_tests
         env:
             BRANCH: nightly
-            WORKFLOW_ID: smart-window.yml
+            WORKFLOW_ID: nightly.yml
             BUILD_TASK_ID: {task-reference: '<build>'}
             UPLOAD_DIR: /builds/worker/artifacts
         max-run-time: 4800
@@ -48,12 +48,12 @@ task-defaults:
     scopes:
         - secrets:get:project/desktop-test-ops/gha-pat
 
-    description: Start Desktop Test Eng SmartWin tests via GHA dispatch API call
+    description: Start Desktop Test Eng tests via GHA dispatch API call
 
     treeherder:
         kind: other
-        tier: 3
-        symbol: dte-sw
+        tier: 2
+        symbol: dte
 
     run:
         checkout: true

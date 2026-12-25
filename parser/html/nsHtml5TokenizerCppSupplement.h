@@ -137,21 +137,17 @@ void nsHtml5Tokenizer::errUnquotedAttributeValOrNull(char16_t c) {
   if (MOZ_LIKELY(mViewSource)) {
     switch (c) {
       case '<':
-        mViewSource->AddErrorToCurrentNode(
-            "html-parser-error-unquoted-attribute-lt");
+        mViewSource->AddErrorToCurrentNode("errUnquotedAttributeLt");
         return;
       case '`':
-        mViewSource->AddErrorToCurrentNode(
-            "html-parser-error-unquoted-attribute-grave");
+        mViewSource->AddErrorToCurrentNode("errUnquotedAttributeGrave");
         return;
       case '\'':
       case '"':
-        mViewSource->AddErrorToCurrentNode(
-            "html-parser-error-unquoted-attribute-quote");
+        mViewSource->AddErrorToCurrentNode("errUnquotedAttributeQuote");
         return;
       case '=':
-        mViewSource->AddErrorToCurrentNode(
-            "html-parser-error-unquoted-attribute-equals");
+        mViewSource->AddErrorToCurrentNode("errUnquotedAttributeEquals");
         return;
     }
   }
@@ -162,16 +158,13 @@ void nsHtml5Tokenizer::errLtOrEqualsOrGraveInUnquotedAttributeOrNull(
   if (MOZ_LIKELY(mViewSource)) {
     switch (c) {
       case '=':
-        mViewSource->AddErrorToCurrentNode(
-            "html-parser-error-unquoted-attribute-start-equals");
+        mViewSource->AddErrorToCurrentNode("errUnquotedAttributeStartEquals");
         return;
       case '<':
-        mViewSource->AddErrorToCurrentNode(
-            "html-parser-error-unquoted-attribute-start-lt");
+        mViewSource->AddErrorToCurrentNode("errUnquotedAttributeStartLt");
         return;
       case '`':
-        mViewSource->AddErrorToCurrentNode(
-            "html-parser-error-unquoted-attribute-start-grave");
+        mViewSource->AddErrorToCurrentNode("errUnquotedAttributeStartGrave");
         return;
     }
   }
@@ -180,8 +173,7 @@ void nsHtml5Tokenizer::errLtOrEqualsOrGraveInUnquotedAttributeOrNull(
 void nsHtml5Tokenizer::errBadCharBeforeAttributeNameOrNull(char16_t c) {
   if (MOZ_LIKELY(mViewSource)) {
     if (c == '<') {
-      mViewSource->AddErrorToCurrentNode(
-          "html-parser-error-bad-char-before-attribute-name-lt");
+      mViewSource->AddErrorToCurrentNode("errBadCharBeforeAttributeNameLt");
     } else if (c == '=') {
       errEqualsSignBeforeAttributeName();
     } else if (c != 0xFFFD) {
@@ -192,18 +184,16 @@ void nsHtml5Tokenizer::errBadCharBeforeAttributeNameOrNull(char16_t c) {
 
 void nsHtml5Tokenizer::errBadCharAfterLt(char16_t c) {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-bad-char-after-lt");
+    mViewSource->AddErrorToCurrentNode("errBadCharAfterLt");
   }
 }
 
 void nsHtml5Tokenizer::errQuoteOrLtInAttributeNameOrNull(char16_t c) {
   if (MOZ_LIKELY(mViewSource)) {
     if (c == '<') {
-      mViewSource->AddErrorToCurrentNode(
-          "html-parser-error-lt-in-attribute-name");
+      mViewSource->AddErrorToCurrentNode("errLtInAttributeName");
     } else if (c != 0xFFFD) {
-      mViewSource->AddErrorToCurrentNode(
-          "html-parser-error-quote-in-attribute-name");
+      mViewSource->AddErrorToCurrentNode("errQuoteInAttributeName");
     }
   }
 }
@@ -215,269 +205,250 @@ void nsHtml5Tokenizer::maybeErrAttributesOnEndTag(
      * When an end tag token is emitted with attributes, that is a parse
      * error.
      */
-    mViewSource->AddErrorToCurrentRun(
-        "html-parser-maybe-error-attributes-on-end-tag");
+    mViewSource->AddErrorToCurrentRun("maybeErrAttributesOnEndTag");
   }
 }
 
 void nsHtml5Tokenizer::maybeErrSlashInEndTag(bool selfClosing) {
   if (mViewSource && selfClosing && endTag) {
-    mViewSource->AddErrorToCurrentSlash(
-        "html-parser-maybe-error-slash-in-end-tag");
+    mViewSource->AddErrorToCurrentSlash("maybeErrSlashInEndTag");
   }
 }
 
 void nsHtml5Tokenizer::errGarbageAfterLtSlash() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-garbage-after-lt-slash");
+    mViewSource->AddErrorToCurrentNode("errGarbageAfterLtSlash");
   }
 }
 
 void nsHtml5Tokenizer::errLtSlashGt() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-lt-slash-gt");
+    mViewSource->AddErrorToCurrentNode("errLtSlashGt");
   }
 }
 
 void nsHtml5Tokenizer::errCharRefLacksSemicolon() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-char-ref-lacks-semicolon");
+    mViewSource->AddErrorToCurrentNode("errCharRefLacksSemicolon");
   }
 }
 
 void nsHtml5Tokenizer::errNoDigitsInNCR() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-no-digits-in-ncr");
+    mViewSource->AddErrorToCurrentNode("errNoDigitsInNCR");
   }
 }
 
 void nsHtml5Tokenizer::errGtInSystemId() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-gt-in-system-id");
+    mViewSource->AddErrorToCurrentNode("errGtInSystemId");
   }
 }
 
 void nsHtml5Tokenizer::errGtInPublicId() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-gt-in-public-id");
+    mViewSource->AddErrorToCurrentNode("errGtInPublicId");
   }
 }
 
 void nsHtml5Tokenizer::errNamelessDoctype() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-nameless-doctype");
+    mViewSource->AddErrorToCurrentNode("errNamelessDoctype");
   }
 }
 
 void nsHtml5Tokenizer::errConsecutiveHyphens() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-consecutive-hyphens");
+    mViewSource->AddErrorToCurrentNode("errConsecutiveHyphens");
   }
 }
 
 void nsHtml5Tokenizer::errPrematureEndOfComment() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-premature-end-of-comment");
+    mViewSource->AddErrorToCurrentNode("errPrematureEndOfComment");
   }
 }
 
 void nsHtml5Tokenizer::errBogusComment() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-bogus-comment");
+    mViewSource->AddErrorToCurrentNode("errBogusComment");
   }
 }
 
 void nsHtml5Tokenizer::errSlashNotFollowedByGt() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentSlash(
-        "html-parser-error-slash-not-followed-by-gt");
+    mViewSource->AddErrorToCurrentSlash("errSlashNotFollowedByGt");
   }
 }
 
 void nsHtml5Tokenizer::errNoSpaceBetweenAttributes() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-no-space-between-attributes");
+    mViewSource->AddErrorToCurrentNode("errNoSpaceBetweenAttributes");
   }
 }
 
 void nsHtml5Tokenizer::errAttributeValueMissing() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-attribute-value-missing");
+    mViewSource->AddErrorToCurrentNode("errAttributeValueMissing");
   }
 }
 
 void nsHtml5Tokenizer::errEqualsSignBeforeAttributeName() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-equals-sign-before-attribute-name");
+    mViewSource->AddErrorToCurrentNode("errEqualsSignBeforeAttributeName");
   }
 }
 
 void nsHtml5Tokenizer::errLtGt() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-lt-gt");
+    mViewSource->AddErrorToCurrentNode("errLtGt");
   }
 }
 
 void nsHtml5Tokenizer::errProcessingInstruction() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-processing-instruction");
+    mViewSource->AddErrorToCurrentNode("errProcessingInstruction");
   }
 }
 
 void nsHtml5Tokenizer::errEofInProcessingInstruction() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-eof-in-processing-instruction");
+    mViewSource->AddErrorToCurrentNode("errEofInProcessingInstruction");
   }
 }
 
 void nsHtml5Tokenizer::errInvalidFirstCharacterOfProcessingInstructionTarget() {
   if (MOZ_LIKELY(mViewSource)) {
     mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-invalid-first-character-of-processing-instruction-"
-        "target");
+        "errInvalidFirstCharacterOfProcessingInstructionTarget");
   }
 }
 
 void nsHtml5Tokenizer::errInvalidProcessingInstructionTarget() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-invalid-processing-instruction-target");
+    mViewSource->AddErrorToCurrentNode("errInvalidProcessingInstructionTarget");
   }
 }
 
 void nsHtml5Tokenizer::errDisallowedProcessingInstructionTarget() {
   if (MOZ_LIKELY(mViewSource)) {
     mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-disallowed-processing-instruction-target");
+        "errDisallowedProcessingInstructionTarget");
   }
 }
 
 void nsHtml5Tokenizer::errUnescapedAmpersandInterpretedAsCharacterReference() {
   if (MOZ_UNLIKELY(mViewSource)) {
     mViewSource->AddErrorToCurrentAmpersand(
-        "html-parser-error-unescaped-ampersand-interpreted-as-character-"
-        "reference");
+        "errUnescapedAmpersandInterpretedAsCharacterReference");
   }
 }
 
 void nsHtml5Tokenizer::errNotSemicolonTerminated() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-not-semicolon-terminated");
+    mViewSource->AddErrorToCurrentNode("errNotSemicolonTerminated");
   }
 }
 
 void nsHtml5Tokenizer::errNoNamedCharacterMatch() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentAmpersand(
-        "html-parser-error-no-named-character-match");
+    mViewSource->AddErrorToCurrentAmpersand("errNoNamedCharacterMatch");
   }
 }
 
 void nsHtml5Tokenizer::errQuoteBeforeAttributeName(char16_t c) {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-quote-before-attribute-name");
+    mViewSource->AddErrorToCurrentNode("errQuoteBeforeAttributeName");
   }
 }
 
 void nsHtml5Tokenizer::errExpectedPublicId() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-expected-public-id");
+    mViewSource->AddErrorToCurrentNode("errExpectedPublicId");
   }
 }
 
 void nsHtml5Tokenizer::errBogusDoctype() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-bogus-doctype");
+    mViewSource->AddErrorToCurrentNode("errBogusDoctype");
   }
 }
 
 void nsHtml5Tokenizer::errNcrSurrogate() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-ncr-surrogate");
+    mViewSource->AddErrorToCurrentNode("errNcrSurrogate");
   }
 }
 
 void nsHtml5Tokenizer::errNcrInC1Range() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-ncr-in-c1-range");
+    mViewSource->AddErrorToCurrentNode("errNcrInC1Range");
   }
 }
 
 void nsHtml5Tokenizer::errEofInPublicId() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun("html-parser-error-eof-in-public-id");
+    mViewSource->AddErrorToCurrentRun("errEofInPublicId");
   }
 }
 
 void nsHtml5Tokenizer::errEofInComment() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun("html-parser-error-eof-in-comment");
+    mViewSource->AddErrorToCurrentRun("errEofInComment");
   }
 }
 
 void nsHtml5Tokenizer::errEofInDoctype() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun("html-parser-error-eof-in-doctype");
+    mViewSource->AddErrorToCurrentRun("errEofInDoctype");
   }
 }
 
 void nsHtml5Tokenizer::errEofInAttributeValue() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun(
-        "html-parser-error-eof-in-attribute-value");
+    mViewSource->AddErrorToCurrentRun("errEofInAttributeValue");
   }
 }
 
 void nsHtml5Tokenizer::errEofInAttributeName() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun(
-        "html-parser-error-eof-in-attribute-name");
+    mViewSource->AddErrorToCurrentRun("errEofInAttributeName");
   }
 }
 
 void nsHtml5Tokenizer::errEofWithoutGt() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun("html-parser-error-eof-without-gt");
+    mViewSource->AddErrorToCurrentRun("errEofWithoutGt");
   }
 }
 
 void nsHtml5Tokenizer::errEofInTagName() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun("html-parser-error-eof-in-tag-name");
+    mViewSource->AddErrorToCurrentRun("errEofInTagName");
   }
 }
 
 void nsHtml5Tokenizer::errEofInEndTag() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun("html-parser-error-eof-in-end-tag");
+    mViewSource->AddErrorToCurrentRun("errEofInEndTag");
   }
 }
 
 void nsHtml5Tokenizer::errEofAfterLt() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun("html-parser-error-eof-after-lt");
+    mViewSource->AddErrorToCurrentRun("errEofAfterLt");
   }
 }
 
 void nsHtml5Tokenizer::errNcrOutOfRange() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-ncr-out-of-range");
+    mViewSource->AddErrorToCurrentNode("errNcrOutOfRange");
   }
 }
 
 void nsHtml5Tokenizer::errNcrUnassigned() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-ncr-unassigned");
+    mViewSource->AddErrorToCurrentNode("errNcrUnassigned");
   }
 }
 
@@ -489,58 +460,56 @@ void nsHtml5Tokenizer::errDuplicateAttribute() {
   }
 
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-duplicate-attribute");
+    mViewSource->AddErrorToCurrentNode("errDuplicateAttribute");
   }
 }
 
 void nsHtml5Tokenizer::errEofInSystemId() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentRun("html-parser-error-eof-in-system-id");
+    mViewSource->AddErrorToCurrentRun("errEofInSystemId");
   }
 }
 
 void nsHtml5Tokenizer::errExpectedSystemId() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-expected-system-id");
+    mViewSource->AddErrorToCurrentNode("errExpectedSystemId");
   }
 }
 
 void nsHtml5Tokenizer::errMissingSpaceBeforeDoctypeName() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-missing-space-before-doctype-name");
+    mViewSource->AddErrorToCurrentNode("errMissingSpaceBeforeDoctypeName");
   }
 }
 
 void nsHtml5Tokenizer::errNestedComment() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-nested-comment");
+    mViewSource->AddErrorToCurrentNode("errNestedComment");
   }
 }
 
 void nsHtml5Tokenizer::errNcrZero() {
   if (MOZ_UNLIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode("html-parser-error-ncr-zero");
+    mViewSource->AddErrorToCurrentNode("errNcrZero");
   }
 }
 
 void nsHtml5Tokenizer::errNoSpaceBetweenDoctypeSystemKeywordAndQuote() {
   if (MOZ_LIKELY(mViewSource)) {
     mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-no-space-between-doctype-system-keyword-and-quote");
+        "errNoSpaceBetweenDoctypeSystemKeywordAndQuote");
   }
 }
 
 void nsHtml5Tokenizer::errNoSpaceBetweenPublicAndSystemIds() {
   if (MOZ_LIKELY(mViewSource)) {
-    mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-no-space-between-public-and-system-ids");
+    mViewSource->AddErrorToCurrentNode("errNoSpaceBetweenPublicAndSystemIds");
   }
 }
 
 void nsHtml5Tokenizer::errNoSpaceBetweenDoctypePublicKeywordAndQuote() {
   if (MOZ_LIKELY(mViewSource)) {
     mViewSource->AddErrorToCurrentNode(
-        "html-parser-error-no-space-between-doctype-public-keyword-and-quote");
+        "errNoSpaceBetweenDoctypePublicKeywordAndQuote");
   }
 }

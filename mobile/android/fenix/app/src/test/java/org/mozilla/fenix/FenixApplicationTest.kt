@@ -9,7 +9,6 @@ import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.UserManager
-import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.mockk.Runs
@@ -17,6 +16,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.spyk
+import io.mockk.verify
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.runBlocking
@@ -26,8 +26,10 @@ import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.ai.controls.AIFeatureBlock
 import mozilla.components.concept.ai.controls.AIFeatureRegistry
 import mozilla.components.concept.engine.Engine.HttpsOnlyMode
-import mozilla.components.feature.tab.settings.data.TabSettings
-import mozilla.components.feature.tabdata.coordinator.fakes.FakeTabDataCoordinator
+import mozilla.components.concept.engine.webextension.DisabledFlags
+import mozilla.components.concept.engine.webextension.Metadata
+import mozilla.components.concept.engine.webextension.WebExtension
+import mozilla.components.feature.addons.migration.DefaultSupportedAddonsChecker
 import mozilla.components.support.base.android.PowerManagerInfoProvider
 import mozilla.components.support.test.robolectric.DefaultBrowserUtils
 import mozilla.components.support.test.robolectric.testContext
@@ -99,10 +101,6 @@ class FenixApplicationTest {
 
         every { testContext.components.core } returns mockk(relaxed = true)
         every { testContext.components.nimbus } returns mockk(relaxed = true)
-        every { testContext.components.tabDataCoordinator } returns
-            FakeTabDataCoordinator(
-                initialTabSettings = TabSettings(tabGroupsEnabled = true, inactiveTabsEnabled = true)
-            )
         every { testContext.components.aiControlsFeatureBlock } returns AIFeatureBlock.inMemory()
         every { testContext.components.aiFeatureRegistry } returns AIFeatureRegistry.inMemory()
         every { testContext.components.distributionIdManager } returns
@@ -113,6 +111,34 @@ class FenixApplicationTest {
                 distributionSettings = testDistributionSettings,
                 metricController = FakeMetricController(),
             )
+    }
+
+    @Test
+    fun `GIVEN there are unsupported addons installed WHEN subscribing for new add-ons checks THEN register for checks`() {
+        val checker = mockk<DefaultSupportedAddonsChecker>(relaxed = true)
+        val unSupportedExtension: WebExtension = mockk()
+        val metadata: Metadata = mockk()
+
+        every { unSupportedExtension.getMetadata() } returns metadata
+        every { metadata.disabledFlags } returns DisabledFlags.select(DisabledFlags.APP_SUPPORT)
+
+        application.subscribeForNewAddonsIfNeeded(checker, listOf(unSupportedExtension))
+
+        verify { checker.registerForChecks() }
+    }
+
+    @Test
+    fun `GIVEN there are no unsupported addons installed WHEN subscribing for new add-ons checks THEN unregister for checks`() {
+        val checker = mockk<DefaultSupportedAddonsChecker>(relaxed = true)
+        val unSupportedExtension: WebExtension = mockk()
+        val metadata: Metadata = mockk()
+
+        every { unSupportedExtension.getMetadata() } returns metadata
+        every { metadata.disabledFlags } returns DisabledFlags.select(DisabledFlags.USER)
+
+        application.subscribeForNewAddonsIfNeeded(checker, listOf(unSupportedExtension))
+
+        verify { checker.unregisterForChecks() }
     }
 
     @Test
@@ -137,10 +163,10 @@ class FenixApplicationTest {
         every { settings.adjustCreative } returns "creative"
         every { settings.adjustNetwork } returns "network"
         // Testing [settings.migrateSearchWidgetInstalledPrefIfNeeded]
-        settings.preferences.edit { putInt("pref_key_search_widget_installed", 5) }
+        settings.preferences.edit().putInt("pref_key_search_widget_installed", 5).apply()
         shadowOf(AppWidgetManager.getInstance(testContext))
             .bindAppWidgetId(1, ComponentName(testContext, SearchWidgetProvider::class.java))
-        settings.preferences.edit { putString("pref_key_current_wallpaper", "default") }
+        settings.preferences.edit().putString("pref_key_current_wallpaper", "default").apply()
         every { settings.openTabsCount } returns 1
         every { settings.topSitesSize } returns 2
         every { settings.installedAddonsCount } returns 3
@@ -168,7 +194,6 @@ class FenixApplicationTest {
         every { settings.shouldShowSearchSuggestionsInPrivate } returns true
         every { settings.shouldShowVoiceSearch } returns true
         every { settings.openLinksInExternalApp } returns "never"
-        every { settings.openLinksInVideoSharing } returns "always"
         every { settings.shouldUseFixedTopToolbar } returns true
         every { settings.useStandardTrackingProtection } returns true
         every { settings.switchServiceIsEnabled } returns true
@@ -183,6 +208,7 @@ class FenixApplicationTest {
         every { settings.showContileFeature } returns true
         every { application.reportHomeScreenMetrics(settings) } just Runs
         every { application.deviceTotalRAM } returns 7L
+        every { settings.inactiveTabsAreEnabled } returns true
         every { settings.isIsolatedProcessEnabled } returns true
         every { settings.isAppZygoteEnabled } returns true
         every { application.isDeviceRamAboveThreshold } returns true
@@ -216,9 +242,9 @@ class FenixApplicationTest {
         assertEquals("network", Metrics.adjustNetwork.testGetValue())
         assertEquals(true, Metrics.searchWidgetInstalled.testGetValue())
         assertEquals(true, Metrics.hasOpenTabs.testGetValue())
-        assertEquals(1u, Metrics.tabsOpenCount.testGetValue())
+        assertEquals(1, Metrics.tabsOpenCount.testGetValue())
         assertEquals(true, Metrics.hasTopSites.testGetValue())
-        assertEquals(2u, Metrics.topSitesCount.testGetValue())
+        assertEquals(2, Metrics.topSitesCount.testGetValue())
         assertEquals(true, Addons.hasInstalledAddons.testGetValue())
         assertEquals(listOf("test1", "test2", "test3"), Addons.installedAddons.testGetValue())
         assertEquals(true, Addons.hasEnabledAddons.testGetValue())
@@ -234,7 +260,6 @@ class FenixApplicationTest {
         assertEquals(true, Preferences.clipboardSuggestionsEnabled.testGetValue())
         assertEquals(true, Preferences.voiceSearchEnabled.testGetValue())
         assertEquals("never", Preferences.openLinksInAppEnabled.testGetValue())
-        assertEquals("always", Preferences.openLinksInVideoSharing.testGetValue())
         assertEquals(true, Preferences.signedInSync.testGetValue())
         assertEquals(emptyList<String>(), Preferences.syncItems.testGetValue())
         assertEquals("fixed_top", Preferences.toolbarPositionSetting.testGetValue())
@@ -250,7 +275,7 @@ class FenixApplicationTest {
         assertEquals(true, Metrics.defaultWallpaper.testGetValue())
         assertEquals(true, Metrics.ramMoreThanThreshold.testGetValue())
         assertEquals(true, PowerSavingMode.activeAtStartup.testGetValue())
-        assertEquals(7uL, Metrics.deviceTotalRam.testGetValue())
+        assertEquals(7L, Metrics.deviceTotalRam.testGetValue())
         assertEquals(true, Metrics.isAndroidAutomotive.testGetValue())
         assertEquals("Max", Preferences.dohProtectionLevel.testGetValue())
         assertEquals("ENABLED_PRIVATE_ONLY", Preferences.httpsOnlyMode.testGetValue())

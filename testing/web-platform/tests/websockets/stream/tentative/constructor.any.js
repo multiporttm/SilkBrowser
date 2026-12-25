@@ -3,7 +3,6 @@
 // META: global=window,worker
 // META: variant=?wss
 // META: variant=?wpt_flags=h2
-// META: variant=?wpt_flags=websocket-h3
 
 test(() => {
   assert_throws_js(TypeError, () => new WebSocketStream(),

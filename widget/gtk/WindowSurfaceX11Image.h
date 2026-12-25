@@ -11,7 +11,8 @@
 #  include <glib.h>
 
 #  include "WindowSurfaceX11.h"
-#  include "mozilla/gfx/2D.h"
+#  include "gfxImageSurface.h"
+#  include "gfxXlibSurface.h"
 
 namespace mozilla {
 namespace widget {
@@ -28,8 +29,8 @@ class WindowSurfaceX11Image : public WindowSurfaceX11 {
   bool IsFallback() const override { return true; }
 
  private:
-  RefPtr<gfx::DataSourceSurface> mImageSurface;
-  GC mGC = nullptr;
+  RefPtr<gfxXlibSurface> mWindowSurface;
+  RefPtr<gfxImageSurface> mImageSurface;
 };
 
 }  // namespace widget

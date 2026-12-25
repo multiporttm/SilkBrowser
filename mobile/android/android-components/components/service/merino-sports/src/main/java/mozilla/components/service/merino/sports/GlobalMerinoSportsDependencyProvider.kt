@@ -13,23 +13,16 @@ object GlobalMerinoSportsDependencyProvider {
 
     @Volatile @VisibleForTesting internal var storage: Lazy<MerinoMatchesStorage>? = null
 
-    @Volatile @VisibleForTesting internal var useCases: Lazy<MerinoSportsUseCases>? = null
-
     /**
-     * Initializes the [MerinoSportsProvider] used to fetch the matches, the [MerinoMatchesStorage] used to store them
-     * and the [MerinoSportsUseCases] used to refresh them.
+     * Initializes the [MerinoSportsProvider] used to fetch the matches and the [MerinoMatchesStorage] used to store
+     * them.
      *
      * Your application's [onCreate][android.app.Application.onCreate] method should call this method once, so that the
      * work scheduled by [MerinoSportsUpdater.startPeriodicWork] can also run when the app is started in the background.
      */
-    fun initialize(
-        provider: Lazy<MerinoSportsProvider>,
-        storage: Lazy<MerinoMatchesStorage>,
-        useCases: Lazy<MerinoSportsUseCases> = lazy { MerinoSportsUseCases() },
-    ) {
+    fun initialize(provider: Lazy<MerinoSportsProvider>, storage: Lazy<MerinoMatchesStorage>) {
         this.provider = provider
         this.storage = storage
-        this.useCases = useCases
     }
 
     /** Returns the [MerinoSportsProvider], otherwise throw an exception if it has not been initialized. */
@@ -43,13 +36,6 @@ object GlobalMerinoSportsDependencyProvider {
     internal fun requireStorage(): MerinoMatchesStorage {
         return requireNotNull(storage?.value) {
             "initialize must be called before trying to access the MerinoMatchesStorage"
-        }
-    }
-
-    /** Returns the [MerinoSportsUseCases], otherwise throw an exception if it has not been initialized. */
-    internal fun requireUseCases(): MerinoSportsUseCases {
-        return requireNotNull(useCases?.value) {
-            "initialize must be called before trying to access the MerinoSportsUseCases"
         }
     }
 }

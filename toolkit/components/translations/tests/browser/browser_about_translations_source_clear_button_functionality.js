@@ -117,7 +117,7 @@ add_task(
       value: "Clearing in progress",
     });
     await aboutTranslationsTestUtils.assertTargetTextArea({
-      languageTag: Services.locale.appLocale,
+      languageTag: Services.locale.appLocaleAsBCP47,
       value: "Translating…",
     });
 

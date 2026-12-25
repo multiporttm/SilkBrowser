@@ -43,22 +43,18 @@ class DownloadFragment : Fragment(), SystemInsetsPaddedFragment {
             .dispatch(AppAction.MenuNotification.RemoveMenuNotification(SupportedMenuNotifications.Downloads))
     }
 
-    // The store must outlive the view so a pending delete can still be undone after returning from the downloads
-    // settings.
-    private val downloadStore by lazy {
+    private val downloadStore by
         fragmentStore(DownloadUIState.INITIAL) {
-                DownloadUIStore(
-                    initialState = it,
-                    middleware =
-                        DownloadUIMiddlewareProvider.provideMiddleware(
-                            coroutineScope = storeProvider.viewModelScope,
-                            applicationContext = requireContext().applicationContext,
-                            navController = findNavController(),
-                        ),
-                )
-            }
-            .value
-    }
+            DownloadUIStore(
+                initialState = it,
+                middleware =
+                    DownloadUIMiddlewareProvider.provideMiddleware(
+                        coroutineScope = storeProvider.viewModelScope,
+                        applicationContext = requireContext().applicationContext,
+                        navController = findNavController(),
+                    ),
+            )
+        }
 
     override fun onCreateView(
         inflater: LayoutInflater,

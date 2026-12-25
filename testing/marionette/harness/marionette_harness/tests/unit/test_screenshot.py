@@ -50,7 +50,7 @@ svg = inline(
 
 class ScreenCaptureTestCase(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(ScreenCaptureTestCase, self).setUp()
 
         self.maxDiff = None
 
@@ -146,12 +146,12 @@ class ScreenCaptureTestCase(MarionetteTestCase):
 
 class TestScreenCaptureContent(WindowManagerMixin, ScreenCaptureTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestScreenCaptureContent, self).setUp()
         self.marionette.set_context("content")
 
     def tearDown(self):
         self.close_all_tabs()
-        super().tearDown()
+        super(TestScreenCaptureContent, self).tearDown()
 
     @property
     def scroll_dimensions(self):

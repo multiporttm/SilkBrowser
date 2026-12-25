@@ -150,7 +150,7 @@ NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(HTMLVideoElement)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mVisualCloneTargetPromise)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mVisualCloneSource)
   NS_IMPL_CYCLE_COLLECTION_UNLINK(mPictureInPictureWindow)
-  tmp->ClearSecondaryVideoOutput();
+  tmp->mSecondaryVideoOutput = nullptr;
 NS_IMPL_CYCLE_COLLECTION_UNLINK_END_INHERITED(HTMLMediaElement)
 
 NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN_INHERITED(HTMLVideoElement,
@@ -687,8 +687,6 @@ void HTMLVideoElement::MaybeBeginCloningVisually() {
     return;
   }
 
-  ClearSecondaryVideoOutput();
-
   if (mDecoder) {
     mDecoder->SetSecondaryVideoContainer(
         mVisualCloneTarget->GetVideoFrameContainer());
@@ -709,25 +707,19 @@ void HTMLVideoElement::MaybeBeginCloningVisually() {
   }
 }
 
-void HTMLVideoElement::ClearSecondaryVideoOutput() {
-  if (!mSecondaryVideoOutput) {
-    return;
-  }
-  mVideoWatchManager.Unwatch(
-      mSecondaryVideoOutput->mFirstFrameRendered,
-      &HTMLVideoElement::OnSecondaryVideoOutputFirstFrameRendered);
-  mSecondaryVideoOutput = nullptr;
-}
-
 void HTMLVideoElement::EndCloningVisually() {
   MOZ_ASSERT(mVisualCloneTarget);
-
-  ClearSecondaryVideoOutput();
 
   if (mDecoder) {
     mDecoder->SetSecondaryVideoContainer(nullptr);
     NotifyDecoderActivityChanges();
   } else if (mSrcStream) {
+    if (mSecondaryVideoOutput) {
+      mVideoWatchManager.Unwatch(
+          mSecondaryVideoOutput->mFirstFrameRendered,
+          &HTMLVideoElement::OnSecondaryVideoOutputFirstFrameRendered);
+      mSecondaryVideoOutput = nullptr;
+    }
     SetSecondaryMediaStreamRenderer(nullptr);
   }
 
@@ -928,23 +920,22 @@ bool HTMLVideoElement::WillFireVideoFrameCallbacks(
   auto* perf = win ? win->GetPerformance() : nullptr;
 
   // WebRTC timestamps are converted to document-local high resolution
-  // timestamps to have a shared time base (see bug 1937776).  Convert through
-  // the monotonic clock: tsMaker may belong to another document, whose
-  // timeOrigin can differ from ours by any system sleep between the two
-  // navigations.
+  // timestamps to have a shared time base (see bug 1937776)
   if (tsMaker && perf) {
     if (hasCaptureTimeNtp) {
       const int64_t capt64 = selected->mWebrtcCaptureTime.as<int64_t>();
       webrtc::Timestamp captTs = webrtc::Timestamp::Millis(capt64);
-      aMd.mCaptureTime.Construct(perf->GetReducedTimePrecisionDOMHighRes(
-          RTCStatsTimestamp::FromNtp(*tsMaker, captTs).ToMozTime()));
+      aMd.mCaptureTime.Construct(
+          RTCStatsTimestamp::FromNtp(*tsMaker, captTs).ToDom() -
+          perf->TimeOrigin());
     }
 
     if (hasReceiveTimeReal) {
       const int64_t recvUs = selected->mWebrtcReceiveTime.value();
       webrtc::Timestamp recvTs = webrtc::Timestamp::Micros(recvUs);
-      aMd.mReceiveTime.Construct(perf->GetReducedTimePrecisionDOMHighRes(
-          RTCStatsTimestamp::FromRealtime(*tsMaker, recvTs).ToMozTime()));
+      aMd.mReceiveTime.Construct(
+          RTCStatsTimestamp::FromRealtime(*tsMaker, recvTs).ToDom() -
+          perf->TimeOrigin());
     }
   }
 

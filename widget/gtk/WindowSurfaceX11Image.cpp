@@ -5,102 +5,117 @@
 
 #include "WindowSurfaceX11Image.h"
 
-#include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
 
-#include <bit>
-
-#include "X11UndefineNone.h"
+#include "gfx2DGlue.h"
 #include "gfxPlatform.h"
 #include "mozilla/gfx/2D.h"
-#include "mozilla/gfx/Logging.h"
+#include "mozilla/gfx/Tools.h"
+#include "mozilla/gfx/gfxVars.h"
 
-namespace mozilla::widget {
+namespace mozilla {
+namespace widget {
 
 using namespace mozilla::gfx;
+
+// gfxImageSurface pixel format configuration.
+#define SHAPED_IMAGE_SURFACE_BPP 4
+#ifdef IS_BIG_ENDIAN
+#  define SHAPED_IMAGE_SURFACE_ALPHA_INDEX 0
+#else
+#  define SHAPED_IMAGE_SURFACE_ALPHA_INDEX 3
+#endif
 
 WindowSurfaceX11Image::WindowSurfaceX11Image(Display* aDisplay, Window aWindow,
                                              Visual* aVisual,
                                              unsigned int aDepth)
     : WindowSurfaceX11(aDisplay, aWindow, aVisual, aDepth) {}
 
-WindowSurfaceX11Image::~WindowSurfaceX11Image() {
-  if (mGC) {
-    XFreeGC(mDisplay, mGC);
-  }
-}
+WindowSurfaceX11Image::~WindowSurfaceX11Image() = default;
 
 already_AddRefed<gfx::DrawTarget> WindowSurfaceX11Image::Lock(
     const LayoutDeviceIntRegion& aRegion) {
-  if (mFormat == SurfaceFormat::UNKNOWN) {
-    gfxCriticalNoteOnce << "Unsupported X11 visual, depth " << mDepth;
-    return nullptr;
-  }
-
   gfx::IntRect bounds = aRegion.GetBounds().ToUnknownRect();
   gfx::IntSize size(bounds.XMost(), bounds.YMost());
 
-  if (!mImageSurface || !(size <= mImageSurface->GetSize())) {
-    mImageSurface =
-        Factory::CreateDataSourceSurface(size, mFormat, /* aZero = */ true);
-    if (!mImageSurface) {
+  if (!mWindowSurface || mWindowSurface->CairoStatus() ||
+      !(size <= mWindowSurface->GetSize())) {
+    mWindowSurface = new gfxXlibSurface(mDisplay, mWindow, mVisual, size);
+  }
+  if (mWindowSurface->CairoStatus()) {
+    return nullptr;
+  }
+
+  if (!mImageSurface || mImageSurface->CairoStatus() ||
+      !(size <= mImageSurface->GetSize())) {
+    gfxImageFormat format = SurfaceFormatToImageFormat(mFormat);
+    if (format == gfx::SurfaceFormat::UNKNOWN) {
+      format = mDepth == 32 ? gfx::SurfaceFormat::A8R8G8B8_UINT32
+                            : gfx::SurfaceFormat::X8R8G8B8_UINT32;
+    }
+
+    mImageSurface = new gfxImageSurface(size, format);
+    if (mImageSurface->CairoStatus()) {
       return nullptr;
     }
   }
 
-  // Report BGRX / RGBX as BGRA / RGBA to the draw target. The alpha channel
-  // will be discarded when we put the image.
-  SurfaceFormat format = mImageSurface->GetFormat();
-  if (format == SurfaceFormat::B8G8R8X8) {
-    format = SurfaceFormat::B8G8R8A8;
-  } else if (format == SurfaceFormat::R8G8B8X8) {
-    format = SurfaceFormat::R8G8B8A8;
+  gfxImageFormat format = mImageSurface->Format();
+  // Cairo prefers compositing to BGRX instead of BGRA where possible.
+  // Cairo/pixman lacks some fast paths for compositing BGRX onto BGRA, so
+  // just report it as BGRX directly in that case.
+  // Otherwise, for Skia, report it as BGRA to the compositor. The alpha
+  // channel will be discarded when we put the image.
+  if (format == gfx::SurfaceFormat::X8R8G8B8_UINT32) {
+    gfx::BackendType backend = gfxVars::ContentBackend();
+    if (!gfx::Factory::DoesBackendSupportDataDrawtarget(backend)) {
+      backend = gfx::BackendType::SKIA;
+    }
+    if (backend != gfx::BackendType::CAIRO) {
+      format = gfx::SurfaceFormat::A8R8G8B8_UINT32;
+    }
   }
 
-  return gfxPlatform::CreateDrawTargetForData(mImageSurface->GetData(),
-                                              mImageSurface->GetSize(),
-                                              mImageSurface->Stride(), format);
+  return gfxPlatform::CreateDrawTargetForData(
+      mImageSurface->Data(), mImageSurface->GetSize(), mImageSurface->Stride(),
+      ImageFormatToSurfaceFormat(format));
 }
 
 void WindowSurfaceX11Image::Commit(
     const LayoutDeviceIntRegion& aInvalidRegion) {
-  if (!mImageSurface || aInvalidRegion.IsEmpty()) {
+  RefPtr<gfx::DrawTarget> dt = gfx::Factory::CreateDrawTargetForCairoSurface(
+      mWindowSurface->CairoSurface(), mWindowSurface->GetSize());
+  RefPtr<gfx::SourceSurface> surf =
+      gfx::Factory::CreateSourceSurfaceForCairoSurface(
+          mImageSurface->CairoSurface(), mImageSurface->GetSize(),
+          mImageSurface->Format());
+  if (!dt || !surf) {
     return;
   }
 
-  if (!mGC) {
-    mGC = XCreateGC(mDisplay, mWindow, 0, nullptr);
-    if (!mGC) {
-      return;
-    }
-  }
-
-  IntRect surfaceRect(IntPoint(), mImageSurface->GetSize());
-  XImage* image = XCreateImage(
-      mDisplay, mVisual, mDepth, ZPixmap, 0,
-      reinterpret_cast<char*>(mImageSurface->GetData()), surfaceRect.width,
-      surfaceRect.height, 32, mImageSurface->Stride());
-  if (!image) {
+  gfx::IntRect bounds = aInvalidRegion.GetBounds().ToUnknownRect();
+  if (bounds.IsEmpty()) {
     return;
   }
-  // The 8888 formats have a fixed in-memory byte order, while the packed
-  // _UINT16 / _UINT32 formats are stored in native endianness.
-  const bool nativeByteOrder = mFormat == SurfaceFormat::R5G6B5_UINT16 ||
-                               mFormat == SurfaceFormat::R10G10B10A2_UINT32 ||
-                               mFormat == SurfaceFormat::R10G10B10X2_UINT32;
-  image->byte_order = nativeByteOrder && std::endian::native == std::endian::big
-                          ? MSBFirst
-                          : LSBFirst;
-  for (auto iter = aInvalidRegion.RectIter(); !iter.Done(); iter.Next()) {
-    IntRect r = iter.Get().ToUnknownRect().Intersect(surfaceRect);
-    if (!r.IsEmpty()) {
-      XPutImage(mDisplay, mWindow, mGC, image, r.x, r.y, r.x, r.y, r.width,
-                r.height);
+
+  uint32_t numRects = aInvalidRegion.GetNumRects();
+  if (numRects == 1) {
+    dt->CopySurface(surf, bounds, bounds.TopLeft());
+  } else {
+    AutoTArray<IntRect, 32> rects;
+    rects.SetCapacity(numRects);
+    for (auto iter = aInvalidRegion.RectIter(); !iter.Done(); iter.Next()) {
+      rects.AppendElement(iter.Get().ToUnknownRect());
     }
+    dt->PushDeviceSpaceClipRects(rects.Elements(), rects.Length());
+
+    dt->DrawSurface(surf, gfx::Rect(bounds), gfx::Rect(bounds),
+                    DrawSurfaceOptions(),
+                    DrawOptions(1.0f, CompositionOp::OP_SOURCE));
+
+    dt->PopClip();
   }
-  // The pixel data is owned by mImageSurface.
-  image->data = nullptr;
-  XDestroyImage(image);
-  XFlush(mDisplay);
 }
 
-}  // namespace mozilla::widget
+}  // namespace widget
+}  // namespace mozilla

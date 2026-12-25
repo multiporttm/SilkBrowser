@@ -1,4 +1,3 @@
-// |jit-test| heavy
 // Test that wasm atomic operations implement correct mutual exclusion.
 //
 // We have several agents that attempt to hammer on a shared location with rmw

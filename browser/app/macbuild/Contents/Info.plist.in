@@ -267,8 +267,6 @@
   <false/>
   <key>NSPrincipalClass</key>
   <string>GeckoNSApplication</string>
-  <key>NSIsTouchNative</key>
-  <true/>
 	<key>SMPrivilegedExecutables</key>
 	<dict>
 		@MOZ_SMPRIVILEGEDEXECUTABLES_REQUIREMENTS@

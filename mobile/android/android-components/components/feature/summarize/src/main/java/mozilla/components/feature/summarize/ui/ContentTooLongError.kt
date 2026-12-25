@@ -20,6 +20,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.button.OutlinedButton
 import mozilla.components.compose.base.theme.AcornTheme
 import mozilla.components.feature.summarize.R
@@ -30,7 +31,7 @@ internal fun ContentTooLongError(modifier: Modifier = Modifier, onDismiss: () ->
         Icon(
             painter = painterResource(mozilla.components.ui.icons.R.drawable.mozac_ic_warning_24),
             contentDescription = null,
-            modifier = Modifier.padding(end = AcornTheme.layout.space.static100),
+            modifier = Modifier.padding(end = 8.dp),
             tint = MaterialTheme.colorScheme.error,
         )
 

@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.perf
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -54,8 +53,6 @@ class PerformanceInflaterTest {
     }
 
     @Test
-    // Enumerates the layouts by file name, so the ids can only be looked up by name.
-    @SuppressLint("DiscouragedApi")
     fun `WHEN inflating one of our resource file, the inflater should not crash`() {
         val fileList = File("./src/main/res/layout").listFiles()
         every { testContext.components.settings } returns mockk(relaxed = true)

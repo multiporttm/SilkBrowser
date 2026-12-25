@@ -186,7 +186,7 @@ private fun NewTypographyPreview() {
 
     AcornTheme(colors = lightColorPalette) {
         Surface {
-            Column(modifier = Modifier.width(200.dp).padding(all = AcornTheme.layout.space.static100)) {
+            Column(modifier = Modifier.width(200.dp).padding(all = 8.dp)) {
                 Row {
                     Column {
                         Text(
@@ -195,7 +195,7 @@ private fun NewTypographyPreview() {
                             modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer),
                         )
 
-                        Spacer(Modifier.height(AcornTheme.layout.space.static50))
+                        Spacer(Modifier.height(4.dp))
 
                         Text(
                             text = "Text Size",
@@ -204,7 +204,7 @@ private fun NewTypographyPreview() {
                         )
                     }
 
-                    Spacer(modifier = Modifier.size(AcornTheme.layout.space.static100))
+                    Spacer(modifier = Modifier.size(8.dp))
 
                     Switch(
                         checked = textShadingEnabled,
@@ -215,7 +215,7 @@ private fun NewTypographyPreview() {
                 Column {
                     for (index in 0..<textStyles.size) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = AcornTheme.layout.space.static100),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             LineHeightText(

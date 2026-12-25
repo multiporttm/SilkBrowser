@@ -7,8 +7,8 @@ package org.mozilla.fenix.components.menu
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.service.chooser.ChooserAction
-import androidx.core.net.toUri
 import com.google.zxing.WriterException
 import io.mockk.every
 import io.mockk.just
@@ -43,7 +43,7 @@ class ShareSheetLauncherTest {
 
     private val mockCacheHelper =
         mockk<CacheHelper> {
-            every { saveBitmapToCache(any(), any(), any()) } returns "content://cacheDir/qr_code.png".toUri()
+            every { saveBitmapToCache(any(), any(), any()) } returns Uri.parse("content://cacheDir/qr_code.png")
         }
     private val mockQRCodeGenerator =
         mockk<QRCodeGenerator> {
@@ -223,33 +223,6 @@ class ShareSheetLauncherTest {
 
     @Config(sdk = [34])
     @Test
-    fun `GIVEN print is not supported WHEN native share sheet triggered THEN the print chooser action is omitted`() {
-        val actionsSlot = slot<Array<ChooserAction>>()
-        every { mockShareDelegate.shareWithChooserActions(any(), any(), capture(actionsSlot)) } just runs
-        val launcher =
-            DefaultShareSheetLauncher(
-                applicationContext = mockContext,
-                qrCodeGenerator = mockQRCodeGenerator,
-                cacheHelper = mockCacheHelper,
-                scope = CoroutineScope(testDispatcher),
-                ioDispatcher = testDispatcher,
-                homeActivityClass = Activity::class.java,
-                shareDelegate = mockShareDelegate,
-                crashReporter = mockCrashReporter,
-                isPrintSupported = false,
-            )
-
-        launcher.showSystemShareSheet(
-            id = "123",
-            url = "https://www.mozilla.org",
-            title = "Mozilla",
-        )
-
-        assertEquals(3, actionsSlot.captured.size)
-    }
-
-    @Config(sdk = [34])
-    @Test
     fun `GIVEN QR code generation fails WHEN native share sheet triggered THEN remaining 3 chooser actions are still passed`() {
         every { mockQRCodeGenerator.generateQRCodeImage(any(), any(), any(), any()) } throws
             WriterException("Data too big")
@@ -328,22 +301,6 @@ class ShareSheetLauncherTest {
         verify {
             mockShareDelegate.shareWithChooserActions(
                 text = "https://mozilla.org",
-                subject = "Mozilla",
-                actions = any(),
-            )
-        }
-    }
-
-    @Config(sdk = [34])
-    @Test
-    fun `GIVEN text WHEN showSystemShareSheet is called with a single item THEN chooser actions share is invoked with the text and url`() {
-        val items = listOf(ShareData(url = "https://mozilla.org", title = "Mozilla", private = false))
-
-        launcher.showSystemShareSheet(items = items, text = "Check this out")
-
-        verify {
-            mockShareDelegate.shareWithChooserActions(
-                text = "Check this out\nhttps://mozilla.org",
                 subject = "Mozilla",
                 actions = any(),
             )

@@ -66,6 +66,7 @@ add_setup(
 
     Services.prefs.setBoolPref("network.http.happy_eyeballs_enabled", true);
     Services.prefs.setIntPref("network.http.speculative-parallel-limit", 0);
+    Services.prefs.setBoolPref("network.ssl_tokens_cache_enabled", true);
     Services.prefs.setBoolPref("network.http.http3.enable", false);
     // Make the H2 idle timeout very short so the warm-up H2 session is
     // reclaimed quickly, leaving the CM entry alive (mUsingSpdy=true) but
@@ -75,6 +76,7 @@ add_setup(
     registerCleanupFunction(async () => {
       Services.prefs.clearUserPref("network.http.happy_eyeballs_enabled");
       Services.prefs.clearUserPref("network.http.speculative-parallel-limit");
+      Services.prefs.clearUserPref("network.ssl_tokens_cache_enabled");
       Services.prefs.clearUserPref("network.http.http3.enable");
       Services.prefs.clearUserPref("network.http.http2.timeout");
       Services.prefs.clearUserPref("network.dns.disableIPv6");
@@ -101,7 +103,7 @@ async function startMutableProxy(node) {
         ["error","end","close"].forEach(e => client.on(e, () => { dead = true; }));
         setTimeout(() => {
           if (dead) { try { client.destroy(); } catch(_) {} return; }
-          const b = net.connect(${gTLSServerPort}, "127.0.0.1", () => {
+          const b = net.connect(8443, "127.0.0.1", () => {
             buf.forEach(c => b.write(c)); buf = null;
             client.removeAllListeners("data");
             client.on("data", c => b.write(c));
@@ -117,8 +119,14 @@ async function startMutableProxy(node) {
       const p6 = net.createServer(s => fwd(s, "ipv6"));
       const p4 = net.createServer(s => fwd(s, "ipv4"));
       global.__proxy.p6 = p6; global.__proxy.p4 = p4;
-      ${NODE_LISTEN_DUAL_STACK}
-      return listenDualStack(p6, p4);
+      return new Promise((res, rej) => {
+        p6.once("error", rej);
+        p6.listen(0, "::1", () => {
+          const port = p6.address().port;
+          p4.once("error", rej);
+          p4.listen(port, "127.0.0.1", () => res(port));
+        });
+      });
     })()
   `);
 }
@@ -277,7 +285,8 @@ add_task(
   },
   async function test_he_0rtt_h2_txn_gone_closes_connection() {
     const host = "0rtt-reject-h2.example.com";
-    const url = `https://${host}:${gTLSServerPort}/`;
+    const TLS_PORT = 8443;
+    const url = `https://${host}:${TLS_PORT}/`;
 
     let nss = Cc["@mozilla.org/network/ssl-tokens-cache;1"].getService(
       Ci.nsISSLTokensCache
@@ -361,7 +370,8 @@ add_task(
     // must fail cleanly.
 
     const host = "0rtt-reject-h1.example.com";
-    const url = `https://${host}:${gTLSServerPort}/`;
+    const TLS_PORT = 8443;
+    const url = `https://${host}:${TLS_PORT}/`;
 
     let nss = Cc["@mozilla.org/network/ssl-tokens-cache;1"].getService(
       Ci.nsISSLTokensCache

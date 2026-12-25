@@ -30,18 +30,20 @@ void LayerTreeOwnerTracker::Shutdown() { sSingleton = nullptr; }
 
 LayerTreeOwnerTracker* LayerTreeOwnerTracker::Get() { return sSingleton; }
 
-void LayerTreeOwnerTracker::Map(LayersId aLayersId, GeckoChildID aChildID) {
+void LayerTreeOwnerTracker::Map(LayersId aLayersId,
+                                base::ProcessId aProcessId) {
   MutexAutoLock lock(mLayerIdsLock);
 
-  LAYERTREE_LOG("Map layer tree {:x} to child {}", aLayersId, aChildID);
+  LAYERTREE_LOG("Map layer tree {:x} to pid {}", aLayersId, aProcessId);
 
   // Add the mapping to the list
-  const auto i = mLayerIds.insert({aLayersId, aChildID});
-  MOZ_RELEASE_ASSERT(i.second || i.first->second == aChildID,
+  const auto i = mLayerIds.insert({aLayersId, aProcessId});
+  MOZ_RELEASE_ASSERT(i.second || i.first->second == aProcessId,
                      "Mapping layers ID already owned by another process!");
 }
 
-void LayerTreeOwnerTracker::Unmap(LayersId aLayersId, GeckoChildID aChildID) {
+void LayerTreeOwnerTracker::Unmap(LayersId aLayersId,
+                                  base::ProcessId aProcessId) {
   MutexAutoLock lock(mLayerIdsLock);
 
   auto i = mLayerIds.find(aLayersId);
@@ -49,25 +51,25 @@ void LayerTreeOwnerTracker::Unmap(LayersId aLayersId, GeckoChildID aChildID) {
     return;
   }
 
-  if (NS_WARN_IF(i->second != aChildID)) {
+  if (NS_WARN_IF(i->second != aProcessId)) {
     MOZ_ASSERT_UNREACHABLE("Unmapping layers ID for another process!");
     return;
   }
 
-  LAYERTREE_LOG("Unmap layer tree {:x} from child {}", aLayersId, aChildID);
+  LAYERTREE_LOG("Unmap layer tree {:x} from pid {}", aLayersId, aProcessId);
   mLayerIds.erase(i);
 }
 
 bool LayerTreeOwnerTracker::IsMapped(LayersId aLayersId,
-                                     GeckoChildID aChildID) {
+                                     base::ProcessId aProcessId) {
   MutexAutoLock lock(mLayerIdsLock);
 
   auto iter = mLayerIds.find(aLayersId);
-  return iter != mLayerIds.end() && iter->second == aChildID;
+  return iter != mLayerIds.end() && iter->second == aProcessId;
 }
 
 void LayerTreeOwnerTracker::Iterate(
-    const std::function<void(LayersId aLayersId, GeckoChildID aChildID)>&
+    const std::function<void(LayersId aLayersId, base::ProcessId aProcessId)>&
         aCallback) {
   MutexAutoLock lock(mLayerIdsLock);
 

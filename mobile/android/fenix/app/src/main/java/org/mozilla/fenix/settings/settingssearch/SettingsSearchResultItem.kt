@@ -43,7 +43,12 @@ fun SettingsSearchResultItem(
 ) {
     val backgroundColor = MaterialTheme.colorScheme.secondaryContainer
     val defaultSpanStyle =
-        remember(backgroundColor) { SpanStyle(fontWeight = FontWeight.Bold, background = backgroundColor) }
+        remember(backgroundColor) {
+            SpanStyle(
+                fontWeight = FontWeight.Bold,
+                background = backgroundColor,
+            )
+        }
 
     val displayTitle =
         remember(item.title, query, defaultSpanStyle) {
@@ -94,10 +99,7 @@ fun SettingsSearchResultItem(
             Modifier.fillMaxWidth()
                 .heightIn(min = 64.dp)
                 .clickable(onClick = onClick)
-                .padding(
-                    horizontal = FirefoxTheme.layout.space.static200,
-                    vertical = FirefoxTheme.layout.space.static100,
-                )
+                .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Text(
             text = displayTitle,
@@ -113,7 +115,7 @@ fun SettingsSearchResultItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }

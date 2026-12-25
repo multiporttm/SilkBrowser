@@ -2,7 +2,7 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 import argparse
-from pathlib import Path
+import os
 
 from mozlog.commandline import add_logging_group
 
@@ -50,9 +50,9 @@ class _ListSuite(_StopAction):
         print("Available suites:")
         conf = suites_conf()
         max_suite_name = max([len(s) for s in conf])
+        pattern = " %%-%ds (%%s)" % max_suite_name
         for name in conf:
-            tests = ":".join(conf[name]["tests"])
-            print(f" {name:<{max_suite_name}} ({tests})")
+            print(pattern % (name, ":".join(conf[name]["tests"])))
         print()
         parser.exit()
 
@@ -75,7 +75,7 @@ def create_parser(mach_interface=False):
         dest="browser_wait",
         default=5,
         type=int,
-        help="Unused; talos waits 20 seconds for the browser to close",
+        help="Amount of time allowed for the browser to cleanly close",
     )
     add_arg(
         "-a",
@@ -87,8 +87,8 @@ def create_parser(mach_interface=False):
     add_arg(
         "--mainthread",
         action="store_true",
-        help="Unused: main thread IO collection is set per test in"
-        " test.py (mainthread attribute)",
+        help="Collect mainthread IO data from the browser by setting"
+        " an environment variable",
     )
     add_arg(
         "--mozAfterPaint",
@@ -100,8 +100,7 @@ def create_parser(mach_interface=False):
         "--firstPaint",
         action="store_true",
         dest="firstpaint",
-        help="Legacy: report the first paint value; needs a test with a"
-        " testeventmap, and no current test has one",
+        help="Also report the first paint value in supported tests",
     )
     add_arg(
         "--useHero",
@@ -113,8 +112,7 @@ def create_parser(mach_interface=False):
         "--userReady",
         action="store_true",
         dest="userready",
-        help="Legacy: report the user ready value; needs a test with a"
-        " testeventmap, and no current test has one",
+        help="Also report the user ready value in supported tests",
     )
     add_arg(
         "--spsProfile",
@@ -134,8 +132,8 @@ def create_parser(mach_interface=False):
         "--spsProfileEntries",
         dest="gecko_profile_entries",
         type=int,
-        help="(Deprecated - Use --gecko-profile-entries instead.) Size "
-        "of the profiler buffer, in entries",
+        help="(Deprecated - Use --gecko-profile-entries instead.) How "
+        "many samples to take with the profiler",
     )
     add_arg(
         "--gecko-profile",
@@ -158,7 +156,7 @@ def create_parser(mach_interface=False):
         "--gecko-profile-entries",
         dest="gecko_profile_entries",
         type=int,
-        help="Size of the profiler buffer, in entries",
+        help="How many samples to take with the profiler",
     )
     add_arg(
         "--gecko-profile-features",
@@ -185,7 +183,7 @@ def create_parser(mach_interface=False):
         default=["${talos}/talos-powers"],
         help="Extension to install while running",
     )
-    add_arg("--fast", action="store_true", help="Unused; has no effect")
+    add_arg("--fast", action="store_true", help="Run tp tests as tp_fast")
     add_arg(
         "--symbolsPath",
         dest="symbols_path",
@@ -196,12 +194,12 @@ def create_parser(mach_interface=False):
         "--test_timeout",
         type=int,
         default=1200,
-        help="Unused; the test timeout comes from the test definition",
+        help="Time to wait for the browser to output to the log file",
     )
     add_arg(
         "--errorFile",
         dest="error_filename",
-        default=str(Path("browser_failures.txt").absolute()),
+        default=os.path.abspath("browser_failures.txt"),
         help="Filename to store the errors found during the test."
         " Currently used for xperf only.",
     )
@@ -276,13 +274,15 @@ def create_parser(mach_interface=False):
     )
     add_arg(
         "--sourcestamp",
-        help="Unused: the sourcestamp always comes from the"
-        " application.ini of the tested binary.",
+        help="Specify the hg revision or sourcestamp for the changeset"
+        " we are testing.  This will use the value found in"
+        " application.ini if it is not specified.",
     )
     add_arg(
         "--repository",
-        help="Unused: the repository always comes from the"
-        " application.ini of the tested binary.",
+        help="Specify the url for the repository we are testing. "
+        "This will use the value found in application.ini if"
+        " it is not specified.",
     )
     add_arg(
         "--framework",
@@ -297,6 +297,12 @@ def create_parser(mach_interface=False):
         action="store_true",
         dest="no_upload_results",
         help="If given, it disables uploading of talos results.",
+    )
+    add_arg(
+        "--profile",
+        type=str,
+        default=None,
+        help="Downloads a profile from TaskCluster and uses it",
     )
     debug_options = parser.add_argument_group("Command Arguments for debugging")
     debug_options.add_argument(

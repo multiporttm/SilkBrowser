@@ -228,10 +228,10 @@ var FormAutofillHandler;
 var FormAutofillHeuristics;
 add_task(async function () {
   ({ FormAutofillHandler } = ChromeUtils.importESModule(
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillHandler.sys.mjs"
+    "resource://gre/modules/shared/FormAutofillHandler.sys.mjs"
   ));
   ({ FormAutofillHeuristics } = ChromeUtils.importESModule(
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillHeuristics.sys.mjs"
+    "resource://gre/modules/shared/FormAutofillHeuristics.sys.mjs"
   ));
 });
 

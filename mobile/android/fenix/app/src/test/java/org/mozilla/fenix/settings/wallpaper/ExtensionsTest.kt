@@ -17,21 +17,21 @@ class ExtensionsTest {
         val classicFirefoxWallpapers = (0..5).map { generateClassicFirefoxWallpaper("firefox$it") }
         val seasonalWallpapers =
             (0..5).map { generateSeasonalWallpaper("${seasonalCollection.name}$it", seasonalCollection.name) }
-        val allWallpapers = listOf(Wallpaper.Solid) + classicFirefoxWallpapers + seasonalWallpapers
+        val allWallpapers = listOf(Wallpaper.Default) + classicFirefoxWallpapers + seasonalWallpapers
 
         val result = allWallpapers.groupByDisplayableCollection()
 
         assertEquals(2, result.size)
-        assertEquals(listOf(Wallpaper.Solid) + classicFirefoxWallpapers, result[classicCollection])
+        assertEquals(listOf(Wallpaper.Default) + classicFirefoxWallpapers, result[classicCollection])
         assertEquals(seasonalWallpapers, result[seasonalCollection])
     }
 
     @Test
     fun `GIVEN no wallpapers but the default WHEN grouped by collection THEN the default will still be present`() {
-        val result = listOf(Wallpaper.Solid).groupByDisplayableCollection()
+        val result = listOf(Wallpaper.Default).groupByDisplayableCollection()
 
         assertEquals(1, result.size)
-        assertEquals(listOf(Wallpaper.Solid), result[Wallpaper.ClassicFirefoxCollection])
+        assertEquals(listOf(Wallpaper.Default), result[Wallpaper.ClassicFirefoxCollection])
     }
 
     @Test
@@ -49,7 +49,7 @@ class ExtensionsTest {
                 )
             }
         val allWallpapers =
-            listOf(Wallpaper.Solid) +
+            listOf(Wallpaper.Default) +
                 classicFirefoxWallpapers +
                 downloadedSeasonalWallpapers +
                 nonDownloadedSeasonalWallpapers
@@ -57,7 +57,7 @@ class ExtensionsTest {
         val result = allWallpapers.groupByDisplayableCollection()
 
         assertEquals(2, result.size)
-        assertEquals(listOf(Wallpaper.Solid) + classicFirefoxWallpapers, result[classicCollection])
+        assertEquals(listOf(Wallpaper.Default) + classicFirefoxWallpapers, result[classicCollection])
         assertEquals(downloadedSeasonalWallpapers, result[seasonalCollection])
     }
 
@@ -71,12 +71,12 @@ class ExtensionsTest {
                     seasonalCollection.name,
                 )
             }
-        val allWallpapers = listOf(Wallpaper.Solid) + downloadedSeasonalWallpapers
+        val allWallpapers = listOf(Wallpaper.Default) + downloadedSeasonalWallpapers
 
         val result = allWallpapers.groupByDisplayableCollection()
 
         assertEquals(2, result.size)
-        assertEquals(listOf(Wallpaper.Solid), result[classicCollection])
+        assertEquals(listOf(Wallpaper.Default), result[classicCollection])
         assertEquals(downloadedSeasonalWallpapers, result[seasonalCollection])
     }
 
@@ -86,13 +86,14 @@ class ExtensionsTest {
         val seasonalWallpapers =
             (0..5).map { generateSeasonalWallpaper("${seasonalCollectionName}$it", seasonalCollectionName) }
         val classicFirefoxWallpapers = (0..5).map { generateClassicFirefoxWallpaper("firefox$it") }
-        val allWallpapers = listOf(Wallpaper.Gradient, Wallpaper.Solid) + classicFirefoxWallpapers + seasonalWallpapers
+        val allWallpapers =
+            listOf(Wallpaper.EdgeToEdge, Wallpaper.Default) + classicFirefoxWallpapers + seasonalWallpapers
 
         val result = allWallpapers.getWallpapersForOnboarding()
         val expected =
             listOf(
-                Wallpaper.Gradient,
-                Wallpaper.Solid,
+                Wallpaper.EdgeToEdge,
+                Wallpaper.Default,
                 generateSeasonalWallpaper("finally fall0", "finally fall"),
                 generateSeasonalWallpaper("finally fall1", "finally fall"),
                 generateSeasonalWallpaper("finally fall2", "finally fall"),
@@ -117,7 +118,7 @@ class ExtensionsTest {
 
         val classicFirefoxWallpapers = (0..5).map { generateClassicFirefoxWallpaper("firefox$it") }
         val allWallpapers =
-            listOf(Wallpaper.Gradient, Wallpaper.Solid) +
+            listOf(Wallpaper.EdgeToEdge, Wallpaper.Default) +
                 classicFirefoxWallpapers +
                 seasonalWallpapers +
                 seasonalWallpaperB +
@@ -129,8 +130,8 @@ class ExtensionsTest {
 
         val expected =
             listOf(
-                Wallpaper.Gradient,
-                Wallpaper.Solid,
+                Wallpaper.EdgeToEdge,
+                Wallpaper.Default,
                 generateSeasonalWallpaper("finally winter0", "finally winter"),
                 generateSeasonalWallpaper("finally spring0", "finally spring"),
                 generateSeasonalWallpaper("finally summer0", "finally summer"),
@@ -145,14 +146,15 @@ class ExtensionsTest {
         val seasonalCollectionName = "finally fall"
         val seasonalWallpaper = generateSeasonalWallpaper("${seasonalCollectionName}0", seasonalCollectionName)
         val classicFirefoxWallpapers = (0..5).map { generateClassicFirefoxWallpaper("firefox$it") }
-        val allWallpapers = listOf(Wallpaper.Gradient, Wallpaper.Solid) + classicFirefoxWallpapers + seasonalWallpaper
+        val allWallpapers =
+            listOf(Wallpaper.EdgeToEdge, Wallpaper.Default) + classicFirefoxWallpapers + seasonalWallpaper
 
         val result = allWallpapers.getWallpapersForOnboarding()
 
         val expected =
             listOf(
-                Wallpaper.Gradient,
-                Wallpaper.Solid,
+                Wallpaper.EdgeToEdge,
+                Wallpaper.Default,
                 generateSeasonalWallpaper("finally fall0", "finally fall"),
                 generateClassicFirefoxWallpaper("firefox0"),
                 generateClassicFirefoxWallpaper("firefox1"),
@@ -165,14 +167,14 @@ class ExtensionsTest {
     @Test
     fun `GIVEN no seasonal collection WHEN grouped for onboarding THEN result contains all classic`() {
         val classicFirefoxWallpapers = (0..5).map { generateClassicFirefoxWallpaper("firefox$it") }
-        val allWallpapers = listOf(Wallpaper.Gradient, Wallpaper.Solid) + classicFirefoxWallpapers
+        val allWallpapers = listOf(Wallpaper.EdgeToEdge, Wallpaper.Default) + classicFirefoxWallpapers
 
         val result = allWallpapers.getWallpapersForOnboarding()
 
         val expected =
             listOf(
-                Wallpaper.Gradient,
-                Wallpaper.Solid,
+                Wallpaper.EdgeToEdge,
+                Wallpaper.Default,
                 generateClassicFirefoxWallpaper("firefox0"),
                 generateClassicFirefoxWallpaper("firefox1"),
                 generateClassicFirefoxWallpaper("firefox2"),
@@ -184,11 +186,11 @@ class ExtensionsTest {
     @Test
     fun `GIVEN insufficient items in classic collection WHEN grouped for onboarding THEN result contains all classic`() {
         val classicFirefoxWallpapers = (0..2).map { generateClassicFirefoxWallpaper("firefox$it") }
-        val allWallpapers = listOf(Wallpaper.Gradient, Wallpaper.Solid) + classicFirefoxWallpapers
+        val allWallpapers = listOf(Wallpaper.EdgeToEdge, Wallpaper.Default) + classicFirefoxWallpapers
 
         val result = allWallpapers.getWallpapersForOnboarding()
 
-        assertEquals(Wallpaper.Gradient, result.first())
+        assertEquals(Wallpaper.EdgeToEdge, result.first())
         assertEquals(3, result.count { it.collection.name == classicCollection.name })
     }
 
@@ -197,14 +199,14 @@ class ExtensionsTest {
         val seasonalCollectionName = "finally fall"
         val seasonalWallpapers =
             (0..5).map { generateSeasonalWallpaper("${seasonalCollectionName}$it", seasonalCollectionName) }
-        val allWallpapers = listOf(Wallpaper.Gradient, Wallpaper.Solid) + seasonalWallpapers
+        val allWallpapers = listOf(Wallpaper.EdgeToEdge, Wallpaper.Default) + seasonalWallpapers
 
         val result = allWallpapers.getWallpapersForOnboarding()
 
         val expected =
             listOf(
-                Wallpaper.Gradient,
-                Wallpaper.Solid,
+                Wallpaper.EdgeToEdge,
+                Wallpaper.Default,
                 generateSeasonalWallpaper("finally fall0", "finally fall"),
                 generateSeasonalWallpaper("finally fall1", "finally fall"),
                 generateSeasonalWallpaper("finally fall2", "finally fall"),
@@ -215,26 +217,26 @@ class ExtensionsTest {
     }
 
     @Test
-    fun `GIVEN no items but solid and gradient WHEN grouped for onboarding THEN order is preserved from input`() {
-        val allWallpapers = listOf(Wallpaper.Gradient, Wallpaper.Solid)
+    fun `GIVEN no items but default and edge-to-edge WHEN grouped for onboarding THEN order is preserved from input`() {
+        val allWallpapers = listOf(Wallpaper.EdgeToEdge, Wallpaper.Default)
 
         val result = allWallpapers.getWallpapersForOnboarding()
-        val expected = listOf(Wallpaper.Gradient, Wallpaper.Solid)
+        val expected = listOf(Wallpaper.EdgeToEdge, Wallpaper.Default)
 
         assertEquals(expected, result)
     }
 
     @Test
-    fun `GIVEN gradient is not in available wallpapers WHEN grouped for onboarding THEN gradient is not in result`() {
+    fun `GIVEN edge-to-edge is not in available wallpapers WHEN grouped for onboarding THEN edge-to-edge is not in result`() {
         val seasonalCollectionName = "finally fall"
         val seasonalWallpapers =
             (0..5).map { generateSeasonalWallpaper("${seasonalCollectionName}$it", seasonalCollectionName) }
         val classicFirefoxWallpapers = (0..5).map { generateClassicFirefoxWallpaper("firefox$it") }
-        val allWallpapers = listOf(Wallpaper.Solid) + classicFirefoxWallpapers + seasonalWallpapers
+        val allWallpapers = listOf(Wallpaper.Default) + classicFirefoxWallpapers + seasonalWallpapers
 
         val expected =
             listOf(
-                Wallpaper.Solid,
+                Wallpaper.Default,
                 generateSeasonalWallpaper("finally fall0", "finally fall"),
                 generateSeasonalWallpaper("finally fall1", "finally fall"),
                 generateSeasonalWallpaper("finally fall2", "finally fall"),

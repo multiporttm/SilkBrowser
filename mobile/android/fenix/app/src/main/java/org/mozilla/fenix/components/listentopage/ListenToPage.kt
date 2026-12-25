@@ -20,7 +20,6 @@ import mozilla.components.feature.listentopage.ListenStore
 import mozilla.components.feature.listentopage.content.ContentExtractor
 import mozilla.components.feature.listentopage.listenReducer
 import mozilla.components.feature.listentopage.playback.DirectoryAudioFileCache
-import mozilla.components.feature.listentopage.playback.ListenMediaSessionService
 import mozilla.components.feature.listentopage.playback.ListenPlaybackController
 import mozilla.components.feature.listentopage.settings.ListenSettings
 import mozilla.components.feature.listentopage.synthesis.SpeechSynthesizer
@@ -99,12 +98,10 @@ class ListenToPage(
                             scope = scope,
                         ),
                         ListenToPageTelemetryMiddleware().also { it.register() },
-                        ListenStorageMiddleware(readStorage = { CacheStorage.from(context) }, scope = scope),
                         thermalStatusMonitor()?.let { ListenThermalMiddleware(monitor = it) },
                     ),
             )
         startListenBinding(listenStore = listenStore)
-        ListenMediaSessionService.onAction = listenStore::dispatch
         listenStore
     }
 

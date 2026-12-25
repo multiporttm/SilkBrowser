@@ -29,8 +29,8 @@ RenderAndroidSurfaceTextureHost::RenderAndroidSurfaceTextureHost(
   MOZ_ASSERT(!gfx::gfxVars::ForceAImageReaderAndroid());
   MOZ_COUNT_CTOR_INHERITED(RenderAndroidSurfaceTextureHost, RenderTextureHost);
 
-  if (mSurfTex && !mSurfTex->IncrementUse()) {
-    mSurfTex = nullptr;
+  if (mSurfTex) {
+    mSurfTex->IncrementUse();
   }
 }
 
@@ -46,9 +46,10 @@ RenderAndroidSurfaceTextureHost::~RenderAndroidSurfaceTextureHost() {
 wr::WrExternalImage RenderAndroidSurfaceTextureHost::Lock(uint8_t aChannelIndex,
                                                           gl::GLContext* aGL) {
   MOZ_ASSERT(aChannelIndex == 0);
-  MOZ_ASSERT(mIsRemoteTexture || (mPrepareStatus == STATUS_PREPARED) ||
+  MOZ_ASSERT((mPrepareStatus == STATUS_PREPARED) ||
              (!mSurfTex->IsSingleBuffer() &&
-              mPrepareStatus == STATUS_UPDATE_TEX_IMAGE_NEEDED));
+              mPrepareStatus == STATUS_UPDATE_TEX_IMAGE_NEEDED) ||
+             mIsRemoteTexture);
 
   if (mIsRemoteTexture) {
     EnsureAttachedToGLContext();

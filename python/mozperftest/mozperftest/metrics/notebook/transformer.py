@@ -18,7 +18,7 @@ from mozperftest.utils import load_class
 
 
 class Transformer:
-    """Runs a custom transformer over a list of files."""
+    """Abstract class for data transformers."""
 
     def __init__(self, files=None, custom_transformer=None, logger=None, prefix=None):
         """Initialize the transformer with files.

@@ -178,7 +178,8 @@ bool WebRtcEncoderDecoderPicturePairProvider::ConfigureEncoderSettings(
 }
 
 bool WebRtcEncoderDecoderPicturePairProvider::InitializeEncoder() {
-  constexpr VideoEncoder::Settings encoder_settings(
+  const VideoEncoder::Settings encoder_settings(
+      VideoEncoder::Capabilities(/*loss_notification = */ false),
       /*number_of_cores = */ 1, /*max_payload_size = */ kMaxPayloadSize);
 
   if (encoder_->InitEncode(&codec_config_, encoder_settings) ==

@@ -28,7 +28,6 @@ import SearchInput from "devtools/client/shared/components/SearchInput";
 const { PluralForm } = require("resource://devtools/shared/plural-form.js");
 const classnames = require("resource://devtools/client/shared/classnames.js");
 const Tree = require("resource://devtools/client/shared/components/Tree.js");
-const COMPONENTS_L10N = require("resource://devtools/client/shared/components-l10n.js");
 const { debounce } = require("resource://devtools/shared/debounce.js");
 const { throttle } = require("resource://devtools/shared/throttle.js");
 
@@ -384,11 +383,12 @@ export class ProjectSearch extends Component {
     if (this.state.query === "") {
       return "";
     }
+    const resultsSummaryString = L10N.getStr("sourceSearch.resultsSummary2");
     const count = this.getResultCount();
     if (count === 0) {
       return "";
     }
-    return COMPONENTS_L10N.getStr("source-search-results-summary", { count });
+    return PluralForm.get(count, resultsSummaryString).replace("#1", count);
   };
 
   shouldShowErrorEmoji() {

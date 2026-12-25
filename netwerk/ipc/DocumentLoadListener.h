@@ -161,7 +161,8 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
       uint32_t aCacheKey, const Maybe<uint64_t>& aChannelId,
       const TimeStamp& aAsyncOpenTime, nsDOMNavigationTiming* aTiming,
       Maybe<dom::ClientInfo>&& aInfo, bool aUriModified,
-      dom::ContentParent* aContentParent, nsresult* aRv);
+      Maybe<bool> aIsEmbeddingBlockedError, dom::ContentParent* aContentParent,
+      nsresult* aRv);
 
   RefPtr<OpenPromise> OpenObject(
       nsDocShellLoadState* aLoadState, uint32_t aCacheKey,
@@ -183,11 +184,6 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   static uint32_t SecurityFlagsForLoadInfo(nsDocShellLoadState*);
   static uint32_t EffectiveSandboxFlags(uint32_t aBaseSandboxFlags,
                                         nsSecurityFlags);
-
-  // Whether a load of aURI into a frame embedded by aEmbedder is refused
-  // because too many ancestors of that frame already have the same URL.
-  static bool IsRecursiveFrameLoad(nsIURI* aURI,
-                                   dom::WindowGlobalParent* aEmbedder);
 
   // Creates a DocumentLoadListener directly in the parent process and opens it,
   // without needing an existing DocumentChannel.
@@ -231,18 +227,6 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   void Cancel(const nsresult& aStatusCode, const nsACString& aReason);
 
   nsIChannel* GetChannel() const { return mChannel; }
-
-  // Returns the document load of the browsing context aChannel is loading in,
-  // if aChannel is the channel of that load (or the inner channel of its
-  // view-source channel). Parent process only.
-  static already_AddRefed<DocumentLoadListener> GetForChannel(
-      nsIChannel* aChannel);
-
-  // Called while the loadInfo of a redirect target is cloned, before any
-  // redirect sink sees the new channel: updates the container in aAttrs to the
-  // one a load redirected to aNewURI must run in.
-  void SelectContainerForRedirect(nsIURI* aNewURI, uint32_t aRedirectFlags,
-                                  OriginAttributes& aAttrs);
 
   uint32_t GetRedirectChannelId() const { return mRedirectChannelId; }
 
@@ -288,6 +272,10 @@ class DocumentLoadListener : public nsIInterfaceRequestor,
   // The content process corresponding to this DocumentLoadListener, or nullptr
   // if connected to the parent process.
   dom::ContentParent* GetContentParent() const { return mContentParent; }
+
+  // The process id of the content process that we are being called from
+  // or 0 initiated from a parent process load.
+  base::ProcessId OtherPid() const;
 
   [[nodiscard]] RefPtr<ChildEndpointPromise> AttachStreamFilter();
 

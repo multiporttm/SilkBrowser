@@ -6,13 +6,11 @@
 #define MOCK_CALL_H_
 
 #include <span>
-#include <tuple>
 
 #include "gmock/gmock.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/media/MediaUtils.h"
-#include "nsTArray.h"
 #include "WebrtcCallWrapper.h"
 #include "WebrtcEnvironmentWrapper.h"
 #include "PeerConnectionCtx.h"
@@ -186,6 +184,8 @@ class MockVideoReceiveStream : public webrtc::VideoReceiveStreamInterface {
   void SetFlexFecProtection(
       webrtc::RtpPacketSinkInterface* flexfec_sink) override {}
 
+  void SetLossNotificationEnabled(bool enabled) override {}
+
   void SetNackHistory(webrtc::TimeDelta history) override {}
 
   void SetProtectionPayloadTypes(int red_payload_type,
@@ -201,9 +201,6 @@ class MockVideoReceiveStream : public webrtc::VideoReceiveStreamInterface {
   virtual void SetRawPayloadTypes(std::set<int> raw_payload_types) override {}
 
   virtual void UpdateRtxSsrc(uint32_t ssrc) override {};
-
-  void UpdateSframeOptions(
-      const webrtc::SframeReceiveOptions& options) override {}
 
   virtual ~MockVideoReceiveStream() {}
 
@@ -300,9 +297,7 @@ class MockCall : public webrtc::Call {
   Stats GetStats() const override { return mStats; }
 
   void SignalChannelNetworkState(webrtc::MediaType media,
-                                 webrtc::NetworkState state) override {
-    mNetworkStateSignals.EmplaceBack(media, state);
-  }
+                                 webrtc::NetworkState state) override {}
 
   void OnUpdateSyncGroup(webrtc::AudioReceiveStreamInterface& stream,
                          absl::string_view sync_group) override {}
@@ -335,6 +330,10 @@ class MockCall : public webrtc::Call {
 
   virtual void DisconnectFromNetworkThread() override { }
 
+  virtual webrtc::TaskQueueBase* worker_thread() const override {
+    return nullptr;
+  }
+
   virtual ~MockCall() {};
 
   const RefPtr<MockCallWrapper> mCallWrapper;
@@ -345,8 +344,6 @@ class MockCall : public webrtc::Call {
       mVideoReceiveConfig;
   mozilla::Maybe<webrtc::VideoSendStream::Config> mVideoSendConfig;
   mozilla::Maybe<webrtc::VideoEncoderConfig> mVideoSendEncoderConfig;
-  nsTArray<std::tuple<webrtc::MediaType, webrtc::NetworkState>>
-      mNetworkStateSignals;
   webrtc::Call::Stats mStats;
   webrtc::MozTrialsConfig mUnusedConfig;
   webrtc::VideoEncoder::EncoderInfo mEncoderInfo;

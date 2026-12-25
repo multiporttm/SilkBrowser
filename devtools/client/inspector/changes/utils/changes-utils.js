@@ -25,10 +25,10 @@ function getSourceForDisplay(source) {
 
   switch (source.type) {
     case "element":
-      href = getStr("changes-element-style-label");
+      href = getStr("changes.elementStyleLabel");
       break;
     case "inline":
-      href = getStr("changes-inline-stylesheet-label");
+      href = getStr("changes.inlineStyleSheetLabel2");
       break;
     case "stylesheet": {
       const url = new URL(source.href);

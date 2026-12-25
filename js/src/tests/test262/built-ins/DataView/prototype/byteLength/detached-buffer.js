@@ -3,16 +3,13 @@
 
 /*---
 esid: sec-get-dataview.prototype.bytelength
-description: Returns 0 if the instance has a detached buffer
+description: Throws a TypeError if the instance has a detached buffer
 info: |
   get DataView.prototype.byteLength
-
-  5. If IsViewOutOfBounds(viewRecord) is true, return +0𝔽.
-
-  IsViewOutOfBounds ( viewRecord )
-
-  3. If IsDetachedBuffer(view.[[ViewedArrayBuffer]]) is true, then
-    b. Return true.
+  ...
+  Let buffer be the value of O's [[ViewedArrayBuffer]] internal slot.
+  If IsDetachedBuffer(buffer) is true, throw a TypeError exception.
+  ...
 includes: [detachArrayBuffer.js]
 ---*/
 
@@ -21,6 +18,8 @@ let dv = new DataView(buffer, 0);
 
 $DETACHBUFFER(buffer);
 
-assert.sameValue(dv.byteLength, 0);
+assert.throws(TypeError, () => {
+  dv.byteLength;
+});
 
 reportCompare(0, 0);

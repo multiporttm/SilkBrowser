@@ -87,7 +87,9 @@ void ConnectionHandle::CurrentBrowserIdChanged(uint64_t id) {
   // Do nothing.
 }
 
-TimeStamp ConnectionHandle::LastWriteTime() { return mConn->LastWriteTime(); }
+PRIntervalTime ConnectionHandle::LastWriteTime() {
+  return mConn->LastWriteTime();
+}
 
 }  // namespace net
 }  // namespace mozilla

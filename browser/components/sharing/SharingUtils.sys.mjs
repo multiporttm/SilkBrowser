@@ -109,6 +109,7 @@ class SharingUtilsCls {
 
     let menu = document.createXULElement("menu");
     let menuPopup = document.createXULElement("menupopup");
+    menuPopup.setAttribute("accesskey-conflicts-bug", "2073899");
     menuPopup.addEventListener("popupshowing", this);
     menu.appendChild(menuPopup);
 
@@ -150,15 +151,7 @@ class SharingUtilsCls {
     }
   }
 
-  /**
-   * @param {Window} win
-   * @param {MozBrowser} browser
-   * @param {string} url
-   * @param {object} [options]
-   * @param {string} [options.titleL10nId] Fluent ID overriding the dialog heading.
-   * @param {boolean} [options.hideActions] Hides the Save and Copy buttons.
-   */
-  async showQRCodePanel(win, browser, url, options = {}) {
+  async showQRCodePanel(win, browser, url) {
     let tab = win.gBrowser.getTabForBrowser(browser);
     if (tab && win.gBrowser.selectedTab !== tab) {
       let wait = null;
@@ -191,8 +184,6 @@ class SharingUtilsCls {
     let params = {
       url,
       qrCodeDataURI,
-      titleL10nId: options.titleL10nId,
-      hideActions: !!options.hideActions,
     };
 
     let { closedPromise, dialog } = win.gBrowser
@@ -325,7 +316,7 @@ class SharingUtilsCls {
       menuPopup.appendChild(document.createXULElement("menuseparator"));
       let winShareItem = document.createXULElement("menuitem");
       winShareItem.classList.add("share-windows-item");
-      document.l10n.setAttributes(winShareItem, "menu-share-windows2");
+      document.l10n.setAttributes(winShareItem, "menu-share-windows");
       if (!shouldEnable || isMultiTab) {
         winShareItem.setAttribute("disabled", "true");
       }

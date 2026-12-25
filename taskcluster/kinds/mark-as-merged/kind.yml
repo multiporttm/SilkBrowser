@@ -17,7 +17,7 @@ task-defaults:
     description: mark merge automation as completed in shipit
     task-context:
         from-custom:
-            - release-context
+            - release-level
         substitution-fields:
             - scopes
     worker-type: shipit
@@ -31,11 +31,11 @@ task-defaults:
     scopes:
         by-release-level:
             production:
-                - "{scope-prefix}:ship-it:server:production"
-                - "{scope-prefix}:ship-it:action:mark-as-merged"
+                - project:releng:ship-it:server:production
+                - project:releng:ship-it:action:mark-as-merged
             staging:
-                - "{scope-prefix}:ship-it:server:staging"
-                - "{scope-prefix}:ship-it:action:mark-as-merged"
+                - project:releng:ship-it:server:staging
+                - project:releng:ship-it:action:mark-as-merged
     run-on-projects: []
 
 tasks:

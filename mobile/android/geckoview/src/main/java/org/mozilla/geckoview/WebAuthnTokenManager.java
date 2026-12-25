@@ -40,12 +40,10 @@ import com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialUserEntit
 import com.google.android.gms.fido.fido2.api.common.RSAAlgorithm;
 import com.google.android.gms.fido.fido2.api.common.ResidentKeyRequirement;
 import com.google.android.gms.tasks.Task;
-import com.google.android.gms.tasks.Tasks;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import org.mozilla.gecko.GeckoAppShell;
 import org.mozilla.gecko.WebAuthnCredentialManager;
 import org.mozilla.gecko.annotation.WrapForJNI;
@@ -56,10 +54,6 @@ import org.mozilla.gecko.util.WebAuthnUtils;
 /* package */ class WebAuthnTokenManager {
   private static final String LOGTAG = "WebAuthnTokenManager";
   private static final boolean DEBUG = false;
-
-  // Upper bound for GMS calls that complete before any UI is shown. If GMS fails to deliver a
-  // result, e.g. because it cannot be unmarshalled, the task would otherwise never settle.
-  private static final long GMS_TASK_TIMEOUT_MS = 10000;
 
   private static final Algorithm[] SUPPORTED_ALGORITHMS = {
     EC2Algorithm.ES256,
@@ -214,7 +208,7 @@ import org.mozilla.gecko.util.WebAuthnUtils;
         final Fido2PrivilegedApiClient fidoClient =
             Fido.getFido2PrivilegedApiClient(GeckoAppShell.getApplicationContext());
 
-        intentTask = withTimeout(fidoClient.getRegisterPendingIntent(browserOptions));
+        intentTask = fidoClient.getRegisterPendingIntent(browserOptions);
       } else {
         // For non-official builds, websites have to opt-in to permit the
         // particular version of Gecko to perform WebAuthn operations on
@@ -225,7 +219,7 @@ import org.mozilla.gecko.util.WebAuthnUtils;
         final Fido2ApiClient fidoClient =
             Fido.getFido2ApiClient(GeckoAppShell.getApplicationContext());
 
-        intentTask = withTimeout(fidoClient.getRegisterPendingIntent(requestOptions));
+        intentTask = fidoClient.getRegisterPendingIntent(requestOptions);
       }
 
       intentTask.addOnSuccessListener(
@@ -283,9 +277,7 @@ import org.mozilla.gecko.util.WebAuthnUtils;
                               .setTransports(responseData.getTransports())
                               .build();
 
-                      if (DEBUG) {
-                        Log.d(LOGTAG, "MakeCredentialResponse: " + credentialResponse.toString());
-                      }
+                      Log.d(LOGTAG, "MakeCredentialResponse: " + credentialResponse.toString());
                       result.complete(credentialResponse);
                     },
                     e -> {
@@ -453,12 +445,12 @@ import org.mozilla.gecko.util.WebAuthnUtils;
         final Fido2PrivilegedApiClient fidoClient =
             Fido.getFido2PrivilegedApiClient(GeckoAppShell.getApplicationContext());
 
-        intentTask = withTimeout(fidoClient.getSignPendingIntent(browserOptions));
+        intentTask = fidoClient.getSignPendingIntent(browserOptions);
       } else {
         final Fido2ApiClient fidoClient =
             Fido.getFido2ApiClient(GeckoAppShell.getApplicationContext());
 
-        intentTask = withTimeout(fidoClient.getSignPendingIntent(requestOptions));
+        intentTask = fidoClient.getSignPendingIntent(requestOptions);
       }
 
       intentTask.addOnSuccessListener(
@@ -503,21 +495,13 @@ import org.mozilla.gecko.util.WebAuthnUtils;
                               .setAuthenticatorAttachment(
                                   publicKeyCredentialData.getAuthenticatorAttachment())
                               .build();
-                      if (DEBUG) {
-                        Log.d(LOGTAG, "GetAssertionResponse: " + assertionResponse.toString());
-                      }
+                      Log.d(LOGTAG, "GetAssertionResponse: " + assertionResponse.toString());
                       result.complete(assertionResponse);
                     },
                     e -> {
                       Log.w(LOGTAG, "Failed to get FIDO intent", e);
                       result.completeExceptionally(new WebAuthnUtils.Exception("UNKNOWN_ERR"));
                     });
-          });
-
-      intentTask.addOnFailureListener(
-          e -> {
-            Log.w(LOGTAG, "Failed to get FIDO intent", e);
-            result.completeExceptionally(new WebAuthnUtils.Exception("ABORT_ERR"));
           });
     } catch (final java.lang.Exception e) {
       // We need to ensure we catch any possible exception here in order to ensure
@@ -624,11 +608,11 @@ import org.mozilla.gecko.util.WebAuthnUtils;
     if (BuildConfig.MOZILLA_OFFICIAL) {
       final Fido2PrivilegedApiClient fidoClient =
           Fido.getFido2PrivilegedApiClient(GeckoAppShell.getApplicationContext());
-      task = withTimeout(fidoClient.isUserVerifyingPlatformAuthenticatorAvailable());
+      task = fidoClient.isUserVerifyingPlatformAuthenticatorAvailable();
     } else {
       final Fido2ApiClient fidoClient =
           Fido.getFido2ApiClient(GeckoAppShell.getApplicationContext());
-      task = withTimeout(fidoClient.isUserVerifyingPlatformAuthenticatorAvailable());
+      task = fidoClient.isUserVerifyingPlatformAuthenticatorAvailable();
     }
 
     final GeckoResult<Boolean> res = new GeckoResult<>();
@@ -642,10 +626,6 @@ import org.mozilla.gecko.util.WebAuthnUtils;
           res.complete(false);
         });
     return res;
-  }
-
-  private static <T> Task<T> withTimeout(final Task<T> task) {
-    return Tasks.withTimeout(task, GMS_TASK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
   }
 
   private static GeckoResult<Boolean> hasCredentialInGMS(
@@ -663,8 +643,7 @@ import org.mozilla.gecko.util.WebAuthnUtils;
     try {
       final Fido2PrivilegedApiClient fidoClient =
           Fido.getFido2PrivilegedApiClient(GeckoAppShell.getApplicationContext());
-      final Task<List<FidoCredentialDetails>> task =
-          withTimeout(fidoClient.getCredentialList(rpId));
+      final Task<List<FidoCredentialDetails>> task = fidoClient.getCredentialList(rpId);
       task.addOnSuccessListener(
           credentials -> {
             for (final FidoCredentialDetails credential : credentials) {
@@ -683,11 +662,7 @@ import org.mozilla.gecko.util.WebAuthnUtils;
             }
             result.complete(false);
           });
-      task.addOnFailureListener(
-          e -> {
-            Log.w(LOGTAG, "Couldn't get credential list from GMS", e);
-            result.complete(false);
-          });
+      task.addOnFailureListener(e -> result.complete(false));
     } catch (final java.lang.Exception e) {
       // Play service may be nothing.
       return GeckoResult.fromValue(false);

@@ -21,18 +21,6 @@ JitHintsMap::~JitHintsMap() {
   ionHintMap_.clear();
 }
 
-size_t JitHintsMap::sizeOfIncludingThis(
-    mozilla::MallocSizeOf mallocSizeOf) const {
-  size_t size = mallocSizeOf(this);
-  size += ionHintMap_.shallowSizeOfExcludingThis(mallocSizeOf);
-  for (const IonHint* hint = ionHintQueue_.getFirst(); hint;
-       hint = hint->getNext()) {
-    size += mallocSizeOf(hint);
-    size += hint->monomorphicInlineOffsets.sizeOfExcludingThis(mallocSizeOf);
-  }
-  return size;
-}
-
 JitHintsMap::IonHint* JitHintsMap::addIonHint(ScriptKey key,
                                               ScriptToHintMap::AddPtr& p) {
   UniquePtr<IonHint> hint = MakeUnique<IonHint>(key);
@@ -89,8 +77,6 @@ bool JitHintsMap::recordIonCompilation(JSScript* script) {
 
   // Megamorphic hints cause ICs to transition sooner, lowering
   // warmUpCountAtLastICStub. Allow the threshold to decrease in that case.
-  // Note: the check here allows thresholds to be lowered more often than
-  // initially intended, but "fixing" it regresses SP3. See bug 2105922.
   if (threshold > hint->threshold() || hint->hasICModeHints()) {
     hint->setThreshold(threshold);
     script->jitScript()->setIonThreshold(threshold);
@@ -101,13 +87,13 @@ bool JitHintsMap::recordIonCompilation(JSScript* script) {
   // Record Megamorphic IC hints.
   if (!hint->hasICModeHints()) {
     uint32_t numToRecord = std::min(numEntries, ICModeHintMaxEntries);
-    hint->numICModeHints_ = numToRecord;
     for (uint32_t i = 0; i < numToRecord; i++) {
       if (script->jitScript()->fallbackStub(i)->state().mode() ==
           ICState::Mode::Megamorphic) {
         hint->setMegamorphicHint(i);
       }
     }
+    hint->numICModeHints_ = numToRecord;
   }
   return true;
 }

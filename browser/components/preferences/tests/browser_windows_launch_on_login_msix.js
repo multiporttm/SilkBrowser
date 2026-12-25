@@ -10,7 +10,7 @@ ChromeUtils.defineESModuleGetters(this, {
   PermissionTestUtils: "resource://testing-common/PermissionTestUtils.sys.mjs",
   TestUtils: "resource://testing-common/TestUtils.sys.mjs",
   WindowsLaunchOnLogin:
-    "moz-src:///toolkit/modules/launchonlogin/WindowsLaunchOnLogin.sys.mjs",
+    "resource://gre/modules/launchonlogin/WindowsLaunchOnLogin.sys.mjs",
 });
 
 const STARTUP_PANE = "paneHome";

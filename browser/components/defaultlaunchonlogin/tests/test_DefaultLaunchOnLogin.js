@@ -18,7 +18,7 @@ const {
   "moz-src:///browser/components/defaultlaunchonlogin/DefaultLaunchOnLogin.sys.mjs"
 );
 const { LaunchOnLogin } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/modules/launchonlogin/LaunchOnLogin.sys.mjs"
+  "resource://gre/modules/LaunchOnLogin.sys.mjs"
 );
 const { NimbusTestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/NimbusTestUtils.sys.mjs"
@@ -94,7 +94,8 @@ add_task(async function test_is_registered_in_idle_startup() {
 
 add_task(
   {
-    skip_if: () => AppConstants.platform !== "linux",
+    skip_if: () =>
+      !AppConstants.MOZ_NORMANDY || AppConstants.platform !== "linux",
   },
   async function test_disabled_when_pref_off() {
     let { createStub } = await runWith(true, true, true, false, false);
@@ -107,7 +108,8 @@ add_task(
 
 add_task(
   {
-    skip_if: () => AppConstants.platform !== "linux",
+    skip_if: () =>
+      !AppConstants.MOZ_NORMANDY || AppConstants.platform !== "linux",
   },
   async function test_enabled_when_pref_on() {
     let { createStub } = await runWith(true, true, true, false, true);
@@ -122,7 +124,8 @@ add_task(
 // defaultEnabled pref via the setPref mapping in FeatureManifest.yaml.
 add_task(
   {
-    skip_if: () => AppConstants.platform !== "linux",
+    skip_if: () =>
+      !AppConstants.MOZ_NORMANDY || AppConstants.platform !== "linux",
   },
   async function test_nimbus_enrollment_sets_pref() {
     let cleanup = await NimbusTestUtils.enrollWithFeatureConfig(
@@ -171,7 +174,8 @@ add_task(async function test_skips_on_unofficial_build() {
 
 add_task(
   {
-    skip_if: () => AppConstants.platform !== "linux",
+    skip_if: () =>
+      !AppConstants.MOZ_NORMANDY || AppConstants.platform !== "linux",
   },
   async function test_skips_when_windows_policy_denies() {
     let { createStub, approvedStub } = await runWith(
@@ -194,7 +198,8 @@ add_task(
 
 add_task(
   {
-    skip_if: () => AppConstants.platform !== "linux",
+    skip_if: () =>
+      !AppConstants.MOZ_NORMANDY || AppConstants.platform !== "linux",
   },
   async function test_skips_when_already_applied() {
     let { createStub, approvedStub } = await runWith(

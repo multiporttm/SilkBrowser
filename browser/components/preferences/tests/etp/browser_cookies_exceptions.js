@@ -483,7 +483,7 @@ add_task(async function testSort() {
   );
 });
 
-add_task(async function testPrivateBrowsingSessionPermissionsAreShown() {
+add_task(async function testPrivateBrowsingSessionPermissionsAreHidden() {
   await runTest(
     async params => {
       assertListContents(params, []);
@@ -494,9 +494,7 @@ add_task(async function testPrivateBrowsingSessionPermissionsAreShown() {
           privateBrowsingId: 1,
         });
 
-      // The cookie permission is never isolated by private browsing, so a
-      // session permission added in private browsing also applies outside of it.
-      // See bug 2088398.
+      // Add a session permission for private browsing.
       PermissionTestUtils.add(
         privateBrowsingPrincipal,
         "cookie",
@@ -504,7 +502,7 @@ add_task(async function testPrivateBrowsingSessionPermissionsAreShown() {
         Services.perms.EXPIRE_SESSION
       );
 
-      assertListContents(params, [["http://test.com", params.allowL10nId]]);
+      assertListContents(params, []);
 
       PermissionTestUtils.remove(uri, "cookie");
     },

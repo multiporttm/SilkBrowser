@@ -26,10 +26,10 @@ using testing::ContainerEq;
 class MockAudioEventListener : public AudioInputSource::EventListener {
  public:
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(MockAudioEventListener, override);
-  MOCK_METHOD(void, AudioDeviceChanged, (AudioInputSource::Id), (override));
-  MOCK_METHOD(void, AudioStateCallback,
-              (AudioInputSource::Id, AudioInputSource::EventListener::State),
-              (override));
+  MOCK_METHOD1(AudioDeviceChanged, void(AudioInputSource::Id));
+  MOCK_METHOD2(AudioStateCallback,
+               void(AudioInputSource::Id,
+                    AudioInputSource::EventListener::State));
 
  private:
   ~MockAudioEventListener() = default;

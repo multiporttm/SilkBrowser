@@ -7,10 +7,13 @@ package org.mozilla.fenix.settings.address.ui.edit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,7 +39,6 @@ import mozilla.components.compose.base.annotation.FlexibleWindowPreview
 import mozilla.components.compose.base.button.FilledButton
 import mozilla.components.compose.base.button.OutlinedButton
 import mozilla.components.compose.base.menu.MenuItem
-import mozilla.components.compose.base.modifier.safeImePadding
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.text.Text as DropdownText
 import mozilla.components.compose.base.textfield.TextField
@@ -98,7 +100,7 @@ fun EditAddressScreen(store: AddressStore) {
                         horizontal = FirefoxTheme.layout.space.static200,
                         vertical = FirefoxTheme.layout.space.static100,
                     )
-                    .safeImePadding()
+                    .windowInsetsPadding(WindowInsets.ime)
                     .testTag(EditAddressTestTag.FORM),
         ) {
             val firstTextField =
@@ -197,7 +199,7 @@ private fun FormButtons(store: AddressStore) {
             store.dispatch(CancelTapped)
         }
 
-        Spacer(Modifier.width(FirefoxTheme.layout.space.static100))
+        Spacer(Modifier.width(8.dp))
 
         FilledButton(
             text = stringResource(R.string.addresses_save_button),

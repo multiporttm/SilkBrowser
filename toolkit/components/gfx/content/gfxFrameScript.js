@@ -3,7 +3,7 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 const { testVideoEncode, CodecTestResult } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/gfx/SanityTestChecks.sys.mjs"
+  "resource://gre/modules/SanityTestChecks.sys.mjs"
 );
 
 const gfxFrameScript = {
@@ -35,7 +35,7 @@ const gfxFrameScript = {
   handleEvent(aEvent) {
     switch (aEvent.type) {
       case "MozAfterPaint":
-        this.sendContentLoaded();
+        sendAsyncMessage("gfxSanity:ContentLoaded");
         removeEventListener("MozAfterPaint", this);
         break;
     }
@@ -54,15 +54,6 @@ const gfxFrameScript = {
         );
         break;
     }
-  },
-
-  sendContentLoaded() {
-    ChromeUtils.addProfilerMarker(
-      "GfxSanityTest",
-      { category: "Graphics" },
-      `content loaded, video readyState ${content.document.querySelector("video").readyState}`
-    );
-    sendAsyncMessage("gfxSanity:ContentLoaded");
   },
 
   isSanityTest(aUri) {
@@ -85,7 +76,7 @@ const gfxFrameScript = {
       if (this.domUtils.isMozAfterPaintPending) {
         addEventListener("MozAfterPaint", this);
       } else {
-        this.sendContentLoaded();
+        sendAsyncMessage("gfxSanity:ContentLoaded");
       }
     }
   },

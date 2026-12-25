@@ -95,8 +95,8 @@ nsMenuItemX::nsMenuItemX(nsMenuX* aParent, const nsString& aLabel,
   if (mType == eSeparatorMenuItemType) {
     mNativeMenuItem = [[NSMenuItem separatorItem] retain];
   } else {
-    NSString* newCocoaLabelString = nsMenuUtilsX::GetTruncatedCocoaLabel(
-        aLabel, mContent, &mHasDeferredTitleTruncation);
+    NSString* newCocoaLabelString =
+        nsMenuUtilsX::GetTruncatedCocoaLabel(aLabel, mContent);
     mNativeMenuItem = [[GeckoNSMenuItem alloc] initWithTitle:newCocoaLabelString
                                                       action:nil
                                                keyEquivalent:@""];
@@ -108,7 +108,6 @@ nsMenuItemX::nsMenuItemX(nsMenuX* aParent, const nsString& aLabel,
     SetEnabled();
     SetChecked();
     SetKeyEquiv();
-    SetAlternate();
     SetBadge();
     SetAttributedTitle();
     SetIndentationLevel();
@@ -419,20 +418,14 @@ void nsMenuItemX::SetTitle() {
 
   nsAutoString newLabel;
   mContent->AsElement()->GetAttr(nsGkAtoms::label, newLabel);
-  mNativeMenuItem.title = nsMenuUtilsX::GetTruncatedCocoaLabel(
-      newLabel, mContent, &mHasDeferredTitleTruncation);
+  mNativeMenuItem.title =
+      nsMenuUtilsX::GetTruncatedCocoaLabel(newLabel, mContent);
 
   SetAttributedTitle();
   // System Settings assigns shortcuts by title.
   CopyUserKeyEquivalentToKeyElement();
 
   NS_OBJC_END_TRY_ABORT_BLOCK;
-}
-
-void nsMenuItemX::TruncateDeferredTitle() {
-  if (mHasDeferredTitleTruncation) {
-    SetTitle();
-  }
 }
 
 bool nsMenuItemX::HasInternalShortcut() {
@@ -456,9 +449,7 @@ bool nsMenuItemX::HasInternalShortcut() {
 void nsMenuItemX::CopyUserKeyEquivalentToKeyElement() {
   NS_OBJC_BEGIN_TRY_ABORT_BLOCK;
 
-  // System Settings assigns shortcuts by the title the user sees, so wait until
-  // TruncateDeferredTitle() has truncated it.
-  if (mType == eSeparatorMenuItemType || mHasDeferredTitleTruncation) {
+  if (mType == eSeparatorMenuItemType) {
     return;
   }
   if (!mNativeMenuItem.menu) {
@@ -510,15 +501,6 @@ void nsMenuItemX::SetChecked() {
 
   mNativeMenuItem.state =
       mIsChecked ? NSControlStateValueOn : NSControlStateValueOff;
-
-  NS_OBJC_END_TRY_ABORT_BLOCK;
-}
-
-void nsMenuItemX::SetAlternate() {
-  NS_OBJC_BEGIN_TRY_ABORT_BLOCK;
-
-  mNativeMenuItem.alternate =
-      mContent->AsElement()->GetBoolAttr(nsGkAtoms::alternate);
 
   NS_OBJC_END_TRY_ABORT_BLOCK;
 }
@@ -629,8 +611,6 @@ void nsMenuItemX::ObserveAttributeChanged(dom::Document* aDocument,
     } else if (aAttribute == nsGkAtoms::key) {
       SetKeyEquiv();
       CopyUserKeyEquivalentToKeyElement();
-    } else if (aAttribute == nsGkAtoms::alternate) {
-      SetAlternate();
     } else if (aAttribute == nsGkAtoms::disabled) {
       SetEnabled();
     } else if (aAttribute == nsGkAtoms::indented) {

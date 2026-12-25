@@ -22,7 +22,6 @@ import mozilla.components.compose.menu.store.MenuState
 import mozilla.components.compose.menu.store.MenuStore
 import mozilla.components.lib.state.Middleware
 import org.junit.Test
-import org.mozilla.fenix.components.menu.MenuFragmentDirections
 import org.mozilla.fenix.components.menu.MenuHost
 import org.mozilla.fenix.components.menu.MenuItemProvider
 import org.mozilla.fenix.components.menu.MenuItemsRegistry
@@ -124,43 +123,10 @@ class MenuMiddlewareTest {
         )
     }
 
-    @Test
-    fun `WHEN customize menu is clicked in the long press popup THEN open the menu customization screen`() {
-        val host = FakeMenuHost()
-        val store = createStore(host = host)
-
-        store.dispatch(MenuAction.CustomizeMenuPopupClicked)
-
-        assertEquals(MenuFragmentDirections.actionMenuFragmentToCustomizeMenuFragment(), host.directions)
-    }
-
-    @Test
-    fun `WHEN building the menu dispatches an action THEN pass it on`() {
-        val passedOn = mutableListOf<MenuStoreAction>()
-        createStore(
-            downstreamMiddleware =
-                listOf { _, next, action ->
-                    passedOn += action
-                    next(action)
-                },
-            menuItemsRegistry = { dispatch ->
-                dispatch(MenuAction.CustomizeMenuBannerShown)
-                registryOf(ReactingMenuItemProvider(reactingTo = null))
-            },
-        )
-
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(listOf(MenuAction.CustomizeMenuBannerShown), passedOn.filterIsInstance<MenuEvent>())
-    }
-
     private fun createStore(
         provider: MenuItemProvider = ReactingMenuItemProvider(reactingTo = null),
-        host: MenuHost = FakeMenuHost(),
         downstreamMiddleware: List<Middleware<MenuState, MenuStoreAction>> = emptyList(),
-        menuItemsRegistry: suspend (dispatch: (MenuStoreAction) -> Unit) -> MenuItemsRegistry = {
-            registryOf(provider)
-        },
+        menuItemsRegistry: suspend () -> MenuItemsRegistry = { registryOf(provider) },
     ) =
         MenuStore(
             initialState = MenuState(emptyList()),
@@ -168,7 +134,7 @@ class MenuMiddlewareTest {
                 listOf(
                     MenuMiddleware(
                         menuItemsRegistry = menuItemsRegistry,
-                        host = host,
+                        host = FakeMenuHost(),
                         scope = CoroutineScope(testDispatcher),
                     )
                 ) + downstreamMiddleware,

@@ -83,7 +83,7 @@ class ImageComposite {
  protected:
   // Send ImageComposite notifications and update the ChooseImage bias.
   void OnFinishRendering(int aImageIndex, const TimedImage* aImage,
-                         GeckoChildID aChildID,
+                         base::ProcessId aProcessId,
                          const CompositableHandle& aHandle);
 
   int32_t mLastFrameID = -1;

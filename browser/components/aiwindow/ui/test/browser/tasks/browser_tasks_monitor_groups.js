@@ -52,7 +52,11 @@ describe("when the Tasks page lists monitors", () => {
   let gTab;
 
   beforeEach(async () => {
-    gTab = await useTabs().open(TEST_URL);
+    gTab = await BrowserTestUtils.openNewForegroundTab(gBrowser, TEST_URL);
+  });
+
+  afterEach(() => {
+    BrowserTestUtils.removeTab(gTab);
   });
 
   describe("with active and paused monitors", () => {
@@ -69,7 +73,7 @@ describe("when the Tasks page lists monitors", () => {
         Assert.equal(rest.length, 0, "There are only two groups");
         Assert.equal(
           active.headingL10nId,
-          "smartwindow-tasks-page-group-active",
+          "ai-tasks-group-monitors-active",
           "The first group is the Active group"
         );
         Assert.deepEqual(
@@ -79,7 +83,7 @@ describe("when the Tasks page lists monitors", () => {
         );
         Assert.equal(
           paused.headingL10nId,
-          "smartwindow-tasks-page-group-paused",
+          "ai-tasks-group-monitors-paused",
           "The second group is the Paused group"
         );
         Assert.deepEqual(
@@ -121,7 +125,7 @@ describe("when the Tasks page lists monitors", () => {
 
         Assert.equal(
           toggle.dataset.l10nId,
-          "smartwindow-tasks-page-group-show-more",
+          "ai-tasks-group-show-more",
           "The button offers to show more"
         );
         Assert.deepEqual(
@@ -140,7 +144,7 @@ describe("when the Tasks page lists monitors", () => {
         Assert.equal(visibleCards(), 7, "Every active monitor shows");
         Assert.equal(
           toggle.dataset.l10nId,
-          "smartwindow-tasks-page-group-show-less",
+          "ai-tasks-group-show-less",
           "The button offers to show less"
         );
         Assert.equal(
@@ -173,7 +177,7 @@ describe("when the Tasks page lists monitors", () => {
         Assert.equal(groups.length, 1, "Only one group shows");
         Assert.equal(
           groups[0].headingL10nId,
-          "smartwindow-tasks-page-group-active",
+          "ai-tasks-group-monitors-active",
           "The group that shows is the Active group"
         );
       });

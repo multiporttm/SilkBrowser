@@ -78,7 +78,10 @@ add_task(async function test_principal_click() {
 add_task(async function test_principal_ctrl_click() {
   await kAboutPagesRegistered;
   await SpecialPowers.pushPrefEnv({
-    set: [["dom.security.skip_about_page_has_csp_assert", true]],
+    set: [
+      ["security.sandbox.content.level", 1],
+      ["dom.security.skip_about_page_has_csp_assert", true],
+    ],
   });
 
   await BrowserTestUtils.withNewTab(
@@ -138,7 +141,10 @@ add_task(async function test_principal_ctrl_click() {
 add_task(async function test_principal_right_click_open_link_in_new_tab() {
   await kAboutPagesRegistered;
   await SpecialPowers.pushPrefEnv({
-    set: [["dom.security.skip_about_page_has_csp_assert", true]],
+    set: [
+      ["security.sandbox.content.level", 1],
+      ["dom.security.skip_about_page_has_csp_assert", true],
+    ],
   });
 
   await BrowserTestUtils.withNewTab(

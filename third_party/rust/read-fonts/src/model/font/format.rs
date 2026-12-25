@@ -4,7 +4,7 @@ use crate::{FileRef, FontRead};
 
 /// Format for a blob of font data.
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
-pub enum Format {
+pub enum FontFormat {
     /// An [SFNT](https://en.wikipedia.org/wiki/SFNT)-based font, which includes
     /// TrueType and OpenType fonts.
     ///
@@ -13,15 +13,15 @@ pub enum Format {
     /// The field contains the number of available fonts. This is always 1 for
     /// .ttf and .otf files and usually greater than 1 for .ttc and .otc files.
     Sfnt(u32),
-    /// An ordinary or CID-keyed Type 1 font.
+    /// A Type1 font.
     Type1,
-    /// A standalone CFF font.
+    /// A pure CFF font.
     ///
     /// The field contains the number of available fonts.
     Cff(u32),
 }
 
-impl Format {
+impl FontFormat {
     /// Returns the format of the font data in the given buffer.
     pub fn new(data: &[u8]) -> Option<Self> {
         if let Ok(file) = FileRef::new(data) {
@@ -55,9 +55,7 @@ impl Format {
 
 fn check_type1(data: &[u8]) -> bool {
     fn check(data: &[u8]) -> bool {
-        data.starts_with(b"%!PS-AdobeFont")
-            || data.starts_with(b"%!FontType")
-            || data.starts_with(b"%!PS-Adobe-3.0 Resource-CIDFont")
+        data.starts_with(b"%!PS-AdobeFont") || data.starts_with(b"%!FontType")
     }
     check(data) || data.get(6..).map(check).unwrap_or(false)
 }
@@ -75,7 +73,7 @@ mod tests {
             .unwrap()
             .offset_data()
             .as_bytes();
-        use Format::*;
+        use FontFormat::*;
         #[rustfmt::skip]
         let pairs = [
             (font_test_data::CANTARELL_VF_TRIMMED, Sfnt(1)),
@@ -85,8 +83,8 @@ mod tests {
             (font_test_data::type1::NOTO_SERIF_REGULAR_SUBSET_PFA, Type1),
         ];
         for (data, expected_format) in pairs {
-            assert_eq!(Format::new(data).unwrap(), expected_format);
+            assert_eq!(FontFormat::new(data).unwrap(), expected_format);
         }
-        assert!(Format::new(b"I'm not a font").is_none());
+        assert!(FontFormat::new(b"I'm not a font").is_none());
     }
 }

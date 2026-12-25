@@ -8,9 +8,6 @@ const {
   style: { ELEMENT_STYLE, PRES_HINTS },
 } = require("resource://devtools/shared/constants.js");
 const CssLogic = require("resource://devtools/shared/inspector/css-logic.js");
-const {
-  shortSource,
-} = require("resource://devtools/client/shared/stylesheet-utils.js");
 const TextProperty = require("resource://devtools/client/inspector/rules/models/text-property.js");
 
 loader.lazyRequireGetter(
@@ -111,7 +108,7 @@ class Rule {
   }
 
   get title() {
-    let title = shortSource(this.sheet);
+    let title = CssLogic.shortSource(this.sheet);
     if (this.domRule.type !== ELEMENT_STYLE && this.ruleLine > 0) {
       title += ":" + this.ruleLine;
     }
@@ -181,10 +178,10 @@ class Rule {
     }
 
     if (this.domRule.type === PRES_HINTS) {
-      return STYLE_INSPECTOR_L10N.getStr("rule.sourceElementAttributesStyle");
+      return CssLogic.l10n("rule.sourceElementAttributesStyle");
     }
 
-    return STYLE_INSPECTOR_L10N.getStr("rule.sourceElement");
+    return CssLogic.l10n("rule.sourceElement");
   }
 
   get selectorsSpecificity() {

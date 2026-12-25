@@ -133,14 +133,10 @@ gfxRect SVGMaskFrame::GetMaskArea(nsIFrame* aMaskedFrame) {
                                          SVGBBoxFlag::IncludeFillGeometry});
   }
 
-  SVGAnimatedLengthRect rect(
-      &maskElem->mLengthAttributes[SVGMaskElement::ATTR_X],
-      &maskElem->mLengthAttributes[SVGMaskElement::ATTR_Y],
-      &maskElem->mLengthAttributes[SVGMaskElement::ATTR_WIDTH],
-      &maskElem->mLengthAttributes[SVGMaskElement::ATTR_HEIGHT]);
-
   // Bounds in the user space of aMaskedFrame
-  gfxRect maskArea = SVGUtils::GetRelativeRect(units, rect, bbox, aMaskedFrame);
+  gfxRect maskArea = SVGUtils::GetRelativeRect(
+      units, &maskElem->mLengthAttributes[SVGMaskElement::ATTR_X], bbox,
+      aMaskedFrame);
 
   return maskArea;
 }

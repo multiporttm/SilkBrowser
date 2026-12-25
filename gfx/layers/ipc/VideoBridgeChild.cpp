@@ -10,7 +10,6 @@
 #include "mozilla/StaticMutex.h"
 #include "mozilla/dom/ContentChild.h"
 #include "mozilla/ipc/Endpoint.h"
-#include "nsXULAppAPI.h"
 #include "transport/runnable_utils.h"
 
 namespace mozilla {
@@ -196,7 +195,7 @@ already_AddRefed<PTextureChild> VideoBridgeChild::CreateTexture(
 }
 
 bool VideoBridgeChild::IsSameProcess() const {
-  return OtherChildID() == XRE_GetChildID();
+  return OtherPid() == base::GetCurrentProcId();
 }
 
 void VideoBridgeChild::HandleFatalError(const char* aMsg) {

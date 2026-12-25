@@ -18,10 +18,10 @@ browser-main-private-window-title = { PLATFORM() ->
 browser-main-private-suffix-for-content = Private Browsing
 
 # The non-variable portion of this MUST match the translation of
-# "private-browsing-shortcut-title" in installer/custom.ftl
+# "PRIVATE_BROWSING_SHORTCUT_TITLE" in custom.properties
 private-browsing-shortcut-text-2 = { -brand-shortcut-name } Private Browsing
 
-# This MUST match the translation of "brief-app-desc" in installer/custom.ftl
+# This MUST match the translation of "BRIEF_APP_DESC" in custom.properties
 browser-shortcut-description = Fast and private web browsing
 
 ##
@@ -113,7 +113,7 @@ urlbar-result-menu-report-inaccurate-location3 = Report inaccurate location
 urlbar-result-menu-show-less-frequently3 = Show less frequently
     .accesskey = f
 urlbar-result-menu-dont-show-weather-suggestions3 = Don’t show weather suggestions
-    .accesskey = o
+    .accesskey = n
 
 # Shown in the urlbar input field context menu to dismiss an adaptive autofill
 # suggestion.
@@ -133,6 +133,10 @@ urlbar-splitbutton-dropmarker =
 # A message shown in the urlbar when the user submits feedback on a suggestion
 # (e.g., it shows an inaccurate location, it's shown too often, etc.).
 urlbar-feedback-acknowledgment = Thanks for your feedback
+
+# A message shown in the urlbar when the user dismisses weather suggestions.
+# Weather suggestions won't be shown at all anymore.
+urlbar-dismissal-acknowledgment-weather = Thanks for your feedback. You won’t see weather suggestions anymore.
 
 ## Prompts users to use the Urlbar when they open a new tab or visit the
 ## homepage of their default search engine.
@@ -195,14 +199,6 @@ urlbar-star-edit-bookmark =
 #   $shortcut (String) - A keyboard shortcut for the add bookmark command.
 urlbar-star-add-bookmark =
     .tooltiptext = Bookmark this page ({ $shortcut })
-
-# Used instead of urlbar-star-edit-bookmark and urlbar-star-add-bookmark while
-# bookmarking has no keyboard shortcut, for example after it was removed in
-# about:keyboard.
-urlbar-star-edit-bookmark-without-shortcut =
-    .tooltiptext = Edit this bookmark
-urlbar-star-add-bookmark-without-shortcut =
-    .tooltiptext = Bookmark this page
 
 urlbar-split-view-button =
     .tooltiptext = Split view
@@ -657,12 +653,6 @@ urlbar-page-action-button =
 urlbar-revert-button =
   .tooltiptext = Show the address in the Location Bar
 
-# Title of address bar results for bookmark keyword searches.
-# Variables:
-#  $domain (String): The domain name of the bookmark.
-#  $searchTerms (String): The search terms the user is typing. Never empty.
-urlbar-result-bookmark-keyword-search = { $domain }: { $searchTerms }
-
 ## Action text shown in urlbar results, usually appended after the search
 ## string or the url, like "result value - action text".
 
@@ -824,11 +814,18 @@ urlbar-result-realtime-opt-in-dismiss-all2 = Don’t show these suggestions
 
 # This string is shown in the result menu.
 urlbar-result-menu-dont-show-market3 = Don’t show market suggestions
-    .accesskey = o
+    .accesskey = n
+
+# A message that replaces a result when the user dismisses Market suggestions.
+urlbar-result-dismissal-acknowledgment-market = Thanks for your feedback. You won’t see market suggestions anymore.
 
 # This a11y label is read by screen readers when an item in the row is selected.
 urlbar-result-aria-group-market =
   .aria-label = Stock market suggestions
+
+# A message that replaces a result when the user dismisses all suggestions of a
+# particular type.
+urlbar-result-dismissal-acknowledgment-all = Thanks for your feedback. You won’t see these suggestions anymore.
 
 ## These strings are used for suggestions of important dates in the urlbar.
 
@@ -876,72 +873,6 @@ urlbar-result-dates-today = { $name } · Today
 # Variables:
 #   $name (string) - The name of the event.
 urlbar-result-dates-ends-today = { $name } · Ends today
-
-## These strings are used for flight status suggestions in the urlbar.
-## The flight status suggestions shows the flight time, origin and destination
-## and the status like delayed, etc.
-
-# This string is shown in the result menu.
-urlbar-result-menu-dont-show-flight-status = Don’t show flight status suggestions
-    .accesskey = o
-
-urlbar-result-flight-status-status-ontime = On time
-urlbar-result-flight-status-status-inflight = In flight
-urlbar-result-flight-status-status-arrived = Arrived
-urlbar-result-flight-status-status-cancelled = Cancelled
-# Example: Delayed until 5:50pm
-# Variables:
-#   $departureEstimatedTime (string) - The estimated departure time.
-urlbar-result-flight-status-status-delayed =
-    Delayed until { $departureEstimatedTime }
-# Example: 30 min left
-# Variables:
-#   $timeLeft (string) - Localized duration string, e.g., "1 hr, 30 min"
-urlbar-result-flight-status-time-left = { $timeLeft } left
-# Example: Los Angeles (LAX)
-# Variables:
-#   $city (string) - The city of the airport.
-#   $code (string) - The code of the airport.
-urlbar-result-flight-status-airport = { $city } ({ $code })
-# Example: AC 8170, Air Canada
-# Variables:
-#   $flightNumber (string) - The flight number.
-#   $airlineName (string) - The airline name.
-urlbar-result-flight-status-flight-number-with-airline = { $flightNumber }, { $airlineName }
-
-# This accessibility label is read by screen readers when an item in the row is
-# selected.
-urlbar-result-aria-group-flight-status =
-  .aria-label = Flight status suggestions
-
-## These strings are used for sports suggestions in the urlbar. Sports
-## suggestions show team names, scores, game times, etc.
-
-# This string is shown for a scheduled future game. Please list $homeTeam before
-# $awayTeam so that the ordering of teams in the string matches the ordering of
-# the team icons in the suggestion UI. Without violating the team ordering,
-# please use your language's equivalent of "vs". "and" is another option.
-# Variables:
-#   $homeTeam (string) - Name of the home team.
-#   $awayTeam (string) - Name of the visiting team.
-urlbar-result-sports-team-names = { $homeTeam } vs { $awayTeam }
-
-# This string is shown when the game is today, in the near future, or in the
-# recent past.
-# Variables:
-#   $date (string) - Localized date string, e.g., "Today", "Oct 31"
-#   $time (string) - Localized time
-urlbar-result-sports-game-date-with-time = { $date } at { $time }
-
-urlbar-result-sports-status-live = Live
-urlbar-result-sports-status-final = Final
-urlbar-result-menu-dont-show-sports = Don’t show sports suggestions
-    .accesskey = o
-
-# This accessibility label is read by screen readers when an item in the row is
-# selected.
-urlbar-result-aria-group-sports =
-  .aria-label = Sports suggestions
 
 ## Strings used for buttons in the urlbar
 
@@ -1062,13 +993,7 @@ urlbar-group-quickactions =
 # Variables
 #  $engine (String): the name of the search engine used to search.
 urlbar-group-recent-searches =
-  .label = Recent searches
-
-# A label shown above the Shortcuts aka Top Sites group in the urlbar results
-# if there's another result before that group. This should be consistent with
-# addressbar-locbar-shortcuts-option.
-urlbar-group-shortcuts =
-  .label = Shortcuts
+  .label = Recent Searches
 
 # The header shown above trending results.
 # Variables:
@@ -1078,7 +1003,11 @@ urlbar-group-trending =
 
 # The result menu labels shown next to trending results.
 urlbar-result-menu-trending-dont-show3 = Don’t show trending searches
-    .accesskey = o
+    .accesskey = n
+
+# A message that replaces a result when the user dismisses all suggestions of a
+# particular type.
+urlbar-trending-dismissal-acknowledgment = Thanks for your feedback. You won’t see trending searches anymore.
 
 ## Reader View toolbar buttons
 
@@ -1098,14 +1027,6 @@ picture-in-picture-urlbar-button-open =
 
 picture-in-picture-urlbar-button-close =
  .tooltiptext = Close Picture-in-Picture ({ $shortcut })
-
-# Used instead of picture-in-picture-urlbar-button-open and
-# picture-in-picture-urlbar-button-close while Picture-in-Picture has no
-# keyboard shortcut, for example after it was removed in about:keyboard.
-picture-in-picture-urlbar-button-open-without-shortcut =
- .tooltiptext = Open Picture-in-Picture
-picture-in-picture-urlbar-button-close-without-shortcut =
- .tooltiptext = Close Picture-in-Picture
 
 picture-in-picture-panel-header = Picture-in-Picture
 picture-in-picture-panel-headline = This website does not recommend Picture-in-Picture
@@ -1258,7 +1179,6 @@ qrcode-save-filename-with-domain-base = qrcode-{ $domain }
 
 qrcode-window-title = QR Code
 qrcode-dialog-title = QR Code
-qrcode-dialog-title-download-mobile = Download { -brand-product-name } for mobile
 qrcode-image =
     .aria-label = QR code
 qrcode-close-button =
@@ -1340,73 +1260,6 @@ toolbar-button-copy =
 toolbar-button-paste =
   .label = Paste
   .tooltiptext = Paste ({ $shortcut })
-
-## Used instead of the toolbar button messages above while the keyboard
-## shortcut of the button's command is removed, for example in about:keyboard.
-
-toolbar-button-save-page-without-shortcut =
-  .label = Save page
-  .tooltiptext = Save this page
-
-toolbar-button-open-file-without-shortcut =
-  .label = Open file
-  .tooltiptext = Open a file
-
-toolbar-button-new-private-window-without-shortcut =
-  .label = New private window
-  .tooltiptext = Open a new private browsing window
-
-toolbar-button-history-without-shortcut =
-  .label = History
-  .tooltiptext = Show your history
-
-toolbar-button-find-without-shortcut =
-  .label = Find
-  .tooltiptext = Find in this page
-
-toolbar-button-developer-without-shortcut =
-  .label = Developer
-  .tooltiptext = Open Web developer tools
-
-toolbar-button-zoom-out-without-shortcut =
-  .label = Zoom out
-  .tooltiptext = Zoom out
-
-toolbar-button-zoom-reset-without-shortcut-tooltip = Reset zoom level
-
-toolbar-button-zoom-in-without-shortcut =
-  .label = Zoom in
-  .tooltiptext = Zoom in
-
-## Tooltips of toolbar buttons and menu items that show the keyboard shortcut
-## of their command. They are replaced by the name of the button or menu item
-## while the shortcut is removed, for example in about:keyboard.
-## Variables:
-##   $shortcut (String) - The keyboard shortcut, e.g. "Ctrl+R".
-
-dynamic-shortcut-tooltip-bookmarks-menu = Show your bookmarks ({ $shortcut })
-dynamic-shortcut-tooltip-reload = Reload current page ({ $shortcut })
-dynamic-shortcut-tooltip-stop = Stop loading this page ({ $shortcut })
-dynamic-shortcut-tooltip-downloads = Display the progress of ongoing downloads ({ $shortcut })
-dynamic-shortcut-tooltip-fullscreen = Display the window in full screen ({ $shortcut })
-dynamic-shortcut-tooltip-new-window = Open a new window ({ $shortcut })
-# Also used as the accessible name of the new tab button in the tab strip.
-dynamic-shortcut-tooltip-new-tab = Open a new tab ({ $shortcut })
-dynamic-shortcut-tooltip-new-tab-container =
-    Open a new tab ({ $shortcut })
-    Press and hold to open a new container tab
-# Tooltip of the zoom level button in the address bar.
-dynamic-shortcut-tooltip-urlbar-zoom-reset = Reset zoom level ({ $shortcut })
-# Tooltip of the zoom reset button in the app menu.
-dynamic-shortcut-tooltip-zoom-reset = Reset zoom level ({ $shortcut })
-dynamic-shortcut-tooltip-zoom-in = Zoom in ({ $shortcut })
-dynamic-shortcut-tooltip-zoom-out = Zoom out ({ $shortcut })
-dynamic-shortcut-tooltip-reader-mode = Toggle reader view ({ $shortcut })
-
-## Tooltip of the new tab button when containers are enabled and clicking the
-## button always opens the container menu.
-
-dynamic-shortcut-tooltip-new-tab-always-container = Select container to open a new tab
 
 ## EME notification panel
 
@@ -1526,9 +1379,8 @@ menu-share-copy-links =
            *[other] Copy { $count } Links
         }
     .accesskey = L
-menu-share-windows2 =
+menu-share-windows =
     .label = More Options
-    .accesskey = M
 ui-tour-info-panel-close =
     .tooltiptext = Close
 
@@ -1585,12 +1437,6 @@ navbar-overflow-2 =
 navbar-print =
     .label = Print
     .tooltiptext = Print this page… ({ $shortcut })
-
-# Used instead of navbar-print while the keyboard shortcut for printing is
-# removed, for example in about:keyboard.
-navbar-print-without-shortcut =
-    .label = Print
-    .tooltiptext = Print this page…
 
 navbar-home =
     .label = Home
@@ -1905,19 +1751,8 @@ urlbar-trust-icon-trackers-blocked-longform-label = { $count ->
   *[other] { $count } trackers blocked
 }
 
-# Variables:
-#   $count (Number) - Number of trackers blocked on the current site.
-urlbar-trust-icon-trackers-blocked-tooltip = { $count ->
-  [one] { $count } tracker blocked on this site
-  *[other] { $count } trackers blocked on this site
-}
-urlbar-trust-icon-no-trackers-found-tooltip = No trackers found on this site
-urlbar-trust-icon-tracking-protection-off-tooltip = Tracking protection is off for this site
-
 trustpanel-etp-label-enabled = Enhanced Tracking Protection is on
 trustpanel-etp-label-disabled = Enhanced Tracking Protection is off
-
-trustpanel-etp-label-redesign = Enhanced Tracking Protection
 
 # Variables
 #  $host (String): the hostname of the site that is being displayed.
@@ -1947,10 +1782,7 @@ trustpanel-header-disabled = You turned off protections
 trustpanel-description-disabled = { -brand-product-name } is off-duty. We suggest turning protections back on.
 
 trustpanel-clear-cookies-button = Clear cookies and site data
-trustpanel-delete-site-data-button = Delete site data
-trustpanel-fix-site-issue-button = Fix site issue
 trustpanel-privacy-link = Privacy Settings
-trustpanel-manage-settings-button = Manage settings
 
 # Variables
 #  $host (String): the hostname of the site that is being displayed.
@@ -1964,29 +1796,12 @@ trustpanel-clear-cookies-subview-button-cancel = Cancel
 
 # Variables
 #  $host (String): the hostname of the site that is being displayed.
-trustpanel-clear-cookies-header-redesign =
-    .title = Delete site data for { $host }
-
-trustpanel-clear-cookies-description-redesign = You’ll be signed out of sites. It may clear shopping carts.
-
-# Variables
-#  $host (String): the hostname of the site that is being displayed.
 trustpanel-site-information-header =
     .title = Connection protections for { $host }
-
-# Variables
-#  $host (String): the hostname of the site that is being displayed.
-trustpanel-connection-info-header =
-    .title = Connection info for { $host }
-
-trustpanel-connection-secure = This site’s connection is secure.
-trustpanel-connection-not-secure = This site’s connection isn’t secure.
-trustpanel-connection-not-secure-description = Avoid entering info like passwords or credit cards to help protect them from being stolen.
 
 trustpanel-siteinformation-morelink = More site information
 
 trustpanel-blocker-see-all = See All
-trustpanel-blocker-see-trackers-button = See trackers
 
 # Variables
 #  $host (String): the hostname of the site that is being displayed.
@@ -2001,52 +1816,11 @@ trustpanel-blocker-section-header2 = { $count ->
   *[other] <span data-l10n-name="count">{ $count }</span> Trackers blocked on this site
 }
 trustpanel-blocker-description = { -brand-product-name } thinks companies should follow you less. So we block as many as we can.
-
-##  $count (String): the number of trackers blocked.
-
-trustpanel-blocker-section-header2-redesign = { $count ->
-  [one] { -brand-short-name } blocked <span data-l10n-name="count">{ $count }</span> tracker on this site
-  *[other] { -brand-short-name } blocked <span data-l10n-name="count">{ $count }</span> trackers on this site
-}
-trustpanel-blocker-description-redesign = These trackers were blocked from collecting info about your browsing.
-
-trustpanel-no-trackers-header-redesign = No trackers found on this site
-trustpanel-no-trackers-description-redesign = { -brand-short-name } checked for known trackers and didn’t find any.
-
-trustpanel-etp-off-description-redesign = Turn on protections and { -brand-short-name } will block known trackers from collecting info about your browsing.
-
 trustpanel-blocked-header = { -brand-product-name } blocked these things for you:
 trustpanel-tracking-header = { -brand-product-name } allowed these things so sites don’t break:
 trustpanel-tracking-description = Without trackers, some buttons, forms, and login fields might not work.
 trustpanel-insecure-section-header = Your connection isn’t secure
 trustpanel-insecure-description = The data you’re sending to this site isn’t encrypted. It could be viewed, stolen, or altered.
-
-# Title of the subview opened by trustpanel-fix-site-issue-button.
-trustpanel-site-issue-header =
-    .title = Site not working? Try these steps.
-# Shown when the user reports that the current site isn’t working. It
-# introduces a bulleted list of features (trustpanel-site-issue-step-*) that
-# can break sites: turning them off one at a time helps the user find out
-# whether one of them causes the problem.
-trustpanel-site-issue-steps-intro = Turn these off to see if it fixes the issue:
-trustpanel-report-broken-site-button = Report broken site
-trustpanel-report-broken-site-description = Your report helps us improve { -brand-short-name } for everyone.
-
-## Feature callout shown the first time the tracker count appears in the URL bar
-
-urlbar-trust-icon-tracker-count-callout-title = Privacy that works for you
-urlbar-trust-icon-tracker-count-callout-subtitle = { -brand-short-name } makes it harder for companies to keep tabs on you. Open the shield to see what trackers we blocked.
-
-## Items of the bulleted list introduced by trustpanel-site-issue-steps-intro.
-## Each one names a feature the user can turn off to check whether it causes
-## the site issue.
-
-trustpanel-site-issue-step-extensions = Extensions
-trustpanel-site-issue-step-vpn = Built-in VPN
-trustpanel-site-issue-step-etp = Enhanced Tracking Protection
-
-## Variables
-##  $count (String): the number of trackers blocked.
 
 trustpanel-list-label-tracking-cookies = { $count ->
   [one] { $count } Cross-site tracking cookie

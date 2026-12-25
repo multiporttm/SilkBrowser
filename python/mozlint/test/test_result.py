@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import mozunit
-import pytest
 
 from mozlint.result import Issue, ResultSummary
 
@@ -21,16 +20,6 @@ def test_issue_defaults():
     )
     assert issue.lineno == 1
     assert issue.column == 2
-
-
-def test_issue_negative_position():
-    ResultSummary.root = "/fake/root"
-
-    with pytest.raises(ValueError, match="negative lineno"):
-        Issue(linter="linter", path="path", message="message", lineno=-1)
-
-    with pytest.raises(ValueError, match="negative column"):
-        Issue(linter="linter", path="path", message="message", column=-1)
 
 
 if __name__ == "__main__":

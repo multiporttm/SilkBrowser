@@ -6,17 +6,14 @@
 
 const {
   Component,
-  createFactory,
 } = require("resource://devtools/client/shared/vendor/react.mjs");
 const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-types.mjs");
 const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
-const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const Localized = createFactory(FluentReact.Localized);
 const {
-  formatMegabytes,
+  L10N,
   getSnapshotTitle,
   getSnapshotTotals,
-  getStatusL10nId,
+  getStatusText,
   snapshotIsDiffable,
   getSavedCensus,
 } = require("resource://devtools/client/memory/utils.js");
@@ -45,11 +42,9 @@ class SnapshotListItem extends Component {
     let className = `snapshot-list-item ${
       snapshot.selected ? " selected" : ""
     }`;
-    let statusL10nId = getStatusL10nId(snapshot.state, "short");
-    let wantThrobber = !!statusL10nId;
-    const title =
-      getSnapshotTitle(snapshot) ??
-      Localized({ id: "memory-snapshot-title-loading" });
+    let statusText = getStatusText(snapshot.state);
+    let wantThrobber = !!statusText;
+    const title = getSnapshotTitle(snapshot);
 
     const selectedForDiffing =
       diffing &&
@@ -71,10 +66,11 @@ class SnapshotListItem extends Component {
         checkboxAttrs.checked = true;
         checkboxAttrs.disabled = true;
         className += " selected";
-        statusL10nId =
+        statusText = L10N.getStr(
           diffing.firstSnapshotId === snapshot.id
-            ? "memory-diffing-baseline"
-            : "memory-diffing-comparison";
+            ? "diffing.baseline"
+            : "diffing.comparison"
+        );
       }
 
       if (selectedForDiffing || diffing.state == diffingState.SELECTING) {
@@ -90,42 +86,41 @@ class SnapshotListItem extends Component {
       // If there is census data, fill in the total bytes.
       if (census) {
         const { bytes } = getSnapshotTotals(census);
+        const formatBytes = L10N.getFormatStr(
+          "aggregate.mb",
+          L10N.numberWithDecimals(bytes / 1000000, 2)
+        );
 
         details = dom.span(
           { className: "snapshot-totals" },
-          dom.span({ className: "total-bytes" }, formatMegabytes(bytes))
+          dom.span({ className: "total-bytes" }, formatBytes)
         );
       }
     }
     if (!details) {
-      details = dom.span(
-        { className: "snapshot-state" },
-        statusL10nId && Localized({ id: statusL10nId })
-      );
+      details = dom.span({ className: "snapshot-state" }, statusText);
     }
 
     const saveLink = !snapshot.path
       ? void 0
-      : Localized(
-          { id: "memory-snapshot-save" },
-          dom.a({
+      : dom.a(
+          {
             onClick: () => onSave(snapshot),
             className: "save",
-          })
+          },
+          L10N.getStr("snapshot.io.save")
         );
 
     const deleteButton = !snapshot.path
       ? void 0
-      : Localized(
-          { id: "memory-snapshot-delete-button", attrs: { title: true } },
-          dom.button({
-            onClick: event => {
-              event.stopPropagation();
-              onDelete(snapshot);
-            },
-            className: "delete",
-          })
-        );
+      : dom.button({
+          onClick: event => {
+            event.stopPropagation();
+            onDelete(snapshot);
+          },
+          className: "delete",
+          title: L10N.getStr("snapshot.io.delete"),
+        });
 
     return dom.li(
       { className, onClick },

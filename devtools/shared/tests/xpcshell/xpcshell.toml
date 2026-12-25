@@ -50,8 +50,6 @@ skip-if = [
 
 ["test_isSet.js"]
 
-["test_lazy_getter_throws.js"]
-
 ["test_loader.js"]
 
 ["test_LocalizationHelper_missing_key.js"]

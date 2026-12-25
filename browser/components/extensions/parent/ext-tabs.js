@@ -5,23 +5,23 @@
 "use strict";
 
 ChromeUtils.defineESModuleGetters(this, {
+  BrowserUIUtils: "resource:///modules/BrowserUIUtils.sys.mjs",
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   DownloadPaths: "resource://gre/modules/DownloadPaths.sys.mjs",
   ExtensionControlledPopup:
     "resource:///modules/ExtensionControlledPopup.sys.mjs",
-  FullZoom: "moz-src:///browser/components/tabbrowser/FullZoom.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
   Tabbrowser: "moz-src:///browser/components/tabbrowser/Tabbrowser.sys.mjs",
 });
 
-ChromeUtils.defineLazyGetter(
-  this,
-  "extensionsL10n",
-  () => new Localization(["toolkit/global/extensions.ftl"])
-);
+ChromeUtils.defineLazyGetter(this, "strBundle", function () {
+  return Services.strings.createBundle(
+    "chrome://global/locale/extensions.properties"
+  );
+});
 
 var { DefaultMap, ExtensionError } = ExtensionUtils;
 
@@ -34,13 +34,16 @@ ChromeUtils.defineLazyGetter(this, "tabHidePopup", () => {
     confirmedType: TAB_HIDE_CONFIRMED_TYPE,
     popupnotificationId: "extension-tab-hide-notification",
     descriptionId: "extension-tab-hide-notification-description",
-    descriptionMessageId: "appmenu-tab-hide-controlled-message",
-    getExtraDescriptionElements: doc => {
-      let image = doc.createElementNS("http://www.w3.org/1999/xhtml", "img");
-      image.setAttribute("src", "chrome://browser/skin/search-tabs.svg");
-      image.setAttribute("data-l10n-name", "all-tabs-icon");
-      image.classList.add("extension-controlled-icon");
-      return [image];
+    descriptionMessageId: "tabHideControlled.message",
+    getLocalizedDescription: (doc, message, addonDetails) => {
+      let image = doc.createXULElement("image");
+      image.classList.add("extension-controlled-icon", "alltabs-icon");
+      return BrowserUIUtils.getLocalizedFragment(
+        doc,
+        message,
+        addonDetails,
+        image
+      );
     },
     learnMoreLink: "extension-hiding-tabs",
   });
@@ -1265,7 +1268,7 @@ this.tabs = class extends ExtensionAPIPersistent {
         setZoom(tabId, zoom) {
           let nativeTab = getTabOrActive(tabId);
 
-          let { ZoomManager } = nativeTab.documentGlobal;
+          let { FullZoom, ZoomManager } = nativeTab.documentGlobal;
 
           if (zoom === 0) {
             // A value of zero means use the default zoom factor.
@@ -1284,7 +1287,7 @@ this.tabs = class extends ExtensionAPIPersistent {
         async getZoomSettings(tabId) {
           let nativeTab = getTabOrActive(tabId);
 
-          let { ZoomUI } = nativeTab.documentGlobal;
+          let { FullZoom, ZoomUI } = nativeTab.documentGlobal;
 
           return {
             mode: "automatic",
@@ -1405,13 +1408,13 @@ this.tabs = class extends ExtensionAPIPersistent {
           return Promise.resolve(this.print());
         },
 
-        async saveAsPDF(pageSettings) {
+        saveAsPDF(pageSettings) {
           let activeTab = getTabOrActive(null);
           let picker = Cc["@mozilla.org/filepicker;1"].createInstance(
             Ci.nsIFilePicker
           );
-          let title = await extensionsL10n.formatValue(
-            "webext-save-as-pdf-dialog-title"
+          let title = strBundle.GetStringFromName(
+            "saveaspdf.saveasdialog.title"
           );
           let filename;
           if (

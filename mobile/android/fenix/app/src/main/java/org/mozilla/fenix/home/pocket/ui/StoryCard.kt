@@ -27,13 +27,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import mozilla.components.compose.base.favicon.Favicon
 import mozilla.components.compose.base.modifier.skeletonLoader
 import mozilla.components.service.pocket.PocketStory
 import mozilla.components.service.pocket.PocketStory.ContentRecommendation
 import mozilla.components.service.pocket.PocketStory.PocketRecommendedStory
 import mozilla.components.service.pocket.PocketStory.PocketSponsoredStory
 import mozilla.components.service.pocket.PocketStory.SponsoredContent
+import org.mozilla.fenix.compose.Favicon
 import org.mozilla.fenix.compose.Image
 import org.mozilla.fenix.home.fake.FakeHomepagePreview
 import org.mozilla.fenix.theme.FirefoxTheme
@@ -82,8 +82,8 @@ internal fun StoryCard(
             )
 
             Column(
-                modifier = Modifier.padding(all = FirefoxTheme.layout.space.static100),
-                verticalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static100),
+                modifier = Modifier.padding(all = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = story.title,
@@ -113,7 +113,7 @@ internal fun StoryCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Favicon(url = story.url, size = 16.dp)
 
-                        Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static100))
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         Text(
                             text = subtitle,
@@ -137,7 +137,7 @@ private fun Placeholder() {
 @Composable
 private fun StoryCardPreview() {
     FirefoxTheme {
-        Column(modifier = Modifier.padding(FirefoxTheme.layout.space.static200)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             StoryCard(
                 story = FakeHomepagePreview.stories(limit = 1).first(),
                 onClick = { _, _ -> },

@@ -112,7 +112,6 @@ internal class CreditCardEditorMiddleware(
                 navigateBack()
             }
             CreditCards.modified.record(NoExtras())
-            state.recordSecurityCodeChange()
         }
     }
 
@@ -134,7 +133,6 @@ internal class CreditCardEditorMiddleware(
                 navigateBack()
             }
             CreditCards.saved.add()
-            state.recordSecurityCodeChange()
         }
     }
 
@@ -148,19 +146,6 @@ internal class CreditCardEditorMiddleware(
 
     private fun CreditCardEditorState.newSecurityCode(): String? = securityCode.takeIf {
         showSecurityCodeField && it.isNotEmpty()
-    }
-
-    /** Records if and how the saved security code differs from [CreditCardEditorState.storedSecurityCode]. */
-    private fun CreditCardEditorState.recordSecurityCodeChange() {
-        val savedSecurityCode = (if (inEditMode) updatedSecurityCode() else newSecurityCode()) ?: return
-        val change =
-            when {
-                !inEditMode -> "add"
-                savedSecurityCode == storedSecurityCode -> return
-                savedSecurityCode.isEmpty() -> "clear"
-                else -> "edit"
-            }
-        CreditCards.settingsCvvValueChanged.record(CreditCards.SettingsCvvValueChangedExtra(change = change))
     }
 
     private fun CreditCardEditorAction.Initialization.handleInitAction(
@@ -204,7 +189,6 @@ internal class CreditCardEditorMiddleware(
             val state = store.state
 
             val years = calendarDataProvider.years(creditCard.expiryYear)
-            val storedSecurityCode = if (state.showSecurityCodeField) creditCard.cardCvv.orEmpty() else ""
 
             store.dispatch(
                 CreditCardEditorAction.Initialization.InitCompleted(
@@ -222,9 +206,8 @@ internal class CreditCardEditorMiddleware(
                                 },
                             inEditMode = true,
                             showDeleteDialog = false,
-                            securityCode = storedSecurityCode,
+                            securityCode = if (state.showSecurityCodeField) creditCard.cardCvv.orEmpty() else "",
                             isSecurityCodeChanged = false,
-                            storedSecurityCode = storedSecurityCode,
                         )
                 )
             )

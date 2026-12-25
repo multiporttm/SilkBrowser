@@ -32,7 +32,6 @@ rust
 sparse
 Support for projects building with GN <gn>
 telemetry
-sccache
 sccache-dist
 test_certificates
 ```

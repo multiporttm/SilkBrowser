@@ -490,7 +490,7 @@ nsMIMEInputStream::Clone(nsIInputStream** aResult) {
   }
 
   static_cast<nsMIMEInputStream*>(mimeStream.get())->mStartedReading =
-      mStartedReading.load();
+      static_cast<bool>(mStartedReading);
 
   mimeStream.forget(aResult);
   return NS_OK;

@@ -11,10 +11,12 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import mozilla.components.compose.draggable.InteractionState
 import mozilla.components.compose.draggable.ItemInteractionHandler
@@ -25,51 +27,47 @@ import mozilla.components.compose.menu.store.CustomizableMenuState
 import mozilla.components.compose.menu.store.CustomizableMenuStore
 import mozilla.components.compose.menu.ui.customize.CustomizeMenuItemKey.DRAG_BAR
 import mozilla.components.compose.menu.ui.customize.CustomizeMenuItemKey.DROP_AREA
-import mozilla.components.compose.menu.ui.customize.CustomizeMenuItemKey.HIDDEN_TITLE
+import mozilla.components.compose.menu.ui.customize.CustomizeMenuItemKey.HIDDEN_SECTIONS
 import mozilla.components.compose.menu.ui.customize.CustomizeMenuItemKey.RESET_BUTTON
 import mozilla.components.compose.menu.ui.utils.ext.saveMove
 
 /**
- * State of dragging the items of a customize menu screen list.
+ * State of dragging the groups of the customize menu screen.
  *
- * @property items The shown and the hidden items.
- * @property listState State of the list showing the items.
- * @property interactionState State of dragging the items of the list.
- * @property isDragging Whether an item is dragged.
- * @property hasHiddenItems Whether items other than the dragged one are hidden. Otherwise the area to drag items into
- *   to hide them is shown.
- * @property dropTarget Where the dragged item is moved to if the user lets go of it, if anywhere.
- * @property extraSpace Space the list items take, or give up, only to show the drop line, left out when picking where
- *   the dragged item is dropped.
- * @property draggedShownItem Where the dragged item was when the drag started, if it was among the shown items.
+ * @property groups The shown and the hidden groups.
+ * @property listState State of the list showing the groups.
+ * @property interactionState State of dragging the items of the list showing the groups.
+ * @property isDragging Whether a group is dragged.
+ * @property hasHiddenGroups Whether groups other than the dragged one are hidden. Otherwise the area to drag groups
+ *   into to hide them is shown.
+ * @property dropTarget Where the dragged group is moved to if the user lets go of it, if anywhere.
+ * @property draggedShownGroup Where the dragged group was when the drag started, if it was among the shown groups.
  */
-internal class CustomizeMenuDragState<T : HideableListItems>(
-    val items: T,
+internal class CustomizeMenuDragState(
+    val groups: CustomizeMenuGroups,
     val listState: LazyListState,
     val interactionState: ListInteractionState,
     val isDragging: Boolean,
-    val hasHiddenItems: Boolean,
+    val hasHiddenGroups: Boolean,
     val dropTarget: State<CustomizeMenuDropTarget?>,
-    val extraSpace: ExtraItemSpace,
-    val draggedShownItem: State<DraggedShownItem?>,
+    val draggedShownGroup: State<DraggedShownGroup?>,
 ) {
     /**
-     * Index in the list of the first hidden item, after the drag bar, the shown items, the hidden items title and the
-     * area to drag items into if shown.
+     * Index in the list of the first hidden group, after the drag bar, the shown groups, the hidden sections title and
+     * the area to drag groups into if shown.
      */
-    val firstHiddenIndex = items.hiddenTitleIndex + if (hasHiddenItems) 1 else 2
+    val firstHiddenIndex = groups.hiddenSectionsIndex + if (hasHiddenGroups) 1 else 2
 }
 
 /**
- * Where the dragged item was in the list when the drag started, if it was among the shown items.
+ * The group dragged, as it was in the list when the drag started, if it was among the shown groups.
  *
- * @property index Index of the item in the list.
- * @property size Size of the item in the list.
+ * @property size Size of the group in the list.
  */
-internal data class DraggedShownItem(val index: Int, val size: Int)
+internal data class DraggedShownGroup(val size: Int)
 
-// Groups or items can be dropped next to these list items.
-internal val FIXED_ITEMS = setOf(HIDDEN_TITLE, DROP_AREA)
+// Groups can be dropped next to these items.
+private val FIXED_ITEMS = setOf(HIDDEN_SECTIONS, DROP_AREA)
 
 private const val AUTO_SCROLL_ZONE_WINDOW_FRACTION = 0.1f
 
@@ -85,127 +83,117 @@ internal fun rememberCustomizeMenuDragState(
     store: CustomizableMenuStore,
     menuState: CustomizableMenuState,
     listState: LazyListState,
-): CustomizeMenuDragState<CustomizeMenuGroups> {
+): CustomizeMenuDragState {
     val groups =
         remember(menuState.menuGroups, menuState.mandatoryGroupIds, menuState.hiddenGroupIds) {
             val (hidden, shown) = menuState.menuGroups.partition { it.id in menuState.hiddenGroupIds }
             CustomizeMenuGroups(shown = shown, hidden = hidden, mandatoryIds = menuState.mandatoryGroupIds)
         }
-    val moveGroupsHandler = remember(store, groups) { MoveGroupsHandler(store = store, groups = groups) }
-    return rememberHideableListDragState(
-        items = groups,
-        listState = listState,
-        itemInteractionHandler = moveGroupsHandler,
-        fixedItems = FIXED_ITEMS,
-        onAttemptedHide = { (it as? String)?.let { id -> store.dispatch(AttemptedRemovalOfMandatorySection(id)) } },
-    )
-}
-
-/**
- * Allows dragging the [items] shown in the list with [listState] to reorder them, hide them or show them again, letting
- * [itemInteractionHandler] move them when the user lets go of a dragged item. Calls [onAttemptedHide], once for each
- * drag, when an item which cannot be hidden is dragged over the area holding the hidden items. The user feels it
- * whenever the line, or the highlighted area, showing where the dragged item is dropped appears or moves to another
- * place.
- *
- * @param fixedItems Keys of the list items which cannot be dragged but next to which items can be dropped.
- * @param onAttemptedHide Called with the key of the dragged item which cannot be hidden.
- */
-@Composable
-internal fun <T : HideableListItems> rememberHideableListDragState(
-    items: T,
-    listState: LazyListState,
-    itemInteractionHandler: ItemInteractionHandler,
-    fixedItems: Set<Any>,
-    onAttemptedHide: (key: Any) -> Unit,
-): CustomizeMenuDragState<T> {
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-    val extraSpace = remember { ExtraItemSpace() }
+    val moveGroupsHandler = remember(store, groups) { MoveGroupsHandler(store = store, groups = groups) }
     val interactionState =
         createListInteractionState(
             listState = listState,
             ignoredItems = setOf(DRAG_BAR, RESET_BUTTON),
             liveReorderEnabled = false,
-            itemInteractionHandler = itemInteractionHandler,
+            itemInteractionHandler = moveGroupsHandler,
             dragAndDropEnabled = false,
-            fixedItems = fixedItems,
-            // The items differ in height, so a part of the window rather than of the first one shown.
+            fixedItems = FIXED_ITEMS,
+            // The groups differ in height, so a part of the window rather than of the first one shown.
             scrollZoneHeight = windowHeight * AUTO_SCROLL_ZONE_WINDOW_FRACTION,
-            interceptInteractionMode = { dragged, mode, layoutInfo ->
-                interactionModeOf(dragged, mode, layoutInfo, items)
+            interceptInteractionMode = { dragged, mode ->
+                interactionModeOf(dragged, mode, listState.layoutInfo, groups)
             },
-            // Leave out the drop line's space, or moving the line would move where the item is dropped.
-            targetingLayoutInfo = { it.without(extraSpace) },
         )
     val isDragging by
         remember(interactionState) { derivedStateOf { interactionState.draggedItem != InteractionState.List.None } }
 
-    val hasHiddenItems by
-        remember(interactionState, items) {
-            derivedStateOf { items.hiddenKeys.any { it != interactionState.draggedItem.key } }
+    val hasHiddenGroups by
+        remember(interactionState, groups) {
+            derivedStateOf { groups.hidden.any { it.id != interactionState.draggedItem.key } }
         }
 
-    val draggedShownItem = rememberDraggedShownItem(interactionState, items)
+    val draggedShownGroup = rememberDraggedShownGroup(interactionState, groups)
 
     val dropTarget =
-        remember(interactionState, items) {
+        remember(interactionState, groups) {
             derivedStateOf {
                 val draggedItem = interactionState.draggedItem
-                val draggedKey = draggedItem.key ?: return@derivedStateOf null
-                // Only once moved, before which the item is still where it was picked up.
+                val draggedGroupId = draggedItem.key ?: return@derivedStateOf null
+                // Only once moved, before which the group is still where it was picked up.
                 if (!draggedItem.moved) return@derivedStateOf null
-                dropTargetOf(draggedKey, interactionState.interactionMode, items)
+                dropTargetOf(draggedGroupId, interactionState.interactionMode, groups)
             }
         }
 
-    DropIndicationHaptics(interactionState, items, dropTarget)
+    DropIndicationHaptics(interactionState, groups, dropTarget)
 
-    val currentOnAttemptedHide by rememberUpdatedState(onAttemptedHide)
-    val draggedMandatoryKey by
-        remember(interactionState, items) {
-            derivedStateOf { interactionState.draggedItem.key?.takeIf { items.cannotBeHidden(it) } }
+    val draggedMandatoryGroupId by
+        remember(interactionState, groups) {
+            derivedStateOf { (interactionState.draggedItem.key as? String)?.takeIf { it in groups.mandatoryIds } }
         }
     // Once for each drag, for the user not to be told again while trying again.
-    LaunchedEffect(draggedMandatoryKey) {
-        val key = draggedMandatoryKey ?: return@LaunchedEffect
+    LaunchedEffect(store, draggedMandatoryGroupId) {
+        val groupId = draggedMandatoryGroupId ?: return@LaunchedEffect
         snapshotFlow {
             (interactionState.draggedItem as? InteractionState.List.Active)?.let {
-                draggedPositionOf(
-                    dragged = it,
-                    layoutInfo = listState.layoutInfo.without(extraSpace),
-                    items = items,
-                )
-            } == DraggedPosition.OVER_HIDDEN_AREA
+                draggedGroupPositionOf(dragged = it, layoutInfo = listState.layoutInfo, groups = groups)
+            } == DraggedGroupPosition.OVER_HIDDEN_AREA
         }
             .first { isOver -> isOver }
-        currentOnAttemptedHide(key)
+        store.dispatch(AttemptedRemovalOfMandatorySection(groupId))
     }
 
     return CustomizeMenuDragState(
-        items = items,
+        groups = groups,
         listState = listState,
         interactionState = interactionState,
         isDragging = isDragging,
-        hasHiddenItems = hasHiddenItems,
+        hasHiddenGroups = hasHiddenGroups,
         dropTarget = dropTarget,
-        extraSpace = extraSpace,
-        draggedShownItem = draggedShownItem,
+        draggedShownGroup = draggedShownGroup,
     )
 }
 
-/** Where the item dragged with [interactionState] was when the drag started, if it was among the shown [items]. */
+/** Where the group dragged with [interactionState] was when the drag started, if it was among the shown [groups]. */
 @Composable
-private fun rememberDraggedShownItem(
+private fun rememberDraggedShownGroup(
     interactionState: ListInteractionState,
-    items: HideableListItems,
-): State<DraggedShownItem?> =
-    remember(interactionState, items) {
+    groups: CustomizeMenuGroups,
+): State<DraggedShownGroup?> =
+    remember(interactionState, groups) {
         derivedStateOf {
             (interactionState.draggedItem as? InteractionState.List.Active)
-                ?.takeIf { dragged -> items.isShownKey(dragged.key) }
-                ?.let { DraggedShownItem(index = it.index, size = it.size) }
+                ?.takeIf { dragged -> groups.shown.any { it.id == dragged.key } }
+                ?.let { DraggedShownGroup(size = it.size) }
         }
     }
+
+/**
+ * Lets the user feel it whenever the line, or the highlighted area, showing where the group dragged with
+ * [interactionState] is dropped appears or moves to another place.
+ *
+ * @param interactionState State of dragging the items of the list showing the groups.
+ * @param groups The groups as last saved.
+ * @param dropTarget Where the dragged group is moved to if the user lets go of it, if anywhere.
+ */
+@Composable
+private fun DropIndicationHaptics(
+    interactionState: ListInteractionState,
+    groups: CustomizeMenuGroups,
+    dropTarget: State<CustomizeMenuDropTarget?>,
+) {
+    val hapticFeedback = LocalHapticFeedback.current
+    LaunchedEffect(interactionState, groups, dropTarget) {
+        // Different drop targets can show the line at the same place, which is felt only once.
+        snapshotFlow {
+            val draggedGroupId = interactionState.draggedItem.key ?: return@snapshotFlow null
+            dropTarget.value?.let { groups.drop(draggedGroupId, it) }
+        }
+            .filterNotNull()
+            .collect { hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress) }
+    }
+}
 
 /**
  * Moves the groups of a customize menu screen when the user lets go of a dragged group, saving the move.

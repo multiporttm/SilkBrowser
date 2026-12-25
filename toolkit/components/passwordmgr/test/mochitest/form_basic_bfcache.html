@@ -31,12 +31,11 @@
       // pwmgr_common.js uses internally some helper methods from SimpleTest.
       SimpleTest.waitForExplicitFinish();
 
-      const commonInitPromise = runChecksAfterCommonInit();
+      runChecksAfterCommonInit();
 
       onpageshow = async function(pageShow) {
         if (!pageShow.persisted) {
           // This is the initial page load.
-          await commonInitPromise;
           await setStoredLoginsAsync([location.origin, "", null, "autofilled", "pass1", "", ""]);
         } else {
           await promiseFormsProcessedInSameProcess();

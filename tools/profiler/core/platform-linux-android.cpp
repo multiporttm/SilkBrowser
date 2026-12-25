@@ -123,7 +123,7 @@ static void PopulateRegsFromContext(Registers& aRegs, ucontext_t* aContext) {
   aRegs.mSP = reinterpret_cast<Address>(mcontext.__gregs[2]);
   aRegs.mFP = reinterpret_cast<Address>(mcontext.__gregs[8]);
   aRegs.mRA = reinterpret_cast<Address>(mcontext.__gregs[1]);
-  aRegs.mT0 = reinterpret_cast<Address>(mcontext.__gregs[5]);
+  aRegs.mT3 = reinterpret_cast<Address>(mcontext.__gregs[28]);
 
 #else
 #  error "bad platform"

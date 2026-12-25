@@ -140,13 +140,12 @@ class AudioDataResource final {
         mAdoptedDataOffset(aOffset),
         mAdoptedDataLen(aLen) {}
 
-  static already_AddRefed<AudioDataResource> Create(
-      const Span<uint8_t>& aData) {
-    auto resource = MakeRefPtr<AudioDataResource>();
+  static AudioDataResource* Create(const Span<uint8_t>& aData) {
+    AudioDataResource* resource = new AudioDataResource();
     if (!resource->mCopiedData.AppendElements(aData, mozilla::fallible_t())) {
       return nullptr;
     }
-    return resource.forget();
+    return resource;
   }
 
   static Result<already_AddRefed<AudioDataResource>, nsresult> Construct(

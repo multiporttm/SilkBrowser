@@ -13,17 +13,14 @@
 #include "mozilla/CheckedInt.h"
 #include "mozilla/JSONStringWriteFuncs.h"
 #include "mozilla/Span.h"
-#include "mozilla/ipc/SharedMemoryHandle.h"
-#include "mozilla/ipc/SharedMemoryMapping.h"
+#include "mozilla/ipc/BigBuffer.h"
 #include "platform.h"
 #include "mozilla/scache/StartupCacheUtils.h"
 #include "nsDirectoryServiceDefs.h"
 #include "nsIFile.h"
 #include "nsIFileURL.h"
 #include "nsNetUtil.h"
-#include "nsTHashMap.h"
 
-#include <algorithm>
 #include <cstring>
 
 namespace {
@@ -132,31 +129,6 @@ JSString* mozilla::ProfileGenerationAdditionalInformation::
       },
       [&](const ProfilerJSSourceData::Unavailable&) {});
   return result;
-}
-
-void mozilla::ProfileGenerationAdditionalInformation::
-    DeduplicateJSSourceEntries() {
-  auto quality = [](const JSSourceEntry& aEntry) {
-    return (aEntry.sourceData.data().is<ProfilerJSSourceData::Unavailable>()
-                ? 0
-                : 2) +
-           (aEntry.sourceData.sourceMapURLLength() > 0 ? 1 : 0);
-  };
-  nsTHashMap<nsCStringHashKey, size_t> indexById;
-  nsTArray<JSSourceEntry> uniqueEntries;
-  for (JSSourceEntry& entry : mJSSourceEntries) {
-    auto existing = indexById.Lookup(entry.id);
-    if (existing) {
-      JSSourceEntry& retained = uniqueEntries[existing.Data()];
-      if (quality(entry) > quality(retained)) {
-        retained = std::move(entry);
-      }
-    } else {
-      indexById.InsertOrUpdate(entry.id, uniqueEntries.Length());
-      uniqueEntries.AppendElement(std::move(entry));
-    }
-  }
-  mJSSourceEntries = std::move(uniqueEntries);
 }
 
 void mozilla::ProfileGenerationAdditionalInformation::ToJSValue(
@@ -482,71 +454,53 @@ static bool ReadSourceData(mozilla::Span<const uint8_t>& aSourceBytes,
   }
 }
 
-static size_t SourceBufferBytes(const mozilla::JSSourceEntry& aEntry) {
-  return SourceMapURLBytes(aEntry.sourceData).Length() +
-         SourceTextBytes(aEntry.sourceData).Length();
-}
-
-// The source map URLs and the source text, which can both be very long, are
-// sent in one shared memory region after the metadata of all the entries,
-// instead of inlining them in the message and exceeding
-// IPC::Channel::kMaximumMessageSize.
+// The source map URL and the source text of all the entries, which can both be
+// very long, are sent in a single BigBuffer after their metadata. Above a small
+// threshold, this puts them in one shared memory region, instead of inlining
+// them in the message and exceeding IPC::Channel::kMaximumMessageSize.
 void ParamTraits<mozilla::ProfileGenerationAdditionalInformation>::Write(
     MessageWriter* aWriter, const paramType& aParam) {
   WriteParam(aWriter, aParam.mSharedLibraries);
 
   const nsTArray<mozilla::JSSourceEntry>& entries = aParam.mJSSourceEntries;
-  nsTArray<bool> includeInBuffer(entries.Length());
-  size_t sourceBufferLength = 0;
+  mozilla::CheckedInt<size_t> sourceBufferLength = 0;
   for (const mozilla::JSSourceEntry& entry : entries) {
-    const size_t bytes = SourceBufferBytes(entry);
-    const bool fits =
-        bytes <= paramType::kMaxIPCSourceBufferLength - sourceBufferLength;
-    includeInBuffer.AppendElement(fits);
-    if (fits) {
-      sourceBufferLength += bytes;
-    }
+    sourceBufferLength += SourceMapURLBytes(entry.sourceData).Length();
+    sourceBufferLength += SourceTextBytes(entry.sourceData).Length();
   }
-  NS_WARNING_ASSERTION(!includeInBuffer.Contains(false),
-                       "Too much JS source text, sending some without it");
 
-  // If the shared memory can't be created, send the metadata without the source
-  // map URLs and the text, and an invalid handle.
-  mozilla::ipc::MutableSharedMemoryHandle sourceHandle;
-  mozilla::ipc::SharedMemoryMapping sourceMapping;
-  if (sourceBufferLength > 0) {
-    sourceHandle = mozilla::ipc::shared_memory::Create(sourceBufferLength);
-    if (sourceHandle) {
-      sourceMapping = sourceHandle.Map();
-    }
-    if (!sourceMapping) {
-      NS_WARNING("Couldn't allocate the JS source buffer");
-      sourceHandle = mozilla::ipc::MutableSharedMemoryHandle();
-      // There's nowhere to put the text, so send all the sources without it.
-      std::fill(includeInBuffer.begin(), includeInBuffer.end(), false);
-    }
+  // If the buffer can't be allocated, send the metadata without the source map
+  // URLs and the text.
+  mozilla::ipc::BigBuffer sourceBuffer;
+  if (sourceBufferLength.isValid() && sourceBufferLength.value() > 0) {
+    sourceBuffer =
+        mozilla::ipc::BigBuffer::TryAlloc(sourceBufferLength.value());
+    NS_WARNING_ASSERTION(sourceBuffer.Size() > 0,
+                         "Couldn't allocate the JS source buffer");
   }
+  const bool includeSourceBuffer =
+      sourceBufferLength.isValid() &&
+      sourceBuffer.Size() == sourceBufferLength.value();
 
   WriteParam(aWriter, entries.Length());
-  for (size_t i = 0; i < entries.Length(); ++i) {
-    WriteSourceMetadata(aWriter, entries[i], includeInBuffer[i]);
+  for (const mozilla::JSSourceEntry& entry : entries) {
+    WriteSourceMetadata(aWriter, entry, includeSourceBuffer);
   }
 
-  uint8_t* sourceCursor = sourceMapping.DataAs<uint8_t>();
-  for (size_t i = 0; i < entries.Length(); ++i) {
-    if (!includeInBuffer[i]) {
-      continue;
-    }
-    for (mozilla::Span<const uint8_t> bytes :
-         {SourceMapURLBytes(entries[i].sourceData),
-          SourceTextBytes(entries[i].sourceData)}) {
-      if (!bytes.IsEmpty()) {
-        memcpy(sourceCursor, bytes.Elements(), bytes.Length());
-        sourceCursor += bytes.Length();
+  if (includeSourceBuffer) {
+    uint8_t* sourceCursor = sourceBuffer.Data();
+    for (const mozilla::JSSourceEntry& entry : entries) {
+      for (mozilla::Span<const uint8_t> bytes :
+           {SourceMapURLBytes(entry.sourceData),
+            SourceTextBytes(entry.sourceData)}) {
+        if (!bytes.IsEmpty()) {
+          memcpy(sourceCursor, bytes.Elements(), bytes.Length());
+          sourceCursor += bytes.Length();
+        }
       }
     }
   }
-  WriteParam(aWriter, std::move(sourceHandle));
+  WriteParam(aWriter, std::move(sourceBuffer));
 }
 
 bool ParamTraits<mozilla::ProfileGenerationAdditionalInformation>::Read(
@@ -572,29 +526,13 @@ bool ParamTraits<mozilla::ProfileGenerationAdditionalInformation>::Read(
         SourceTextCharSize(entryMetadata->typeTag);
   }
 
-  // The writer sends a default-constructed handle, whose Size() is 0, when
-  // there are no bytes to send or it couldn't create the shared memory.
-  mozilla::ipc::MutableSharedMemoryHandle sourceHandle;
-  if (!sourceBufferLength.isValid() || !ReadParam(aReader, &sourceHandle) ||
-      sourceHandle.Size() != sourceBufferLength.value()) {
+  mozilla::ipc::BigBuffer sourceBuffer;
+  if (!sourceBufferLength.isValid() || !ReadParam(aReader, &sourceBuffer) ||
+      sourceBuffer.Size() != sourceBufferLength.value()) {
     return false;
   }
 
-  const mozilla::ipc::SharedMemoryMapping sourceMapping = sourceHandle.Map();
-  if (sourceHandle && !sourceMapping) {
-    NS_WARNING("Couldn't map the JS source buffer, dropping the source text");
-    // Keep the sources, without what was in the buffer.
-    for (JSSourceEntryMetadata& entryMetadata : metadata) {
-      entryMetadata.sourceMapURLLength = 0;
-      if (SourceTextCharSize(entryMetadata.typeTag) > 0) {
-        entryMetadata.typeTag = kUnavailableTag;
-        entryMetadata.textLength = 0;
-      }
-    }
-  }
-
-  mozilla::Span<const uint8_t> sourceBytes =
-      sourceMapping.DataAsSpan<const uint8_t>();
+  mozilla::Span<const uint8_t> sourceBytes = sourceBuffer.AsSpan();
   aResult->mJSSourceEntries.SetCapacity(entryCount);
   for (JSSourceEntryMetadata& entryMetadata : metadata) {
     ProfilerJSSourceData sourceData;

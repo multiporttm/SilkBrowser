@@ -79,7 +79,7 @@ class WebAppActivityFeatureTest {
 
     @Test
     fun `enters immersive mode only when display mode is fullscreen`() {
-        `when`(decorView.windowInsetsController).thenReturn(insetsController)
+        `when`(window.insetsController).thenReturn(insetsController)
 
         val basicManifest =
             WebAppManifest(

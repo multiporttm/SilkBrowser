@@ -6,11 +6,9 @@
 
 const {
   Component,
-  createFactory,
 } = require("resource://devtools/client/shared/vendor/react.mjs");
 const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
-const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const Localized = createFactory(FluentReact.Localized);
+const { L10N } = require("resource://devtools/client/memory/utils.js");
 const models = require("resource://devtools/client/memory/models.js");
 
 class CensusHeader extends Component {
@@ -33,31 +31,46 @@ class CensusHeader extends Component {
         className: "header",
       },
 
-      Localized(
-        { id: "memory-heap-field-bytes", attrs: { title: true } },
-        dom.span({ className: "heap-tree-item-bytes" })
+      dom.span(
+        {
+          className: "heap-tree-item-bytes",
+          title: L10N.getStr("heapview.field.bytes.tooltip"),
+        },
+        L10N.getStr("heapview.field.bytes")
       ),
 
-      Localized(
-        { id: "memory-heap-field-count", attrs: { title: true } },
-        dom.span({ className: "heap-tree-item-count" })
+      dom.span(
+        {
+          className: "heap-tree-item-count",
+          title: L10N.getStr("heapview.field.count.tooltip"),
+        },
+        L10N.getStr("heapview.field.count")
       ),
 
-      Localized(
-        { id: "memory-heap-field-total-bytes", attrs: { title: true } },
-        dom.span({ className: "heap-tree-item-total-bytes" })
+      dom.span(
+        {
+          className: "heap-tree-item-total-bytes",
+          title: L10N.getStr("heapview.field.totalbytes.tooltip"),
+        },
+        L10N.getStr("heapview.field.totalbytes")
       ),
 
-      Localized(
-        { id: "memory-heap-field-total-count", attrs: { title: true } },
-        dom.span({ className: "heap-tree-item-total-count" })
+      dom.span(
+        {
+          className: "heap-tree-item-total-count",
+          title: L10N.getStr("heapview.field.totalcount.tooltip"),
+        },
+        L10N.getStr("heapview.field.totalcount")
       ),
 
       individualsCell,
 
-      Localized(
-        { id: "memory-heap-field-name", attrs: { title: true } },
-        dom.span({ className: "heap-tree-item-name" })
+      dom.span(
+        {
+          className: "heap-tree-item-name",
+          title: L10N.getStr("heapview.field.name.tooltip"),
+        },
+        L10N.getStr("heapview.field.name")
       )
     );
   }

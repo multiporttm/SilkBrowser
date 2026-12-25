@@ -2432,11 +2432,8 @@ var addTurnsSelfsignedCerts = () => {
     if (iceServer.hasOwnProperty("cert")) {
       iceServer.urls.forEach(url => {
         if (url.startsWith("turns:")) {
-          certs.push({
-            cert: iceServer.cert,
-            hostname: getTurnHostname(url),
-            port: Number(iceServer.turns_port),
-          });
+          // Assumes no port or params!
+          certs.push({ cert: iceServer.cert, hostname: url.substr(6) });
         }
       });
     }
@@ -2462,11 +2459,7 @@ var setupIceServerConfig = useIceServer => {
 
   var spawnIceServer = () =>
     new Promise((resolve, reject) => {
-      const port = SpecialPowers.getIntPref(
-        "mochitest.websocketProcessBridgePort",
-        8191
-      );
-      iceServerWebsocket = new WebSocket(`ws://localhost:${port}/`);
+      iceServerWebsocket = new WebSocket("ws://localhost:8191/");
       iceServerWebsocket.onopen = event => {
         info("websocket/process bridge open, starting ICE Server...");
         iceServerWebsocket.send("iceserver");

@@ -624,11 +624,13 @@ class ScriptModule extends RootBiDiModule {
    *     The window realm type.
    */
 
+  /* eslint-disable jsdoc/valid-types */
   /**
    * An object that holds information about a window realm.
    *
    * @typedef {BaseRealmInfo & WindowRealmInfoProperties} WindowRealmInfo
    */
+  /* eslint-enable jsdoc/valid-types */
 
   /**
    * An object that holds information about a realm.

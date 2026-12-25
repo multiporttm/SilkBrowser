@@ -11,7 +11,7 @@ use crate::applicable_declarations::ApplicableDeclarationBlock;
 #[cfg(feature = "gecko")]
 use crate::context::UpdateAnimationsTasks;
 use crate::context::{SharedStyleContext, TreeCountingCaches};
-use crate::data::{ElementData, ElementDataMut, ElementDataRef, ElementDataWrapper};
+use crate::data::{ElementData, ElementDataMut, ElementDataRef};
 use crate::device::Device;
 use crate::properties::{AnimationDeclarations, ComputedValues, PropertyDeclarationBlock};
 use crate::selector_map::PrecomputedHashMap;
@@ -606,17 +606,6 @@ pub trait TElement:
     /// Flags this element as having handled already its snapshot.
     unsafe fn set_handled_snapshot(&self);
 
-    /// Returns whether this shadow host may have light tree children that need to process their
-    /// snapshots before its flat tree children get traversed.
-    fn may_have_slotted_snapshots(&self) -> bool {
-        true
-    }
-
-    /// Clears the flag above.
-    ///
-    /// Only safe to call with exclusive access to the element.
-    unsafe fn unset_may_have_slotted_snapshots(&self) {}
-
     /// A unique value for the element to use in the generation of random base values
     /// for element-scoped CSS `random()` functions.
     fn random_seed(&self) -> u64 {
@@ -703,13 +692,6 @@ pub trait TElement:
     ///
     /// Unsafe following the same reasoning as ensure_data.
     unsafe fn clear_data(&self);
-
-    /// Like `clear_data`, but implementations may move the detached data into
-    /// `detached` instead of dropping it, so that the caller decides when it
-    /// gets destroyed.
-    unsafe fn clear_data_into(&self, _detached: &mut Vec<Box<ElementDataWrapper>>) {
-        unsafe { self.clear_data() }
-    }
 
     /// Whether there is an ElementData container.
     fn has_data(&self) -> bool;

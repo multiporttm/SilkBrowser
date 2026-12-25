@@ -10,7 +10,7 @@
 
 #include "include/core/SkRefCnt.h"
 #include "include/gpu/ganesh/GrTypes.h"
-#include "include/private/SkAPI.h"
+#include "include/private/base/SkAPI.h"
 
 #include <cstdint>
 
@@ -22,8 +22,8 @@ class GrImageContext;
 class GrRecordingContext;
 enum SkColorType : int;
 enum class SkTextureCompressionType;
-class GrBackendFormat;
 struct GrContextOptions;
+class GrBackendFormat;
 
 class GrContext_Base : public SkRefCnt {
 public:

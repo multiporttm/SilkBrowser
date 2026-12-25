@@ -36,6 +36,6 @@ testWithBigIntTypedArrayConstructors(function(TA, makeCtorArg) {
   }, "complete descriptor");
 
   assert.sameValue(sample[0], 0n, "side effect check");
-}, null, null, ["immutable"]);
+}, null, ["passthrough"]);
 
 reportCompare(0, 0);

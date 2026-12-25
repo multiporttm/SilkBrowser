@@ -4,16 +4,15 @@
 
 import os
 import sys
-from pathlib import Path
 
 PYTHON = sys.executable
-VENV_PATH = f"{os.getcwd()}/build/venv"
+VENV_PATH = "%s/build/venv" % os.getcwd()
 
 exes = {
     "python": PYTHON,
 }
-ABS_WORK_DIR = str(Path(os.getcwd(), "build"))
-INSTALLER_PATH = str(Path(ABS_WORK_DIR, "installer.tar.xz"))
+ABS_WORK_DIR = os.path.join(os.getcwd(), "build")
+INSTALLER_PATH = os.path.join(ABS_WORK_DIR, "installer.tar.xz")
 
 config = {
     "log_name": "talos",

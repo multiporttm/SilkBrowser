@@ -1,7 +1,7 @@
 "use strict";
 
 var { LabelUtils } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/LabelUtils.sys.mjs"
+  "resource://gre/modules/shared/LabelUtils.sys.mjs"
 );
 
 const TESTCASES = [

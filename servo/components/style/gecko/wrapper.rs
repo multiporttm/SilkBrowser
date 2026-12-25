@@ -38,8 +38,12 @@ use crate::gecko_bindings::bindings::Gecko_IsSignificantChild;
 use crate::gecko_bindings::bindings::Gecko_MatchLang;
 use crate::gecko_bindings::bindings::Gecko_UpdateAnimations;
 use crate::gecko_bindings::structs;
+use crate::gecko_bindings::structs::ELEMENT_HANDLED_SNAPSHOT;
+use crate::gecko_bindings::structs::ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO;
+use crate::gecko_bindings::structs::ELEMENT_HAS_SNAPSHOT;
 use crate::gecko_bindings::structs::EffectCompositor_CascadeLevel as CascadeLevel;
-use crate::gecko_bindings::structs::NodeStyleFlags;
+use crate::gecko_bindings::structs::NODE_DESCENDANTS_NEED_FRAMES;
+use crate::gecko_bindings::structs::NODE_NEEDS_FRAME;
 use crate::gecko_bindings::structs::nsChangeHint;
 use crate::gecko_bindings::structs::{Element as RawGeckoElement, nsINode as RawGeckoNode};
 use crate::gecko_bindings::structs::{nsAtom, nsIContent, nsINode_BooleanFlag};
@@ -52,7 +56,7 @@ use crate::properties::{
 };
 use crate::rule_tree::CascadeLevel as ServoCascadeLevel;
 use crate::rule_tree::CascadeOrigin as ServoCascadeOrigin;
-use crate::rule_tree::{StrongRuleNode, StyleSourceBorrow};
+use crate::rule_tree::StyleSourceBorrow;
 use crate::selector_parser::{AttrValue, Lang};
 use crate::shared_lock::{Locked, SharedRwLock};
 use crate::string_cache::{Atom, Namespace, WeakAtom, WeakNamespace};
@@ -70,7 +74,7 @@ use selectors::matching::{ElementSelectorFlags, MatchingContext};
 use selectors::sink::Push;
 use selectors::{Element, OpaqueElement};
 use servo_arc::{Arc, ArcBorrow};
-use std::cell::{Cell, UnsafeCell};
+use std::cell::Cell;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::{fmt, mem, ptr};
@@ -93,119 +97,6 @@ fn elements_with_id<'a, 'le>(
         }
 
         mem::transmute(elements)
-    }
-}
-
-/// Style data whose destruction has been deferred.
-enum DeferredDrop {
-    ElementData(Box<ElementDataWrapper>),
-    Style(Arc<ComputedValues>),
-}
-
-impl DeferredDrop {
-    fn rule_tree_root(&self) -> Option<StrongRuleNode> {
-        match *self {
-            Self::ElementData(ref data) => {
-                Some(data.borrow().styles.get_primary()?.rules.as_ref()?.root())
-            },
-            Self::Style(ref style) => Some(style.rules.as_ref()?.root()),
-        }
-    }
-}
-
-static mut DEFERRED_DROPS: UnsafeCell<Vec<DeferredDrop>> = UnsafeCell::new(Vec::new());
-
-/// Upper bound on the amount of style data waiting to be dropped. Past it,
-/// style data is dropped right away.
-const MAX_DEFERRED_DROPS: usize = 20000;
-
-/// Whether the current thread is the main thread.
-#[inline]
-pub fn is_main_thread() -> bool {
-    unsafe { bindings::Gecko_IsMainThread() }
-}
-
-#[inline]
-fn schedule_deferred_data_drop() -> bool {
-    unsafe {
-        bindings::Gecko_ScheduleIdle(Some(drop_deferred_style_data), 1000 /* ms */)
-    }
-}
-
-/// Queues as many of `drops` as fit, and drops the rest right away.
-///
-/// # Safety
-///
-/// Must be called on the main thread.
-unsafe fn defer_drops<I>(mut drops: I)
-where
-    I: ExactSizeIterator<Item = DeferredDrop>,
-{
-    debug_assert!(is_main_thread());
-    if drops.len() == 0 {
-        return;
-    }
-
-    // As narrow of a static borrow as it can get.
-    // Ideally we'd use something like [1] but that's not stable yet.
-    //
-    // [1]: https://doc.rust-lang.org/edition-guide/rust-2024/static-mut-references.html#unsafecell-with-sync
-    #[allow(static_mut_refs)]
-    {
-        let deferred = unsafe { DEFERRED_DROPS.get_mut() };
-        if !deferred.is_empty() || schedule_deferred_data_drop() {
-            let room = MAX_DEFERRED_DROPS.saturating_sub(deferred.len());
-            deferred.extend(drops.by_ref().take(room));
-        }
-    }
-
-    // Whatever didn't fit gets dropped here, with `drops`.
-}
-
-/// Queues element data detached from its element for a deferred drop.
-///
-/// # Safety
-///
-/// Must be called on the main thread.
-pub unsafe fn defer_element_data_drop<I>(data: I)
-where
-    I: IntoIterator<Item = Box<ElementDataWrapper>>,
-    I::IntoIter: ExactSizeIterator,
-{
-    unsafe { defer_drops(data.into_iter().map(DeferredDrop::ElementData)) }
-}
-
-/// Releases a reference to `style`, deferring its drop if it's the last one.
-///
-/// # Safety
-///
-/// Must be called on the main thread.
-pub unsafe fn release_computed_style_with_deferred_drop(style: Arc<ComputedValues>) {
-    if style.is_unique() {
-        unsafe { defer_drops(std::iter::once(DeferredDrop::Style(style))) }
-    }
-}
-
-/// Drops the style data queued for a deferred drop. Meant to be called when the
-/// main thread is idle, so that freeing it doesn't happen in the middle of a
-/// restyle.
-pub extern "C" fn drop_deferred_style_data() {
-    debug_assert!(is_main_thread());
-    // Similarly, as narrow of a borrow as it can get.
-    #[allow(static_mut_refs)]
-    let old = unsafe { mem::take(DEFERRED_DROPS.get_mut()) };
-
-    let mut roots_to_gc = crate::FxHashSet::default();
-    for item in old {
-        if let Some(root) = item.rule_tree_root() {
-            roots_to_gc.insert(root);
-        }
-        drop(item);
-    }
-    for root in roots_to_gc {
-        unsafe {
-            root.maybe_gc();
-        }
     }
 }
 
@@ -325,10 +216,6 @@ impl<'lr> TShadowRoot for GeckoShadowRoot<'lr> {
     }
 }
 
-/// Matches `Element::kAllServoDescendantBits`.
-const ALL_DESCENDANT_BITS: NodeStyleFlags =
-    NodeStyleFlags(NodeStyleFlags::HasDirtyDescendants.0 | NodeStyleFlags::DescendantsNeedFrames.0);
-
 /// A simple wrapper over a non-null Gecko node (`nsINode`) pointer.
 ///
 /// Important: We don't currently refcount the DOM, because the wrapper lifetime
@@ -387,6 +274,11 @@ impl<'ln> GeckoNode<'ln> {
         GeckoNode(&content._base)
     }
 
+    #[inline]
+    fn set_flags(&self, flags: u32) {
+        self.flags_atomic().fetch_or(flags, Ordering::Relaxed);
+    }
+
     fn flags_atomic_for(flags: &Cell<u32>) -> &AtomicU32 {
         const_assert!(mem::size_of::<Cell<u32>>() == mem::size_of::<AtomicU32>());
         const_assert!(mem::align_of::<Cell<u32>>() == mem::align_of::<AtomicU32>());
@@ -414,24 +306,19 @@ impl<'ln> GeckoNode<'ln> {
     }
 
     #[inline]
-    fn style_flags_atomic(&self) -> &AtomicU32 {
-        Self::flags_atomic_for(&self.0.mStyleFlags)
+    fn selector_flags_atomic(&self) -> &AtomicU32 {
+        Self::flags_atomic_for(&self.0.mSelectorFlags)
     }
 
     #[inline]
-    fn style_flags(&self) -> u32 {
-        self.style_flags_atomic().load(Ordering::Relaxed)
+    fn selector_flags(&self) -> u32 {
+        self.selector_flags_atomic().load(Ordering::Relaxed)
     }
 
     #[inline]
-    fn set_style_flags(&self, flags: u32) {
-        self.style_flags_atomic().fetch_or(flags, Ordering::Relaxed);
-    }
-
-    #[inline]
-    fn unset_style_flags(&self, flags: u32) {
-        self.style_flags_atomic()
-            .fetch_and(!flags, Ordering::Relaxed);
+    fn set_selector_flags(&self, flags: u32) {
+        self.selector_flags_atomic()
+            .fetch_or(flags, Ordering::Relaxed);
     }
 
     #[inline]
@@ -782,11 +669,11 @@ impl<'le> GeckoElement<'le> {
         unsafe {
             // NOTE: When adding flags here consider whether they need to be dropped in
             // Element::ClearServoData.
-            self.unset_style_flags(
-                NodeStyleFlags::HasSnapshot
-                    | NodeStyleFlags::HandledSnapshot
-                    | ALL_DESCENDANT_BITS
-                    | NodeStyleFlags::NeedsFrame,
+            self.unset_flags(
+                ELEMENT_HAS_SNAPSHOT
+                    | ELEMENT_HANDLED_SNAPSHOT
+                    | structs::Element_kAllServoDescendantBits
+                    | NODE_NEEDS_FRAME,
             );
             if ptr.is_null() {
                 return None;
@@ -859,30 +746,27 @@ impl<'le> GeckoElement<'le> {
     }
 
     #[inline]
-    fn has_style_flags(&self, flags: NodeStyleFlags) -> bool {
-        self.as_node().style_flags() & flags.0 != 0
+    fn set_flags(&self, flags: u32) {
+        self.as_node().set_flags(flags);
     }
 
     #[inline]
-    fn set_style_flags(&self, flags: NodeStyleFlags) {
-        self.as_node().set_style_flags(flags.0);
-    }
-
-    #[inline]
-    unsafe fn unset_style_flags(&self, flags: NodeStyleFlags) {
-        self.as_node().unset_style_flags(flags.0);
+    unsafe fn unset_flags(&self, flags: u32) {
+        self.as_node()
+            .flags_atomic()
+            .fetch_and(!flags, Ordering::Relaxed);
     }
 
     /// Returns true if this element has descendants for lazy frame construction.
     #[inline]
     pub fn descendants_need_frames(&self) -> bool {
-        self.has_style_flags(NodeStyleFlags::DescendantsNeedFrames)
+        self.flags() & NODE_DESCENDANTS_NEED_FRAMES != 0
     }
 
     /// Returns true if this element needs lazy frame construction.
     #[inline]
     pub fn needs_frame(&self) -> bool {
-        self.has_style_flags(NodeStyleFlags::NeedsFrame)
+        self.flags() & NODE_NEEDS_FRAME != 0
     }
 
     /// Returns a reference to the DOM slots for this Element, if they exist.
@@ -1059,57 +943,67 @@ impl<'le> GeckoElement<'le> {
 
     /// Get slow selector flags required for nth-of invalidation.
     pub fn slow_selector_flags(&self) -> ElementSelectorFlags {
-        slow_selector_flags_from_node_selector_flags(self.as_node().style_flags())
+        slow_selector_flags_from_node_selector_flags(self.as_node().selector_flags())
     }
 }
 
-macro_rules! assert_selector_flags_match {
-    ($($rust:ident => $gecko:ident,)*) => {
-        $(
-            const_assert_eq!(
-                ElementSelectorFlags::$rust.bits(),
-                NodeStyleFlags::$gecko.0 as usize
-            );
-        )*
-        const_assert_eq!(
-            ElementSelectorFlags::all().bits(),
-            0 $(| NodeStyleFlags::$gecko.0 as usize)*
-        );
-    };
-}
-
-assert_selector_flags_match! {
-    HAS_SLOW_SELECTOR => HasSlowSelector,
-    HAS_SLOW_SELECTOR_LATER_SIBLINGS => HasSlowSelectorLaterSiblings,
-    HAS_SLOW_SELECTOR_NTH => HasSlowSelectorNth,
-    HAS_SLOW_SELECTOR_NTH_OF => HasSlowSelectorNthOf,
-    HAS_EDGE_CHILD_SELECTOR => HasEdgeChildSelector,
-    HAS_EMPTY_SELECTOR => HasEmptySelector,
-    ANCHORS_RELATIVE_SELECTOR => RelativeSelectorAnchor,
-    ANCHORS_RELATIVE_SELECTOR_NON_SUBJECT => RelativeSelectorAnchorNonSubject,
-    RELATIVE_SELECTOR_SEARCH_DIRECTION_SIBLING => RelativeSelectorSearchDirectionSibling,
-    RELATIVE_SELECTOR_SEARCH_DIRECTION_ANCESTOR => RelativeSelectorSearchDirectionAncestor,
-    MAY_HAVE_TREE_COUNTING_FUNCTION => MayHaveTreeCountingFunction,
-    CONTAINER_QUERY_WITH_UNPARSED_ATTR => ContainerQueryWithUnparsedAttr,
-}
-
-const_assert!(ElementSelectorFlags::all().bits() < NodeStyleFlags::HasSnapshot.0 as usize);
-
-#[inline]
-fn node_flags_to_selector_flags(flags: u32) -> ElementSelectorFlags {
-    ElementSelectorFlags::from_bits_truncate(flags as usize)
-}
-
-#[inline]
-fn selector_flags_to_node_flags(flags: ElementSelectorFlags) -> u32 {
-    flags.bits() as u32
-}
-
-/// Convert slow selector flags from the raw `NodeStyleFlags`.
+/// Convert slow selector flags from the raw `NodeSelectorFlags`.
 pub fn slow_selector_flags_from_node_selector_flags(flags: u32) -> ElementSelectorFlags {
-    node_flags_to_selector_flags(flags)
-        & (ElementSelectorFlags::HAS_SLOW_SELECTOR
-            | ElementSelectorFlags::HAS_SLOW_SELECTOR_LATER_SIBLINGS)
+    use crate::gecko_bindings::structs::NodeSelectorFlags;
+    let mut result = ElementSelectorFlags::empty();
+    if flags & NodeSelectorFlags::HasSlowSelector.0 != 0 {
+        result.insert(ElementSelectorFlags::HAS_SLOW_SELECTOR);
+    }
+    if flags & NodeSelectorFlags::HasSlowSelectorLaterSiblings.0 != 0 {
+        result.insert(ElementSelectorFlags::HAS_SLOW_SELECTOR_LATER_SIBLINGS);
+    }
+    result
+}
+
+/// Converts flags from the layout used by rust-selectors to the layout used
+/// by Gecko. We could align these and then do this without conditionals, but
+/// it's probably not worth the trouble.
+fn selector_flags_to_node_flags(flags: ElementSelectorFlags) -> u32 {
+    use crate::gecko_bindings::structs::NodeSelectorFlags;
+    let mut gecko_flags = 0u32;
+    if flags.contains(ElementSelectorFlags::HAS_SLOW_SELECTOR) {
+        gecko_flags |= NodeSelectorFlags::HasSlowSelector.0;
+    }
+    if flags.contains(ElementSelectorFlags::HAS_SLOW_SELECTOR_LATER_SIBLINGS) {
+        gecko_flags |= NodeSelectorFlags::HasSlowSelectorLaterSiblings.0;
+    }
+    if flags.contains(ElementSelectorFlags::HAS_SLOW_SELECTOR_NTH) {
+        gecko_flags |= NodeSelectorFlags::HasSlowSelectorNth.0;
+    }
+    if flags.contains(ElementSelectorFlags::HAS_SLOW_SELECTOR_NTH_OF) {
+        gecko_flags |= NodeSelectorFlags::HasSlowSelectorNthOf.0;
+    }
+    if flags.contains(ElementSelectorFlags::HAS_EDGE_CHILD_SELECTOR) {
+        gecko_flags |= NodeSelectorFlags::HasEdgeChildSelector.0;
+    }
+    if flags.contains(ElementSelectorFlags::HAS_EMPTY_SELECTOR) {
+        gecko_flags |= NodeSelectorFlags::HasEmptySelector.0;
+    }
+    if flags.contains(ElementSelectorFlags::ANCHORS_RELATIVE_SELECTOR) {
+        gecko_flags |= NodeSelectorFlags::RelativeSelectorAnchor.0;
+    }
+    if flags.contains(ElementSelectorFlags::ANCHORS_RELATIVE_SELECTOR_NON_SUBJECT) {
+        gecko_flags |= NodeSelectorFlags::RelativeSelectorAnchorNonSubject.0;
+    }
+    if flags.contains(ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_ANCESTOR) {
+        gecko_flags |= NodeSelectorFlags::RelativeSelectorSearchDirectionAncestor.0;
+    }
+    if flags.contains(ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_SIBLING) {
+        gecko_flags |= NodeSelectorFlags::RelativeSelectorSearchDirectionSibling.0;
+    }
+    if flags.contains(ElementSelectorFlags::MAY_HAVE_TREE_COUNTING_FUNCTION) {
+        gecko_flags |= NodeSelectorFlags::MayHaveTreeCountingFunction.0;
+    }
+    if flags.contains(ElementSelectorFlags::CONTAINER_QUERY_WITH_UNPARSED_ATTR) {
+        gecko_flags |= NodeSelectorFlags::ContainerQueryWithUnparsedAttr.0;
+    }
+
+    gecko_flags
 }
 
 fn get_animation_rule(
@@ -1301,9 +1195,7 @@ impl<'le> TElement for GeckoElement<'le> {
         if !self.as_node().is_in_shadow_tree() {
             return None;
         }
-        let sr = (self.as_node().0.mSubtreeRootAndObserverBits
-            & !(structs::NODE_OBSERVER_BITS_MASK as usize))
-            as *const structs::ShadowRoot;
+        let sr = self.as_node().0.mSubtreeRoot as *const structs::ShadowRoot;
         Some(GeckoShadowRoot(unsafe { &*sr }))
     }
 
@@ -1454,45 +1346,38 @@ impl<'le> TElement for GeckoElement<'le> {
 
     #[inline]
     fn has_snapshot(&self) -> bool {
-        self.has_style_flags(NodeStyleFlags::HasSnapshot)
+        self.flags() & ELEMENT_HAS_SNAPSHOT != 0
     }
 
     #[inline]
     fn handled_snapshot(&self) -> bool {
-        self.has_style_flags(NodeStyleFlags::HandledSnapshot)
+        self.flags() & ELEMENT_HANDLED_SNAPSHOT != 0
     }
 
     unsafe fn set_handled_snapshot(&self) {
         debug_assert!(self.has_data());
-        self.set_style_flags(NodeStyleFlags::HandledSnapshot)
-    }
-
-    #[inline]
-    fn may_have_slotted_snapshots(&self) -> bool {
-        self.has_style_flags(NodeStyleFlags::MayHaveSlottedSnapshots)
-    }
-
-    unsafe fn unset_may_have_slotted_snapshots(&self) {
-        unsafe { self.unset_style_flags(NodeStyleFlags::MayHaveSlottedSnapshots) }
+        self.set_flags(ELEMENT_HANDLED_SNAPSHOT)
     }
 
     #[inline]
     fn has_dirty_descendants(&self) -> bool {
-        self.has_style_flags(NodeStyleFlags::HasDirtyDescendants)
+        self.flags() & ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO != 0
     }
 
     unsafe fn set_dirty_descendants(&self) {
         debug_assert!(self.has_data());
         debug!("Setting dirty descendants: {:?}", self);
-        self.set_style_flags(NodeStyleFlags::HasDirtyDescendants)
+        self.set_flags(ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO)
     }
 
     unsafe fn unset_dirty_descendants(&self) {
-        unsafe { self.unset_style_flags(NodeStyleFlags::HasDirtyDescendants) }
+        unsafe { self.unset_flags(ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO) }
     }
 
     unsafe fn clear_descendant_bits(&self) {
-        unsafe { self.unset_style_flags(ALL_DESCENDANT_BITS) }
+        unsafe {
+            self.unset_flags(ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO | NODE_DESCENDANTS_NEED_FRAMES)
+        }
     }
 
     fn is_visited_link(&self) -> bool {
@@ -1548,15 +1433,6 @@ impl<'le> TElement for GeckoElement<'le> {
 
     unsafe fn clear_data(&self) {
         drop(unsafe { self.take_data() });
-    }
-
-    unsafe fn clear_data_into(&self, detached: &mut Vec<Box<ElementDataWrapper>>) {
-        // What wouldn't fit in the queue is dropped by the thread that detached
-        // it, rather than serially on the main thread after the traversal.
-        if detached.len() >= MAX_DEFERRED_DROPS {
-            return unsafe { self.clear_data() };
-        }
-        detached.extend(unsafe { self.take_data() });
     }
 
     #[inline]
@@ -1796,13 +1672,21 @@ impl<'le> TElement for GeckoElement<'le> {
 
     fn has_selector_flags(&self, flags: ElementSelectorFlags) -> bool {
         let node_flags = selector_flags_to_node_flags(flags);
-        self.as_node().style_flags() & node_flags == node_flags
+        self.as_node().selector_flags() & node_flags == node_flags
     }
 
     fn relative_selector_search_direction(&self) -> ElementSelectorFlags {
-        let flags = node_flags_to_selector_flags(self.as_node().style_flags());
-        flags
-            .intersection(ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_ANCESTOR_SIBLING)
+        use crate::gecko_bindings::structs::NodeSelectorFlags;
+        let flags = self.as_node().selector_flags();
+        if (flags & NodeSelectorFlags::RelativeSelectorSearchDirectionAncestorSibling.0) != 0 {
+            ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_ANCESTOR_SIBLING
+        } else if (flags & NodeSelectorFlags::RelativeSelectorSearchDirectionAncestor.0) != 0 {
+            ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_ANCESTOR
+        } else if (flags & NodeSelectorFlags::RelativeSelectorSearchDirectionSibling.0) != 0 {
+            ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_SIBLING
+        } else {
+            ElementSelectorFlags::empty()
+        }
     }
 
     fn get_attr(&self, attr: &LocalName, namespace: &Namespace) -> Option<String> {
@@ -1837,17 +1721,6 @@ impl<'le> Hash for GeckoElement<'le> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         (self.0 as *const RawGeckoElement).hash(state);
     }
-}
-
-fn first_element_child<'a>(node: GeckoNode<'a>) -> Option<GeckoElement<'a>> {
-    let mut child = node.first_child();
-    while let Some(child_node) = child {
-        if let Some(el) = child_node.as_element() {
-            return Some(el);
-        }
-        child = child_node.next_sibling();
-    }
-    None
 }
 
 impl<'le> ::selectors::Element for GeckoElement<'le> {
@@ -1932,12 +1805,14 @@ impl<'le> ::selectors::Element for GeckoElement<'le> {
 
     #[inline]
     fn first_element_child(&self) -> Option<Self> {
-        first_element_child(self.as_node())
-    }
-
-    #[inline]
-    fn first_element_child_in_shadow_tree(&self) -> Option<Self> {
-        first_element_child(self.shadow_root()?.as_node())
+        let mut child = self.as_node().first_child();
+        while let Some(child_node) = child {
+            if let Some(el) = child_node.as_element() {
+                return Some(el);
+            }
+            child = child_node.next_sibling();
+        }
+        None
     }
 
     fn apply_selector_flags(&self, flags: ElementSelectorFlags) {
@@ -1945,7 +1820,7 @@ impl<'le> ::selectors::Element for GeckoElement<'le> {
         let self_flags = flags.for_self();
         if !self_flags.is_empty() {
             self.as_node()
-                .set_style_flags(selector_flags_to_node_flags(self_flags))
+                .set_selector_flags(selector_flags_to_node_flags(self_flags))
         }
 
         // Handle flags that apply to the parent.
@@ -1954,7 +1829,7 @@ impl<'le> ::selectors::Element for GeckoElement<'le> {
             && let Some(p) = self.as_node().parent_node()
             && (p.is_element() || p.is_shadow_root())
         {
-            p.set_style_flags(selector_flags_to_node_flags(parent_flags));
+            p.set_selector_flags(selector_flags_to_node_flags(parent_flags));
         }
     }
 

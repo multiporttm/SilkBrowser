@@ -880,7 +880,7 @@ fn(async (t) => {
       sampleCount,
       actual,
       expected,
-      maxDiffULPsForFloatFormat: 32
+      maxDiffULPsForFloatFormat: 4
     })
   );
 });
@@ -965,7 +965,7 @@ fn(async (t) => {
       sampleCount,
       actual,
       expected,
-      maxDiffULPsForFloatFormat: 32
+      maxDiffULPsForFloatFormat: 4
     })
   );
 });

@@ -7,12 +7,12 @@ from marionette_harness import MarionetteTestCase, SkipTest
 
 class TestTearDownContext(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        MarionetteTestCase.setUp(self)
         self.marionette.set_context(self.marionette.CONTEXT_CHROME)
 
     def tearDown(self):
         self.assertEqual(self.get_context(), self.marionette.CONTEXT_CHROME)
-        super().tearDown()
+        MarionetteTestCase.tearDown(self)
 
     def get_context(self):
         return self.marionette._send_message("Marionette:GetContext", key="value")

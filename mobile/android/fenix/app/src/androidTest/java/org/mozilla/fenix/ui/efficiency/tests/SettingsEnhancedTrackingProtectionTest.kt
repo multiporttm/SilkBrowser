@@ -174,7 +174,7 @@ class SettingsEnhancedTrackingProtectionTest : BaseTest() {
     fun enablingETPOnAWebsiteRemovesItFromTheExceptionListTest() {
         val trackingPage = mockWebServer.enhancedTrackingProtectionAsset
         val trackingUrl = trackingPage.url.toString()
-        val trackingSiteUrl = "${trackingPage.origin}/"
+        val trackingHost = trackingPage.url.host.toString()
         val secondPage = "https://mozilla-mobile.github.io/testapp"
 
         on.browserPage.navigateToPage(trackingUrl)
@@ -184,7 +184,7 @@ class SettingsEnhancedTrackingProtectionTest : BaseTest() {
             .verifyEnhancedTrackingProtectionToggleState(isOn = false)
         on.settingsEnhancedTrackingProtectionExceptions
             .navigateToPage()
-            .verifySiteExceptionExists(trackingSiteUrl, shouldExist = true)
+            .verifySiteExceptionExists(trackingHost, shouldExist = true)
 
         on.home.navigateToPage()
         on.browserPage.navigateToPage(trackingUrl)
@@ -194,7 +194,7 @@ class SettingsEnhancedTrackingProtectionTest : BaseTest() {
             .verifyEnhancedTrackingProtectionToggleState(isOn = true)
         on.settingsEnhancedTrackingProtectionExceptions
             .navigateToPage()
-            .verifySiteExceptionExists(trackingSiteUrl, shouldExist = false)
+            .verifySiteExceptionExists(trackingHost, shouldExist = false)
 
         on.home.navigateToPage()
         on.browserPage.navigateToPage(secondPage).verifyPageContent("Lets test!")

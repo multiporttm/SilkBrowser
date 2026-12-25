@@ -38,6 +38,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import mozilla.components.feature.listentopage.ChunkState
+import mozilla.components.feature.listentopage.PlaybackPhase
+import mozilla.components.feature.listentopage.PlaybackSpeed
 import mozilla.components.feature.listentopage.PlaybackState
 import mozilla.components.feature.listentopage.R
 import mozilla.components.support.ktx.android.content.appName
@@ -432,8 +434,8 @@ internal constructor(
                             command: SessionCommand,
                             args: Bundle,
                         ): ListenableFuture<SessionResult> {
-                            when (command.customAction) {
-                                COMMAND_SEEK_ARTICLE -> _seekRequests.tryEmit(args.getLong(KEY_POSITION_MS))
+                            if (command.customAction == COMMAND_SEEK_ARTICLE) {
+                                _seekRequests.tryEmit(args.getLong(KEY_POSITION_MS))
                             }
                             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                         }

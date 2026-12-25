@@ -222,27 +222,21 @@ void MacroAssemblerLOONG64::ma_li(Register dest, CodeLabel* label) {
 
 void MacroAssemblerLOONG64::ma_li(Register dest, ImmWord imm) {
   const int64_t value = imm.value;
-  const uint64_t uvalue = static_cast<uint64_t>(value);
 
-  if (value == 0) {
-    ma_move(dest, zero);
-    return;
-  }
   if (is_intN(value, 12)) {
     as_addi_w(dest, zero, value);
     return;
   }
+
   if (is_uintN(value, 12)) {
     as_ori(dest, zero, value);
     return;
   }
 
-  const uint32_t bits_11_0 = uvalue & 0xfff;
-  const uint32_t bits_31_12 = (uvalue >> 12) & 0xfffff;
-  const uint32_t bits_31_0 = uvalue & 0xffffffff;
-  const uint32_t bits_51_32 = (uvalue >> 32) & 0xfffff;
-  const uint32_t bits_63_52 = (uvalue >> 52) & 0xfff;
-  const uint32_t bits_63_32 = (uvalue >> 32) & 0xffffffff;
+  const uint32_t bits_11_0 = value & 0xfff;
+  const uint32_t bits_31_12 = (value >> 12) & 0xfffff;
+  const uint32_t bits_51_32 = (value >> 32) & 0xfffff;
+  const uint32_t bits_63_52 = (value >> 52) & 0xfff;
 
   // The mnemonics of these imm-generating instructions may be a bit misleading.
   // From
@@ -257,37 +251,31 @@ void MacroAssemblerLOONG64::ma_li(Register dest, ImmWord imm) {
   //
   // These matter when building large numbers.
 
-  if (bits_31_12 == 0 && bits_51_32 == 0) {
-    as_lu52i_d(dest, zero, bits_63_52);
-    if (bits_11_0 != 0) {
-      as_ori(dest, dest, bits_11_0);
-    }
-    return;
-  }
-
-  if (bits_31_0 == 0) {
-    const int tzc = std::countr_zero(bits_63_32);
-    // If |tzc >= 20|, then |bits_51_32 == 0|, and we should have returned
-    // already!
-    MOZ_ASSERT(tzc < 20);
-    if (is_intN(static_cast<int32_t>(bits_63_32) >> tzc, 20)) {
-      as_lu12i_w(dest, static_cast<int32_t>(bits_63_32) >> tzc);
-      as_slli_d(dest, dest, tzc + 20);
-      return;
-    }
-  }
-
-  const uint32_t signFill_51_32 =
-      (bits_31_12 & (UINT32_C(1) << 19)) ? 0xfffff : 0;
-  const uint32_t signFill_63_52 =
-      (bits_51_32 & (UINT32_C(1) << 19)) ? 0xfff : 0;
-
-  ma_li(dest, Imm32(static_cast<int32_t>(bits_31_0)));
-  if (bits_51_32 != signFill_51_32) {
+  if (is_intN(value, 32)) {
+    as_lu12i_w(dest, bits_31_12);
+  } else if (is_uintN(value, 32)) {
+    as_lu12i_w(dest, bits_31_12);
+    as_bstrins_d(dest, zero, 63, 32);
+  } else if (is_intN(value, 52)) {
+    as_lu12i_w(dest, bits_31_12);
     as_lu32i_d(dest, bits_51_32);
-  }
-  if (bits_63_52 != signFill_63_52) {
+  } else if (is_uintN(value, 52)) {
+    as_lu12i_w(dest, bits_31_12);
+    as_lu32i_d(dest, bits_51_32);
+    as_bstrins_d(dest, zero, 63, 52);
+  } else if (bits_31_12 == 0 && bits_51_32 == 0) {
+    as_lu52i_d(dest, zero, bits_63_52);
+  } else if (bits_31_12 != 0 && (((bits_31_12 >> 19) & 1) == 0) &&
+             bits_51_32 == 0) {
+    as_lu12i_w(dest, bits_31_12);
     as_lu52i_d(dest, dest, bits_63_52);
+  } else {
+    as_lu12i_w(dest, bits_31_12);
+    as_lu32i_d(dest, bits_51_32);
+    as_lu52i_d(dest, dest, bits_63_52);
+  }
+  if (bits_11_0 != 0) {
+    as_ori(dest, dest, bits_11_0);
   }
 }
 
@@ -1558,9 +1546,7 @@ void MacroAssemblerLOONG64::ma_li(Register dest, ImmGCPtr ptr) {
 }
 
 void MacroAssemblerLOONG64::ma_li(Register dest, Imm32 imm) {
-  if (imm.value == 0) {
-    ma_move(dest, zero);
-  } else if (is_intN(imm.value, 12)) {
+  if (is_intN(imm.value, 12)) {
     as_addi_w(dest, zero, imm.value);
   } else if (is_uintN(imm.value, 12)) {
     as_ori(dest, zero, imm.value & 0xfff);
@@ -6415,14 +6401,14 @@ static void AssertValidPayload(MacroAssemblerLOONG64Compat& masm,
     Label signExtended;
     masm.as_slli_w(scratch, payload, 0);
     masm.ma_b(payload, scratch, &signExtended, Assembler::Equal, ShortJump);
-    masm.crash();
+    masm.breakpoint();
     masm.bind(&signExtended);
   } else {
     // All bits above the payload must be zeroed.
     Label zeroed;
     masm.as_srli_d(scratch, payload, PayloadSize(type));
     masm.ma_b(scratch, scratch, &zeroed, Assembler::Zero, ShortJump);
-    masm.crash();
+    masm.breakpoint();
     masm.bind(&zeroed);
   }
 #endif
@@ -6487,20 +6473,20 @@ void MacroAssemblerLOONG64Compat::boxValue(Register type, Register src,
                     &isInt32OrMagic);
   // GCThing types aren't currently supported, because as_bstrins_d truncates
   // payloads above UINT32_MAX.
-  crash();
+  breakpoint();
   {
     bind(&isNullOrUndefined);
 
     // Ensure no payload for null and undefined.
     ma_b(src, src, &done, Assembler::Zero, ShortJump);
-    crash();
+    breakpoint();
   }
   {
     bind(&isBoolean);
 
     // Ensure boolean values are either 0 or 1.
     ma_b(src, Imm32(1), &done, Assembler::BelowOrEqual, ShortJump);
-    crash();
+    breakpoint();
   }
   {
     bind(&isInt32OrMagic);
@@ -6510,16 +6496,12 @@ void MacroAssemblerLOONG64Compat::boxValue(Register type, Register src,
     Register scratch = temps.Acquire();
     as_slli_w(scratch, src, 0);
     ma_b(src, scratch, &done, Assembler::Equal, ShortJump);
-    crash();
+    breakpoint();
   }
   bind(&done);
 #endif
 
-  // OR-ing into the lowest nybble should be equivalent to ADD-ing, given the
-  // following assert. See also |JSValueTag| in Value.h.
-  static_assert(JSVAL_TAG_MAX_DOUBLE == 0x1FFF0,
-                "Type must fit the lowest nybble of JSVAL_TAG_MAX_DOUBLE");
-  ma_add_d(dest, type, ImmTagSignExt(JSVAL_TAG_MAX_DOUBLE));
+  ma_or(dest, type, Imm32(JSVAL_TAG_MAX_DOUBLE));
   as_slli_d(dest, dest, JSVAL_TAG_SHIFT);
   as_bstrins_d(dest, src, 31, 0);
 }
@@ -6716,7 +6698,7 @@ void MacroAssemblerLOONG64Compat::popValue(ValueOperand val) {
   pop(val.valueReg());
 }
 
-void MacroAssemblerLOONG64Compat::resumableBreakpoint(uint32_t value) {
+void MacroAssemblerLOONG64Compat::breakpoint(uint32_t value) {
   as_break(value);
 }
 

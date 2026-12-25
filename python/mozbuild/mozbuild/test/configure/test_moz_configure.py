@@ -2,12 +2,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-from datetime import datetime, timezone
 from functools import cached_property
-from pathlib import Path
-from unittest import mock
 
-from buildconfig import topsrcdir
 from mozunit import main
 
 from common import BaseConfigureTest, ConfigureTestSandbox
@@ -194,54 +190,6 @@ class TestMozConfigure(BaseConfigureTest):
         self.assertEqual(check_nsis_version("v3.0-2"), "3.0")
         self.assertEqual(check_nsis_version("v3.0.1"), "3.0")
         self.assertEqual(check_nsis_version("v3.1"), "3.1")
-
-    def test_want_wine(self):
-        def want_wine(args):
-            sandbox = self.get_sandbox(
-                {}, {}, ["--target=x86_64-pc-windows-msvc", *args]
-            )
-            return sandbox._value_for(sandbox["want_wine"])
-
-        self.assertTrue(want_wine([]))
-        self.assertFalse(want_wine(["--enable-project=js"]))
-
-    def test_wine_missing(self):
-        sandbox = self.get_sandbox(
-            {},
-            {},
-            ["--target=x86_64-pc-windows-msvc", "--disable-bootstrap"],
-            {"PATH": ""},
-        )
-        self.assertIsNone(sandbox._value_for(sandbox["wine"]))
-
-    def test_milestone_commit_time(self):
-        repo = mock.Mock()
-        repo.get_last_modified_time_for_file.return_value = datetime(
-            2026, 1, 1, tzinfo=timezone.utc
-        )
-        get_repository_object = mock.Mock(return_value=repo)
-
-        class Sandbox(ConfigureTestSandbox):
-            _wrapped_mozversioncontrol = ReadOnlyNamespace(
-                get_repository_object=get_repository_object
-            )
-
-        def milestone_commit_time(vcs_checkout_type):
-            sandbox = self.get_sandbox(
-                {}, {}, ["--target=x86_64-pc-windows-msvc"], cls=Sandbox
-            )
-            dep = sandbox._depends[sandbox["exposed_vcs_checkout_type"]]
-            sandbox._dependency_overrides[dep] = vcs_checkout_type
-            return sandbox._value_for(sandbox["milestone_commit_time"])
-
-        self.assertIsNone(milestone_commit_time(None))
-        get_repository_object.assert_not_called()
-
-        self.assertEqual(milestone_commit_time("git"), "1767225600")
-        get_repository_object.assert_called_once_with(topsrcdir)
-        repo.get_last_modified_time_for_file.assert_called_once_with(
-            Path(topsrcdir) / "config" / "milestone.txt"
-        )
 
 
 class TestConfVars(BaseConfigureTest):

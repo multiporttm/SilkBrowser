@@ -395,7 +395,6 @@ void HTMLTextAreaElement::GetEventTargetParent(EventChainPreVisitor& aVisitor) {
   // Don't dispatch a second select event if we are already handling
   // one.
   if (aVisitor.mEvent->mMessage == eFormSelect) {
-    aVisitor.mWantsPostHandleEvent = true;
     if (mHandlingSelect) {
       return;
     }
@@ -447,8 +446,6 @@ void HTMLTextAreaElement::FireChangeEventIfNeeded() {
 nsresult HTMLTextAreaElement::PostHandleEvent(EventChainPostVisitor& aVisitor) {
   if (aVisitor.mEvent->mMessage == eFormSelect) {
     mHandlingSelect = false;
-  } else {
-    MOZ_ASSERT_UNREACHABLE("Didn't want post handle");
   }
   return NS_OK;
 }
@@ -964,23 +961,39 @@ nsresult HTMLTextAreaElement::GetValidationMessage(
   switch (aType) {
     case VALIDITY_STATE_TOO_LONG: {
       nsAutoString message;
-      rv =
-          GetTextLengthValidationMessage(OwnerDoc(), TextLengthLimit::Max,
-                                         MaxLength(), GetTextLength(), message);
+      int32_t maxLength = MaxLength();
+      int32_t textLength = GetTextLength();
+      nsAutoString strMaxLength;
+      nsAutoString strTextLength;
+
+      strMaxLength.AppendInt(maxLength);
+      strTextLength.AppendInt(textLength);
+
+      rv = nsContentUtils::FormatMaybeLocalizedString(
+          message, PropertiesFile::DOM_PROPERTIES, "FormValidationTextTooLong",
+          OwnerDoc(), strMaxLength, strTextLength);
       aValidationMessage = std::move(message);
     } break;
     case VALIDITY_STATE_TOO_SHORT: {
       nsAutoString message;
-      rv =
-          GetTextLengthValidationMessage(OwnerDoc(), TextLengthLimit::Min,
-                                         MinLength(), GetTextLength(), message);
+      int32_t minLength = MinLength();
+      int32_t textLength = GetTextLength();
+      nsAutoString strMinLength;
+      nsAutoString strTextLength;
+
+      strMinLength.AppendInt(minLength);
+      strTextLength.AppendInt(textLength);
+
+      rv = nsContentUtils::FormatMaybeLocalizedString(
+          message, PropertiesFile::DOM_PROPERTIES, "FormValidationTextTooShort",
+          OwnerDoc(), strMinLength, strTextLength);
       aValidationMessage = std::move(message);
     } break;
     case VALIDITY_STATE_VALUE_MISSING: {
       nsAutoString message;
-      rv = nsContentUtils::FormatMaybeLocalizedFluentString(
-          FluentResourceFile::DOM_FORM_VALIDATION,
-          "dom-form-validation-value-missing"_ns, {}, OwnerDoc(), message);
+      rv = nsContentUtils::GetMaybeLocalizedString(
+          PropertiesFile::DOM_PROPERTIES, "FormValidationValueMissing",
+          OwnerDoc(), message);
       aValidationMessage = std::move(message);
     } break;
     default:

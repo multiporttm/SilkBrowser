@@ -94,7 +94,7 @@ class NativeLayerRootWayland final : public NativeLayerRoot {
   }
 
   already_AddRefed<widget::DRMFormat> GetDRMFormat() {
-    return do_AddRef(mDRMFormat.load());
+    return do_AddRef(static_cast<widget::DRMFormat*>(mDRMFormat));
   }
   void SetDRMFormat(widget::DRMFormat* aFormat);
 
@@ -238,8 +238,6 @@ class NativeLayerWayland : public NativeLayer {
   bool IsMapped();
   bool IsVisible();
   bool Map(widget::WaylandSurfaceLock& aParentWaylandSurfaceLock);
-  // Restore a layer added back before its deferred unmap.
-  void MapRestored();
   void Unmap();
 
   void UpdateOnMainThread();

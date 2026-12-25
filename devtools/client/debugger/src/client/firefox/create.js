@@ -36,7 +36,7 @@ export function setupCreate(dependencies) {
   store = dependencies.store;
 }
 
-export async function createFrame(targetFront, frame, index = 0) {
+export async function createFrame(thread, frame, index = 0) {
   // Because of throttling, the source related to the top frame may be available a bit late.
   const sourceActor = await waitForSourceActorToBeRegisteredInStore(
     frame.where.actor
@@ -51,8 +51,7 @@ export async function createFrame(targetFront, frame, index = 0) {
 
   return {
     id: frame.actorID,
-    targetFront,
-    thread: targetFront.threadFront.actorID,
+    thread,
     displayName: frame.displayName,
     location,
     generatedLocation: location,
@@ -186,19 +185,10 @@ export function makeScriptSourceId(sourceResource) {
   // while you might have many Source Actor objects in source-actors.js reducer.
   //
   // There is two distinct usecases here:
-  // * HTML pages, which will have one target source object which represents the whole HTML page
+  // * HTML pages, which will have one source object which represents the whole HTML page
   //   and it will relate to many source actors. One for each inline <script> tag.
   //   Each script tag's source actor will actually return the whole content of the html page
-  //   and not only this one script tag content. The source id for the inline scripts will be the same as
-  //   that of its parent HTML page. Note: These only relate to frame targets, inline scripts for non frame targets
-  //   will still create unique source objects.
-  if (
-    sourceResource.isInlineSource &&
-    hasTargetSource(sourceResource.targetFront)
-  ) {
-    return makeTargetSourceId(sourceResource.targetFront);
-  }
-
+  //   and not only this one script tag content.
   // * Scripts with the same URL injected many times.
   //   For example, two <script src=""> with the same location
   //   Or by using eval("...// # SourceURL=")
@@ -227,27 +217,6 @@ export function makeStyleSheetSourceId(sourceResource) {
 }
 
 /**
- * Tells if a target has a dedicated HTML source, created via createTargetSource,
- * to which all its inline sources relate.
- *
- * @param {object} targetFront
- * @returns {boolean}
- */
-export function hasTargetSource(targetFront) {
-  return (
-    targetFront.targetType === "frame" &&
-    // @backward-compat { version 163 } Older servers fetch the html content through
-    // the inline scripts source actors, and do not handle html which do not have inline scripts.
-    // Remove this check once the client is on version 163 or higher.
-    !!targetFront.getTrait("supportsGetSourceContentForHTMLResource")
-  );
-}
-
-export function makeTargetSourceId(targetFront) {
-  return `source-html-${targetFront.targetForm.actor}`;
-}
-
-/**
  * Create the source object for a generated source that is stored in the sources.js reducer.
  * These generated sources relate to JS code which run in the
  * debugged runtime (as oppose to original sources
@@ -268,18 +237,7 @@ export function createGeneratedSource(sourceResource) {
     }),
     // Script specific properties
     isWasm: !!features.wasm && sourceResource.introductionType === "wasm",
-    // Inline sources are typicaly related to one HTML source per document.
-    // HTML sources created for each target. Unfortunately some documents
-    // don't have a dedicated target.
-    // In the context of the browser toolbox, this is the case for privileged documents
-    // in the parent process (like history, browser console,... windows, or parent process sidebar documents)
-    // All these documents are bound to the ParentProcessTargetActor.
-    // Also, still in the context of the browser toolbox, the debugger ignores all window global targets
-    // and instead only consider the process targets actors (ParentProcessTargetActor and ContentProcessTargetActor).
-    // WindowGlobal targets are created, and used by the inspector and console, but ignored by the debugger.
-    isNonFrameTargetInlineSource:
-      !!sourceResource.isInlineSource &&
-      !hasTargetSource(sourceResource.targetFront),
+    isHTML: !!sourceResource.isInlineSource,
     type: ResourceCommand.TYPES.SOURCE,
   };
 }
@@ -299,8 +257,6 @@ export function createStyleSheet(stylesheetResource) {
     }),
     // Stylesheet specific properties
     isStyleSheet: true,
-    // All stylesheets are editable, except for system stylesheets (e.g. user agent stylesheets)
-    isSystem: !!stylesheetResource.system,
     type: ResourceCommand.TYPES.STYLESHEET,
   };
 }
@@ -321,7 +277,6 @@ function createSourceObject({
   isOriginal = false,
   isHTML = false,
   isStyleSheet = false,
-  isSystem = false,
   generatedSource = null,
   type,
 }) {
@@ -385,9 +340,6 @@ function createSourceObject({
 
     // True for only style sheet sources,
     isStyleSheet,
-
-    // True for system stylesheets (e.g. user agent stylesheets)
-    isSystem,
 
     // If this is an original/pretty printed source, reference to the related generated/minimized source
     generatedSource,
@@ -480,36 +432,10 @@ export function createPrettyPrintOriginalStyleSheetSource(
       url,
       isOriginal: true,
       isPrettyPrinted: true,
-      isSystem: generatedSource.isSystem,
       generatedSource,
     }),
     isStyleSheet: generatedSource.isStyleSheet,
     type: ResourceCommand.TYPES.STYLESHEET,
-  };
-}
-
-/**
- * Create the source object for a target that is stored in sources.js reducer.
- * These sources relate to the top level document of a target.
- * This is typically an HTML page, but it can be any other type of document.
- *
- * @param {object} targetFront
- *        Target front coming from the ResourceCommand API.
- * @returns {object}
- *        Source actor object for the target.
- */
-export function createTargetSource(targetFront) {
-  return {
-    ...createSourceObject({
-      id: makeTargetSourceId(targetFront),
-      url: targetFront.url,
-      extensionName: targetFront.targetForm.extensionName,
-      isExtension:
-        (targetFront.url && isUrlExtension(targetFront.url)) || false,
-    }),
-    targetFront,
-    isHTML: true,
-    type: ResourceCommand.TYPES.HTML,
   };
 }
 
@@ -575,10 +501,10 @@ export function createStyleSheetActor(stylesheetResource, styleSheetObject) {
  * Create a pause info object passed to paused action from
  * the THREAD_STATE "paused" resource.
  */
-export async function createPause(targetFront, pausedThreadState) {
-  const frame = await createFrame(targetFront, pausedThreadState.frame);
+export async function createPause(threadActorID, pausedThreadState) {
+  const frame = await createFrame(threadActorID, pausedThreadState.frame);
   return {
-    thread: targetFront.threadFront.actorID,
+    thread: threadActorID,
     frame,
     why: pausedThreadState.why,
   };
@@ -596,7 +522,6 @@ export function createThread(targetFront) {
 
   return {
     actor: targetFront.targetForm.threadActor,
-    targetFront,
     url: targetFront.url,
     isTopLevel: targetFront.isTopLevel,
     targetType: targetFront.targetType,

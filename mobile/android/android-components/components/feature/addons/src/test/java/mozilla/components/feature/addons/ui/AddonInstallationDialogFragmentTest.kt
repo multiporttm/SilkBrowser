@@ -4,7 +4,6 @@
 
 package mozilla.components.feature.addons.ui
 
-import android.annotation.SuppressLint
 import android.text.SpannableString
 import android.text.style.ClickableSpan
 import android.view.Gravity
@@ -32,8 +31,6 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
 @RunWith(AndroidJUnit4::class)
-// Lint reads the stubs and verifications on mocks below as real calls.
-@SuppressLint("CommitTransaction")
 class AddonInstallationDialogFragmentTest {
 
     @Test

@@ -5,7 +5,7 @@
 with Files("**"):
     BUG_COMPONENT = ("Toolkit", "General")
 
-MOZ_SRC_FILES += [
+EXTRA_JS_MODULES += [
     "MozProtocolHandler.sys.mjs",
 ]
 

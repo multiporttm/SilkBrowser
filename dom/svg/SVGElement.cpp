@@ -2088,10 +2088,11 @@ void SVGElement::DidAnimateAttribute(int32_t aNameSpaceID, nsAtom* aAttribute) {
 nsresult SVGElement::ReportAttributeParseFailure(Document* aDocument,
                                                  nsAtom* aAttribute,
                                                  const nsAString& aValue) {
-  return SVGContentUtils::ReportToConsole(
-      aDocument, "dom-svg-attribute-parse-warning"_ns,
-      {{"attribute"_ns, nsDependentAtomString(aAttribute)},
-       {"value"_ns, aValue}});
+  AutoTArray<nsString, 2> strings;
+  strings.AppendElement(nsDependentAtomString(aAttribute));
+  strings.AppendElement(aValue);
+  return SVGContentUtils::ReportToConsole(aDocument, "AttributeParseWarning",
+                                          strings);
 }
 
 std::unique_ptr<SMILAttr> SVGElement::GetAnimatedAttr(int32_t aNamespaceID,

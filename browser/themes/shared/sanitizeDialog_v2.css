@@ -105,7 +105,8 @@ dialog:not([inClearOnShutdown]) {
 }
 
 .sanitizeCheckboxDescription {
-  /* Align the description with the checkbox label */
+  /* Use pixels to align the description with the checkbox label */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   padding: 0 24px;
   line-height: normal;
 }
@@ -134,7 +135,7 @@ dialog[inbrowserwindow] {
   padding: var(--space-large) var(--space-medium);
 }
 
-dialog[inbrowserwindow] .clearing-group,
+dialog[inbrowserwindow] groupbox,
 dialog[inbrowserwindow] #sanitizeEverythingWarningBox,
 dialog[inbrowserwindow] #SanitizeDurationBox {
   margin-inline: var(--space-xsmall);
@@ -148,7 +149,7 @@ dialog[inbrowserwindow] #sanitizeDurationSuffixLabel {
   margin-inline-end: 0;
 }
 
-dialog[inbrowserwindow] .clearing-group {
+dialog[inbrowserwindow] groupbox:last-child {
   margin-block: var(--space-small) var(--space-xsmall);
 }
 

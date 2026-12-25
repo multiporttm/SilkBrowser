@@ -17,7 +17,6 @@ import org.mozilla.fenix.home.sessioncontrol.SetupChecklistInteractor
 import org.mozilla.fenix.home.sessioncontrol.TabSessionInteractor
 import org.mozilla.fenix.home.sessioncontrol.TrackingProtectionInteractor
 import org.mozilla.fenix.home.sessioncontrol.WallpaperInteractor
-import org.mozilla.fenix.home.sports.SportsWidgetInteractor
 import org.mozilla.fenix.home.termsofuse.PrivacyNoticeBannerInteractor
 import org.mozilla.fenix.home.toolbar.ToolbarInteractor
 import org.mozilla.fenix.home.topsites.interactor.TopSiteInteractor
@@ -39,5 +38,4 @@ interface HomepageInteractor :
     PrivateBrowsingInteractor,
     WallpaperInteractor,
     SetupChecklistInteractor,
-    TrackingProtectionInteractor,
-    SportsWidgetInteractor
+    TrackingProtectionInteractor

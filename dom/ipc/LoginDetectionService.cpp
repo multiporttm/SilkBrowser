@@ -10,7 +10,6 @@
 #include "nsILoginInfo.h"
 #include "nsILoginManager.h"
 #include "nsIObserver.h"
-#include "nsIPrincipal.h"
 #include "nsIXULRuntime.h"
 #include "nsServiceManagerUtils.h"
 #include "nsXULAppAPI.h"
@@ -145,10 +144,9 @@ NS_IMETHODIMP
 LoginDetectionService::Observe(nsISupports* aSubject, const char* aTopic,
                                const char16_t* aData) {
   if ("passwordmgr-form-submission-detected"_ns.Equals(aTopic)) {
-    if (nsCOMPtr<nsIPrincipal> principal = do_QueryInterface(aSubject)) {
-      AddHighValuePermission(principal,
-                             mozilla::dom::kHighValueIsLoggedInPermission);
-    }
+    nsDependentString origin(aData);
+    AddHighValuePermission(NS_ConvertUTF16toUTF8(origin),
+                           mozilla::dom::kHighValueIsLoggedInPermission);
   }
 
   return NS_OK;

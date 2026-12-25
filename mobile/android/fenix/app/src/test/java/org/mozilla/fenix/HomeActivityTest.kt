@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
@@ -61,8 +60,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-// Lint reads the stubs and verifications on mocks below as real calls.
-@SuppressLint("CommitTransaction")
 class HomeActivityTest {
     @get:Rule val gleanTestRule = FenixGleanTestRule(testContext)
 

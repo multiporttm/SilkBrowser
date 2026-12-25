@@ -82,7 +82,7 @@ add_task(async function test_no_spurious_app_locales_changed() {
 
   globalReg.registerSources([makeSource("test-app-locales-base")]);
   Services.locale.requestedLocales = ["en-US"];
-  const appLocales = Services.locale.appLocales;
+  const appLocales = Services.locale.appLocalesAsBCP47;
   Assert.deepEqual(
     appLocales.toSorted(),
     LOCALES.toSorted(),
@@ -103,7 +103,7 @@ add_task(async function test_no_spurious_app_locales_changed() {
 
   Assert.equal(fired, 0, "intl:app-locales-changed did not fire");
   Assert.deepEqual(
-    Services.locale.appLocales,
+    Services.locale.appLocalesAsBCP47,
     appLocales,
     "App locales keep the same order"
   );

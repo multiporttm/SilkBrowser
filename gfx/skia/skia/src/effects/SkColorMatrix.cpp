@@ -6,20 +6,19 @@
  */
 
 #include "include/effects/SkColorMatrix.h"
-
 #include "src/core/SkYUVMath.h"
 
 enum SkYUVColorSpace : int;
 
 SkColorMatrix SkColorMatrix::RGBtoYUV(SkYUVColorSpace cs) {
     SkColorMatrix m;
-    SkColorMatrix_RGB2YUV(cs, m.fMat);
+    SkColorMatrix_RGB2YUV(cs, m.fMat.data());
     return m;
 }
 
 SkColorMatrix SkColorMatrix::YUVtoRGB(SkYUVColorSpace cs) {
     SkColorMatrix m;
-    SkColorMatrix_YUV2RGB(cs, m.fMat);
+    SkColorMatrix_YUV2RGB(cs, m.fMat.data());
     return m;
 }
 

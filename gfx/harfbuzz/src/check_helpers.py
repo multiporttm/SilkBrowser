@@ -1,14 +1,13 @@
-# harfbuzz-icu links to libstdc++ because icu does, and harfbuzz-cairo links transitively
-# to libxml2 which on some platforms is also linked against icu
+# harfbuzz-icu links to libstdc++ because icu does.
 CHECK_LIBSTDCXX_LIBS = [
     "harfbuzz",
     "harfbuzz-subset",
     "harfbuzz-raster",
     "harfbuzz-vector",
     "harfbuzz-gobject",
+    "harfbuzz-cairo",
 ]
 
 CHECK_SYMBOL_LIBS = CHECK_LIBSTDCXX_LIBS + [
-    "harfbuzz-cairo",
     "harfbuzz-icu",
 ]

@@ -127,11 +127,20 @@ function asyncCheckCacheEntryPresence(
     lci,
     function (status, entry) {
       if (shouldExist) {
-        info(`status: ${status} checking cache key ${key} exists @ ${where}`);
+        dump(
+          "TEST-INFO | status: " +
+            status +
+            " checking cache key " +
+            key +
+            " exists @ " +
+            where
+        );
         Assert.equal(status, Cr.NS_OK);
         Assert.ok(!!entry);
       } else {
-        info(`checking cache key ${key} doesn't exist @ ${where}`);
+        dump(
+          "TEST-INFO | checking cache key " + key + " doesn't exist @ " + where
+        );
         Assert.equal(status, Cr.NS_ERROR_CACHE_KEY_NOT_FOUND);
         Assert.equal(null, entry);
       }

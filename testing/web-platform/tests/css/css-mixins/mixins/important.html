@@ -12,7 +12,9 @@
     color: red !important;
   }
   @mixin --result-important() {
-    color: green !important;
+    @result {
+      color: green !important;
+    }
   }
   #result {
     @apply --result-important;
@@ -29,7 +31,9 @@
     let sheet = new CSSStyleSheet();
     sheet.replaceSync(`
       @mixin --m(--x: red !important) {
-        color: var(--x);
+        @result {
+          color: var(--x);
+        }
       }
     `);
     assert_equals(sheet.cssRules.length, 0);

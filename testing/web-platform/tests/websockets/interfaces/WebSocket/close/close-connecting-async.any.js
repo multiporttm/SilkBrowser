@@ -2,7 +2,6 @@
 // META: variant=?default
 // META: variant=?wpt_flags=h2
 // META: variant=?wss
-// META: variant=?wpt_flags=websocket-h3
 
 async_test(t => {
   const ws = new WebSocket(SCHEME_DOMAIN_PORT + '/handshake_sleep_2');

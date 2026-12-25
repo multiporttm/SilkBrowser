@@ -6,17 +6,14 @@
 
 const {
   Component,
-  createFactory,
 } = require("resource://devtools/client/shared/vendor/react.mjs");
 const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-types.mjs");
 const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
-const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const Localized = createFactory(FluentReact.Localized);
 const { isSavedFrame } = require("resource://devtools/shared/DevToolsUtils.js");
 const {
   getSourceNames,
 } = require("resource://devtools/client/shared/source-utils.js");
-const { l10n } = require("resource://devtools/client/memory/l10n.js");
+const { L10N } = require("resource://devtools/client/memory/utils.js");
 
 const GRAPH_DEFAULTS = {
   translate: [20, 20],
@@ -39,14 +36,14 @@ function stringifyLabel(label, id) {
         `${piece.functionDisplayName} @ ` +
         `${short}:${piece.line}:${piece.column}`;
     } else if (piece === NO_STACK) {
-      sanitized[i] = l10n.getString("memory-tree-item-no-stack");
+      sanitized[i] = L10N.getStr("tree-item.nostack");
     } else if (piece === NO_FILENAME) {
-      sanitized[i] = l10n.getString("memory-tree-item-no-filename");
+      sanitized[i] = L10N.getStr("tree-item.nofilename");
     } else if (piece === ROOT_LIST) {
       // Don't use the usual labeling machinery for root lists: replace it
       // with the "GC Roots" string.
       sanitized.splice(0, label.length);
-      sanitized.push(l10n.getString("memory-tree-item-gc-roots"));
+      sanitized.push(L10N.getStr("tree-item.rootlist"));
       break;
     } else {
       sanitized[i] = "" + piece;
@@ -171,11 +168,11 @@ class ShortestPaths extends Component {
         },
       });
     } else {
-      contents = Localized(
-        { id: "memory-shortest-paths-select-node" },
-        dom.div({
+      contents = dom.div(
+        {
           id: "shortest-paths-select-node-msg",
-        })
+        },
+        L10N.getStr("shortest-paths.select-node")
       );
     }
 
@@ -184,12 +181,12 @@ class ShortestPaths extends Component {
         id: "shortest-paths",
         className: "vbox",
       },
-      Localized(
-        { id: "memory-shortest-paths-header" },
-        dom.label({
+      dom.label(
+        {
           id: "shortest-paths-header",
           className: "header",
-        })
+        },
+        L10N.getStr("shortest-paths.header")
       ),
       contents
     );

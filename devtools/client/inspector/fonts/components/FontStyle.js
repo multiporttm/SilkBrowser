@@ -46,7 +46,7 @@ class FontStyle extends PureComponent {
         {
           className: "font-control-label",
         },
-        getStr("font-inspector-font-italic-label")
+        getStr("fontinspector.fontItalicLabel")
       ),
       dom.div(
         {

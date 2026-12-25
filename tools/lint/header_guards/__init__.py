@@ -34,7 +34,7 @@ def check_missing_header_guards(results, topsrcdir, path, raw_content, config, f
                         path=path,
                         message=f"invalid header guard {existing_guard}, using '__' in a macro name is reserved",
                         level="error",
-                        lineno=lineno + 1,
+                        line=lineno,
                     )
                 )
             if re.match("^_[A-Z]", existing_guard):
@@ -44,7 +44,7 @@ def check_missing_header_guards(results, topsrcdir, path, raw_content, config, f
                         path=path,
                         message=f"invalid header guard {existing_guard}, leading underscore followed by a capital letter in a macro name is reserved",
                         level="error",
-                        lineno=lineno + 1,
+                        line=lineno,
                     )
                 )
         return

@@ -76,7 +76,7 @@ def choose_item(jobs, max_items):
     return jobs[item - 1]
 
 
-def main(argv):  # noqa: PLR0912, PLR0915
+def main(argv):
     # The [TESTS] optional arguments are paths of test files relative
     # to the jit-test/tests directory.
     import argparse
@@ -293,8 +293,8 @@ def main(argv):  # noqa: PLR0912, PLR0915
         "--worker-count",
         dest="max_jobs",
         type=int,
-        help="Number of tests to run in parallel (default: the number of CPUs,"
-        " or 1 with --remote).",
+        default=max(1, get_cpu_count()),
+        help="Number of tests to run in parallel (default %(default)s).",
     )
     op.add_argument(
         "--remote", action="store_true", help="Run tests on a remote device"
@@ -390,8 +390,6 @@ def main(argv):  # noqa: PLR0912, PLR0915
     )
 
     options, test_args = op.parse_known_args(argv)
-    if options.max_jobs is None:
-        options.max_jobs = 1 if options.remote else max(1, get_cpu_count())
     js_shell = which(options.js_shell)
     test_environment = get_environment_overlay(js_shell, options.gc_zeal)
 

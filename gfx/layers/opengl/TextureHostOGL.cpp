@@ -10,8 +10,7 @@
 #include "GLUploadHelpers.h"
 #include "GeckoProfiler.h"
 #include "GfxTexturesReporter.h"  // for GfxTexturesReporter
-#include "ScopedGLHelpers.h"
-#include "gfx2DGlue.h"  // for ContentForFormat, etc
+#include "gfx2DGlue.h"            // for ContentForFormat, etc
 #include "mozilla/ScopeExit.h"
 #include "mozilla/UniquePtrExtensions.h"
 #include "mozilla/gfx/2D.h"        // for DataSourceSurface
@@ -32,7 +31,6 @@
 #ifdef MOZ_WIDGET_ANDROID
 #  include "mozilla/layers/AndroidHardwareBuffer.h"
 #  include "mozilla/layers/AndroidImageConsumer.h"
-#  include "mozilla/layers/AndroidImageReader.h"
 #  include "mozilla/webrender/RenderAndroidHardwareBufferTextureHost.h"
 #  include "mozilla/webrender/RenderAndroidImageReaderImageTextureHost.h"
 #  include "mozilla/webrender/RenderAndroidSurfaceTextureHost.h"
@@ -143,6 +141,18 @@ already_AddRefed<TextureHost> CreateTextureHostOGL(
     }
 #endif
 
+    case SurfaceDescriptor::TSurfaceDescriptorSharedGLTexture: {
+      if (aDeallocator && !aDeallocator->IsSameProcess()) {
+        gfxCriticalError() << "SurfaceDescriptorSharedGLTexture must only be "
+                              "used in same process";
+        return nullptr;
+      }
+      const auto& desc = aDesc.get_SurfaceDescriptorSharedGLTexture();
+      result =
+          new GLTextureHost(aFlags, desc.texture(), desc.target(),
+                            (GLsync)desc.fence(), desc.size(), desc.hasAlpha());
+      break;
+    }
     default: {
       MOZ_ASSERT_UNREACHABLE("Unsupported SurfaceDescriptor type");
       break;
@@ -154,15 +164,22 @@ already_AddRefed<TextureHost> CreateTextureHostOGL(
 static gl::TextureImage::Flags FlagsToGLFlags(TextureFlags aFlags) {
   uint32_t result = TextureImage::NoFlags;
 
+  if (aFlags & TextureFlags::USE_NEAREST_FILTER)
+    result |= TextureImage::UseNearestFilter;
   if (aFlags & TextureFlags::ORIGIN_BOTTOM_LEFT)
     result |= TextureImage::OriginBottomLeft;
+  if (aFlags & TextureFlags::DISALLOW_BIGIMAGE)
+    result |= TextureImage::DisallowBigImage;
 
   return static_cast<gl::TextureImage::Flags>(result);
 }
 
 TextureImageTextureSourceOGL::TextureImageTextureSourceOGL(
     CompositorOGL* aCompositor, TextureFlags aFlags)
-    : mGL(aCompositor->gl()), mCompositor(aCompositor), mFlags(aFlags) {
+    : mGL(aCompositor->gl()),
+      mCompositor(aCompositor),
+      mFlags(aFlags),
+      mIterating(false) {
   if (mCompositor) {
     mCompositor->RegisterTextureSource(this);
   }
@@ -202,15 +219,30 @@ bool TextureImageTextureSourceOGL::Update(gfx::DataSourceSurface* aSurface,
   if (!mTexImage || (mTexImage->GetSize() != size && !aSrcOffset) ||
       mTexImage->GetContentType() !=
           gfx::ContentForFormat(aSurface->GetFormat())) {
-    // XXX - clarify which size we want to use. IncrementalContentHost will
-    // require the size of the destination surface to be different from
-    // the size of aSurface.
-    // See bug 893300 (tracks the implementation of ContentHost for new
-    // textures).
-    mTexImage = CreateTextureImage(
-        gl, size, gfx::ContentForFormat(aSurface->GetFormat()),
-        LOCAL_GL_CLAMP_TO_EDGE, FlagsToGLFlags(mFlags),
-        SurfaceFormatToImageFormat(aSurface->GetFormat()));
+    if (mFlags & TextureFlags::DISALLOW_BIGIMAGE) {
+      GLint maxTextureSize;
+      gl->fGetIntegerv(LOCAL_GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+      if (size.width > maxTextureSize || size.height > maxTextureSize) {
+        NS_WARNING("Texture exceeds maximum texture size, refusing upload");
+        return false;
+      }
+      // Explicitly use CreateBasicTextureImage instead of CreateTextureImage,
+      // because CreateTextureImage might still choose to create a tiled
+      // texture image.
+      mTexImage = CreateBasicTextureImage(
+          gl, size, gfx::ContentForFormat(aSurface->GetFormat()),
+          LOCAL_GL_CLAMP_TO_EDGE, FlagsToGLFlags(mFlags));
+    } else {
+      // XXX - clarify which size we want to use. IncrementalContentHost will
+      // require the size of the destination surface to be different from
+      // the size of aSurface.
+      // See bug 893300 (tracks the implementation of ContentHost for new
+      // textures).
+      mTexImage = CreateTextureImage(
+          gl, size, gfx::ContentForFormat(aSurface->GetFormat()),
+          LOCAL_GL_CLAMP_TO_EDGE, FlagsToGLFlags(mFlags),
+          SurfaceFormatToImageFormat(aSurface->GetFormat()));
+    }
     ClearCachedFilter();
 
     if (aDestRegion && !aSrcOffset &&
@@ -240,6 +272,9 @@ void TextureImageTextureSourceOGL::EnsureBuffer(const IntSize& aSize,
 
 gfx::IntSize TextureImageTextureSourceOGL::GetSize() const {
   if (mTexImage) {
+    if (mIterating) {
+      return mTexImage->GetTileRect().Size();
+    }
     return mTexImage->GetSize();
   }
   NS_WARNING("Trying to query the size of an empty TextureSource.");
@@ -254,6 +289,10 @@ gfx::SurfaceFormat TextureImageTextureSourceOGL::GetFormat() const {
   return gfx::SurfaceFormat::UNKNOWN;
 }
 
+gfx::IntRect TextureImageTextureSourceOGL::GetTileRect() {
+  return mTexImage->GetTileRect();
+}
+
 void TextureImageTextureSourceOGL::BindTexture(
     GLenum aTextureUnit, gfx::SamplingFilter aSamplingFilter) {
   MOZ_ASSERT(mTexImage,
@@ -262,6 +301,55 @@ void TextureImageTextureSourceOGL::BindTexture(
   mTexImage->BindTexture(aTextureUnit);
   SetSamplingFilter(mGL, aSamplingFilter);
 }
+
+////////////////////////////////////////////////////////////////////////
+// GLTextureSource
+
+GLTextureSource::GLTextureSource(TextureSourceProvider* aProvider,
+                                 GLuint aTextureHandle, GLenum aTarget,
+                                 gfx::IntSize aSize, gfx::SurfaceFormat aFormat)
+    : GLTextureSource(aProvider->GetGLContext(), aTextureHandle, aTarget, aSize,
+                      aFormat) {}
+
+GLTextureSource::GLTextureSource(GLContext* aGL, GLuint aTextureHandle,
+                                 GLenum aTarget, gfx::IntSize aSize,
+                                 gfx::SurfaceFormat aFormat)
+    : mGL(aGL),
+      mTextureHandle(aTextureHandle),
+      mTextureTarget(aTarget),
+      mSize(aSize),
+      mFormat(aFormat) {
+  MOZ_COUNT_CTOR(GLTextureSource);
+}
+
+GLTextureSource::~GLTextureSource() {
+  MOZ_COUNT_DTOR(GLTextureSource);
+  DeleteTextureHandle();
+}
+
+void GLTextureSource::DeallocateDeviceData() { DeleteTextureHandle(); }
+
+void GLTextureSource::DeleteTextureHandle() {
+  GLContext* gl = this->gl();
+  if (mTextureHandle != 0 && gl && gl->MakeCurrent()) {
+    gl->fDeleteTextures(1, &mTextureHandle);
+  }
+  mTextureHandle = 0;
+}
+
+void GLTextureSource::BindTexture(GLenum aTextureUnit,
+                                  gfx::SamplingFilter aSamplingFilter) {
+  MOZ_ASSERT(mTextureHandle != 0);
+  GLContext* gl = this->gl();
+  if (!gl || !gl->MakeCurrent()) {
+    return;
+  }
+  gl->fActiveTexture(aTextureUnit);
+  gl->fBindTexture(mTextureTarget, mTextureHandle);
+  ApplySamplingFilterToBoundTexture(gl, aSamplingFilter, mTextureTarget);
+}
+
+bool GLTextureSource::IsValid() const { return !!gl() && mTextureHandle != 0; }
 
 ////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////
@@ -341,9 +429,7 @@ SurfaceTextureHost::SurfaceTextureHost(
   // Continuous update makes no sense with single buffer mode
   MOZ_ASSERT(!mSurfTex->IsSingleBuffer() || !mContinuousUpdate);
 
-  if (!mSurfTex->IncrementUse()) {
-    mSurfTex = nullptr;
-  }
+  mSurfTex->IncrementUse();
 }
 
 SurfaceTextureHost::~SurfaceTextureHost() {
@@ -485,28 +571,14 @@ SurfaceDescriptor SurfaceTextureHost::GetSurfaceDescriptor() {
 ////////////////////////////////////////////////////////////////////////
 // AndroidHardwareBufferTextureSource
 
-already_AddRefed<AndroidHardwareBufferTextureSource>
-AndroidHardwareBufferTextureSource::Create(
-    TextureSourceProvider* aProvider,
-    AndroidHardwareBuffer* aAndroidHardwareBuffer, gfx::SurfaceFormat aFormat,
-    GLenum aWrapMode, gfx::IntSize aSize) {
-  RefPtr<AndroidHardwareBufferTextureSource> source =
-      new AndroidHardwareBufferTextureSource(aProvider, aAndroidHardwareBuffer,
-                                             aFormat, aWrapMode, aSize);
-  auto* gl = source->gl();
-  if (!gl || !gl->MakeCurrent() || !source->EnsureEGLImage()) {
-    return nullptr;
-  }
-  return source.forget();
-}
-
 AndroidHardwareBufferTextureSource::AndroidHardwareBufferTextureSource(
     TextureSourceProvider* aProvider,
     AndroidHardwareBuffer* aAndroidHardwareBuffer, gfx::SurfaceFormat aFormat,
-    GLenum aWrapMode, gfx::IntSize aSize)
+    GLenum aTarget, GLenum aWrapMode, gfx::IntSize aSize)
     : mGL(aProvider->GetGLContext()),
       mAndroidHardwareBuffer(aAndroidHardwareBuffer),
       mFormat(aFormat),
+      mTextureTarget(aTarget),
       mWrapMode(aWrapMode),
       mSize(aSize),
       mEGLImage(EGL_NO_IMAGE),
@@ -600,30 +672,16 @@ bool AndroidHardwareBufferTextureSource::EnsureEGLImage() {
     mEGLImage = egl->fCreateImage(
         EGL_NO_CONTEXT, LOCAL_EGL_NATIVE_BUFFER_ANDROID, clientBuffer, attrs);
   }
-  if (!mEGLImage) {
-    gfxCriticalNoteOnce << "AHB compositor: failed to create EGLImage";
-    return false;
-  }
+  MOZ_ASSERT(mEGLImage);
 
-  gl::GLContext::LocalErrorScope errorScope(*mGL);
   mGL->fGenTextures(1, &mTextureHandle);
-  if (mTextureHandle) {
-    gl::ScopedBindTexture scopedTexture(mGL, mTextureHandle,
-                                        LOCAL_GL_TEXTURE_2D);
-    mGL->fTexParameteri(LOCAL_GL_TEXTURE_2D, LOCAL_GL_TEXTURE_WRAP_T,
-                        mWrapMode);
-    mGL->fTexParameteri(LOCAL_GL_TEXTURE_2D, LOCAL_GL_TEXTURE_WRAP_S,
-                        mWrapMode);
-    mGL->fEGLImageTargetTexture2D(LOCAL_GL_TEXTURE_2D, mEGLImage);
-  }
-  const GLenum error = errorScope.GetError();
-  if (!mTextureHandle || error != LOCAL_GL_NO_ERROR) {
-    gfxCriticalNoteOnce << "AHB compositor: failed to bind EGLImage, GL error: "
-                        << error;
-    DeleteTextureHandle();
-    DestroyEGLImage();
-    return false;
-  }
+  mGL->fBindTexture(LOCAL_GL_TEXTURE_EXTERNAL, mTextureHandle);
+  mGL->fTexParameteri(LOCAL_GL_TEXTURE_EXTERNAL, LOCAL_GL_TEXTURE_WRAP_T,
+                      LOCAL_GL_CLAMP_TO_EDGE);
+  mGL->fTexParameteri(LOCAL_GL_TEXTURE_EXTERNAL, LOCAL_GL_TEXTURE_WRAP_S,
+                      LOCAL_GL_CLAMP_TO_EDGE);
+  mGL->fEGLImageTargetTexture2D(LOCAL_GL_TEXTURE_EXTERNAL, mEGLImage);
+
   return true;
 }
 
@@ -656,15 +714,17 @@ void AndroidHardwareBufferTextureSource::BindTexture(
     return;
   }
 
+  if (!EnsureEGLImage()) {
+    return;
+  }
+
   gl->fActiveTexture(aTextureUnit);
-  gl->fBindTexture(LOCAL_GL_TEXTURE_2D, mTextureHandle);
+  gl->fBindTexture(mTextureTarget, mTextureHandle);
 
-  ApplySamplingFilterToBoundTexture(gl, aSamplingFilter, LOCAL_GL_TEXTURE_2D);
+  ApplySamplingFilterToBoundTexture(gl, aSamplingFilter, mTextureTarget);
 }
 
-bool AndroidHardwareBufferTextureSource::IsValid() const {
-  return mTextureHandle != 0;
-}
+bool AndroidHardwareBufferTextureSource::IsValid() const { return !!gl(); }
 
 void AndroidHardwareBufferTextureSource::DeallocateDeviceData() {
   DestroyEGLImage();
@@ -757,18 +817,15 @@ void AndroidHardwareBufferTextureHost::PushResourceUpdates(
                     ? &wr::TransactionBuilder::AddExternalImage
                     : &wr::TransactionBuilder::UpdateExternalImage;
 
-  const auto policy = BackendNativeTexturePolicy(
-      aResources.GetCapabilities().mBackendType, GetSize());
-  auto imageType =
-      wr::ExternalImageType::TextureHandle(wr::ImageBufferKind::Texture2D);
-  if (policy == NativeTexturePolicy::REQUIRE) {
-    // SWGL uses a rectangle texture for the pixels mapped by MapPlane().
-    imageType =
-        wr::ExternalImageType::TextureHandle(wr::ImageBufferKind::TextureRect);
-  } else if (policy == NativeTexturePolicy::FORBID) {
-    // LockSWGL returns the mapped pixels as raw data.
-    imageType = wr::ExternalImageType::Buffer();
-  }
+  // Prefer TextureExternal unless the backend requires TextureRect.
+  TextureHost::NativeTexturePolicy policy =
+      TextureHost::BackendNativeTexturePolicy(
+          aResources.GetCapabilities().mBackendType, GetSize());
+  auto imageType = policy == TextureHost::NativeTexturePolicy::REQUIRE
+                       ? wr::ExternalImageType::TextureHandle(
+                             wr::ImageBufferKind::TextureRect)
+                       : wr::ExternalImageType::TextureHandle(
+                             wr::ImageBufferKind::TextureExternal);
 
   switch (GetFormat()) {
     case gfx::SurfaceFormat::R8G8B8X8:
@@ -871,50 +928,14 @@ void AndroidImageReaderImageTextureSource::DeallocateDeviceData() {
 
 ////////////////////////////////////////////////////////////////////////
 
-already_AddRefed<gfx::SourceSurface> GetAndroidImageReaderSurfaceForCanvas(
-    TextureHost* aTextureHost) {
-  const auto desc = aTextureHost->GetSurfaceDescriptor();
-  if (desc.type() != SurfaceDescriptor::TAndroidImageReaderImageDescriptor) {
-    return nullptr;
-  }
-  const auto& sd = desc.get_AndroidImageReaderImageDescriptor();
-  if (!gfx::Factory::AllowedSurfaceSize(sd.size())) {
-    return nullptr;
-  }
-  RefPtr<AndroidImageReader> reader =
-      GpuProcessAndroidImageReaderMap::LookupImageReader(sd.imageReaderId());
-  RefPtr<AndroidImageWrapper> image =
-      reader ? reader->AcquireImageForCanvas(sd.frameId()) : nullptr;
-  if (!image || !gfx::Factory::AllowedSurfaceSize(image->mSize)) {
-    return nullptr;
-  }
-  // Use the retained image's format, including when it supplies a fallback.
-  gfx::SurfaceFormat format;
-  switch (image->mFormat) {
-    case gfx::SurfaceFormat::R8G8B8A8:
-      format = gfx::SurfaceFormat::B8G8R8A8;
-      break;
-    case gfx::SurfaceFormat::R8G8B8X8:
-      format = gfx::SurfaceFormat::B8G8R8X8;
-      break;
-    default:
-      return nullptr;
-  }
-  // Snapshot the retained image once on the GPU process's readback context.
-  // The returned CPU pixels remain stable when the reader advances. Apply the
-  // acquired crop at the descriptor's size to preserve recorded coordinates.
-  return image->GetAsSurface(sd.size(), format);
-}
-
 AndroidImageReaderImageTextureHost::AndroidImageReaderImageTextureHost(
     TextureFlags aFlags, const AndroidImageReaderImageDescriptor& aDescriptor)
     : TextureHost(TextureHostType::AndroidSurfaceTexture, aFlags),
       mDescriptor(aDescriptor),
+      mImageReaderId(aDescriptor.imageReaderId()),
       mFrameId(aDescriptor.frameId()),
       mSize(aDescriptor.size()),
-      mFormat(aDescriptor.format()),
-      mImageReader(GpuProcessAndroidImageReaderMap::LookupImageReader(
-          aDescriptor.imageReaderId())) {}
+      mFormat(aDescriptor.format()) {}
 
 AndroidImageReaderImageTextureHost::~AndroidImageReaderImageTextureHost() {}
 
@@ -929,8 +950,8 @@ void AndroidImageReaderImageTextureHost::CreateRenderTexture(
   MOZ_ASSERT(mExternalImageId.isSome());
 
   RefPtr<wr::RenderTextureHost> texture =
-      new wr::RenderAndroidImageReaderImageTextureHost(mFrameId, mSize, mFormat,
-                                                       mImageReader);
+      new wr::RenderAndroidImageReaderImageTextureHost(mImageReaderId, mFrameId,
+                                                       mSize, mFormat);
   wr::RenderThread::Get()->RegisterExternalImage(aExternalImageId,
                                                  texture.forget());
 }
@@ -1166,6 +1187,26 @@ bool EGLImageTextureHost::SupportsExternalCompositing(
 }
 
 //
+
+GLTextureHost::GLTextureHost(TextureFlags aFlags, GLuint aTextureHandle,
+                             GLenum aTarget, GLsync aSync, gfx::IntSize aSize,
+                             bool aHasAlpha)
+    : TextureHost(TextureHostType::GLTexture, aFlags),
+      mTexture(aTextureHandle),
+      mTarget(aTarget),
+      mSync(aSync),
+      mSize(aSize),
+      mHasAlpha(aHasAlpha) {}
+
+GLTextureHost::~GLTextureHost() = default;
+
+gl::GLContext* GLTextureHost::gl() const { return nullptr; }
+
+gfx::SurfaceFormat GLTextureHost::GetFormat() const {
+  MOZ_ASSERT(mTextureSource);
+  return mTextureSource ? mTextureSource->GetFormat()
+                        : gfx::SurfaceFormat::UNKNOWN;
+}
 
 }  // namespace layers
 }  // namespace mozilla

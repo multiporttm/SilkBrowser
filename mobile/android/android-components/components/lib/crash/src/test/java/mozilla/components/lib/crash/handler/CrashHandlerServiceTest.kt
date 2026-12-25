@@ -4,7 +4,6 @@
 
 package mozilla.components.lib.crash.handler
 
-import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,8 +34,6 @@ class CrashHandlerServiceTest {
     private val testDispatcher = StandardTestDispatcher()
 
     @Before
-    // Fixture path, never touched on disk.
-    @SuppressLint("SdCardPath")
     fun setUp() {
         service = spy(Robolectric.setupService(CrashHandlerService::class.java))
         reporter =

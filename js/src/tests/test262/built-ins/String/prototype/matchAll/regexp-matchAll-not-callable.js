@@ -13,25 +13,26 @@ features: [Symbol.matchAll, String.prototype.matchAll]
 
 assert.sameValue(typeof String.prototype.matchAll, "function");
 
-function checkNonCallable(value) {
-  var regexp = /./g;
-  var reads = 0;
-  Object.defineProperty(regexp, Symbol.matchAll, {
-    get: function() {
-      reads++;
-      return value;
-    }
-  });
+var regexp = /./;
 
-  assert.throws(TypeError, function() {
-    ''.matchAll(regexp);
-  });
-  assert.sameValue(reads, 1);
-}
+regexp[Symbol.matchAll] = true;
+assert.throws(TypeError, function() {
+  ''.matchAll(regexp);
+});
 
-checkNonCallable(true);
-checkNonCallable(5);
-checkNonCallable('');
-checkNonCallable(Symbol());
+regexp[Symbol.matchAll] = 5;
+assert.throws(TypeError, function() {
+  ''.matchAll(regexp);
+});
+
+regexp[Symbol.matchAll] = '';
+assert.throws(TypeError, function() {
+  ''.matchAll(regexp);
+});
+
+regexp[Symbol.matchAll] = Symbol();
+assert.throws(TypeError, function() {
+  ''.matchAll(regexp);
+});
 
 reportCompare(0, 0);

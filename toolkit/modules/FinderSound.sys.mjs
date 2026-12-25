@@ -5,7 +5,6 @@
 const kSoundEnabledPref = "accessibility.typeaheadfind.enablesound";
 const kNotFoundSoundPref = "accessibility.typeaheadfind.soundURL";
 const kWrappedSoundPref = "accessibility.typeaheadfind.wrappedSoundURL";
-const kDefaultSoundURL = "chrome://global/content/notfound.wav";
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
@@ -33,11 +32,9 @@ XPCOMUtils.defineLazyPreferenceGetter(
 );
 
 let gSound = null;
-let gAudios = new WeakMap();
 
 export function resetSound() {
   gSound = null;
-  gAudios = new WeakMap();
 }
 
 export function initSound() {
@@ -49,23 +46,13 @@ export function initSound() {
   }
 }
 
-function playSoundURL(event, url, chromeWin) {
-  let audios = gAudios.get(chromeWin);
-  if (!audios) {
-    audios = new Map();
-    gAudios.set(chromeWin, audios);
-  }
-  let cached = audios.get(event);
-  if (cached?.url != url) {
-    cached = { url, audio: new chromeWin.Audio(url) };
-    audios.set(event, cached);
-  }
-  cached.audio.currentTime = 0;
-  cached.audio.play().catch(console.error);
-}
-
-export function playSound(event, chromeWin) {
+export function playSound(event) {
   if (!lazy.isSoundEnabled) {
+    return;
+  }
+
+  initSound();
+  if (!gSound) {
     return;
   }
 
@@ -82,27 +69,7 @@ export function playSound(event, chromeWin) {
       return;
   }
 
-  if (soundUrl === "") {
-    return;
-  }
-
   if (soundUrl == "beep") {
-    initSound();
-    gSound?.beep();
-    return;
+    gSound.beep();
   }
-
-  if (!chromeWin) {
-    console.error(`FinderSound: no window to play "${soundUrl}"`);
-    return;
-  }
-
-  if (soundUrl == "default") {
-    soundUrl = kDefaultSoundURL;
-  } else if (!URL.canParse(soundUrl)) {
-    console.error(`FinderSound: invalid sound URL "${soundUrl}"`);
-    return;
-  }
-
-  playSoundURL(event, soundUrl, chromeWin);
 }

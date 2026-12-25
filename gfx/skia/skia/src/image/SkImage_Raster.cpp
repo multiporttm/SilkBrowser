@@ -8,6 +8,7 @@
 
 #include "include/core/SkBitmap.h"
 #include "include/core/SkBlendMode.h"
+#include "include/core/SkCPURecorder.h"
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkData.h"
 #include "include/core/SkImage.h"
@@ -22,9 +23,8 @@
 #include "include/core/SkSize.h"
 #include "include/core/SkSurface.h"
 #include "include/core/SkTypes.h"
+#include "src/base/SkRectMemcpy.h"
 #include "src/core/SkImageInfoPriv.h"
-#include "src/core/SkRectMemcpy.h"
-#include "src/cpu/Recorder.h"
 #include "src/image/SkImage_Base.h"
 #include "src/shaders/SkImageShader.h"
 
@@ -53,18 +53,16 @@ SkImage_Raster::SkImage_Raster(const SkImageInfo& info,
                                size_t rowBytes,
                                sk_sp<SkMipmap> mips,
                                uint32_t id)
-        : SkImage_Base(info, id, /*backingStorage=*/nullptr), fMips(mips) {
+        : SkImage_Base(info, id), fMips(mips) {
     void* addr = const_cast<void*>(data->data());
 
     fBitmap.installPixels(info, addr, rowBytes, release_data, data.release());
     fBitmap.setImmutable();
-    fPixelStorages.push_back(sk_ref_sp(fBitmap.pixelRef()));
 }
 
 SkImage_Raster::SkImage_Raster(const SkBitmap& bm, sk_sp<SkMipmap> mips, bool bitmapMayBeMutable)
         : SkImage_Base(bm.info(),
-                       is_not_subset(bm) ? bm.getGenerationID() : (uint32_t)kNeedNewImageUniqueID,
-                       sk_ref_sp(bm.pixelRef()))
+                       is_not_subset(bm) ? bm.getGenerationID() : (uint32_t)kNeedNewImageUniqueID)
         , fBitmap(bm)
         , fMips(mips) {
     SkASSERT(bitmapMayBeMutable || fBitmap.isImmutable());
@@ -95,6 +93,7 @@ bool SkImage_Raster::getROPixels(GrDirectContext*, SkBitmap* dst, CachingHint) c
 sk_sp<SkSurface> SkImage_Raster::onMakeSurface(SkRecorder* recorder,
                                                const SkImageInfo& info) const {
     if (!recorder) {
+        // TODO(kjlubick) remove this after old SkImage::makeScaled(image info, sampling) API gone
         recorder = skcpu::Recorder::TODO();
     }
     const SkSurfaceProps* props = nullptr;
@@ -179,8 +178,8 @@ sk_sp<SkImage> SkImage_Raster::onMakeSubset(SkRecorder*,
 }
 
 sk_sp<SkImage_Raster> SkImage_Raster::MakeFromBitmap(const SkBitmap& bm,
-                                                     SkCopyPixelsMode cpm,
-                                                     sk_sp<SkMipmap> mips) {
+                                              SkCopyPixelsMode cpm,
+                                              sk_sp<SkMipmap> mips) {
     if (!SkImageInfoIsValid(bm.info()) || bm.rowBytes() < bm.info().minRowBytes()) {
         return nullptr;
     }
@@ -210,15 +209,7 @@ bool SkImage_Raster::onAsLegacyBitmap(GrDirectContext*, SkBitmap* bitmap) const 
     // even though logically always we are, but in that case we can't physically share our
     // pixelref since the caller might call setImmutable() themselves
     // (thus changing our state).
-    //
-    // When a bitmap is temporarily immutable, it cannot be exposed as a legacy bitmap without
-    // a copy. Otherwise it can hold a ref on the SkSurface's pixel ref as well, and if it lives
-    // longer than this SkImage, it'll bypass the copy-on-write tracking that would normally
-    // update the surface to a new bitmap.
-    // NOTE: If isImmutable() returns true, the SkBitmap has a non-null SkPixelRef.
-    const bool canSharePixelRef =
-            fBitmap.isImmutable() && !fBitmap.pixelRef()->isTemporarilyImmutable();
-    if (canSharePixelRef) {
+    if (fBitmap.isImmutable()) {
         SkIPoint origin = fBitmap.pixelRefOrigin();
         bitmap->setInfo(fBitmap.info(), fBitmap.rowBytes());
         bitmap->setPixelRef(sk_ref_sp(fBitmap.pixelRef()), origin.x(), origin.y());

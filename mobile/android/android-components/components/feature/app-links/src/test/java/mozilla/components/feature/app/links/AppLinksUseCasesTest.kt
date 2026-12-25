@@ -417,7 +417,6 @@ class AppLinksUseCasesTest {
                 SecurityException("failed"),
                 NullPointerException("failed"),
                 AndroidRuntimeException("failed"),
-                IllegalArgumentException("failed"),
             )
             .forEach { exception ->
                 val context = createContext()

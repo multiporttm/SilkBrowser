@@ -29,6 +29,8 @@ CSRCS =		        \
 	pki3hack.c      \
 	$(NULL)
 
+#DEFINES = -DDEBUG_CACHE
+
 REQUIRES = nspr
 
 LIBRARY_NAME = nsspki

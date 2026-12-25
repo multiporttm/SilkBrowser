@@ -29,7 +29,7 @@ async function getButtonState(browser, engineName, expectedWordmark = null) {
       await ContentTaskUtils.waitForCondition(
         () =>
           content.document
-            .querySelector("moz-newtab-searchbar")
+            .querySelector("moz-urlbar")
             .hasAttribute("variant-a"),
         "waiting for the search bar to be in variant A"
       );
@@ -65,7 +65,7 @@ add_setup(async function () {
   });
   // New Tab's registrant hands the attribute to pages built from here on, so
   // drop the page it preloaded before the pref was set.
-  BrowserTestUtils.removePreloadedBrowser(gBrowser);
+  NewTabPagePreloading.removePreloadedBrowser(window);
 });
 
 // The engines whose wordmark the search bar has an image for.
@@ -153,7 +153,7 @@ add_task(async function noWordmarkForPrefersContrast() {
   BrowserTestUtils.removeTab(tab);
   await SpecialPowers.popPrefEnv();
 
-  BrowserTestUtils.removePreloadedBrowser(gBrowser);
+  NewTabPagePreloading.removePreloadedBrowser(window);
   tab = await NewtabSearchbarTestUtils.openNewTabPage();
   state = await getButtonState(tab.linkedBrowser, "wikipedia", "wikipedia");
   Assert.equal(state.wordmark, "wikipedia", "The wordmark is back");

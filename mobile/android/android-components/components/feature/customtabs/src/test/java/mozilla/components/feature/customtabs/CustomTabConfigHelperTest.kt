@@ -324,7 +324,7 @@ class CustomTabConfigHelperTest {
     @Test
     fun createFromIntentWithCustomizedMenu() {
         val builder = CustomTabsIntent.Builder()
-        val pendingIntent = PendingIntent.getActivity(null, 0, null, PendingIntent.FLAG_IMMUTABLE)
+        val pendingIntent = PendingIntent.getActivity(null, 0, null, 0)
         builder.addMenuItem("menuitem1", pendingIntent)
         builder.addMenuItem("menuitem2", pendingIntent)
 
@@ -341,7 +341,7 @@ class CustomTabConfigHelperTest {
         val builder = CustomTabsIntent.Builder()
 
         val bitmap = mock<Bitmap>()
-        val intent = PendingIntent.getActivity(testContext, 0, Intent("testAction"), PendingIntent.FLAG_IMMUTABLE)
+        val intent = PendingIntent.getActivity(testContext, 0, Intent("testAction"), 0)
         builder.setActionButton(bitmap, "desc", intent)
 
         val customTabsIntent = builder.build()
@@ -369,7 +369,10 @@ class CustomTabConfigHelperTest {
     fun createFromIntentWithInvalidExtras() {
         val customTabsIntent = CustomTabsIntent.Builder().build()
 
-        customTabsIntent.intent.replaceExtras(null as Bundle?)
+        val extrasField = Intent::class.java.getDeclaredField("mExtras")
+        extrasField.isAccessible = true
+        extrasField.set(customTabsIntent.intent, null)
+        extrasField.isAccessible = false
 
         assertFalse(isCustomTabIntent(customTabsIntent.intent))
 

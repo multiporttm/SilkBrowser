@@ -120,11 +120,11 @@ environments.
 
 ## source-artifact
 
-Builds files from the source tree as artifacts for other tasks, and publishes
+Exposes files from the source tree as artifacts for other tasks. Each task fetches
+its files from GitHub at the revision being built, without a checkout, and publishes
 them under ``public/build`` so downstream tasks can sign, test or publish them.
 
-For example, ``install-firefox.sh`` is built here by ``build-install-script.py``,
-which adds the desktop entry of the deb and rpm packages to it, then signed by
+For example, ``install-firefox.sh`` is fetched here, then signed by
 ``install-script-signing`` and published by ``beetmover-install-script``.
 
 ## source-test
@@ -442,13 +442,25 @@ Publishes signed langpacks to archive.mozilla.org
 
 Publishes signed langpacks to archive.mozilla.org
 
+## release-update-verify
+
+Verifies the contents and package of release update MARs.
+
 ## test-update-integrity
 
 Verifies that update MARs match installers. See `tools/update-verify/marannon` for more details.
 
+## release-update-verify-next
+
+Verifies the contents and package of release and updare MARs from the previous ESR release.
+
 ## release-update-verify-config
 
-Creates update verify configs for release-final-verify tasks
+Creates configs for release-update-verify tasks
+
+## release-update-verify-config-next
+
+Creates configs for release-update-verify-next tasks
 
 ## release-updates-builder
 
@@ -477,6 +489,10 @@ Generates attributed versions of releases for partners.
 ## release-partner-repack-chunking-dummy
 
 Chunks the partner repacks by locale.
+
+## release-partner-repack-signing
+
+Internal signing of partner repacks.
 
 ## release-partner-repack-mac-signing
 
@@ -523,6 +539,10 @@ Utilises landoscript to perform tagging that should happen near the start of a r
 ## release-eme-free-repack
 
 Generates customized versions of releases for eme-free repacks.
+
+## release-eme-free-repack-signing
+
+Internal signing of eme-free repacks
 
 ## release-eme-free-repack-repackage
 
@@ -715,6 +735,10 @@ Dummy tasks to consolidate beetmover-components dependencies to avoid taskcluste
 
 Dummy tasks to consolidate language pack beetmover dependencies to avoid taskcluster limits on number of dependencies per task.
 
+## post-update-verify-dummy
+
+Dummy tasks to consolidate update verify dependencies to avoid taskcluster limits on number of dependencies per task.
+
 ## fetch
 
 Tasks that obtain something from a remote service and re-expose it as a
@@ -767,27 +791,6 @@ final PGO build. This is the 1st stage of the full 3-step PGO process.
 Tasks that take a build configured for PGO and run the binary against a sample
 set to generate profile data. This is the 2nd stage of the full 3-step PGO
 process.
-
-## cs-instrumented-build
-
-Copies of the shippable builds that set `use-cs-pgo`, built with
-context-sensitive PGO instrumentation, on top of the profile of the
-`generate-profile` task of the same platform. The instrumentation happens after
-inlining, in the LTO backend.
-
-## generate-cs-profile
-
-Copies of the `generate-profile` tasks that run the build of the
-`cs-instrumented-build` task against the same sample set, and merge the
-resulting context-sensitive profile with the profile of `generate-profile`. The
-builds that set `use-cs-pgo` use this profile instead.
-
-## pgo-coverage
-
-Tasks that report which source directories the training run of a
-generate-profile task executes code from, as a `pgo-coverage.txt` artifact and
-in Perfherder, to find what the PGO training corpus misses. They run apart from
-the 3-step PGO process so that they don't delay the PGO build.
 
 ## geckodriver-signing
 

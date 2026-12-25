@@ -108,13 +108,6 @@ const LocalAccessible* LinkableAccessible::ActionWalk(bool* aIsLink,
     return nullptr;
   }
 
-  if (!aIsLink && !aIsOnclick) {
-    // If the caller doesn't care about link- or onclick-status, skip
-    // computation of those values below and return early. This computation can
-    // be expensive.
-    return localAction;
-  }
-
   if (localAction->LinkState() & states::LINKED) {
     if (aIsLink) {
       *aIsLink = true;

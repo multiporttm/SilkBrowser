@@ -47,7 +47,6 @@ const prefs = {
   ENABLED_PREF: "doh-rollout.enabled",
   ROLLOUT_TRR_MODE_PREF: "doh-rollout.mode",
   NETWORK_TRR_MODE_PREF: "network.trr.mode",
-  NETWORK_TRR_URI_PREF: "network.trr.uri",
   CONFIRMATION_NS_PREF: "network.trr.confirmationNS",
   BREADCRUMB_PREF: "doh-rollout.self-enabled",
   DOORHANGER_USER_DECISION_PREF: "doh-rollout.doorhanger-decision",
@@ -98,12 +97,12 @@ async function setup() {
   Services.prefs.setStringPref(prefs.CONFIRMATION_NS_PREF, "skip");
 
   // Enable trr selection and provider steeringfor tests. This is off
-  // by default so it can be controlled via Nimbus.
+  // by default so it can be controlled via Normandy.
   Services.prefs.setBoolPref(prefs.TRR_SELECT_ENABLED_PREF, true);
   Services.prefs.setBoolPref(prefs.PROVIDER_STEERING_PREF, true);
 
   // Enable committing the TRR selection. This pref ships false by default so
-  // it can be controlled e.g. via Nimbus, but for testing let's set enable.
+  // it can be controlled e.g. via Normandy, but for testing let's set enable.
   Services.prefs.setBoolPref(prefs.TRR_SELECT_COMMIT_PREF, true);
 
   // Clear mode on shutdown by default.
@@ -395,15 +394,6 @@ function simulateNetworkChange() {
   Services.obs.notifyObservers(null, "network:link-status-changed", "up");
 }
 
-// Mirrors the pref writes of the Default radio in about:preferences.
-async function selectDefaultProtection() {
-  let reloaded = TestUtils.topicObserved("doh:controller-reloaded");
-  Services.prefs.setIntPref(prefs.NETWORK_TRR_MODE_PREF, 0);
-  Services.prefs.clearUserPref(prefs.NETWORK_TRR_URI_PREF);
-  Services.prefs.clearUserPref(prefs.DISABLED_PREF);
-  await reloaded;
-}
-
 async function ensureTRRMode(mode) {
   await TestUtils.waitForCondition(() => {
     let val = Services.prefs.prefHasUserValue(prefs.ROLLOUT_TRR_MODE_PREF)
@@ -438,22 +428,4 @@ async function ensureNoTRRModeChange(mode) {
       : undefined;
     is(actualMode, mode, "No change in TRR mode");
   }
-}
-
-async function waitForOffReason(action, reason, trippedHeuristics = []) {
-  let offReason;
-  let offReasonPromise = TestUtils.topicObserved(
-    "doh:off-reason-changed",
-    () => {
-      offReason = DoHController.offReason;
-      return offReason.reason == reason;
-    }
-  );
-  await action();
-  await offReasonPromise;
-  Assert.deepEqual(offReason, { reason, trippedHeuristics });
-}
-
-function checkOffReason(reason, trippedHeuristics = []) {
-  Assert.deepEqual(DoHController.offReason, { reason, trippedHeuristics });
 }

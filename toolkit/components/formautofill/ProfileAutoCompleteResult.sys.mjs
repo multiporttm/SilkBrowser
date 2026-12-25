@@ -7,12 +7,9 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  AutofillDataTypes:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs",
+  AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
   CreditCard: "resource://gre/modules/CreditCard.sys.mjs",
-  CreditCardRecord:
-    "moz-src:///toolkit/components/formautofill/shared/CreditCardRecord.sys.mjs",
-  FormAutofill: "resource://autofill/FormAutofill.sys.mjs",
+  CreditCardRecord: "resource://gre/modules/shared/CreditCardRecord.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(
@@ -24,7 +21,6 @@ ChromeUtils.defineLazyGetter(
         "branding/brand.ftl",
         "toolkit/formautofill/formAutofill.ftl",
         "toolkit/main-window/autocomplete.ftl",
-        "locales-preview/formAutofillCardLabel.ftl",
       ],
       true
     )
@@ -631,41 +627,16 @@ export class CreditCardResult extends ProfileAutoCompleteResult {
         const ccTypeName = ccTypeL10nId
           ? lazy.l10n.formatValueSync(ccTypeL10nId)
           : (ccType ?? ""); // Unknown card type
-        const label = lazy.FormAutofill.isCreditCardLabelAvailable
-          ? profile["cc-label"]
-          : "";
-        // With a label, the card number field shows the label first and
-        // the number next to the network.
-        const labelIsPrimary = !!label && focusedFieldName == "cc-number";
         const ariaLabel = [
-          label,
           ccTypeName,
           primary.toString().replaceAll("•", ""),
-          labelIsPrimary ? "" : secondary,
+          secondary,
         ]
           .filter(chunk => !!chunk) // Exclude empty chunks.
           .join(" ");
-        let primaryText = primary.toString().replaceAll("*", "•");
-        let secondaryText = secondary.toString().replaceAll("*", "•");
-        if (labelIsPrimary) {
-          secondaryText = ccTypeName
-            ? lazy.l10n.formatValueSync("autofill-card-network-and-number", {
-                network: ccTypeName,
-                number: primaryText,
-              })
-            : primaryText;
-          primaryText = label;
-        } else if (label) {
-          secondaryText = secondaryText
-            ? lazy.l10n.formatValueSync("autofill-card-label-and-details", {
-                label,
-                details: secondaryText,
-              })
-            : label;
-        }
         return {
-          primary: primaryText,
-          secondary: secondaryText,
+          primary: primary.toString().replaceAll("*", "•"),
+          secondary: secondary.toString().replaceAll("*", "•"),
           ariaLabel,
           image,
           type: "payment",

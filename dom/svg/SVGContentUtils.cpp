@@ -420,12 +420,12 @@ float SVGContentUtils::GetLineHeight(const Element* aElement) {
   return result;
 }
 
-nsresult SVGContentUtils::ReportToConsole(
-    const Document* doc, const nsACString& aL10nId,
-    const nsTArray<intl::FluentArg>& aArgs) {
+nsresult SVGContentUtils::ReportToConsole(const Document* doc,
+                                          const char* aWarning,
+                                          const nsTArray<nsString>& aParams) {
   return nsContentUtils::ReportToConsole(nsIScriptError::warningFlag, "SVG"_ns,
-                                         doc, FluentResourceFile::DOM, aL10nId,
-                                         aArgs);
+                                         doc, PropertiesFile::SVG_PROPERTIES,
+                                         aWarning, aParams);
 }
 
 static bool EstablishesViewport(const nsIContent* aContent) {

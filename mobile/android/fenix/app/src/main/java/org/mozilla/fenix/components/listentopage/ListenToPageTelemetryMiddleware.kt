@@ -6,10 +6,10 @@ package org.mozilla.fenix.components.listentopage
 
 import mozilla.components.feature.listentopage.ListenAction
 import mozilla.components.feature.listentopage.ListenState
+import mozilla.components.feature.listentopage.PlaybackPhase
 import mozilla.components.feature.listentopage.PlaybackState
 import mozilla.components.feature.listentopage.content.LanguageSource
 import mozilla.components.feature.listentopage.facts.ListenToPageFacts
-import mozilla.components.feature.listentopage.playback.PlaybackPhase
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
 import mozilla.components.support.base.Component
@@ -38,40 +38,38 @@ internal class ListenToPageTelemetryMiddleware : Middleware<ListenState, ListenA
 
     private fun handleListenToPageAction(store: Store<ListenState, ListenAction>, action: ListenAction) {
         when (action) {
-            is ListenAction.User.Session -> handleSession(action)
-            is ListenAction.System.Content -> handleContent(action)
-            is ListenAction.System.Playback -> handlePlayback(action)
-            is ListenAction.User.Controls -> handleControls(store, action)
-            is ListenAction.User.Voices -> handleUserVoices(store, action)
-            is ListenAction.System.Voices -> handleSystemVoices(store, action)
-            is ListenAction.System.Synthesis.SynthesisFailed -> ListenToPage.synthesisFailed.record(NoExtras())
+            is ListenAction.Session -> handleSession(action)
+            is ListenAction.Content -> handleContent(action)
+            is ListenAction.Playback -> handlePlayback(store, action)
+            is ListenAction.Controls -> handleControls(store, action)
+            is ListenAction.Voices -> handleVoices(store, action)
+            is ListenAction.Synthesis.SynthesisFailed -> ListenToPage.synthesisFailed.record(NoExtras())
             else -> Unit
         }
     }
 
-    private fun handleSession(action: ListenAction.User.Session) {
+    private fun handleSession(action: ListenAction.Session) {
         playbackStartedRecorded = false
         playbackEndedRecorded = false
         when (action) {
-            is ListenAction.User.Session.ListenRequested -> ListenToPage.requested.record(NoExtras())
-            is ListenAction.User.Session.StopRequested -> {
+            is ListenAction.Session.ListenRequested -> ListenToPage.requested.record(NoExtras())
+            is ListenAction.Session.StopRequested -> {
                 val source =
                     when (action.source) {
-                        ListenAction.User.Session.StopSource.CloseButton -> CLOSE_BUTTON
-                        ListenAction.User.Session.StopSource.TabClosed -> TAB_CLOSED
-                        ListenAction.User.Session.StopSource.ReaderModeClosed -> READER_MODE_CLOSED
-                        ListenAction.User.Session.StopSource.MediaSessionEndedOutsideApp ->
-                            MEDIA_SESSION_ENDED_OUTSIDE_APP
-                        ListenAction.User.Session.StopSource.FeatureDisabled -> FEATURE_DISABLED
+                        ListenAction.Session.StopSource.CloseButton -> CLOSE_BUTTON
+                        ListenAction.Session.StopSource.TabClosed -> TAB_CLOSED
+                        ListenAction.Session.StopSource.ReaderModeClosed -> READER_MODE_CLOSED
+                        ListenAction.Session.StopSource.MediaSessionEndedOutsideApp -> MEDIA_SESSION_ENDED_OUTSIDE_APP
+                        ListenAction.Session.StopSource.FeatureDisabled -> FEATURE_DISABLED
                     }
                 ListenToPage.stopped.record(ListenToPage.StoppedExtra(source = source))
             }
         }
     }
 
-    private fun handleContent(action: ListenAction.System.Content) {
+    private fun handleContent(action: ListenAction.Content) {
         when (action) {
-            is ListenAction.System.Content.ContentReady -> {
+            is ListenAction.Content.ContentReady -> {
                 val languageSource =
                     when (action.languageSource) {
                         LanguageSource.Page -> PAGE
@@ -82,88 +80,81 @@ internal class ListenToPageTelemetryMiddleware : Middleware<ListenState, ListenA
                 )
             }
 
-            ListenAction.System.Content.ContentUnavailable -> ListenToPage.contentUnavailable.record(NoExtras())
+            ListenAction.Content.ContentUnavailable -> ListenToPage.contentUnavailable.record(NoExtras())
         }
     }
 
-    private fun handlePlayback(action: ListenAction.System.Playback) {
+    private fun handlePlayback(store: Store<ListenState, ListenAction>, action: ListenAction.Playback) {
         when (action) {
-            is ListenAction.System.Playback.PlaybackStarted ->
+            is ListenAction.Playback.PlaybackStarted ->
                 if (!playbackStartedRecorded) {
                     playbackStartedRecorded = true
                     ListenToPage.playbackStarted.record(NoExtras())
                 }
 
-            ListenAction.System.Playback.PlaybackEnded ->
+            ListenAction.Playback.PlaybackEnded ->
                 if (!playbackEndedRecorded) {
                     playbackEndedRecorded = true
                     ListenToPage.playbackEnded.record(NoExtras())
                 }
 
-            ListenAction.System.Playback.PlaybackFailed -> ListenToPage.playbackFailed.record(NoExtras())
+            ListenAction.Playback.PlaybackFailed -> ListenToPage.playbackFailed.record(NoExtras())
+            is ListenAction.Playback.SeekRequested -> {
+                val direction = if (action.fraction >= store.state.articleProgress.fraction) FORWARD else BACKWARD
+                ListenToPage.seekPerformed.record(ListenToPage.SeekPerformedExtra(direction = direction))
+            }
 
             else -> Unit
         }
     }
 
-    private fun handleControls(store: Store<ListenState, ListenAction>, action: ListenAction.User.Controls) {
+    private fun handleControls(store: Store<ListenState, ListenAction>, action: ListenAction.Controls) {
         when (action) {
-            ListenAction.User.Controls.PlayPauseClicked ->
+            ListenAction.Controls.PlayPauseClicked ->
                 if (store.state.playbackState.isPlayingOrBuffering) {
                     ListenToPage.pausePressed.record(ListenToPage.PausePressedExtra(source = IN_APP))
                 } else {
                     ListenToPage.playPressed.record(ListenToPage.PlayPressedExtra(source = IN_APP))
                 }
 
-            ListenAction.User.Controls.RewindClicked ->
+            ListenAction.Controls.RewindClicked ->
                 ListenToPage.skipBackPressed.record(ListenToPage.SkipBackPressedExtra(source = IN_APP))
-            ListenAction.User.Controls.ForwardClicked ->
+            ListenAction.Controls.ForwardClicked ->
                 ListenToPage.skipForwardPressed.record(ListenToPage.SkipForwardPressedExtra(source = IN_APP))
-            ListenAction.User.Controls.PlaybackSpeedClicked -> ListenToPage.speedListOpened.record(NoExtras())
-            ListenAction.User.Controls.PlaybackSpeedDismissed -> ListenToPage.speedListDismissed.record(NoExtras())
-            is ListenAction.User.Controls.PlaybackSpeedSelected -> {
-                val source = if (action.source == ListenAction.UiSource.ListenSheet) IN_APP else MEDIA_CONTROLS
+            ListenAction.Controls.VoicesClicked -> ListenToPage.voiceListOpened.record(NoExtras())
+            ListenAction.Controls.VoicesDismissed -> ListenToPage.voiceListDismissed.record(NoExtras())
+            ListenAction.Controls.PlaybackSpeedClicked -> ListenToPage.speedListOpened.record(NoExtras())
+            ListenAction.Controls.PlaybackSpeedDismissed -> ListenToPage.speedListDismissed.record(NoExtras())
+            is ListenAction.Controls.PlaybackSpeedSelected ->
                 ListenToPage.speedSelected.record(
                     ListenToPage.SpeedSelectedExtra(
                         speed = action.playbackSpeed.multiplier.toString(),
-                        source = source,
+                        source = IN_APP,
                     )
                 )
-            }
-            is ListenAction.User.Controls.SeekRequested -> {
-                val direction = if (action.fraction >= store.state.articleProgress.fraction) FORWARD else BACKWARD
-                ListenToPage.seekPerformed.record(ListenToPage.SeekPerformedExtra(direction = direction))
-            }
         }
     }
 
-    private fun handleUserVoices(store: Store<ListenState, ListenAction>, action: ListenAction.User.Voices) {
+    private fun handleVoices(store: Store<ListenState, ListenAction>, action: ListenAction.Voices) {
         when (action) {
-            is ListenAction.User.Voices.VoiceSelected -> {
+            is ListenAction.Voices.VoiceSelected -> {
                 val isDefault = action.voice == store.state.voiceState.availableVoices.firstOrNull()
                 val source =
                     when (action.source) {
-                        ListenAction.User.Voices.VoiceSource.UserSelected -> USER_SELECTED
-                        ListenAction.User.Voices.VoiceSource.Fallback -> FALLBACK
+                        ListenAction.Voices.VoiceSource.UserSelected -> USER_SELECTED
+                        ListenAction.Voices.VoiceSource.Fallback -> FALLBACK
                     }
                 ListenToPage.voiceSelected.record(
                     ListenToPage.VoiceSelectedExtra(isDefault = isDefault, source = source)
                 )
             }
 
-            ListenAction.User.Voices.VoicesClicked -> ListenToPage.voiceListOpened.record(NoExtras())
-            ListenAction.User.Voices.VoicesDismissed -> ListenToPage.voiceListDismissed.record(NoExtras())
-        }
-    }
-
-    private fun handleSystemVoices(store: Store<ListenState, ListenAction>, action: ListenAction.System.Voices) {
-        when (action) {
-            ListenAction.System.Voices.NoOfflineVoicesAvailable -> {
+            ListenAction.Voices.NoOfflineVoicesAvailable -> {
                 val language = store.state.languageTag.orEmpty()
                 ListenToPage.noOfflineVoice.record(ListenToPage.NoOfflineVoiceExtra(language = language))
             }
 
-            is ListenAction.System.Voices.AvailableVoicesLoaded -> Unit
+            is ListenAction.Voices.AvailableVoicesLoaded -> Unit
         }
     }
 
@@ -182,6 +173,11 @@ internal class ListenToPageTelemetryMiddleware : Middleware<ListenState, ListenA
 
             ListenToPageFacts.Items.SKIP_FORWARD_PRESSED ->
                 ListenToPage.skipForwardPressed.record(ListenToPage.SkipForwardPressedExtra(source = MEDIA_CONTROLS))
+
+            ListenToPageFacts.Items.SPEED_SELECTED ->
+                ListenToPage.speedSelected.record(
+                    ListenToPage.SpeedSelectedExtra(speed = fact.value, source = MEDIA_CONTROLS)
+                )
         }
     }
 }

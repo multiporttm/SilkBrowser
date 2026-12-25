@@ -11,7 +11,6 @@
 #include "mozilla/dom/FileSystemDataManager.h"
 #include "mozilla/dom/FileSystemHelpers.h"
 #include "mozilla/dom/FileSystemLog.h"
-#include "mozilla/dom/FileSystemSnapshotGroup.h"
 #include "mozilla/dom/quota/FileStreams.h"
 #include "mozilla/dom/quota/PersistenceType.h"
 #include "mozilla/dom/quota/QuotaCommon.h"
@@ -129,8 +128,6 @@ RefPtr<BoolPromise> FileSystemAccessHandle::BeginClose() {
     return BoolPromise::CreateAndResolve(true, __func__);
   }
   MOZ_ASSERT(IsOpen());
-  MOZ_DIAGNOSTIC_ASSERT(
-      mDataManager->MutableIOTaskQueuePtr()->IsOnCurrentThread());
 
   LOG(("Closing AccessHandle"));
 
@@ -149,14 +146,11 @@ RefPtr<BoolPromise> FileSystemAccessHandle::BeginClose() {
                return self->mIOTaskQueue->BeginShutdown();
              })
       ->Then(
-          mDataManager->MutableIOTaskQueuePtr(), __func__,
+          GetCurrentSerialEventTarget(), __func__,
           [self = RefPtr(this)](const ShutdownPromise::ResolveOrRejectValue&) {
             if (self->mLocked) {
               self->mDataManager->UnlockExclusive(self->mEntryId);
             }
-
-            // Unlocking has updated the usage, nothing is written anymore.
-            self->mWriteLease = quota::WriteLease();
 
             return BoolPromise::CreateAndResolve(true, __func__);
           })
@@ -178,26 +172,6 @@ bool FileSystemAccessHandle::IsInactive() const {
 
 RefPtr<FileSystemAccessHandle::InitPromise>
 FileSystemAccessHandle::BeginInit() {
-  MOZ_DIAGNOSTIC_ASSERT(
-      mDataManager->MutableIOTaskQueuePtr()->IsOnCurrentThread());
-
-  // Locking the entry starts usage tracking, which already writes to the file
-  // system database, and the child then writes to the file directly, so the
-  // origin must be marked dirty on disk before any of that.
-  auto lease = mDataManager->AcquireWriteLease();
-  if (lease.isErr()) {
-    return InitPromise::CreateAndReject(lease.unwrapErr(), __func__);
-  }
-
-  mWriteLease = lease.unwrap();
-  return FinishInit();
-}
-
-RefPtr<FileSystemAccessHandle::InitPromise>
-FileSystemAccessHandle::FinishInit() {
-  MOZ_DIAGNOSTIC_ASSERT(
-      mDataManager->MutableIOTaskQueuePtr()->IsOnCurrentThread());
-
   QM_TRY_UNWRAP(fs::FileId fileId, mDataManager->LockExclusive(mEntryId),
                 [](const auto& aRv) {
                   return InitPromise::CreateAndReject(ToNSResult(aRv),
@@ -205,8 +179,6 @@ FileSystemAccessHandle::FinishInit() {
                 });
 
   mLocked = true;
-
-  SetSnapshotGroup(mDataManager->GetOrCreateSnapshotGroup(fileId));
 
   auto CreateAndRejectInitPromise = [](StaticString aFunc, nsresult aRv) {
     return CreateAndRejectMozPromise<InitPromise>(aFunc, aRv);

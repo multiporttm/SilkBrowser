@@ -4,7 +4,6 @@
 
 package mozilla.components.feature.media.middleware
 
-import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -310,8 +309,6 @@ class RecordingDevicesMiddlewareTest {
     }
 
     @Test
-    // Simulates the delegate's notify once the permission is granted.
-    @SuppressLint("NotifyUsage")
     fun `notification granted after recording ended is cancelled and no receiver is registered`() = runTest {
         val realNotificationManager = testContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notificationManager = Shadows.shadowOf(realNotificationManager)

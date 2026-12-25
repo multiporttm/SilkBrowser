@@ -5,14 +5,19 @@
 package org.mozilla.focus.activity.robots
 
 import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.ViewMatchers.hasSibling
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withParent
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.UiObject
+import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
 import junit.framework.TestCase.assertTrue
 import mozilla.components.support.utils.ext.packageManagerCompatHelper
+import org.hamcrest.Matchers.allOf
 import org.mozilla.focus.R
 import org.mozilla.focus.helpers.TestHelper.appName
 import org.mozilla.focus.helpers.TestHelper.getStringResource
@@ -20,20 +25,19 @@ import org.mozilla.focus.helpers.TestHelper.mDevice
 import org.mozilla.focus.helpers.TestHelper.packageName
 import org.mozilla.focus.helpers.TestHelper.waitingTime
 import org.mozilla.focus.idlingResources.SessionLoadedIdlingResource
-import org.mozilla.focus.settings.MozillaSettingsTestTags
 
 class SettingsMozillaMenuRobot {
 
     private lateinit var sessionLoadedIdlingResource: SessionLoadedIdlingResource
 
     fun verifyMozillaMenuItems() {
-        assertExists(aboutFocusPageLink)
-        assertExists(helpPageLink)
-        assertExists(termsOfUseLink)
-        assertExists(privacyNoticeLink)
-        assertExists(licenseInfo)
-        assertExists(librariesUsedLink)
-        assertExists(crashReportsLink)
+        mozillaSettingsList.waitForExists(waitingTime)
+        aboutFocusPageLink.check(matches(isDisplayed()))
+        helpPageLink.check(matches(isDisplayed()))
+        termsOfUseLink.check(matches(isDisplayed()))
+        privacyNoticeLink.check(matches(isDisplayed()))
+        licenseInfo.check(matches(isDisplayed()))
+        librariesUsedLink.check(matches(isDisplayed()))
     }
 
     fun verifyVersionNumbers() {
@@ -77,7 +81,7 @@ class SettingsMozillaMenuRobot {
 
     class Transition {
         fun openAboutPage(interact: SettingsMozillaMenuRobot.() -> Unit): Transition {
-            aboutFocusPageLink.waitAndClick()
+            aboutFocusPageLink.check(matches(isDisplayed())).perform(click())
 
             SettingsMozillaMenuRobot().interact()
             return Transition()
@@ -91,35 +95,35 @@ class SettingsMozillaMenuRobot {
         }
 
         fun openTermsOfUsePage(interact: BrowserRobot.() -> Unit): BrowserRobot.Transition {
-            termsOfUseLink.waitAndClick()
+            termsOfUseLink.check(matches(isDisplayed())).perform(click())
 
             BrowserRobot().interact()
             return BrowserRobot.Transition()
         }
 
         fun openLicenseInformation(interact: BrowserRobot.() -> Unit): BrowserRobot.Transition {
-            licenseInfo.waitAndClick()
+            licenseInfo.check(matches(isDisplayed())).perform(click())
 
             BrowserRobot().interact()
             return BrowserRobot.Transition()
         }
 
         fun openLibrariesUsedPage(interact: SettingsMozillaMenuRobot.() -> Unit): BrowserRobot.Transition {
-            librariesUsedLink.waitAndClick()
+            librariesUsedLink.check(matches(isDisplayed())).perform(click())
 
             SettingsMozillaMenuRobot().interact()
             return BrowserRobot.Transition()
         }
 
         fun openPrivacyNotice(interact: BrowserRobot.() -> Unit): BrowserRobot.Transition {
-            privacyNoticeLink.waitAndClick()
+            privacyNoticeLink.check(matches(isDisplayed())).perform(click())
 
             BrowserRobot().interact()
             return BrowserRobot.Transition()
         }
 
         fun openHelpLink(interact: BrowserRobot.() -> Unit): BrowserRobot.Transition {
-            helpPageLink.waitAndClick()
+            helpPageLink.check(matches(isDisplayed())).perform(click())
 
             BrowserRobot().interact()
             return BrowserRobot.Transition()
@@ -127,32 +131,41 @@ class SettingsMozillaMenuRobot {
     }
 }
 
-private fun mozillaSettingsRow(testTag: String, text: String) =
-    mDevice.findObject(UiSelector().resourceId(testTag).childSelector(UiSelector().textContains(text)))
+private val mozillaSettingsList = UiScrollable(UiSelector().resourceId("$packageName:id/recycler_view"))
 
-private fun assertExists(uiObject: UiObject) {
-    assertTrue("${uiObject.selector} not found", uiObject.waitForExists(waitingTime))
-}
+private val aboutFocusPageLink = onView(withText("About $appName"))
 
-private fun UiObject.waitAndClick() {
-    assertExists(this)
-    click()
-}
-
-private val aboutFocusPageLink = mozillaSettingsRow(MozillaSettingsTestTags.ABOUT, "About $appName")
-
-private val helpPageLink = mozillaSettingsRow(MozillaSettingsTestTags.HELP, "Help")
+private val helpPageLink =
+    onView(
+        allOf(
+            withText("Help"),
+            withParent(hasSibling(withId(R.id.icon_frame))),
+        )
+    )
 
 private val termsOfUseLink =
-    mozillaSettingsRow(MozillaSettingsTestTags.TERMS_OF_USE, getStringResource(R.string.menu_terms_of_use))
+    onView(
+        allOf(
+            withText(getStringResource(R.string.menu_terms_of_use)),
+            withParent(hasSibling(withId(R.id.icon_frame))),
+        )
+    )
 
-private val privacyNoticeLink = mozillaSettingsRow(MozillaSettingsTestTags.PRIVACY_NOTICE, "Privacy Notice")
+private val privacyNoticeLink =
+    onView(
+        allOf(
+            withText("Privacy Notice"),
+            withParent(hasSibling(withId(R.id.icon_frame))),
+        )
+    )
 
-private val licenseInfo = mozillaSettingsRow(MozillaSettingsTestTags.LICENSING_INFO, "Licensing information")
+private val licenseInfo =
+    onView(
+        allOf(
+            withText("Licensing information"),
+            withParent(hasSibling(withId(R.id.icon_frame))),
+        )
+    )
 
-private val librariesUsedLink = mozillaSettingsRow(MozillaSettingsTestTags.LIBRARIES_WE_USE, "Libraries that we use")
-
-private val crashReportsLink =
-    mozillaSettingsRow(MozillaSettingsTestTags.CRASH_REPORTS, getStringResource(R.string.preference_crashes))
-
+private val librariesUsedLink = onView(withText("Libraries that we use"))
 private val librariesUsedTitle = onView(withText("$appName | OSS Libraries"))

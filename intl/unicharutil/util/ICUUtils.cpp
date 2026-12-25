@@ -47,7 +47,7 @@ already_AddRefed<nsAtom> ICUUtils::LanguageTagIterForContent::GetNext() {
       return NS_Atomize(nsRFPService::GetSpoofedJSLocale());
     }
     nsAutoCString appLocale;
-    LocaleService::GetInstance()->GetAppLocale(appLocale);
+    LocaleService::GetInstance()->GetAppLocaleAsBCP47(appLocale);
     return NS_Atomize(appLocale);
   }
 

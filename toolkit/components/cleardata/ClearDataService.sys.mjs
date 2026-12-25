@@ -1186,23 +1186,6 @@ const HistoryCleaner = {
     });
   },
 
-  async deleteByOriginAttributes(aOriginAttributesString) {
-    if (!AppConstants.MOZ_PLACES) {
-      return;
-    }
-    let { userContextId, privateBrowsingId, ...rest } = JSON.parse(
-      aOriginAttributesString
-    );
-    if (privateBrowsingId || Object.keys(rest).length) {
-      return;
-    }
-    if (userContextId === undefined) {
-      await lazy.PlacesUtils.history.clear();
-      return;
-    }
-    await lazy.PlacesUtils.history.removeVisitsByFilter({ userContextId });
-  },
-
   deleteAll() {
     if (!AppConstants.MOZ_PLACES) {
       return Promise.resolve();

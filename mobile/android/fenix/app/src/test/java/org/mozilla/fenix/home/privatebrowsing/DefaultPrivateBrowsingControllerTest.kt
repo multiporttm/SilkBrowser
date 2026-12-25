@@ -143,7 +143,7 @@ class DefaultPrivateBrowsingControllerTest {
 
         verify {
             browsingModeManager.mode = newMode
-            fenixBrowserUseCases.selectOrAddHomepageTab(private = false)
+            fenixBrowserUseCases.addNewHomepageTab(private = false)
         }
     }
 
@@ -167,7 +167,7 @@ class DefaultPrivateBrowsingControllerTest {
 
         verify {
             browsingModeManager.mode = newMode
-            fenixBrowserUseCases.selectOrAddHomepageTab(private = true)
+            fenixBrowserUseCases.addNewHomepageTab(private = true)
             settings.incrementNumTimesPrivateModeOpened()
         }
     }

@@ -159,9 +159,6 @@ pub struct FfiTextureViewDescriptor<'a> {
     base_array_layer: u32,
     array_layer_count: Option<&'a u32>,
     usage: wgt::TextureUsages,
-
-    // Each must be one of `rgba01`, defaults to `rgba`.
-    swizzle: [u8; 4],
 }
 
 // Declare an ID type for referring to external texture sources, and allow
@@ -526,7 +523,6 @@ impl FfiTextureDescriptor<'_> {
             format: self.format,
             usage: self.usage,
             view_formats,
-            texture_binding_view_dimension: None,
         }
     }
 }

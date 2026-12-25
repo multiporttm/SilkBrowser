@@ -16,7 +16,7 @@ import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.ConsumeMe
 import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.Evaluate
 import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.MessageClicked
 import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.MessageDismissed
-import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.MessageDisplayed
+import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.MicrosurveyAction
 import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.Restore
 import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.UpdateMessageToShow
 import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.UpdateMessages
@@ -51,16 +51,39 @@ class MessagingMiddleware(
                     )
                 if (message != null) {
                     store.dispatch(UpdateMessageToShow(message))
+                    onMessagedDisplayed(message, store)
                 } else {
                     store.dispatch(ConsumeMessageToShow(action.surface))
                 }
             }
 
-            is MessageDisplayed -> onMessageDisplayed(store, action.id)
+            is MessageClicked -> onMessageClicked(action.message, store)
 
-            is MessageClicked -> onMessageClicked(store, action.id)
+            is MessageDismissed -> onMessageDismissed(store, action.message)
 
-            is MessageDismissed -> onMessageDismissed(store, action.id)
+            is MicrosurveyAction.Shown -> onMicrosurveyShown(action.id)
+
+            is MicrosurveyAction.OnPrivacyNoticeTapped -> onPrivacyNoticeTapped(action.id)
+
+            is MicrosurveyAction.Dismissed -> {
+                store.state.messaging.messages
+                    .find { it.id == action.id }
+                    ?.let { message ->
+                        onMicrosurveyDismissed(store, message)
+                    }
+            }
+
+            is MicrosurveyAction.Completed -> {
+                store.state.messaging.messages
+                    .find { it.id == action.id }
+                    ?.let { message ->
+                        onMicrosurveyCompleted(store, message, action.answer)
+                    }
+            }
+
+            is MicrosurveyAction.SentConfirmationShown -> onMicrosurveyConfirmationShown(action.id)
+
+            is MicrosurveyAction.Started -> onMicrosurveyStarted(action.id)
 
             else -> {
                 // no-op
@@ -69,18 +92,60 @@ class MessagingMiddleware(
         next(action)
     }
 
-    private fun onMessageDisplayed(
+    private fun onMicrosurveyCompleted(
         store: AppStoreMiddlewareContext,
-        id: String,
+        message: Message,
+        answer: String,
     ) {
-        val oldMessage = findMessage(store, id) ?: return
+        val newMessages = removeMessage(store, message)
+        store.dispatch(UpdateMessages(newMessages))
+        consumeMessageToShowIfNeeded(store, message)
+        coroutineScope.launch {
+            controller.onMicrosurveyCompleted(message, answer)
+        }
+    }
+
+    private fun onMicrosurveyShown(id: String) {
+        coroutineScope.launch {
+            controller.onMicrosurveyShown(id)
+        }
+    }
+
+    private fun onMicrosurveyDismissed(
+        store: AppStoreMiddlewareContext,
+        message: Message,
+    ) {
+        val newMessages = removeMessage(store, message)
+        store.dispatch(UpdateMessages(newMessages))
+        consumeMessageToShowIfNeeded(store, message)
+        coroutineScope.launch {
+            controller.onMicrosurveyDismissed(message)
+        }
+    }
+
+    private fun onMicrosurveyConfirmationShown(id: String) {
+        coroutineScope.launch {
+            controller.onMicrosurveySentConfirmationShown(id)
+        }
+    }
+
+    private fun onPrivacyNoticeTapped(id: String) {
+        coroutineScope.launch {
+            controller.onMicrosurveyPrivacyNoticeTapped(id)
+        }
+    }
+
+    private fun onMessagedDisplayed(
+        oldMessage: Message,
+        store: AppStoreMiddlewareContext,
+    ) {
         coroutineScope.launch {
             val newMessage = controller.onMessageDisplayed(oldMessage)
             val newMessages =
                 if (!newMessage.isExpired) {
                     updateMessage(store, oldMessage, newMessage)
                 } else {
-                    removeMessage(store, id)
+                    removeMessage(store, oldMessage)
                 }
             store.dispatch(UpdateMessages(newMessages))
         }
@@ -88,61 +153,51 @@ class MessagingMiddleware(
 
     private fun onMessageDismissed(
         store: AppStoreMiddlewareContext,
-        id: String,
+        message: Message,
     ) {
-        val message = findMessage(store, id) ?: return
-        store.dispatch(UpdateMessages(removeMessage(store, id)))
-        consumeMessageToShowIfNeeded(store, id)
+        val newMessages = removeMessage(store, message)
+        store.dispatch(UpdateMessages(newMessages))
+        consumeMessageToShowIfNeeded(store, message)
         coroutineScope.launch {
             controller.onMessageDismissed(message)
         }
     }
 
     private fun onMessageClicked(
+        message: Message,
         store: AppStoreMiddlewareContext,
-        id: String,
     ) {
-        val message = findMessage(store, id) ?: return
         // Update Nimbus storage.
         coroutineScope.launch {
             controller.onMessageClicked(message)
         }
         // Update app state.
-        store.dispatch(UpdateMessages(removeMessage(store, id)))
-        consumeMessageToShowIfNeeded(store, id)
+        val newMessages = removeMessage(store, message)
+        store.dispatch(UpdateMessages(newMessages))
+        consumeMessageToShowIfNeeded(store, message)
     }
 
-    private fun findMessage(
-        store: AppStoreMiddlewareContext,
-        id: String,
-    ): Message? {
-        // We do not want to fall back to `messageToShow` here, but everything races: we have different
-        // message objects in `messages` and `messageToShow` with potentially different display counts; and we have
-        // `messages` without a specific message due to it being expired after reaching its max display count but still
-        // present in `messageToShow`.  Bug 2095717 should straighten this out once and for all, but until then, fall
-        // back to `messageToShow`.
-        //
-        // N.b. asking the Nimbus controller to find the message causes a different set of races due to I/O coroutines.
-        return store.state.messaging.messages.find { it.id == id }
-            ?: store.state.messaging.messageToShow.values.find { it.id == id }
+    private fun onMicrosurveyStarted(id: String) {
+        coroutineScope.launch {
+            controller.onMicrosurveyStarted(id)
+        }
     }
 
     private fun consumeMessageToShowIfNeeded(
         store: AppStoreMiddlewareContext,
-        id: String,
+        message: Message,
     ) {
-        store.state.messaging.messageToShow.forEach { (surface, message) ->
-            if (message.id == id) {
-                store.dispatch(ConsumeMessageToShow(surface))
-            }
+        val current = store.state.messaging.messageToShow[message.surface]
+        if (current?.id == message.id) {
+            store.dispatch(ConsumeMessageToShow(message.surface))
         }
     }
 
     private fun removeMessage(
         store: AppStoreMiddlewareContext,
-        id: String,
+        message: Message,
     ): List<Message> {
-        return store.state.messaging.messages.filter { it.id != id }
+        return store.state.messaging.messages.filter { it.id != message.id }
     }
 
     private fun updateMessage(

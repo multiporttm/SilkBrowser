@@ -10,12 +10,11 @@
 #include "include/core/SkPathTypes.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkSpan.h"
-#include "include/private/SkFloatingPoint.h"
-#include "include/private/SkMalloc.h"
-#include "include/private/SkTArray.h"
-#include "include/private/SkTo.h"
+#include "include/private/base/SkMalloc.h"
+#include "include/private/base/SkTArray.h"
+#include "include/private/base/SkTo.h"
+#include "src/base/SkFloatBits.h"
 #include "src/core/SkEdgeClipper.h"
-#include "src/core/SkFloatBits.h"
 #include "src/core/SkGeometry.h"
 #include "src/core/SkPathEnums.h"
 #include "src/core/SkPathPriv.h"
@@ -24,7 +23,6 @@
 #include "src/core/SkSpanPriv.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstring>
 #include <limits.h>
@@ -93,7 +91,7 @@ bool SkPath::isFinite() const {
 
 bool SkPath::isValid() const { return this->isFinite(); }
 
-uint64_t SkPath::getGenerationID() const { return fPathData->uniqueID(); }
+uint32_t SkPath::getGenerationID() const { return fPathData->uniqueID(); }
 
 #ifdef SK_DEBUG
 void SkPath::validate() const {}
@@ -186,10 +184,6 @@ static inline bool check_edge_against_rect(const SkPoint& p0,
         SkScalar xT = v.fX * (rect.fTop - edgeBegin->fY);
         SkScalar yR = v.fY * (rect.fRight - edgeBegin->fX);
         SkScalar xB = v.fX * (rect.fBottom - edgeBegin->fY);
-        // Reject when any product is infinite (or NaN)
-        if (!SkIsFinite(yL, xT, yR, xB)) {
-            return false;
-        }
         if ((xT < yL) || (xT < yR) || (xB < yL) || (xB < yR)) {
             return false;
         }
@@ -562,7 +556,7 @@ SkPath::Verb SkPath::Iter::next(SkPoint ptsParam[4]) {
 }
 
 static inline uint8_t SkPathIterPointsPerVerb(SkPathVerb verb) {
-    static constexpr auto gCounts = std::to_array<uint8_t>({ 1, 2, 3, 3, 4, 0 });
+    static const uint8_t gCounts[] = { 1, 2, 3, 3, 4, 0 };
     unsigned index = static_cast<unsigned>(verb);
     SkASSERT(index < std::size(gCounts));
     return gCounts[index];
@@ -945,7 +939,7 @@ std::optional<SkPathRectInfo> SkPathPriv::IsSimpleRect(const SkPath& path, bool 
     if (path.getSegmentMasks() != SkPath::kLine_SegmentMask) {
         return {};
     }
-    std::array<SkPoint, 5> rectPts;
+    SkPoint rectPts[5];
     int rectPtCnt = 0;
     bool needsClose = !isSimpleFill;
     for (auto [v, verbPts, w] : SkPathPriv::Iterate(path)) {

@@ -291,8 +291,8 @@ const mockable = {
   /**
    * @returns {string}
    */
-  getAppLocale() {
-    return Services.locale.appLocale;
+  getAppLocaleAsBCP47() {
+    return Services.locale.appLocaleAsBCP47;
   },
 
   /**
@@ -379,7 +379,7 @@ function getStructuredLocaleOrNull(localeString) {
 function getAppAndSystemLocaleInfo() {
   // Convert locale strings into structured locale objects.
   const systemLocaleRaw = mockable.getSystemLocale();
-  const appLocaleRaw = mockable.getAppLocale();
+  const appLocaleRaw = mockable.getAppLocaleAsBCP47();
 
   const systemLocale = getStructuredLocaleOrNull(systemLocaleRaw);
   const appLocale = getStructuredLocaleOrNull(appLocaleRaw);

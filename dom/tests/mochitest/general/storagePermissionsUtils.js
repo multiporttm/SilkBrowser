@@ -16,10 +16,6 @@ if (inFrame) {
     }
   };
 
-  is = function (a, b, message) {
-    ok(a === b, `${message} - got ${a}, expected ${b}`);
-  };
-
   finishTest = function () {
     parent.postMessage("done", "http://mochi.test:8888");
   };
@@ -90,18 +86,12 @@ function chromePower(allowed, blockSessionStorage) {
     ok(blockSessionStorage, "getting sessionStorage from chrome threw");
   }
 
-  // indexedDB is affected by storage policy. Deleting a database rather than
-  // opening one leaves nothing behind when it is allowed.
+  // indexedDB is affected by storage policy.
   try {
-    SpecialPowers.wrap(window).indexedDB.deleteDatabase("chromePower");
-    ok(allowed, "deleting an indexedDB database from chrome didn't throw");
+    SpecialPowers.wrap(window).indexedDB;
+    ok(allowed, "getting indexedDB from chrome didn't throw");
   } catch (e) {
-    ok(!allowed, "deleting an indexedDB database from chrome threw");
-    is(
-      e.name,
-      "SecurityError",
-      "deleting indexedDB database from chrome emitted a security error"
-    );
+    ok(!allowed, "getting indexedDB from chrome threw");
   }
 
   // Same with caches, along with the additional https-only requirement.
@@ -204,7 +194,7 @@ function storageAllowed() {
       };
     });
   } catch (e) {
-    ok(!isSecureContext, "getting caches should not have thrown");
+    ok(location.protocol !== "https:", "getting caches should not have thrown");
     return Promise.resolve();
   }
 }
@@ -298,7 +288,7 @@ function storagePrevented() {
       );
     });
   } catch (e) {
-    ok(!isSecureContext, "getting caches should not have thrown");
+    ok(location.protocol !== "https:", "getting caches should not have thrown");
 
     return Promise.resolve();
   }

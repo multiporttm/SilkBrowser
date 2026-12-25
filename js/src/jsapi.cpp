@@ -8,7 +8,6 @@
 
 #include "jsapi.h"
 
-#include "mozilla/Atomics.h"
 #include "mozilla/FloatingPoint.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/PodOperations.h"
@@ -16,6 +15,9 @@
 
 #include <algorithm>
 #include <cstdarg>
+#ifdef __linux__
+#  include <dlfcn.h>
+#endif
 #include <stdarg.h>
 #include <string.h>
 
@@ -1586,6 +1588,10 @@ JS_PUBLIC_API void JS_SetNativeStackQuota(
   SetNativeStackSize(cx, JS::StackForSystemCode, systemCodeStackSize);
   SetNativeStackSize(cx, JS::StackForTrustedScript, trustedScriptStackSize);
   SetNativeStackSize(cx, JS::StackForUntrustedScript, untrustedScriptStackSize);
+
+  if (cx->runtime()->isMainRuntime()) {
+    js::gc::MapStack(systemCodeStackSize);
+  }
 
   cx->initJitStackLimit();
 }
@@ -3891,7 +3897,7 @@ JS_PUBLIC_API bool JS_ParseJSON(JSContext* cx, const char16_t* chars,
   AssertHeapIsIdle();
   CHECK_THREAD(cx);
   return ParseJSONWithReviver(cx, mozilla::Range<const char16_t>(chars, len),
-                              NullHandleValue, JSONParseOptions(), vp);
+                              NullHandleValue, vp);
 }
 
 JS_PUBLIC_API bool JS_ParseJSON(JSContext* cx, HandleString str,
@@ -3904,7 +3910,7 @@ JS_PUBLIC_API bool JS_ParseJSON(JSContext* cx, const Latin1Char* chars,
   AssertHeapIsIdle();
   CHECK_THREAD(cx);
   return ParseJSONWithReviver(cx, mozilla::Range<const Latin1Char>(chars, len),
-                              NullHandleValue, JSONParseOptions(), vp);
+                              NullHandleValue, vp);
 }
 
 JS_PUBLIC_API bool JS_ParseJSONWithReviver(JSContext* cx, const char16_t* chars,
@@ -3913,7 +3919,7 @@ JS_PUBLIC_API bool JS_ParseJSONWithReviver(JSContext* cx, const char16_t* chars,
   AssertHeapIsIdle();
   CHECK_THREAD(cx);
   return ParseJSONWithReviver(cx, mozilla::Range<const char16_t>(chars, len),
-                              reviver, JSONParseOptions(), vp);
+                              reviver, vp);
 }
 
 JS_PUBLIC_API bool JS_ParseJSONWithReviver(JSContext* cx, HandleString str,
@@ -3929,10 +3935,9 @@ JS_PUBLIC_API bool JS_ParseJSONWithReviver(JSContext* cx, HandleString str,
   }
 
   return stableChars.isLatin1()
-             ? ParseJSONWithReviver(cx, stableChars.latin1Range(), reviver,
-                                    JSONParseOptions(), vp)
+             ? ParseJSONWithReviver(cx, stableChars.latin1Range(), reviver, vp)
              : ParseJSONWithReviver(cx, stableChars.twoByteRange(), reviver,
-                                    JSONParseOptions(), vp);
+                                    vp);
 }
 
 /************************************************************************/
@@ -4939,7 +4944,7 @@ static bool GetScriptedCallerActivationRealmFast(JSContext* cx,
     jit::JitActivation* act = activationIter->asJit();
     JitFrameIter iter(act);
     while (true) {
-      iter.skipNonScriptedFrames();
+      iter.skipNonScriptedJSFrames();
       if (iter.done()) {
         break;
       }
@@ -5167,11 +5172,15 @@ JS_PUBLIC_API JS::JSTimers JS::GetJSTimers(JSContext* cx) {
 
 namespace js {
 
-static mozilla::Atomic<bool, mozilla::Relaxed> sIntentionalCrashNoted(false);
-
-JS_PUBLIC_API void NoteIntentionalCrash() { sIntentionalCrashNoted = true; }
-
-JS_PUBLIC_API bool WasIntentionalCrashNoted() { return sIntentionalCrashNoted; }
+JS_PUBLIC_API void NoteIntentionalCrash() {
+#ifdef __linux__
+  static bool* addr =
+      reinterpret_cast<bool*>(dlsym(RTLD_DEFAULT, "gBreakpadInjectorEnabled"));
+  if (addr) {
+    *addr = false;
+  }
+#endif
+}
 
 #ifdef DEBUG
 bool gSupportDifferentialTesting = false;

@@ -91,7 +91,7 @@ fun DebugOverlay(
             icon = painterResource(R.drawable.ic_debug_transparent_fire_24),
             modifier =
                 Modifier.align(Alignment.CenterStart)
-                    .padding(start = FirefoxTheme.layout.space.static200)
+                    .padding(start = 16.dp)
                     .offset { IntOffset(debugDrawerFabOffsetX.roundToInt(), debugDrawerFabOffsetY.roundToInt()) }
                     .draggable2D(
                         state =

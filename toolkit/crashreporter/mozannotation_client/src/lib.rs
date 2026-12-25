@@ -57,17 +57,9 @@ impl Drop for Annotation {
     }
 }
 
-const ANNOTATIONS_HASH: u32 = match u32::from_str_radix(env!("CRASH_ANNOTATIONS_HASH"), 10) {
-    Ok(hash) => hash,
-    Err(_) => panic!("Invalid CRASH_ANNOTATIONS_HASH"),
-};
-
 pub struct AnnotationTable {
     data: Vec<Annotation>,
     magic_number: u32,
-    // Hash of CrashAnnotations.yaml, used to detect when the annotation IDs
-    // used by the reader don't match the ones used by the writer.
-    annotations_hash: u32,
 }
 
 impl AnnotationTable {
@@ -75,16 +67,11 @@ impl AnnotationTable {
         Self {
             data: Vec::new(),
             magic_number: ANNOTATION_TYPE,
-            annotations_hash: ANNOTATIONS_HASH,
         }
     }
 
     pub const fn verify(&self) -> bool {
         self.magic_number == ANNOTATION_TYPE
-    }
-
-    pub const fn has_same_annotations(&self) -> bool {
-        self.annotations_hash == ANNOTATIONS_HASH
     }
 
     pub fn get_ptr(&self) -> *const Annotation {
@@ -300,10 +287,10 @@ fn store_annotation<T>(id: u32, contents: u32, len: usize, address: *const T) ->
         let old = match existing.contents {
             ANNOTATION_CONTENTS_OWNEDBYTEBUFFER => {
                 // If we owned the previous value of this annotation we must free it.
-                if (existing.address != 0) && (existing.len > 0) {
-                    let align = min(usize::next_power_of_two(existing.len), 32);
+                if (existing.address != 0) && (len > 0) {
+                    let align = min(usize::next_power_of_two(len), 32);
                     unsafe {
-                        let layout = Layout::from_size_align_unchecked(existing.len, align);
+                        let layout = Layout::from_size_align_unchecked(len, align);
                         alloc::dealloc(existing.address as *mut u8, layout);
                     }
                 }

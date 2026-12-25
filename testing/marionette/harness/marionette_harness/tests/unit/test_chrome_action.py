@@ -18,7 +18,7 @@ from chrome_handler_mixin import ChromeHandlerMixin
 
 class TestPointerActions(ChromeHandlerMixin, WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestPointerActions, self).setUp()
 
         self.mouse_chain = self.marionette.actions.sequence(
             "pointer", "pointer_id", {"pointerType": "mouse"}
@@ -39,7 +39,7 @@ class TestPointerActions(ChromeHandlerMixin, WindowManagerMixin, MarionetteTestC
         self.marionette.actions.release()
         self.close_all_windows()
 
-        super().tearDown()
+        super(TestPointerActions, self).tearDown()
 
     def test_click_action(self):
         box = self.marionette.find_element(By.ID, "testBox")

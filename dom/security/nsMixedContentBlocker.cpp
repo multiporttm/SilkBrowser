@@ -788,7 +788,10 @@ nsresult nsMixedContentBlocker::ShouldLoad(bool aHadInsecureImageRedirect,
     nsresult rv = aContentLocation->GetSpec(spec);
     NS_ENSURE_SUCCESS(rv, rv);
 
-    CSP_LogLocalizedStr("csp-block-all-mixed-content"_ns, {{"url"_ns, spec}},
+    AutoTArray<nsString, 1> params;
+    CopyUTF8toUTF16(spec, *params.AppendElement());
+
+    CSP_LogLocalizedStr("blockAllMixedContent", params,
                         ""_ns,   // aSourceFile
                         u""_ns,  // aScriptSample
                         0,       // aLineNumber

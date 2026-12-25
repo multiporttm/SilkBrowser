@@ -31,9 +31,7 @@ add_task(async function test_about_glean_metrics_table_loads_dynamically() {
       const { TestUtils } = ChromeUtils.importESModule(
         "resource://testing-common/TestUtils.sys.mjs"
       );
-      content.document
-        .getElementById("category-metrics-table-button")
-        .buttonEl.click();
+      content.document.getElementById("category-metrics-table-button").click();
 
       let tableContainer, tableBody;
       const fetchTableBody = () => {
@@ -166,9 +164,7 @@ add_task(async function test_about_glean_histogram() {
       const { TestUtils } = ChromeUtils.importESModule(
         "resource://testing-common/TestUtils.sys.mjs"
       );
-      content.document
-        .getElementById("category-metrics-table-button")
-        .buttonEl.click();
+      content.document.getElementById("category-metrics-table-button").click();
 
       let tableBody;
       const fetchTableBody = () => {
@@ -269,9 +265,7 @@ add_task(async function test_about_glean_event_timeline() {
       const { TestUtils } = ChromeUtils.importESModule(
         "resource://testing-common/TestUtils.sys.mjs"
       );
-      content.document
-        .getElementById("category-metrics-table-button")
-        .buttonEl.click();
+      content.document.getElementById("category-metrics-table-button").click();
 
       let tableBody;
       const fetchTableBody = () => {
@@ -464,9 +458,7 @@ add_task(async function test_about_glean_metrics_table_settings() {
         "resource://testing-common/Assert.sys.mjs"
       );
 
-      content.document
-        .getElementById("category-metrics-table-button")
-        .buttonEl.click();
+      content.document.getElementById("category-metrics-table-button").click();
 
       let tableBody;
       const fetchTableBody = () => {
@@ -557,7 +549,7 @@ add_task(
 
         content.document
           .getElementById("category-metrics-table-button")
-          .buttonEl.click();
+          .click();
 
         let tableBody;
         const fetchTableBody = () => {

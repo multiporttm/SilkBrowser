@@ -1002,23 +1002,22 @@ template <typename ToType, typename T,
       });
 }
 
-template <bool AllowLargeTypedArrays = false, typename T, typename Processor,
+template <typename T, typename Processor,
           std::enable_if_t<is_dom_union_with_typedarray_members<T>, int> = 0>
 [[nodiscard]] auto ProcessTypedArrays(const T& aUnion, Processor&& aProcessor) {
   return binding_detail::ApplyToTypedArrays(
       aUnion, [&](const auto& aTypedArray) {
-        return aTypedArray.template ProcessData<AllowLargeTypedArrays>(
-            std::forward<Processor>(aProcessor));
+        return aTypedArray.ProcessData(std::forward<Processor>(aProcessor));
       });
 }
 
-template <bool AllowLargeTypedArrays = false, typename T, typename Processor,
+template <typename T, typename Processor,
           std::enable_if_t<is_dom_union_with_typedarray_members<T>, int> = 0>
 [[nodiscard]] auto ProcessTypedArraysFixed(const T& aUnion,
                                            Processor&& aProcessor) {
   return binding_detail::ApplyToTypedArrays(
       aUnion, [&](const auto& aTypedArray) {
-        return aTypedArray.template ProcessFixedData<AllowLargeTypedArrays>(
+        return aTypedArray.ProcessFixedData(
             std::forward<Processor>(aProcessor));
       });
 }

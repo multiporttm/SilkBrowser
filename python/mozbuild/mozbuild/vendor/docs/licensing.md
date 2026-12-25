@@ -159,30 +159,6 @@ LICENSES["zlib"].acknowledgement = (
 )
 ```
 
-## Open Source Software
-
-A build that generates the SBOM (`MOZ_GENERATE_SBOM`, which the shippable
-builds set) also credits every package it describes in an "Open Source
-Software" section of `about:license`: one line per library, Rust crate,
-bundled npm package or GeckoView Maven dependency, with its version, license
-and upstream link. Nothing has to be declared for this: a component appears as
-soon as the SBOM picks it up, and only in builds that ship it.
-
-Those builds generate the page with `gen_license_html.py:main_with_credits`,
-which takes `sbom.json` after `licenses.json`. The page reads only standard
-CycloneDX fields: a component with a package URL is credited, grouped by the
-package URL's type, and one without, which the SBOM derived from a `LICENSES`
-notice alone, is already shown by that notice.
-
-The SBOM, and so the section, is per architecture: the crates differ between
-targets. A macOS universal build merges the sections of both architectures, in
-`merge_license_credits` of `mozpack.unify`; a GeckoView fat AAR keeps the page
-of the build it packages.
-
-The section only credits the software Firefox depends on; it is not a license
-notice. A component listed there still needs a `LICENSES` declaration if its
-license requires its text to be reproduced.
-
 ## Rendering `about:license` Without a Build
 
 `GENERATED_FILES` renders the page during a build, but the whole page can also
@@ -232,14 +208,7 @@ Components come from four sources, because none alone covers the tree:
 
 - **`moz.yaml` manifests** give a name, an upstream version and revision, a
   description, upstream URLs and a Bugzilla component, but only exist for
-  libraries that `mach vendor` manages. A manifest under a `test`, `tests` or
-  `testing` directory, or under one of `TOOLING_PATHS` (`sbom.py`:
-  googletest, the WebKit benchmarks, the fuzzers and linters), describes a
-  test suite or a tool and goes to the
-  {ref}`build tooling document <build_tooling_sbom>`. A manifest none of
-  whose `moz.build` files that compile sources the configuration traverses
-  describes code another platform builds and is left out: pipewire on
-  Windows, perfetto off Android.
+  libraries that `mach vendor` manages.
 - **`Cargo.lock`** describes `third_party/rust`, which `moz.yaml` does not:
   one component per third-party crate, with its exact version, a `pkg:cargo`
   package URL, the SHA-256 crates.io publishes for the `.crate` archive, and
@@ -249,14 +218,12 @@ Components come from four sources, because none alone covers the tree:
 
   `cargo metadata` supplies what `Cargo.lock` cannot: whether each crate is
   reached as a normal, a build or a dev dependency. What only a dev
-  dependency, a build dependency, a proc-macro or a `TOOLING_MEMBERS` member
-  (`sbom_cargo.py`: geckodriver, the http3server, the uniffi bindgens...)
-  reaches, `mockall`, `cc`, `syn` or `hyper` for instance, ships in nothing
-  and goes to the {ref}`build tooling document <build_tooling_sbom>`. A
-  member missing from that list counts as shipped. A second run with
-  `--filter-platform` set to `RUST_TARGET` leaves out the crates only another
-  platform builds, `mach2` off macOS. An unconfigured tree has no kinds, so
-  it keeps every crate in the product document.
+  dependency or a `TOOLING_MEMBERS` member (`sbom_cargo.py`: geckodriver, the
+  http3server, the uniffi bindgens...) reaches, `mockall` or `hyper` for
+  instance, ships in nothing and goes to the
+  {ref}`build tooling document <build_tooling_sbom>`. A member missing from
+  that list counts as shipped. An unconfigured tree has no kinds, so it keeps
+  every crate in the product document.
 - **The npm lockfiles of the bundled front-end code** describe what webpack
   folds into the newtab, aboutwelcome and asrouter bundles: React, Redux,
   Fluent and their closures. These packages leave no directory of their own,
@@ -285,11 +252,6 @@ Components come from four sources, because none alone covers the tree:
   closure, in which GeckoView is a single component whose own SBOM describes
   its contents.
 
-- **`PREBUILT_LIBRARIES`** (`sbom.py`) describes the prebuilt libraries the
-  Windows package bundles, which nothing vendors into the tree: the DirectX
-  Shader Compiler and the Windows App SDK runtime. Each is reported where a
-  license notice names one of its files, with the version or revision of its
-  fetch task in `taskcluster/kinds/fetch/toolchains.yml`.
 - **`LICENSES` declarations** cover everything else: one component per notice
   whose paths no manifest or crate already covers, carrying the notice id and
   the SPDX expression where one is known.
@@ -357,7 +319,6 @@ Metadata CycloneDX has no field for is recorded as `moz:`-prefixed properties:
 | `moz:moz-yaml.path` | The manifest this component came from |
 | `moz:bugzilla.product`, `moz:bugzilla.component` | Where to file bugs |
 | `moz:origin.release`, `moz:origin.notes` | Free-form `origin` fields |
-| `moz:origin.revision` | The commit hash, where the version is the release instead |
 | `moz:vendoring.source-hosting`, `moz:vendoring.vendor-directory` | `vendoring` fields |
 | `moz:license.notice-ids` | The `about:license` notices covering this component |
 | `moz:cargo.source`, `moz:cargo.license-file` | For components derived from `Cargo.lock` |
@@ -426,10 +387,10 @@ It holds:
   `pnpm-lock.yaml` the closure of `devDependencies` less anything a runtime
   dependency already reaches. A package that both ship and build use is
   described by the product document only.
-- **The vendored test suites, benchmarks and tools** that have a `moz.yaml`.
-- **The build, test and tooling crates** the product document leaves out.
-  Telling them apart needs `cargo metadata`, so an unconfigured tree has
-  none here.
+- **The test and tooling crates**, reached from the workspace only as dev
+  dependencies or from a `TOOLING_MEMBERS` member, which the product document
+  leaves out. Telling them apart needs `cargo metadata`, so an unconfigured
+  tree has none here.
 - **The vendored Python packages**, which mach, the build system and the test
   harnesses run on. `third_party/python/uv.lock` gives the version, the
   `pkg:pypi` package URL, the SHA-256 of the archive `mach vendor python`

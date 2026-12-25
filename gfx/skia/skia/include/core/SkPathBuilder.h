@@ -18,9 +18,8 @@
 #include "include/core/SkScalar.h"
 #include "include/core/SkSpan.h"
 #include "include/core/SkTypes.h"
-#include "include/private/SkAttributes.h"
 #include "include/private/SkPathRef.h"
-#include "include/private/SkTArray.h"
+#include "include/private/base/SkTArray.h"
 
 #include <cstdint>
 #include <optional>
@@ -28,8 +27,8 @@
 
 class SkPathData;
 class SkRRect;
-class SkString;
 struct SkPathRaw;
+class SkString;
 
 // todo: add this flag to clients
 #ifndef SK_SUPPORT_LEGACY_PATHBUILDER_SETLASTPT
@@ -37,9 +36,9 @@ struct SkPathRaw;
 #endif
 
 class SK_API SkPathBuilder {
-    using PointsArray       = skia_private::STArray<32, SkPoint>;
-    using VerbsArray        = skia_private::STArray<32, SkPathVerb>;
-    using ConicWeightsArray = skia_private::STArray<16, float>;
+    using PointsArray = skia_private::STArray<4, SkPoint>;
+    using VerbsArray = skia_private::STArray<4, SkPathVerb>;
+    using ConicWeightsArray = skia_private::STArray<2, float>;
 public:
     /** Constructs an empty SkPathBuilder. By default, SkPathBuilder has no verbs, no SkPoint, and
         no weights. FillType is set to kWinding.
@@ -245,13 +244,7 @@ public:
         @param pts  control point and endpoint of added quad.
         @return     reference to SkPathBuilder
     */
-    SkPathBuilder& quadTo(SkSpan<const SkPoint, 2> pts) { return this->quadTo(pts[0], pts[1]); }
-
-    // DEPRECATED: use the SkSpan overload.
-    // TODO(crbug.com/582862856): Remove once clients migrate to the SkSpan overload.
-    SkPathBuilder& quadTo(const SkPoint pts[2]) {
-        return this->quadTo(SK_UNSAFE_TODO(SkSpan<const SkPoint, 2>(pts, 2)));
-    }
+    SkPathBuilder& quadTo(const SkPoint pts[2]) { return this->quadTo(pts[0], pts[1]); }
 
     /** Adds conic from last point towards pt1, to pt2, weighted by w.
         If SkPathBuilder is empty, or last SkPath::Verb is kClose_Verb, last point is set to (0, 0)
@@ -259,13 +252,11 @@ public:
 
         Appends kMove_Verb to verb array and (0, 0) to SkPoint array, if needed.
 
-        If w is finite, positive, and not one, appends kConic_Verb to verb array;
+        If w is finite and not one, appends kConic_Verb to verb array;
         and pt1, pt2 to SkPoint array; and w to conic weights.
 
         If w is one, appends kQuad_Verb to verb array, and
         pt1, pt2 to SkPoint array.
-
-        If w is zero, this is the same as lineTo(pt2)
 
         If w is not finite, appends kLine_Verb twice to verb array, and
         pt1, pt2 to SkPoint array.
@@ -323,14 +314,8 @@ public:
         @param w   weight of added conic
         @return    reference to SkPathBuilder
     */
-    SkPathBuilder& conicTo(SkSpan<const SkPoint, 2> pts, SkScalar w) {
-        return this->conicTo(pts[0], pts[1], w);
-    }
-
-    // DEPRECATED: use the SkSpan overload.
-    // TODO(crbug.com/582862856): Remove once clients migrate to the SkSpan overload.
     SkPathBuilder& conicTo(const SkPoint pts[2], SkScalar w) {
-        return this->conicTo(SK_UNSAFE_TODO(SkSpan<const SkPoint, 2>(pts, 2)), w);
+        return this->conicTo(pts[0], pts[1], w);
     }
 
     /** Adds cubic from last point towards SkPoint p1, then towards SkPoint p2, ending at
@@ -379,14 +364,8 @@ public:
         @param pts  first and second control SkPoints of cubic, and end SkPoint.
         @return     reference to SkPathBuilder
     */
-    SkPathBuilder& cubicTo(SkSpan<const SkPoint, 3> pts) {
-        return this->cubicTo(pts[0], pts[1], pts[2]);
-    }
-
-    // DEPRECATED: use the SkSpan overload.
-    // TODO(crbug.com/582862856): Remove once clients migrate to the SkSpan overload.
     SkPathBuilder& cubicTo(const SkPoint pts[3]) {
-        return this->cubicTo(SK_UNSAFE_TODO(SkSpan<const SkPoint, 3>(pts, 3)));
+        return this->cubicTo(pts[0], pts[1], pts[2]);
     }
 
     /** Appends kClose_Verb to SkPathBuilder. A closed contour connects the first and last SkPoint

@@ -20,14 +20,14 @@
  */
 
 /**
- * pdfjsVersion = 7.0.484
- * pdfjsBuild = 89c957dbc
+ * pdfjsVersion = 7.0.182
+ * pdfjsBuild = fc0822a07
  */
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 
 ;// ./src/scripting_api/app_utils.js
-const VIEWER_TYPE = "Reader";
+const VIEWER_TYPE = "PDF.js";
 const VIEWER_VARIATION = "Full";
 const VIEWER_VERSION = 21.00720099;
 const FORMS_VERSION = 21.00720099;
@@ -109,7 +109,7 @@ function useNativeToStringForPublicFunctions() {
     configurable: true
   });
 }
-;
+
 ;// ./src/scripting_api/constants.js
 const Border = Object.freeze({
   s: "solid",
@@ -295,12 +295,12 @@ class FullScreen {
   }
   set useTimer(_) {}
 }
-;
+
 ;// ./src/shared/math_clamp.js
 function MathClamp(v, min, max) {
   return Math.min(Math.max(v, min), max);
 }
-;
+
 ;// ./src/shared/scripting_utils.js
 
 function makeColorComp(n) {
@@ -362,19 +362,7 @@ class ColorConverters {
 }
 const DateFormats = ["m/d", "m/d/yy", "mm/dd/yy", "mm/yy", "d-mmm", "d-mmm-yy", "dd-mmm-yy", "yy-mm-dd", "mmm-yy", "mmmm-yy", "mmm d, yyyy", "mmmm d, yyyy", "m/d/yy h:MM tt", "m/d/yy HH:MM"];
 const TimeFormats = ["HH:MM", "h:MM tt", "HH:MM:ss", "h:MM:ss tt"];
-function getOptionIndices(exportValues, values, preferred = []) {
-  const remaining = [].concat(values ?? []);
-  const indices = new Set();
-  for (const i of [...preferred, ...exportValues.keys()]) {
-    const j = remaining.indexOf(exportValues[i]);
-    if (j !== -1 && !indices.has(i)) {
-      remaining.splice(j, 1);
-      indices.add(i);
-    }
-  }
-  return [...indices].sort((a, b) => a - b);
-}
-;
+
 ;// ./src/scripting_api/color.js
 
 function isValidSpace(cColorSpace) {
@@ -440,7 +428,7 @@ class Color {
     return colorArray1.slice(1).every((c, i) => c === colorArray2[i + 1]);
   }
 }
-;
+
 ;// ./src/scripting_api/thermometer.js
 class Thermometer {
   #cancelled = false;
@@ -474,7 +462,7 @@ class Thermometer {
   begin() {}
   end() {}
 }
-;
+
 ;// ./src/scripting_api/app.js
 
 
@@ -574,7 +562,11 @@ class App {
     interval
   }) {
     this.#unregisterTimeoutCallback(callbackId);
-    this.#externalCall(interval ? "clearInterval" : "clearTimeout", [callbackId]);
+    if (interval) {
+      this.#externalCall("clearInterval", [callbackId]);
+    } else {
+      this.#externalCall("clearTimeout", [callbackId]);
+    }
   }
   static #getPlatform(platform) {
     if (typeof platform === "string") {
@@ -763,7 +755,7 @@ class App {
     this.toolbar = value;
   }
   get viewerType() {
-    return (/* inlined export .VIEWER_TYPE */"Reader");
+    return (/* inlined export .VIEWER_TYPE */"PDF.js");
   }
   set viewerType(_) {
     throw new Error("app.viewerType is read-only");
@@ -920,7 +912,7 @@ class App {
   trustedFunction() {}
   trustPropagatorFunction() {}
 }
-;
+
 ;// ./src/scripting_api/common.js
 const FieldType = {
   none: 0,
@@ -949,9 +941,8 @@ function getFieldType(actions) {
   }
   return format.startsWith("AFTime_") ? FieldType.time : FieldType.none;
 }
-;
-;// ./src/scripting_api/field.js
 
+;// ./src/scripting_api/field.js
 
 
 
@@ -1075,11 +1066,7 @@ class Field {
       if (otherWidgets.length > 0) {
         this.#otherWidgetIds = otherWidgets.map(widget => widget.id);
       }
-      if (this.#isChoice && data.currentValueIndices !== undefined) {
-        this.#setChoiceIndices(data.currentValueIndices);
-      } else {
-        this.#setValue(data.value || "");
-      }
+      this.#setValue(data.value || "");
     }
     if (this.#kidIds) {
       this.#containerProps = {
@@ -1117,8 +1104,7 @@ class Field {
       getKidIds: f => f.#kidIds,
       getPageActions: f => f.#getPageActions(),
       getValue: f => f.#value,
-      setValue: (f, value, keepSelection) => f.#setValue(value, keepSelection),
-      setIndices: (f, indices) => f.#setChoiceIndices(indices),
+      setValue: (f, value) => f.#setValue(value),
       prepareEvent(f, id, event) {
         if (f.#radioIds) {
           f.#id = id;
@@ -1205,18 +1191,11 @@ class Field {
     if (!this.#isChoice) {
       return;
     }
-    indices = this.#setChoiceIndices(indices);
-    if (indices) {
-      this.#send({
-        id: this.#id,
-        indices
-      });
+    if (!Array.isArray(indices)) {
+      indices = [indices];
     }
-  }
-  #setChoiceIndices(indices) {
-    indices = [].concat(indices);
     if (!indices.every(i => Number.isInteger(i) && i >= 0 && i < this.numItems)) {
-      return null;
+      return;
     }
     indices.sort((a, b) => a - b);
     if (this.#viewProps.multipleSelection) {
@@ -1227,7 +1206,10 @@ class Field {
       this.#currentValueIndices = indices[0];
       this.#value = this.#items[indices[0]].exportValue;
     }
-    return indices;
+    this.#send({
+      id: this.#id,
+      indices
+    });
   }
   get fillColor() {
     return this.#fillColor;
@@ -1322,12 +1304,12 @@ class Field {
       this.#update("value", value, this.#originalValue ?? this.#value);
     }
   }
-  #setValue(value, keepSelection = true) {
+  #setValue(value) {
     if (this.#radioIds) {
       return this.#setRadioValue(value);
     }
     if (this.#isChoice) {
-      this.#setChoiceValue(value, keepSelection);
+      this.#setChoiceValue(value);
       return true;
     }
     if (this.#hasDateOrTime && value) {
@@ -1384,13 +1366,37 @@ class Field {
     }
     return false;
   }
-  #setChoiceValue(value, keepSelection) {
-    if (!this.#viewProps.multipleSelection && Array.isArray(value)) {
-      value = value[0];
+  #setChoiceValue(value) {
+    if (this.#viewProps.multipleSelection) {
+      if (!Array.isArray(value)) {
+        value = [value];
+      }
+      const values = new Set(value);
+      if (Array.isArray(this.#currentValueIndices)) {
+        this.#currentValueIndices.length = 0;
+        this.#value.length = 0;
+      } else {
+        this.#currentValueIndices = [];
+        this.#value = [];
+      }
+      this.#items.forEach((item, i) => {
+        if (values.has(item.exportValue)) {
+          this.#currentValueIndices.push(i);
+          this.#value.push(item.exportValue);
+        }
+      });
+    } else {
+      if (Array.isArray(value)) {
+        value = value[0];
+      }
+      const index = this.#items.findIndex(({
+        exportValue
+      }) => value === exportValue);
+      if (index !== -1) {
+        this.#currentValueIndices = index;
+        this.#value = this.#items[index].exportValue;
+      }
     }
-    this.#setChoiceIndices(getOptionIndices(this.#items.map(({
-      exportValue
-    }) => exportValue), value, keepSelection ? [].concat(this.#currentValueIndices) : []));
   }
   get valueAsString() {
     return (this.#value ?? "").toString();
@@ -1619,7 +1625,7 @@ class Field {
     return true;
   }
 }
-;
+
 ;// ./src/scripting_api/print_params.js
 class PrintParams {
   binaryOk = true;
@@ -1750,7 +1756,7 @@ class PrintParams {
     this.lastPage = data.lastPage;
   }
 }
-;
+
 ;// ./src/scripting_api/doc.js
 
 
@@ -2636,7 +2642,7 @@ class Doc {
   submitForm() {}
   syncAnnotScan() {}
 }
-;
+
 ;// ./src/scripting_api/event.js
 
 
@@ -2731,7 +2737,7 @@ class EventDispatcher {
         for (const fieldId of baseEvent.ids) {
           const field = this.#objects[fieldId];
           if (field) {
-            FieldInternals.setValue(field, field.defaultValue, false);
+            FieldInternals.setValue(field, field.defaultValue);
           }
         }
       }
@@ -2776,19 +2782,17 @@ class EventDispatcher {
     if (name !== "Keystroke") {
       return;
     }
-    if (FieldInternals.getIsChoice(source) && !event.willCommit) {
-      if (event.rc) {
-        FieldInternals.setIndices(source, baseEvent.changeIndices);
-      }
-      FieldInternals.send(source, {
-        indices: [].concat(source.currentValueIndices)
-      });
-      return;
-    }
     if (event.rc) {
       if (event.willCommit) {
         this.#runValidation(source, event);
       } else {
+        if (FieldInternals.getIsChoice(source)) {
+          FieldInternals.setValue(source, savedChange.changeEx);
+          FieldInternals.send(source, {
+            value: FieldInternals.getValue(source)
+          });
+          return;
+        }
         const value = mergeChange(event);
         FieldInternals.setValue(source, value);
         let selStart, selEnd;
@@ -2905,7 +2909,7 @@ class EventDispatcher {
     }
   }
 }
-;
+
 ;// ./src/scripting_api/aform.js
 
 
@@ -3346,7 +3350,7 @@ class AForm {
     return rePatterns instanceof RegExp ? str.match(rePatterns)?.[0] === str || 0 : rePatterns.findIndex(re => str.match(re)?.[0] === str) + 1;
   }
 }
-;
+
 ;// ./src/scripting_api/console.js
 class Console {
   #send;
@@ -3376,7 +3380,7 @@ class Console {
   }
   show() {}
 }
-;
+
 ;// ./src/scripting_api/util.js
 class Util {
   #createDateActionsBound = this.#createDateActions.bind(this);
@@ -3622,14 +3626,6 @@ class Util {
     }
     return buf.join("");
   }
-  static #normalizeYear(year) {
-    if (year < 50) {
-      year += 2000;
-    } else if (year < 100) {
-      year += 1900;
-    }
-    return year;
-  }
   #createDateActions(cFormat) {
     const actions = [];
     cFormat.replaceAll(/(d+)|(m+)|(y+)|(H+)|(M+)|(s+)/g, function (_, d, m, y, H, M, s) {
@@ -3651,7 +3647,12 @@ class Util {
         });
       } else if (y) {
         actions.push((n, data) => {
-          data.year = Util.#normalizeYear(n);
+          if (n < 50) {
+            n += 2000;
+          } else if (n < 100) {
+            n += 1900;
+          }
+          data.year = n;
           return true;
         });
       } else if (H) {
@@ -3771,7 +3772,7 @@ class Util {
       yy: {
         pattern: "(\\d{2})",
         action: (value, data) => {
-          data.year = Util.#normalizeYear(parseInt(value));
+          data.year = 2000 + parseInt(value);
         }
       },
       HH: {
@@ -3888,7 +3889,7 @@ class Util {
   stringFromStream() {}
   xmlToSpans() {}
 }
-;
+
 ;// ./src/scripting_api/initialization.js
 
 
@@ -4043,7 +4044,7 @@ function initSandbox(params) {
     }
   };
 }
-;
+
 ;// ./src/pdf.scripting.js
 
 globalThis.pdfjsScripting = {

@@ -3,13 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { AITabStore } from "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs";
-import { isAITabPageEditable } from "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs";
 import { getHeadingFont } from "moz-src:///browser/components/aiwindow/ui/modules/AITabHeadingFont.sys.mjs";
-import {
-  getSmartPageName,
-  isSmartPageName,
-} from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+import { ConversationStore } from "moz-src:///browser/components/aiwindow/ui/modules/ConversationStore.sys.mjs";
+import { getSmartPageName } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 
 /**
  * A stored AI Tab record.
@@ -33,12 +29,10 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  */
 
 /**
- * Page data sent to the viewer, including hydrated content, a localized date,
- * and whether its page type allows the page to be revised.
+ * Page data sent to the viewer, including hydrated content and a localized date.
  *
  * @typedef {AITabRow & HydratedAITabData & {
- *   createdAtLabel: string,
- *   editable: boolean
+ *   createdAtLabel: string
  * }} AITabData
  */
 
@@ -49,13 +43,12 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  *   {success: false, error: string}} AITabPageLookupResponse
  */
 
-const DELETE_DIALOG_URL =
-  "chrome://browser/content/aiwindow/aitab-delete-dialog.html";
-
 const SMART_PAGE_ICON_URL =
   "chrome://browser/content/aiwindow/assets/smart-page-16.svg";
 
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
   A2UI: "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
   AIWINDOW_URL:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
@@ -66,9 +59,10 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/A2UI.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
-  fluentStrings: () => {
-    return new Localization(["preview/aiWindow.ftl"], true);
-  },
+});
+
+ChromeUtils.defineLazyGetter(lazy, "fluentStrings", () => {
+  return new Localization(["preview/aiWindow.ftl"], true);
 });
 
 let smartPageIconDataURI = null;
@@ -173,14 +167,10 @@ export class AITabParent extends JSWindowActorParent {
           this.#initialPageLoad = undefined;
         });
         return this.#initialPageLoad;
-      case "AITab:GetPageInfo":
-        return this.#handleGetPageInfo();
-      case "AITab:HydratePage":
-        return this.#handleHydratePage(data);
       case "AITab:GetHeadingFont":
         return { font: await this.#headingFontPromise };
       case "AITab:DeletePage":
-        return this.#handleDeletePage(data);
+        return this.#handleDeletePage();
       case "AITab:OpenLink":
         this.#handleOpenLink(data);
         return null;
@@ -194,10 +184,9 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   /**
-   * The slug and URL of the page this tab is showing. The slug of an ai:
-   * AITab document is the host of its principal, the slug of about:smartpage
-   * is read from the URL. The URL is kept so deleting the page also removes
-   * that exact URL from history.
+   * The slug and URL of the page this tab is showing, read from the tab's URL.
+   * The URL is kept so deleting the page also removes that exact URL from
+   * history.
    *
    * Read this as soon as a message from the page arrives. The tab can close
    * while a store call is pending, and reading browsingContext after that
@@ -208,28 +197,8 @@ export class AITabParent extends JSWindowActorParent {
    */
   get #currentPage() {
     const url = this.browsingContext?.currentURI?.spec;
-    if (!url) {
-      return null;
-    }
-
-    let pageName;
-    if (this.#isAITabDocument) {
-      const { host } = this.manager.documentPrincipal;
-      pageName = isSmartPageName(host) ? host : null;
-    } else {
-      pageName = getSmartPageName(URL.parse(url));
-    }
+    const pageName = url && getSmartPageName(URL.parse(url));
     return pageName ? { pageName, url } : null;
-  }
-
-  /**
-   * Whether this actor serves an ai: AITab document, which reads its page
-   * from its own origin rather than from this actor.
-   *
-   * @returns {boolean}
-   */
-  get #isAITabDocument() {
-    return !!this.manager?.documentPrincipal?.schemeIs("ai");
   }
 
   /**
@@ -285,20 +254,13 @@ export class AITabParent extends JSWindowActorParent {
       return;
     }
 
-    this.#pageUuid = pageData.uuid;
-    if (this.#isAITabDocument) {
-      this.sendAsyncMessage("AITab:RefreshPageData", null);
-      return;
-    }
-
-    // Legacy about:smartpage path, to be removed once pages are always served
-    // from their ai: origin.
     const page = this.#getPageForUI(pageData);
     if (!page) {
       return;
     }
 
     this.sendAsyncMessage("AITab:RefreshPageData", page);
+    this.#pageUuid = pageData.uuid;
   }
 
   /**
@@ -336,7 +298,6 @@ export class AITabParent extends JSWindowActorParent {
       ...pageData,
       ...a2ui.toUI(),
       createdAtLabel: formatCreatedAt(pageData.createdAt),
-      editable: isAITabPageEditable(pageData.pageType),
     };
     const imageUrls = lazy.AITab.getSourceImageUrls(
       lazy.getImageUrls(page),
@@ -403,18 +364,6 @@ export class AITabParent extends JSWindowActorParent {
         return { success: true, page: null };
       }
 
-      // Pages are served from their ai: origin once that is enabled, and
-      // older links to about:smartpage lead there.
-      const viewerURL = lazy.AITab.buildViewerURL(pageData.slug);
-      if (!viewerURL.startsWith("about:")) {
-        this.browsingContext.loadURI(Services.io.newURI(viewerURL), {
-          triggeringPrincipal:
-            Services.scriptSecurityManager.getSystemPrincipal(),
-          loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_REPLACE_HISTORY,
-        });
-        return { success: true, page: null };
-      }
-
       const page = this.#getPageForUI(pageData);
       if (!page) {
         return { success: true, page: null };
@@ -426,44 +375,6 @@ export class AITabParent extends JSWindowActorParent {
     } catch (error) {
       console.error("Failed to retrieve AI Tab page:", error);
       return { success: false, error: "Failed to retrieve page" };
-    }
-  }
-
-  /**
-   * Presentation details of a AITab document, whose content the document
-   * reads from its own origin.
-   *
-   * @returns {Promise<{createdAtLabel: string, editable: boolean}>}
-   */
-  async #handleGetPageInfo() {
-    const pageDataResults = await this.#getPageData();
-    const pageData = pageDataResults?.pageData;
-    if (!pageData) {
-      return { createdAtLabel: "", editable: false };
-    }
-
-    this.#storeFavicon(pageDataResults.url).catch(console.error);
-    this.#pageUuid = pageData.uuid;
-    return {
-      createdAtLabel: formatCreatedAt(pageData.createdAt),
-      editable: isAITabPageEditable(pageData.pageType),
-    };
-  }
-
-  /**
-   * Prepares the surface an ai: AITab document read from its own origin
-   * for rendering. The surface comes from a web content process, so a
-   * surface A2UI cannot hydrate is rejected with a generic error.
-   *
-   * @param {{surface: import("../../models/aitab/AITab.sys.mjs").A2UISurface}} data
-   * @returns {{page: HydratedAITabData}}
-   */
-  #handleHydratePage(data) {
-    try {
-      return { page: new lazy.A2UI(data?.surface).toUI() };
-    } catch (error) {
-      console.error("Could not hydrate the AITab surface:", error);
-      throw new Error("Invalid AITab surface");
     }
   }
 
@@ -485,68 +396,61 @@ export class AITabParent extends JSWindowActorParent {
   }
 
   /**
-   * Asks the user to confirm deleting the page.
+   * Deletes a generated page and the conversation that produced it. Every
+   * page comes from its own conversation, so the two are removed together.
    *
-   * @param {object} options
-   * @param {boolean} options.focusVisible - Whether the button the dialog
-   *   focuses shows a focus ring.
-   * @returns {Promise<boolean>} Whether the user chose to delete. False when
-   *   the tab is closing or a confirmation is already showing.
-   */
-  async #confirmDelete({ focusVisible }) {
-    const browser = this.browsingContext.top.embedderElement;
-    if (!browser) {
-      return false;
-    }
-    const dialogArguments = { confirmed: false, focusVisible };
-    const { closedPromise, dialog } = browser.documentGlobal.gBrowser
-      .getTabDialogBox(browser)
-      .open(
-        DELETE_DIALOG_URL,
-        {
-          features: "resizable=no",
-          allowDuplicateDialogs: false,
-          modalType: Ci.nsIPrompt.MODAL_TYPE_CONTENT,
-        },
-        dialogArguments
-      );
-    if (!dialog) {
-      return false;
-    }
-    await closedPromise;
-    return dialogArguments.confirmed;
-  }
-
-  /**
-   * Asks the user to confirm, then deletes the generated page this tab shows,
-   * along with the conversation that produced it and its history entries. See
-   * AITab.deletePage.
+   * They live in separate databases, so this cannot be one transaction. The
+   * pages go first: a conversation with no pages is unreachable, while pages
+   * that outlive their conversation would still load by slug.
    *
-   * @param {?object} data - Message payload from the page.
-   * @param {boolean} [data.byKeyboard] - Whether the user asked from the
-   *   keyboard.
-   * @returns {Promise<object>} `cancelled` is set when the user kept the page.
+   * @returns {Promise<object>}
    */
-  async #handleDeletePage(data) {
+  async #handleDeletePage() {
     const currentPage = this.#currentPage;
     if (!currentPage) {
       return { success: false, error: "Invalid page name" };
     }
     const { pageName, url } = currentPage;
-    const focusVisible = data?.byKeyboard === true;
 
     try {
-      if (!(await this.#confirmDelete({ focusVisible }))) {
-        return { success: true, cancelled: true };
-      }
+      const page = await AITabStore.getBySlug(pageName);
 
       // Deleting something already gone is not an error, but the tab still
       // gets sent home: a second tab open on the same page would otherwise be
       // stranded on the unavailable state with nowhere to go.
-      if (await lazy.AITab.deletePage(pageName, { historyUrls: [url] })) {
+      if (page) {
+        await AITabStore.deleteBySlug(page.slug);
         this.#latestPageRefresh = undefined;
         this.#pageUuid = undefined;
         Glean.smartWindow.aitabDelete.record();
+
+        // The page is gone from here on. If clearing the conversation fails,
+        // the delete the reader asked for still happened, so say so and log
+        // the leftover rather than reporting a failure that did not happen.
+        //
+        // The generation conversation holds the text extracted from every
+        // source page, so it is the one that has to go; `convId` names the
+        // chat the page was requested in, which outlives it. Pages stored
+        // before that id was recorded have nothing to clear.
+        if (page.toolConvId) {
+          try {
+            await ConversationStore.deleteConversationById(page.toolConvId);
+          } catch (error) {
+            console.error(
+              "Deleted an AI Tab page but could not delete its conversation",
+              error
+            );
+          }
+        }
+
+        try {
+          await this.#removeFromHistory(page.slug, url);
+        } catch (error) {
+          console.error(
+            "Deleted an AI Tab page but could not remove it from history",
+            error
+          );
+        }
       }
 
       // Deferred so the reply reaches content before the tab navigates away.
@@ -567,11 +471,7 @@ export class AITabParent extends JSWindowActorParent {
    * @param {string} tabURL - The tab URL the slug was read from.
    */
   async #removeFromHistory(slug, tabURL) {
-    const urls = new Set([
-      `about:smartpage?page=${slug}`,
-      `ai://${slug}/`,
-      tabURL,
-    ]);
+    const urls = new Set([lazy.AITab.buildViewerURL(slug), tabURL]);
     await lazy.PlacesUtils.history.remove([...urls]);
   }
 

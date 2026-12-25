@@ -51,36 +51,6 @@ function initDialog() {
   gDialog.enabled = false;
 
   document.addEventListener("dialogaccept", onAccept);
-  document.addEventListener("dialogcancel", onCancel);
-
-  gDialog.orientation.addEventListener("command", setOrientation);
-  gDialog.scalingInput.addEventListener("input", () =>
-    checkDouble(gDialog.scalingInput)
-  );
-  gDialog.shrinkToFit.addEventListener("command", () => {
-    gDialog.scalingInput.disabled = gDialog.scalingLabel.disabled =
-      gDialog.shrinkToFit.checked;
-  });
-
-  for (let input of [
-    gDialog.topInput,
-    gDialog.bottomInput,
-    gDialog.leftInput,
-    gDialog.rightInput,
-  ]) {
-    input.addEventListener("input", () => changeMargin(input));
-  }
-
-  for (let option of [
-    gDialog.hLeftOption,
-    gDialog.hCenterOption,
-    gDialog.hRightOption,
-    gDialog.fLeftOption,
-    gDialog.fCenterOption,
-    gDialog.fRightOption,
-  ]) {
-    option.addEventListener("command", () => customize(option));
-  }
 }
 
 // ---------------------------------------------------
@@ -106,6 +76,7 @@ var gPageHeight = 11.0;
 function setOrientation() {
   var selection = gDialog.orientation.selectedItem;
 
+  var style = "background-color:white;";
   if (
     (selection == gDialog.portrait && gPageWidth > gPageHeight) ||
     (selection == gDialog.landscape && gPageWidth < gPageHeight)
@@ -116,8 +87,15 @@ function setOrientation() {
     gPageWidth = temp;
   }
   var div = gDoingMetric ? 100 : 10;
-  gDialog.marginPage.style.width = gPageWidth / div + unitString();
-  gDialog.marginPage.style.height = gPageHeight / div + unitString();
+  style +=
+    "width:" +
+    gPageWidth / div +
+    unitString() +
+    ";height:" +
+    gPageHeight / div +
+    unitString() +
+    ";";
+  gDialog.marginPage.setAttribute("style", style);
 }
 
 // ---------------------------------------------------
@@ -158,7 +136,8 @@ function changeMargin(node) {
     nodeToStyle = gDialog.marginRight;
     val = checkMargin(val, gPageWidth, gDialog.leftInput);
   }
-  nodeToStyle.style[attr] = val / 10 + unitString();
+  var style = attr + ":" + val / 10 + unitString() + ";";
+  nodeToStyle.setAttribute("style", style);
 }
 
 // ---------------------------------------------------
@@ -414,7 +393,6 @@ async function loadDialog() {
   // Done on a timeout due to to bug 103197.
   setTimeout(function () {
     gDialog.orientation.focus();
-    window.printPageSetupDialogLoaded = true;
   }, 0);
 }
 
@@ -555,5 +533,3 @@ function onCancel() {
 
   return true;
 }
-
-window.addEventListener("load", onLoad);

@@ -1247,7 +1247,7 @@ CoderResult CodeCodeMetadata(Coder<mode>& coder,
 template <CoderMode mode>
 CoderResult CodeCodeTailMetadata(Coder<mode>& coder,
                                  CoderArg<mode, wasm::CodeTailMetadata> item) {
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::CodeTailMetadata, 352);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::CodeTailMetadata, 384);
 
   if constexpr (mode == MODE_ENCODE) {
     MOZ_ASSERT(!item->debugEnabled);
@@ -1426,9 +1426,9 @@ CoderResult CodeCodeBlock(Coder<mode>& coder,
 CoderResult CodeSharedCode(Coder<MODE_DECODE>& coder, wasm::SharedCode* item,
                            const wasm::ModuleMetadata& moduleMeta) {
 #ifdef ENABLE_WASM_JSPI
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 880);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 1016);
 #else
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 840);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 976);
 #endif
 
   FuncImportVector funcImports;
@@ -1501,9 +1501,9 @@ template <CoderMode mode>
 CoderResult CodeSharedCode(Coder<mode>& coder,
                            CoderArg<mode, wasm::SharedCode> item) {
 #ifdef ENABLE_WASM_JSPI
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 880);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 1016);
 #else
-  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 840);
+  WASM_VERIFY_SERIALIZATION_FOR_SIZE(wasm::Code, 976);
 #endif
   STATIC_ASSERT_ENCODING_OR_SIZING;
   // Don't encode the CodeMetadata or CodeTailMetadata, that is handled by

@@ -9,14 +9,12 @@
 const CACHED_STYLESHEETS = new WeakMap();
 
 ChromeUtils.defineESModuleGetters(this, {
-  AutofillDataTypes:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs",
+  AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
   EngineProcess: "chrome://global/content/ml/EngineProcess.sys.mjs",
   FormAutofill: "resource://autofill/FormAutofill.sys.mjs",
   FormAutofillParent: "resource://autofill/FormAutofillParent.sys.mjs",
   FormAutofillStatus: "resource://autofill/FormAutofillParent.sys.mjs",
-  FormAutofillUtils:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs",
+  FormAutofillUtils: "resource://gre/modules/shared/FormAutofillUtils.sys.mjs",
   AutoCompleteParent: "moz-src:///toolkit/actors/AutoCompleteParent.sys.mjs",
 });
 

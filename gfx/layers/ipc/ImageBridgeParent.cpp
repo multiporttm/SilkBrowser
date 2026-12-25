@@ -86,8 +86,8 @@ ImageBridgeParent* ImageBridgeParent::CreateSameProcess(uint32_t aNamespace) {
 
   {
     MonitorAutoLock lock(*sImageBridgesLock);
-    MOZ_RELEASE_ASSERT(sImageBridges.count(procInfo.mChildID) == 0);
-    sImageBridges[procInfo.mChildID] = parent;
+    MOZ_RELEASE_ASSERT(sImageBridges.count(procInfo.mPid) == 0);
+    sImageBridges[procInfo.mPid] = parent;
   }
 
   sImageBridgeParentSingleton = parent;
@@ -158,10 +158,10 @@ void ImageBridgeParent::ActorDestroy(ActorDestroyReason aWhy) {
   mCompositables.clear();
   {
     MonitorAutoLock lock(*sImageBridgesLock);
-    sImageBridges.erase(OtherChildID());
+    sImageBridges.erase(OtherPid());
   }
   if (auto* remoteTextureMap = RemoteTextureMap::Get()) {
-    remoteTextureMap->ClearDestroyedProcess(OtherChildID());
+    remoteTextureMap->ClearDestroyedProcess(OtherPid());
   }
   GetThread()->Dispatch(
       NewRunnableMethod("layers::ImageBridgeParent::DeferredDestroy", this,
@@ -256,12 +256,12 @@ bool ImageBridgeParent::CreateForContent(
 void ImageBridgeParent::Bind(Endpoint<PImageBridgeParent>&& aEndpoint) {
   if (!aEndpoint.Bind(this)) return;
 
-  // If the child process already has an ImageBridgeParent which hasn't been
-  // destroyed yet, we need to clean it up first.
+  // If the child process ID was reused by the OS before the ImageBridgeParent
+  // object was destroyed, we need to clean it up first.
   RefPtr<ImageBridgeParent> oldActor;
   {
     MonitorAutoLock lock(*sImageBridgesLock);
-    ImageBridgeMap::const_iterator i = sImageBridges.find(OtherChildID());
+    ImageBridgeMap::const_iterator i = sImageBridges.find(OtherPid());
     if (i != sImageBridges.end()) {
       oldActor = i->second;
     }
@@ -275,10 +275,10 @@ void ImageBridgeParent::Bind(Endpoint<PImageBridgeParent>&& aEndpoint) {
 
   {
     MonitorAutoLock lock(*sImageBridgesLock);
-    sImageBridges[OtherChildID()] = this;
+    sImageBridges[OtherPid()] = this;
   }
-  LAYERTREE_LOG("Image bridge bound, namespace {}, content {}, child {}",
-                mNamespace, mContentId, OtherChildID());
+  LAYERTREE_LOG("Image bridge bound, namespace {}, content {}, pid {}",
+                mNamespace, mContentId, OtherPid());
 }
 
 mozilla::ipc::IPCResult ImageBridgeParent::RecvWillClose() {
@@ -302,7 +302,7 @@ mozilla::ipc::IPCResult ImageBridgeParent::RecvNewCompositable(
     return IPC_FAIL_NO_REASON(this);
   }
 
-  host->SetAsyncRef(AsyncCompositableRef(OtherChildID(), aHandle));
+  host->SetAsyncRef(AsyncCompositableRef(OtherPid(), aHandle));
   return IPC_OK();
 }
 
@@ -367,24 +367,24 @@ void ImageBridgeParent::SendAsyncMessage(
   (void)SendParentAsyncMessages(aMessage);
 }
 
-class ChildIDComparator {
+class ProcessIdComparator {
  public:
   bool Equals(const ImageCompositeNotificationInfo& aA,
               const ImageCompositeNotificationInfo& aB) const {
-    return aA.mImageBridgeChildID == aB.mImageBridgeChildID;
+    return aA.mImageBridgeProcessId == aB.mImageBridgeProcessId;
   }
   bool LessThan(const ImageCompositeNotificationInfo& aA,
                 const ImageCompositeNotificationInfo& aB) const {
-    return aA.mImageBridgeChildID < aB.mImageBridgeChildID;
+    return aA.mImageBridgeProcessId < aB.mImageBridgeProcessId;
   }
 };
 
 /* static */
 bool ImageBridgeParent::NotifyImageComposites(
     nsTArray<ImageCompositeNotificationInfo>& aNotifications) {
-  // Group the notifications by destination process and then send the
+  // Group the notifications by destination process ID and then send the
   // notifications in one message per group.
-  aNotifications.Sort(ChildIDComparator());
+  aNotifications.Sort(ProcessIdComparator());
   uint32_t i = 0;
   bool ok = true;
   while (i < aNotifications.Length()) {
@@ -392,13 +392,13 @@ bool ImageBridgeParent::NotifyImageComposites(
     notifications.AppendElement(aNotifications[i].mNotification);
     uint32_t end = i + 1;
     MOZ_RELEASE_ASSERT(aNotifications[i].mNotification.compositable());
-    GeckoChildID childID = aNotifications[i].mImageBridgeChildID;
+    ProcessId pid = aNotifications[i].mImageBridgeProcessId;
     while (end < aNotifications.Length() &&
-           aNotifications[end].mImageBridgeChildID == childID) {
+           aNotifications[end].mImageBridgeProcessId == pid) {
       notifications.AppendElement(aNotifications[end].mNotification);
       ++end;
     }
-    RefPtr<ImageBridgeParent> bridge = GetInstance(childID);
+    RefPtr<ImageBridgeParent> bridge = GetInstance(pid);
     if (!bridge || bridge->mClosed) {
       i = end;
       continue;
@@ -415,7 +415,7 @@ bool ImageBridgeParent::NotifyImageComposites(
 void ImageBridgeParent::DeferredDestroy() { mCompositorThreadHolder = nullptr; }
 
 already_AddRefed<ImageBridgeParent> ImageBridgeParent::GetInstance(
-    GeckoChildID aId) {
+    ProcessId aId) {
   MOZ_RELEASE_ASSERT(CompositorThreadHolder::IsInCompositorThread());
   MonitorAutoLock lock(*sImageBridgesLock);
   ImageBridgeMap::const_iterator i = sImageBridges.find(aId);
@@ -454,7 +454,7 @@ bool ImageBridgeParent::DeallocShmem(ipc::Shmem& aShmem) {
 }
 
 bool ImageBridgeParent::IsSameProcess() const {
-  return OtherChildID() == XRE_GetChildID();
+  return OtherPid() == base::GetCurrentProcId();
 }
 
 void ImageBridgeParent::NotifyNotUsed(PTextureParent* aTexture,

@@ -158,6 +158,12 @@ export const AboutNewTab = {
     this.toggleActivityStream(false);
     this._newTabURL = newTabURL;
     this._newTabURLOverridden = true;
+    // Kept so that HomePage knows the page before the add-on has started.
+    if (newTabURL.startsWith("moz-extension:")) {
+      Services.prefs.setStringPref("silk.home.addonNewTab", newTabURL);
+    } else {
+      Services.prefs.clearUserPref("silk.home.addonNewTab");
+    }
     this.notifyChange();
   },
 
@@ -170,6 +176,7 @@ export const AboutNewTab = {
   },
 
   resetNewTabURL() {
+    Services.prefs.clearUserPref("silk.home.addonNewTab");
     this._newTabURLOverridden = false;
     this._newTabURL = ABOUT_URL;
     this.toggleActivityStream(true, true);

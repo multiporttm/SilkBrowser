@@ -10,11 +10,3 @@ enum class SwipeDirection {
     LEFT,
     RIGHT,
 }
-
-fun SwipeDirection.opposite(): SwipeDirection =
-    when (this) {
-        SwipeDirection.UP -> SwipeDirection.DOWN
-        SwipeDirection.DOWN -> SwipeDirection.UP
-        SwipeDirection.LEFT -> SwipeDirection.RIGHT
-        SwipeDirection.RIGHT -> SwipeDirection.LEFT
-    }

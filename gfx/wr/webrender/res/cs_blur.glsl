@@ -130,6 +130,14 @@ void main(void) {
 
 #ifdef WR_FRAGMENT_SHADER
 
+#if defined WR_FEATURE_COLOR_TARGET
+#define SAMPLE_TYPE vec4
+#define SAMPLE_TEXTURE(uv)  texture(sColor0, uv)
+#else
+#define SAMPLE_TYPE float
+#define SAMPLE_TEXTURE(uv)  texture(sColor0, uv).r
+#endif
+
 // TODO(gw): Write a fast path blur that handles smaller blur radii
 //           with a offset / weight uniform table and a constant
 //           loop iteration count!
@@ -146,13 +154,13 @@ vec2 mirrored_repeat(vec2 uv) {
 
 void main(void) {
     vec2 uv = mix(vUvRect.xy, vUvRect.zw, vUv);
-    vec4 original_color = texture(sColor0, uv);
+    SAMPLE_TYPE original_color = SAMPLE_TEXTURE(uv);
 
     // Incremental Gaussian Coefficent Calculation (See GPU Gems 3 pp. 877 - 889)
     vec3 gauss_coefficient = vec3(vGaussCoefficients,
                                   vGaussCoefficients.y * vGaussCoefficients.y);
 
-    vec4 avg_color = original_color * gauss_coefficient.x;
+    SAMPLE_TYPE avg_color = original_color * gauss_coefficient.x;
 
     // Evaluate two adjacent texels at a time. We can do this because, if c0
     // and c1 are colors of adjacent texels and k0 and k1 are arbitrary
@@ -201,7 +209,7 @@ void main(void) {
         uv0 = max(uv0, vUvClampRect.xy);
         uv1 = min(uv1, vUvClampRect.zw);
 
-        avg_color += (texture(sColor0, uv0) + texture(sColor0, uv1)) *
+        avg_color += (SAMPLE_TEXTURE(uv0) + SAMPLE_TEXTURE(uv1)) *
                      gauss_coefficient_subtotal;
     }
 
@@ -209,11 +217,19 @@ void main(void) {
 }
 
 #ifdef SWGL_DRAW_SPAN
+    #ifdef WR_FEATURE_COLOR_TARGET
 void swgl_drawSpanRGBA8() {
     vec2 uv = mix(vUvRect.xy, vUvRect.zw, vUv);
     swgl_commitGaussianBlurRGBA8(sColor0, uv, vUvClampRect, vOffsetScale.x != 0.0,
                                  vSupport.x, vGaussCoefficients);
 }
+    #else
+void swgl_drawSpanR8() {
+    vec2 uv = mix(vUvRect.xy, vUvRect.zw, vUv);
+    swgl_commitGaussianBlurR8(sColor0, uv, vUvClampRect, vOffsetScale.x != 0.0,
+                              vSupport.x, vGaussCoefficients);
+}
+    #endif
 #endif
 
 #endif

@@ -3,7 +3,6 @@ http://creativecommons.org/publicdomain/zero/1.0/ */
 
 package org.mozilla.geckoview.test.util;
 
-import android.annotation.SuppressLint;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,19 +22,12 @@ public class UiThreadUtils {
 
   static {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) {
-      sGetNextMessage = getNextMessageMethod();
-    }
-  }
-
-  // Before Android 16 the queue can only be pumped through the hidden MessageQueue.next.
-  @SuppressLint("DiscouragedPrivateApi")
-  private static Method getNextMessageMethod() {
-    try {
-      final Method method = MessageQueue.class.getDeclaredMethod("next");
-      method.setAccessible(true);
-      return method;
-    } catch (final NoSuchMethodException e) {
-      throw new IllegalStateException(e);
+      try {
+        sGetNextMessage = MessageQueue.class.getDeclaredMethod("next");
+        sGetNextMessage.setAccessible(true);
+      } catch (final NoSuchMethodException e) {
+        throw new IllegalStateException(e);
+      }
     }
   }
 

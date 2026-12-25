@@ -891,19 +891,18 @@ class DevToolsClient extends EventEmitter {
   /**
    * Creates an object front for this DevToolsClient and the grip in parameter,
    *
-   * @param {object} grip The grip to create the ObjectFront for.
-   * @param {TargetFront} targetFront: the target from which this grip originates.
-   * @param {object} frame: An optional frame that will manage the created object front.
-   *                        if not passed, the target's thread front will manage the object.
-   *                        This is a debugger reducer's Frame object.
+   * @param {object} grip: The grip to create the ObjectFront for.
+   * @param {ThreadFront} threadFront
+   * @param {Front} parentFront: Optional front that will manage the object front.
+   *                             Defaults to threadFront.
    * @returns {ObjectFront}
    */
-  createObjectFront(grip, targetFront, frame) {
-    const { threadFront } = targetFront;
-    const parentFront = frame
-      ? threadFront.getActorByID(frame.id)
-      : threadFront;
-    return new ObjectFront(this, targetFront, parentFront, grip);
+  createObjectFront(grip, threadFront, parentFront) {
+    if (!parentFront) {
+      parentFront = threadFront;
+    }
+
+    return new ObjectFront(this, threadFront.targetFront, parentFront, grip);
   }
 
   get transport() {

@@ -17,7 +17,7 @@ class RemoteTextureHostWrapper : public TextureHost {
  public:
   static RefPtr<TextureHost> Create(const RemoteTextureId aTextureId,
                                     const RemoteTextureOwnerId aOwnerId,
-                                    const GeckoChildID aForChildID,
+                                    const base::ProcessId aForPid,
                                     const gfx::IntSize aSize,
                                     const TextureFlags aFlags);
 
@@ -88,19 +88,19 @@ class RemoteTextureHostWrapper : public TextureHost {
   }
 
   RemoteTextureInfo GetRemoteTextureInfo() const {
-    return RemoteTextureInfo(mTextureId, mOwnerId, mForChildID,
+    return RemoteTextureInfo(mTextureId, mOwnerId, mForPid,
                              mWaitForRemoteTextureOwner);
   }
 
   const RemoteTextureId mTextureId;
   const RemoteTextureOwnerId mOwnerId;
-  const GeckoChildID mForChildID;
+  const base::ProcessId mForPid;
   const gfx::IntSize mSize;
 
  protected:
   RemoteTextureHostWrapper(const RemoteTextureId aTextureId,
                            const RemoteTextureOwnerId aOwnerId,
-                           const GeckoChildID aForChildID,
+                           const base::ProcessId aForPid,
                            const gfx::IntSize aSize, const TextureFlags aFlags);
   virtual ~RemoteTextureHostWrapper();
   void MaybeCreateRenderTexture();

@@ -96,7 +96,9 @@
 #include "linux/minidump_writer/minidump_writer.h"
 #include "common/linux/eintr_wrapper.h"
 #include "third_party/lss/linux_syscall_support.h"
+#if defined(MOZ_OXIDIZED_BREAKPAD)
 #include "mozilla/toolkit/crashreporter/rust_minidump_writer_linux_ffi_generated.h"
+#endif
 
 #ifdef MOZ_PHC
 #include "PHC.h"
@@ -187,14 +189,6 @@ void RestoreAlternateStackLocked() {
 
   free(new_stack.ss_sp);
   stack_installed = false;
-}
-
-void ReissueSignal(int sig) {
-  if (sys_tgkill(getpid(), syscall(__NR_gettid), sig) < 0) {
-    // If the sandbox disallows reissuing the signal, terminate with an
-    // incorrect exit code rather than continuing execution.
-    _exit(1);
-  }
 }
 
 void InstallDefaultHandler(int sig) {
@@ -391,10 +385,6 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
       InstallDefaultHandler(sig);
     }
     pthread_mutex_unlock(&g_handler_stack_mutex_);
-    // signals other than faults need to be re-raised explicitly
-    if ((sig != SIGSEGV) && (sig != SIGBUS) && (sig != SIGILL) && (sig != SIGFPE)) {
-      ReissueSignal(sig);
-    }
     return;
   }
 
@@ -416,11 +406,18 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
 
   pthread_mutex_unlock(&g_handler_stack_mutex_);
 
-  if ((info->si_code <= 0) || (sig == SIGABRT) || (sig == SIGTRAP)) {
-    // We need to retrigger explicitly for user-sent signals
-    // (SIGABRT or si_code <= 0), as well as SIGTRAP (int3 on x86 moves the
-    // instruction pointer before raising the exception).
-    ReissueSignal(sig);
+  // info->si_code <= 0 iff SI_FROMUSER (SI_FROMKERNEL otherwise).
+  if (info->si_code <= 0 || sig == SIGABRT) {
+    // This signal was triggered by somebody sending us the signal with kill().
+    // In order to retrigger it, we have to queue a new signal by calling
+    // kill() ourselves.  The special case (si_pid == 0 && sig == SIGABRT) is
+    // due to the kernel sending a SIGABRT from a user request via SysRQ.
+    if (sys_tgkill(getpid(), syscall(__NR_gettid), sig) < 0) {
+      // If we failed to kill ourselves (e.g. because a sandbox disallows us
+      // to do so), we instead resort to terminating our process. This will
+      // result in an incorrect exit code.
+      _exit(1);
+    }
   } else {
     // This was a synchronous signal triggered by a hard fault (e.g. SIGSEGV).
     // No need to reissue the signal. It will automatically trigger again,
@@ -847,14 +844,16 @@ void ExceptionHandler::AddMappingInfo(const string& name,
 // static
 bool ExceptionHandler::WriteMinidumpForChild(pid_t child,
                                              pid_t child_blamed_thread,
+                                             #if defined(MOZ_OXIDIZED_BREAKPAD)
                                              const DirectAuxvDumpInfo* auxv_info,
+                                             #endif // defined(MOZ_OXIDIZED_BREAKPAD)
                                              const string& dump_path,
                                              MinidumpCallback callback,
                                              void* callback_context) {
   // This function is not run in a compromised context.
   MinidumpDescriptor descriptor(dump_path);
   descriptor.UpdatePath();
-
+#if defined(MOZ_OXIDIZED_BREAKPAD)
   MinidumpWriterContext* minidump_writer =
     minidump_writer_create(descriptor.path(), child, child_blamed_thread, nullptr);
   if (!minidump_writer) {
@@ -866,6 +865,12 @@ bool ExceptionHandler::WriteMinidumpForChild(pid_t child,
   if (!minidump_writer_dump(minidump_writer, /*extra_data*/ nullptr)) {
     return false;
   }
+#else
+  if (!google_breakpad::WriteMinidump(descriptor.path(),
+                                      child,
+                                      child_blamed_thread))
+      return false;
+#endif
 
   // nullptr here for phc::AddrInfo* is ok because this is not a crash.
   return callback ? callback(descriptor, callback_context, nullptr, true)

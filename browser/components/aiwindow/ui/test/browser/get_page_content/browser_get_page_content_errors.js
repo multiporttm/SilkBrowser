@@ -3,30 +3,53 @@
 
 "use strict";
 
+const { MockEngineManager } = ChromeUtils.importESModule(
+  "resource://testing-common/AIWindowTestUtils.sys.mjs"
+);
+const { GET_PAGE_CONTENT } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs"
+);
+const { MESSAGE_ROLE } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/Conversation.sys.mjs"
+);
+
 describe("Get Page Content errors", () => {
-  const testWindow = useAIWindowPerTest({ engine: true });
+  let mockEngineManager;
+  let win;
+  let sidebarBrowser;
   let conversation;
 
   beforeEach(async () => {
-    const { sidebarBrowser } = await openAIWindowSidebar(testWindow.win);
+    mockEngineManager = new MockEngineManager();
+    ({ win, sidebarBrowser } = await openAIWindowWithSidebar());
+
+    await mockEngineManager.rejectAllRequests();
 
     await typeInSmartbar(sidebarBrowser, "What does that page say?");
     await submitSmartbar(sidebarBrowser);
 
     conversation = await TestUtils.waitForCondition(
-      () => getChatConversation(sidebarBrowser),
+      () => AIWindow.getActiveConversation(win),
       "The Smartbar submission creates a conversation"
     );
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await mockEngineManager.rejectAllRequests();
+    mockEngineManager.cleanupMocks();
+    if (win) {
+      await BrowserTestUtils.closeWindow(win);
+    }
+    mockEngineManager = null;
+    win = null;
+    sidebarBrowser = null;
     conversation = null;
   });
 
   it("reports the correct URL when a stored Smart Page is missing", async () => {
     const missing = "about:smartpage?page=missing-content-test";
 
-    await testWindow.engine.respondTo({
+    await mockEngineManager.respondTo({
       purpose: "chat",
       response: {
         text: "",
@@ -36,7 +59,7 @@ describe("Get Page Content errors", () => {
           {
             id: "call_missing_smartpage",
             function: {
-              name: GetPageContentTool.name,
+              name: GET_PAGE_CONTENT,
               arguments: JSON.stringify({ url_list: [missing] }),
             },
           },
@@ -49,8 +72,7 @@ describe("Get Page Content errors", () => {
         conversation.messages.find(
           message =>
             message.role === MESSAGE_ROLE.TOOL &&
-            message.content?.name === GetPageContentTool.name &&
-            !message.content.body?.pending
+            message.content?.name === GET_PAGE_CONTENT
         ),
       "The missing Smart Page result reaches the conversation"
     );
@@ -63,7 +85,7 @@ describe("Get Page Content errors", () => {
   });
 
   it("blocks other about URLs", async () => {
-    await testWindow.engine.respondTo({
+    await mockEngineManager.respondTo({
       purpose: "chat",
       response: {
         text: "",
@@ -73,7 +95,7 @@ describe("Get Page Content errors", () => {
           {
             id: "call_blocked_about_url",
             function: {
-              name: GetPageContentTool.name,
+              name: GET_PAGE_CONTENT,
               arguments: JSON.stringify({ url_list: ["about:config"] }),
             },
           },
@@ -86,8 +108,7 @@ describe("Get Page Content errors", () => {
         conversation.messages.find(
           message =>
             message.role === MESSAGE_ROLE.TOOL &&
-            message.content?.name === GetPageContentTool.name &&
-            !message.content.body?.pending
+            message.content?.name === GET_PAGE_CONTENT
         ),
       "The blocked URL result reaches the conversation"
     );

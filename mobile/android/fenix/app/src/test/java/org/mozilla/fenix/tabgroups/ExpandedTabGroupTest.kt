@@ -24,7 +24,6 @@ import org.mozilla.fenix.tabstray.TabsTrayTestTag
 import org.mozilla.fenix.tabstray.data.TabsTrayItem
 import org.mozilla.fenix.tabstray.data.createTab
 import org.mozilla.fenix.tabstray.data.createTabGroup
-import org.mozilla.fenix.tabstray.telemetry.TabCloseType
 import org.mozilla.fenix.theme.FirefoxTheme
 
 @RunWith(AndroidJUnit4::class)
@@ -35,6 +34,7 @@ class ExpandedTabGroupTest {
     private val tabManagementFeatureHelper =
         object : TabManagementFeatureHelper {
             override val openingAnimationEnabled: Boolean = false
+            override val tabGroupsEnabled: Boolean = true
             override val tabGroupsDragAndDropEnabled: Boolean = false
             override val ungroupTabGroupEnabled: Boolean = true
             override val tabGroupsOnboardingEnabled: Boolean = false
@@ -172,12 +172,7 @@ class ExpandedTabGroupTest {
                     Surface {
                         ExpandedTabGroup(
                             group = fakeTabGroup(tabs = mutableListOf(tab)),
-                            actions =
-                                expandedTabGroupActions(
-                                    onTabClose = { closedTab, _ ->
-                                        if (closedTab == tab) itemClosed = true
-                                    }
-                                ),
+                            actions = expandedTabGroupActions(onTabClose = { if (it == tab) itemClosed = true }),
                             displayTabsInGrid = true,
                             itemInteractionHandler = NoOpItemInteractionHandler,
                         )
@@ -324,7 +319,7 @@ class ExpandedTabGroupTest {
 
     private fun expandedTabGroupActions(
         onItemClick: (TabsTrayItem) -> Unit = {},
-        onTabClose: (TabsTrayItem.Tab, TabCloseType) -> Unit = { _, _ -> },
+        onTabClose: (TabsTrayItem.Tab) -> Unit = {},
         onDeleteTabGroupClick: () -> Unit = {},
         onEditTabGroupClick: () -> Unit = {},
         onCloseTabGroupClick: () -> Unit = {},

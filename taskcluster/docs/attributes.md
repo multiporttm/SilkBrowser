@@ -181,25 +181,6 @@ This is the name used to refer to a raptor job via try syntax.
 This is the name used to refer to a "job" via try syntax (`-j`). Note that for
 some kinds, `-j` also matches against `build_platform`.
 
-## ab_profiles
-
-Set on the performance test tasks that run the test twice on one machine, for
-two builds or two browsers. The perf cron targets skip these tasks.
-
-## ab_task
-
-Set on the AB tasks that the browsertime kind derives from the tasks with
-`supports_ab_profiles`, to what the task compares. For now, that is always
-"profiles".
-Like `ab_profiles`, it keeps the perf cron targets from selecting these tasks.
-
-## supports_ab_profiles
-
-Set on the performance test tasks that an AB task can be derived from. An AB
-task reuses such a task's definition to run the test twice on one machine. The
-`ab-tasks` and `ab-tasks-push` actions refuse to run on a task without
-this attribute.
-
 ## test_chunk
 
 This is the chunk number of a chunked test suite. Note that this is a string!
@@ -366,13 +347,6 @@ In automation, full crashsymbol package generation is normally disabled. For
 build kinds where the full crashsymbols should be enabled, set this attribute
 to True. The full symbol packages will then be generated and uploaded on
 release branches and on try.
-
-## reproducible
-
-Set on tasks that should be checked for reproducibility. In kinds using the
-`gecko_taskgraph.transforms.reproducible` transforms, a "reproduced" copy of
-the task is generated, which can then be compared against the original
-through the `diffoscope` kind.
 
 ## skip-upload-crashsymbols
 

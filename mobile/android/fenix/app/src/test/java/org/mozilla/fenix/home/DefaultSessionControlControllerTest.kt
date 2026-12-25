@@ -5,6 +5,7 @@
 package org.mozilla.fenix.home
 
 import androidx.navigation.NavController
+import androidx.navigation.NavDirections
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -26,7 +27,7 @@ import mozilla.components.feature.session.SessionUseCases
 import mozilla.components.feature.tab.collections.Tab as ComponentTab
 import mozilla.components.feature.tab.collections.TabCollection
 import mozilla.components.feature.tabs.TabsUseCases
-import mozilla.components.service.nimbus.messaging.MessageAction
+import mozilla.components.service.nimbus.messaging.Message
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,6 +123,29 @@ class DefaultSessionControlControllerTest {
         every { activity.components.settings } returns settings
         every { activity.components.settings } returns settings
         every { activity.filesDir } returns filesDir
+    }
+
+    @Test
+    fun handleCollectionAddTabTapped() {
+        val collection =
+            mockk<TabCollection> {
+                every { id } returns 12L
+            }
+        createController().handleCollectionAddTabTapped(collection)
+
+        assertNotNull(Collections.addTabButton.testGetValue())
+        val recordedEvents = Collections.addTabButton.testGetValue()!!
+        assertEquals(1, recordedEvents.size)
+        assertEquals(null, recordedEvents.single().extra)
+
+        verify {
+            navController.navigate(
+                match<NavDirections> {
+                    it.actionId == R.id.action_global_collectionCreationFragment
+                },
+                null,
+            )
+        }
     }
 
     @Test
@@ -359,6 +383,27 @@ class DefaultSessionControlControllerTest {
     }
 
     @Test
+    fun handleRenameCollectionTapped() {
+        val collection =
+            mockk<TabCollection> {
+                every { id } returns 3L
+            }
+        createController().handleRenameCollectionTapped(collection)
+
+        assertNotNull(Collections.renameButton.testGetValue())
+        val recordedEvents = Collections.renameButton.testGetValue()!!
+        assertEquals(1, recordedEvents.size)
+        assertEquals(null, recordedEvents.single().extra)
+
+        verify {
+            navController.navigate(
+                match<NavDirections> { it.actionId == R.id.action_global_collectionCreationFragment },
+                null,
+            )
+        }
+    }
+
+    @Test
     fun `GIVEN exactly the required amount of downloaded thumbnails with no errors WHEN handling wallpaper dialog THEN dialog is shown`() {
         val wallpaperState =
             WallpaperState.default.copy(
@@ -447,6 +492,18 @@ class DefaultSessionControlControllerTest {
     }
 
     @Test
+    fun handleCreateCollection() {
+        createController().handleCreateCollection()
+
+        verify {
+            navController.navigate(
+                match<NavDirections> { it.actionId == R.id.action_global_tabManagementFragment },
+                null,
+            )
+        }
+    }
+
+    @Test
     fun `WHEN handleReportSessionMetrics is called AND there are zero recent tabs THEN report Event#RecentTabsSectionIsNotVisible`() {
         assertNull(RecentTabs.sectionVisible.testGetValue())
 
@@ -477,7 +534,7 @@ class DefaultSessionControlControllerTest {
         createController().handleReportSessionMetrics(appState)
 
         assertNotNull(HomeBookmarks.bookmarksCount.testGetValue())
-        assertEquals(0uL, HomeBookmarks.bookmarksCount.testGetValue())
+        assertEquals(0L, HomeBookmarks.bookmarksCount.testGetValue())
     }
 
     @Test
@@ -490,26 +547,22 @@ class DefaultSessionControlControllerTest {
         createController().handleReportSessionMetrics(appState)
 
         assertNotNull(HomeBookmarks.bookmarksCount.testGetValue())
-        assertEquals(1uL, HomeBookmarks.bookmarksCount.testGetValue())
+        assertEquals(1L, HomeBookmarks.bookmarksCount.testGetValue())
     }
 
     @Test
-    fun `WHEN handleMessageDisplayed, handleMessageClicked and handleMessageClosed are called THEN delegate to messageController`() {
+    fun `WHEN handleMessageClicked and handleMessageClosed are called THEN delegate to messageController`() {
         val controller = createController()
-        val messageAction = MessageAction(action = "OPEN_URL")
+        val message = mockk<Message>()
 
-        controller.handleMessageDisplayed("message-id")
-        controller.handleMessageClicked("message-id", MessageController.ActionName.PRIMARY_BUTTON, messageAction)
-        controller.handleMessageClosed("message-id")
+        controller.handleMessageClicked(message)
+        controller.handleMessageClosed(message)
 
         verify {
-            messageController.onMessageDisplayed("message-id")
+            messageController.onMessagePressed(message)
         }
         verify {
-            messageController.onMessagePressed("message-id", MessageController.ActionName.PRIMARY_BUTTON, messageAction)
-        }
-        verify {
-            messageController.onMessageDismissed("message-id")
+            messageController.onMessageDismissed(message)
         }
     }
 
@@ -648,6 +701,7 @@ class DefaultSessionControlControllerTest {
     }
 
     private fun createController(
+        registerCollectionStorageObserver: () -> Unit = {},
         showTabTray: () -> Unit = {},
         removeCollectionWithUndo: (tabCollection: TabCollection) -> Unit = {},
     ): DefaultSessionControlController {
@@ -673,6 +727,10 @@ class DefaultSessionControlControllerTest {
             .apply {
                 registerCallback(
                     object : SessionControlControllerCallback {
+                        override fun registerCollectionStorageObserver() {
+                            registerCollectionStorageObserver()
+                        }
+
                         override fun removeCollection(tabCollection: TabCollection) {
                             removeCollectionWithUndo(tabCollection)
                         }

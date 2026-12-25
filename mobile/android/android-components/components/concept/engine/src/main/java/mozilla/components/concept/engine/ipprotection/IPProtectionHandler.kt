@@ -17,18 +17,18 @@ interface IPProtectionHandler {
      * Activates the IP protection.
      *
      * @param countryCode ISO 3166-1 alpha-2 country code.
-     * @param onResult Invoked once the activation request resolves. Receives `null` on success or the [RequestError]
-     *   the request failed with.
+     * @param onResult Invoked once the activation request resolves. Receives `null` on success or the [Throwable] that
+     *   caused the failure.
      */
-    fun activate(countryCode: String?, onResult: (RequestError?) -> Unit = {})
+    fun activate(countryCode: String?, onResult: (Throwable?) -> Unit = {})
 
     /**
      * Deactivates the IP protection proxy.
      *
-     * @param onResult Invoked once the deactivation request resolves. Receives `null` on success or the [RequestError]
-     *   the request failed with.
+     * @param onResult Invoked once the deactivation request resolves. Receives `null` on success or the [Throwable]
+     *   that caused the failure.
      */
-    fun deactivate(onResult: (RequestError?) -> Unit = {})
+    fun deactivate(onResult: (Throwable?) -> Unit = {})
 
     /**
      * Triggers enrollment via the active auth provider. The [onResult] callback is invoked once the enrollment attempt
@@ -45,13 +45,13 @@ interface IPProtectionHandler {
     /**
      * Requests an update for the list of countries available in the proxy server-list.
      *
-     * @param onResult Invoked once the update request resolves. Receives `null` on success or the [RequestError] the
-     *   request failed with.
+     * @param onResult Invoked once the update request resolves. Receives `null` on success or the [Throwable] that
+     *   caused the failure.
      */
-    fun updateCountryList(onResult: (RequestError?) -> Unit = {})
+    fun updateCountryList(onResult: (Throwable?) -> Unit = {})
 
     /** Initializes the proxy state machine. */
-    fun init(signedOutAuth: SignedOutAuth = SignedOutAuth.None)
+    fun init()
 
     /** Uninitializes the proxy state machine. */
     fun uninit()
@@ -71,15 +71,6 @@ interface IPProtectionHandler {
      * @param provider The [GpiProvider], or null to clear.
      */
     fun setGpiProvider(provider: GpiProvider?)
-
-    /** The auth providers the IP protection service uses while no account is signed in. */
-    enum class SignedOutAuth {
-        /** The service authenticates only with the signed-in account. */
-        None,
-
-        /** The service may authenticate with Google Play Integrity. */
-        Gpi,
-    }
 
     /**
      * Result of an enrollment attempt.
@@ -129,17 +120,6 @@ interface IPProtectionHandler {
         val code: String,
         val available: Boolean,
     )
-
-    /**
-     * Failure of an [IPProtectionHandler] activate, deactivate or country list update request.
-     *
-     * @property errorCode The error code the engine reported for the failure, or null when the engine reported none.
-     * @property cause The [Throwable] the engine rejected the request with.
-     */
-    data class RequestError(
-        val errorCode: Int?,
-        val cause: Throwable,
-    )
 }
 
 /** The possible states of the IP protection proxy. */
@@ -182,21 +162,4 @@ enum class ServiceState {
 
     /** The service is ready to be activated. */
     Ready,
-}
-
-/** The possible auth providers of the IP protection service. */
-@ExperimentalAndroidComponentsApi
-enum class CurrentAuthProvider {
-
-    /**
-     * No auth provider has been reported, the service was uninitialized, or the engine reported one this version does
-     * not know.
-     */
-    Unknown,
-
-    /** The service uses FxA. */
-    Fxa,
-
-    /** The service uses Google Play Integrity. */
-    Gpi,
 }

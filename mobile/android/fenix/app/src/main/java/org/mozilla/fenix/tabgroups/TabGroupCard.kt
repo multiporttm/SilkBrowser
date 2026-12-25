@@ -555,7 +555,7 @@ private fun TabGroupCardPreview(
                 swipeToDismissBoxState = rememberSwipeToDismissBoxState(),
                 swipingEnabled = true,
                 interactionState = tabGroupCardState.interactionState,
-                onTabClose = { _, _ -> },
+                onCloseClick = {},
                 onClick = {},
                 modifier = Modifier.weight(1f),
                 thumbnailSizePx = 50,

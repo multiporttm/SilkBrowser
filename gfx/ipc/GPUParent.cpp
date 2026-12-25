@@ -19,6 +19,7 @@
 #include "VRManager.h"
 #include "VRManagerParent.h"
 #include "VsyncBridgeParent.h"
+#include "cairo.h"
 #include "gfxConfig.h"
 #include "gfxCrashReporterUtils.h"
 #include "gfxGradientCache.h"
@@ -45,6 +46,7 @@
 #include "mozilla/ipc/CrashReporterClient.h"
 #include "mozilla/ipc/ProcessChild.h"
 #include "mozilla/ipc/ProcessUtils.h"
+#include "mozilla/layers/APZBridgeParent.h"
 #include "mozilla/layers/APZPublicUtils.h"  // for apz::InitializeGlobalState
 #include "mozilla/layers/APZThreadUtils.h"
 #include "mozilla/layers/CompositeProcessFencesHolderMap.h"
@@ -293,8 +295,7 @@ mozilla::ipc::IPCResult GPUParent::RecvInit(
     nsTArray<GfxVarUpdate>&& vars, const DevicePrefs& devicePrefs,
     nsTArray<LayerTreeIdMapping>&& aMappings,
     nsTArray<GfxInfoFeatureStatus>&& aFeatures, uint32_t aWrNamespace,
-    bool aDecodeVideo, InitResolver&& aInitResolver) {
-  mDecodeVideo = aDecodeVideo;
+    InitResolver&& aInitResolver) {
   gfxVars::ApplyUpdate(vars);
 
   // Inherit device preferences.
@@ -431,20 +432,18 @@ mozilla::ipc::IPCResult GPUParent::RecvInit(
 
   // Dispatch a task to background thread to determine the media codec supported
   // result, and propagate it back to the chrome process on the main thread.
-  if (mDecodeVideo) {
-    MOZ_ALWAYS_SUCCEEDS(NS_DispatchBackgroundTask(
-        NS_NewRunnableFunction(
-            "GPUParent::Supported",
-            []() {
-              NS_DispatchToMainThread(NS_NewRunnableFunction(
-                  "GPUParent::UpdateMediaCodecsSupported",
-                  [supported = media::MCSInfo::GetSupportFromFactory()]() {
-                    (void)GPUParent::GetSingleton()
-                        ->SendUpdateMediaCodecsSupported(supported);
-                  }));
-            }),
-        nsIEventTarget::DISPATCH_NORMAL));
-  }
+  MOZ_ALWAYS_SUCCEEDS(NS_DispatchBackgroundTask(
+      NS_NewRunnableFunction(
+          "GPUParent::Supported",
+          []() {
+            NS_DispatchToMainThread(NS_NewRunnableFunction(
+                "GPUParent::UpdateMediaCodecsSupported",
+                [supported = media::MCSInfo::GetSupportFromFactory()]() {
+                  (void)GPUParent::GetSingleton()
+                      ->SendUpdateMediaCodecsSupported(supported);
+                }));
+          }),
+      nsIEventTarget::DISPATCH_NORMAL));
 
   glean::gpu_process::initialization_time.AccumulateRawDuration(
       TimeStamp::Now() - mLaunchTime);
@@ -512,6 +511,12 @@ mozilla::ipc::IPCResult GPUParent::RecvInitUiCompositorController(
   return IPC_OK();
 }
 
+mozilla::ipc::IPCResult GPUParent::RecvInitAPZBridge(
+    const LayersId& aRootLayerTreeId, Endpoint<PAPZBridgeParent>&& aEndpoint) {
+  APZBridgeParent::Create(aRootLayerTreeId, std::move(aEndpoint));
+  return IPC_OK();
+}
+
 mozilla::ipc::IPCResult GPUParent::RecvInitProfiler(
     Endpoint<PProfilerChild>&& aEndpoint) {
   mProfilerController = ChildProfilerController::Create(std::move(aEndpoint));
@@ -521,9 +526,6 @@ mozilla::ipc::IPCResult GPUParent::RecvInitProfiler(
 mozilla::ipc::IPCResult GPUParent::RecvUpdateVar(
     const nsTArray<GfxVarUpdate>& aUpdate) {
   gfxVars::ApplyUpdate(aUpdate);
-  if (!mDecodeVideo) {
-    return IPC_OK();
-  }
   MOZ_ALWAYS_SUCCEEDS(NS_DispatchBackgroundTask(
       NS_NewRunnableFunction(
           "GPUParent::RecvUpdateVar",
@@ -814,6 +816,7 @@ void GPUParent::ActorDestroy(ActorDestroyReason aWhy) {
     // that would normally be handled by it.
 #ifdef NS_FREE_PERMANENT_DATA
         SkGraphics::PurgeFontCache();
+        cairo_debug_reset_static_data();
 #endif
 
 #if defined(XP_WIN)

@@ -179,15 +179,8 @@ private fun CrashDialog(
     var checkboxChecked by remember { mutableStateOf(false) }
 
     Column(
-        modifier =
-            Modifier.width(280.dp)
-                .padding(
-                    top = FirefoxTheme.layout.space.static200,
-                    start = FirefoxTheme.layout.space.static200,
-                    end = FirefoxTheme.layout.space.static200,
-                    bottom = 0.dp,
-                ),
-        verticalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static200),
+        modifier = Modifier.width(280.dp).padding(top = 16.dp, start = 16.dp, end = 16.dp, bottom = 0.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
             text = msg,
@@ -216,7 +209,7 @@ private fun CrashDialog(
         Row(
             horizontalArrangement =
                 Arrangement.spacedBy(
-                    space = FirefoxTheme.layout.space.static100,
+                    space = 8.dp,
                     alignment = Alignment.End,
                 ),
             modifier = Modifier.fillMaxWidth(),
@@ -286,14 +279,14 @@ private fun CrashPullDialog(
     dispatcher: (action: CrashAction) -> Unit,
     crashIDs: List<String>,
 ) {
-    Column(modifier = Modifier.padding(FirefoxTheme.layout.space.static200)) {
+    Column(modifier = Modifier.padding(16.dp)) {
         Text(
             text = msg,
             modifier = Modifier.semantics { heading() },
             style = FirefoxTheme.typography.headline5,
         )
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -301,7 +294,7 @@ private fun CrashPullDialog(
         ) {
             val context = LocalContext.current
             Text(
-                text = stringResource(R.string.unsubmitted_crash_requested_by_devs_learn_more_2),
+                text = stringResource(R.string.unsubmitted_crash_requested_by_devs_learn_more).uppercase(),
                 color = MaterialTheme.colorScheme.tertiary,
                 modifier =
                     Modifier.clickable {
@@ -317,7 +310,7 @@ private fun CrashPullDialog(
             )
 
             Text(
-                text = stringResource(R.string.unsubmitted_crash_requested_by_devs_dialog_never_button_2),
+                text = stringResource(R.string.unsubmitted_crash_requested_by_devs_dialog_never_button).uppercase(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier =
                     Modifier.clickable {
@@ -327,14 +320,14 @@ private fun CrashPullDialog(
             )
         }
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = stringResource(R.string.unsubmitted_crash_dialog_negative_button_2),
+                text = stringResource(R.string.unsubmitted_crash_dialog_negative_button).uppercase(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier =
                     Modifier.clickable {
@@ -344,7 +337,7 @@ private fun CrashPullDialog(
             )
 
             Text(
-                text = stringResource(R.string.unsubmitted_crash_dialog_positive_button_3),
+                text = stringResource(R.string.unsubmitted_crash_dialog_positive_button).uppercase(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier =
                     Modifier.clickable {
@@ -378,7 +371,7 @@ private fun UnsubmittedCrashDialogPreview(
     @PreviewParameter(CrashDialogPreviewProvider::class) state: CrashDialogState
 ) {
     FirefoxTheme {
-        Column(modifier = Modifier.padding(all = FirefoxTheme.layout.space.static200)) {
+        Column(modifier = Modifier.padding(all = 16.dp)) {
             CrashCard(
                 dismiss = {},
                 dispatcher = {},

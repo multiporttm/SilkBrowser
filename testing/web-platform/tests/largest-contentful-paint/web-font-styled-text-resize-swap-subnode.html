@@ -1,7 +1,6 @@
 <!doctype html>
 <script src="/resources/testharness.js"></script>
 <script src="/resources/testharnessreport.js"></script>
-<script src="resources/largest-contentful-paint-helpers.js"></script>
 <style>
   @font-face {
     font-family: "ADTestFaceSwapSubnode";
@@ -40,9 +39,23 @@
       "Font should be the web font added",
     );
 
-    const lcpEntries = await withTimeout(t,
-        observeLCP(undefined, {count: 2, settleMs: 200}),
-        'Expected 2 LCP entries', 3000);
+    let lcpEntries = [];
+    await Promise.race([
+      new Promise((resolve, reject) => {
+        t.step_timeout(() => {
+          resolve(lcpEntries);
+        }, 3000);
+      }),
+      new Promise((resolve, reject) => {
+        new PerformanceObserver((list, observer) => {
+          lcpEntries.push(...list.getEntries());
+          if (lcpEntries.length >= 2) {
+            resolve();
+            observer.disconnect();
+          }
+        }).observe({ type: "largest-contentful-paint", buffered: true });
+      }),
+    ]);
 
     // Verify there are 2 LCP entries emitted.
     assert_equals(

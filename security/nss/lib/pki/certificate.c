@@ -610,6 +610,43 @@ nssCertificateList_AddReferences(
     (void)nssCertificateList_DoCallback(certList, add_ref_callback, NULL);
 }
 
+/*
+ * Is this trust record safe to apply to all certs of the same issuer/SN
+ * independent of the cert matching the hash. This is only true is the trust
+ * is unknown or distrusted. In general this feature is only useful to
+ * explicitly distrusting certs. It is not safe to use to trust certs, so
+ * only allow unknown and untrusted trust types.
+ */
+PRBool
+nssTrust_IsSafeToIgnoreCertHash(nssTrustLevel serverAuth,
+                                nssTrustLevel clientAuth, nssTrustLevel codeSigning,
+                                nssTrustLevel email, PRBool stepup)
+{
+    /* step up is a trust type, if it's on, we must have a hash for the cert */
+    if (stepup) {
+        return PR_FALSE;
+    }
+    if ((serverAuth != nssTrustLevel_Unknown) &&
+        (serverAuth != nssTrustLevel_NotTrusted)) {
+        return PR_FALSE;
+    }
+    if ((clientAuth != nssTrustLevel_Unknown) &&
+        (clientAuth != nssTrustLevel_NotTrusted)) {
+        return PR_FALSE;
+    }
+    if ((codeSigning != nssTrustLevel_Unknown) &&
+        (codeSigning != nssTrustLevel_NotTrusted)) {
+        return PR_FALSE;
+    }
+    if ((email != nssTrustLevel_Unknown) &&
+        (email != nssTrustLevel_NotTrusted)) {
+        return PR_FALSE;
+    }
+    /* record only has Unknown and Untrusted entries, ok to accept without a
+     * hash */
+    return PR_TRUE;
+}
+
 /* verify that hash and mechanism matches certifcate. This function
  * uses hashCache and hashCacheMech from the caller to allow us to
  * use previous calculated hash values if they are the same */
@@ -644,12 +681,7 @@ nssTrust_Create(
 {
     PRStatus status;
     PRUint32 i;
-    // Higher numerical value represents lower trust priority.
-    PRUint32 serverAuthTrustOrder = PR_UINT32_MAX;
-    PRUint32 clientAuthTrustOrder = PR_UINT32_MAX;
-    PRUint32 emailProtectionTrustOrder = PR_UINT32_MAX;
-    PRUint32 codeSigningTrustOrder = PR_UINT32_MAX;
-    PRUint32 stepUpTrustOrder = PR_UINT32_MAX;
+    PRUint32 lastTrustOrder, myTrustOrder;
     unsigned char hashCacheBuf[HASH_LENGTH_MAX];
     unsigned char hashAttrBuf[HASH_LENGTH_MAX];
     NSSItem hashAttr = { hashAttrBuf, sizeof(hashAttrBuf) };
@@ -661,6 +693,7 @@ nssTrust_Create(
     nssTrustLevel serverAuth, clientAuth, codeSigning, emailProtection;
     PRBool stepUp;
 
+    lastTrustOrder = 1 << 16; /* just make it big */
     PR_ASSERT(object->instances != NULL && object->numInstances > 0);
     rvt = nss_ZNEW(object->arena, NSSTrust);
     if (!rvt) {
@@ -673,7 +706,7 @@ nssTrust_Create(
     for (i = 0; i < object->numInstances; i++) {
         hashAttr.size = sizeof(hashAttrBuf); /* reset to allocated size */
         instance = object->instances[i];
-        PRUint32 tokenTrustOrder = nssToken_GetTrustOrder(instance->token);
+        myTrustOrder = nssToken_GetTrustOrder(instance->token);
         status = nssCryptokiTrust_GetAttributes(instance, NULL,
                                                 &hashAttr,
                                                 &hashMech,
@@ -686,51 +719,41 @@ nssTrust_Create(
             nssPKIObject_Unlock(object);
             return (NSSTrust *)NULL;
         }
-        // According to the pkcs11 specification, CKA_NAME_HASH_ALGORITHM
-        // defaults to SHA-1 if it isn't present.
-        if (hashMech == CKM_INVALID_MECHANISM && hashAttr.size == SHA1_LENGTH) {
-            hashMech = CKM_SHA_1;
+        /* if no hash is specified, then trust applies to all certs with
+         * this issuer/SN. NOTE: This is only true for entries that
+         * have distrust and unknown record */
+        if (!(
+                /* we continue if there is no hash, and the trust type is
+                 * safe to accept without a hash ... or ... */
+                (((hashAttr.size == 0) || (hashMech == CKM_INVALID_MECHANISM)) &&
+                 nssTrust_IsSafeToIgnoreCertHash(serverAuth, clientAuth,
+                                                 codeSigning, emailProtection,
+                                                 stepUp)) ||
+                /* we have a hash of the correct size, and it matches */
+                nssTrust_isValidHash(&hashAttr, hashMech, certData,
+                                     &hashCache, &hashCacheMech))) {
+
+            nssPKIObject_Unlock(object);
+            return (NSSTrust *)NULL;
         }
-        // If no hash is specified or if it does not match the certificate,
-        // only apply CKT_NOT_TRUSTED.
-        PRBool hashMatches =
-            hashAttr.size != 0 && hashMech != CKM_INVALID_MECHANISM &&
-            nssTrust_isValidHash(&hashAttr, hashMech, certData,
-                                 &hashCache, &hashCacheMech);
-        // For each attribute from a token with a higher trust priority
-        // (represented in this implementation by a lower numerical value), if
-        // it is not CKT_TRUST_UNKNOWN, replace the current attribute value. If
-        // it is CKT_NOT_TRUSTED, the hash need not match (distrust applies to
-        // every (issuer, serial number) pair). Otherwise, the hash must
-        // match.
-        if (serverAuthTrustOrder > tokenTrustOrder &&
-            serverAuth != nssTrustLevel_Unknown &&
-            (hashMatches || serverAuth == nssTrustLevel_NotTrusted)) {
+        if (rvt->serverAuth == nssTrustLevel_Unknown ||
+            myTrustOrder < lastTrustOrder) {
             rvt->serverAuth = serverAuth;
-            serverAuthTrustOrder = tokenTrustOrder;
         }
-        if (clientAuthTrustOrder > tokenTrustOrder &&
-            clientAuth != nssTrustLevel_Unknown &&
-            (hashMatches || clientAuth == nssTrustLevel_NotTrusted)) {
+        if (rvt->clientAuth == nssTrustLevel_Unknown ||
+            myTrustOrder < lastTrustOrder) {
             rvt->clientAuth = clientAuth;
-            clientAuthTrustOrder = tokenTrustOrder;
         }
-        if (emailProtectionTrustOrder > tokenTrustOrder &&
-            emailProtection != nssTrustLevel_Unknown &&
-            (hashMatches || emailProtection == nssTrustLevel_NotTrusted)) {
+        if (rvt->emailProtection == nssTrustLevel_Unknown ||
+            myTrustOrder < lastTrustOrder) {
             rvt->emailProtection = emailProtection;
-            emailProtectionTrustOrder = tokenTrustOrder;
         }
-        if (codeSigningTrustOrder > tokenTrustOrder &&
-            codeSigning != nssTrustLevel_Unknown &&
-            (hashMatches || codeSigning == nssTrustLevel_NotTrusted)) {
+        if (rvt->codeSigning == nssTrustLevel_Unknown ||
+            myTrustOrder < lastTrustOrder) {
             rvt->codeSigning = codeSigning;
-            codeSigningTrustOrder = tokenTrustOrder;
         }
-        if (stepUpTrustOrder > tokenTrustOrder && stepUp && hashMatches) {
-            rvt->stepUpApproved = stepUp;
-            stepUpTrustOrder = tokenTrustOrder;
-        }
+        rvt->stepUpApproved = stepUp;
+        lastTrustOrder = myTrustOrder;
     }
     nssPKIObject_Unlock(object);
     return rvt;

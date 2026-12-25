@@ -6,7 +6,6 @@ package org.mozilla.fenix.components.menu.store
 
 import android.app.PendingIntent
 import mozilla.components.compose.menu.store.MenuEvent
-import mozilla.components.compose.menu.store.MenuImpressionEvent
 import mozilla.components.feature.addons.Addon
 import mozilla.components.service.fxa.manager.AccountState
 import org.mozilla.fenix.components.menu.MenuAccessPoint
@@ -55,18 +54,6 @@ sealed class MenuAction : MenuEvent {
     /** [MenuAction] dispatched when default browser menu banner is dismissed. */
     data object DefaultBrowserMenuBannerDismissed : MenuAction()
 
-    /** [MenuAction] dispatched when a newly opened menu shows the customize menu banner. */
-    data object CustomizeMenuBannerShown : MenuAction()
-
-    /** [MenuAction] dispatched when the customize menu banner is clicked. */
-    data object CustomizeMenuBannerClicked : MenuAction()
-
-    /** [MenuAction] dispatched when the customize menu banner is dismissed. */
-    data object CustomizeMenuBannerDismissed : MenuAction()
-
-    /** [MenuAction] dispatched when "Customize menu" is clicked in the popup shown after long pressing the menu. */
-    data object CustomizeMenuPopupClicked : MenuAction()
-
     /**
      * [MenuAction] dispatched when an addon is to be installed.
      *
@@ -113,10 +100,10 @@ sealed class MenuAction : MenuEvent {
     data object OnMoreMenuClicked : MenuAction()
 
     /** [MenuAction] dispatched to record that the summarize page menu has been exposed to the user */
-    data object OnSummarizationMenuExposed : MenuAction(), MenuImpressionEvent
+    data object OnSummarizationMenuExposed : MenuAction()
 
     /** [MenuAction] dispatched to record that the tab group menu item has been exposed to the user */
-    data object OnTabGroupMenuItemExposed : MenuAction(), MenuImpressionEvent
+    data object OnTabGroupMenuItemExposed : MenuAction()
 
     /**
      * [MenuAction] dispatched to update the IP protection menu item state.
@@ -195,6 +182,13 @@ sealed class MenuAction : MenuEvent {
 
         /** [Navigate] action dispatched when opening the tab group flow. */
         data class OpenTabGroupFlow(val entryPoint: TabGroupFlowEntryPoint) : Navigate()
+
+        /**
+         * [Navigate] action dispatched when navigating to save a site to a collection.
+         *
+         * @property hasCollection Whether or not there are any existing tab collections.
+         */
+        data class SaveToCollection(val hasCollection: Boolean) : Navigate()
 
         /** [Navigate] action dispatched when navigating to translations dialog. */
         data object Translate : Navigate()

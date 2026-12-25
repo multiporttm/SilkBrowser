@@ -69,10 +69,8 @@ class BrowserSearchTelemetryHandler {
     errorpage: "errorpage",
     newtab_search_widget: "newtab-search-widget",
     newtab_searchbar: "newtab-searchbar",
-    private_newtab_searchbar: "private-newtab-searchbar",
     searchbar: "searchbar",
     smartbar: "smartbar",
-    smartwindow_actions: "smartwindow_actions",
     smartwindow_assistant: "smartwindow_assistant",
     system: "system",
     text_selection: "text_selection",
@@ -179,7 +177,7 @@ class BrowserSearchTelemetryHandler {
    * @param {Values<typeof lazy.SearchUtils.URL_TYPE>} [details.searchUrlType=undefined]
    *        A `SearchUtils.URL_TYPE` value that indicates the type of search.
    *        Defaults to `SearchUtils.URL_TYPE.SEARCH`, a plain old search.
-   * @param {Pick<SearchSubmissionData, "partnerCode"|"telemetryId">} [details.submission]
+   * @param {SearchSubmissionData} [details.submission]
    *        Submission details used for this event. This is used for recording
    *        specific details to telemetry.
    * @throws if source is not in the known sources list.
@@ -269,7 +267,6 @@ class BrowserSearchTelemetryHandler {
           this.#recordSearch(browser, source, "enter");
           break;
         case "errorpage":
-        case "private_newtab_searchbar":
         case "newtab_searchbar":
         case "searchbar":
         case "smartbar":

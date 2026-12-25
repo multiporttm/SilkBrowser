@@ -27,7 +27,11 @@ add_task(async function test_selectByMouse() {
 
   info("Check if the result is copied to clipboard when selecting by mouse");
   let engaged = UrlbarTestUtils.promiseProviderEngagement(win);
-  EventUtils.synthesizeMouseAtCenter(row, {}, win);
+  EventUtils.synthesizeMouseAtCenter(
+    row.querySelector(".urlbarView-no-wrap"),
+    {},
+    win
+  );
   await engaged;
   assertClipboard();
 

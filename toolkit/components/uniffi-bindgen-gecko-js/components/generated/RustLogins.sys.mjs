@@ -45,7 +45,7 @@ export async function createLoginStoreWithNssKeymanager(
 FfiConverterString.checkType(path);
 FfiConverterTypePrimaryPasswordAuthenticator.checkType(primaryPasswordAuthenticator);
 const result = await UniFFIScaffolding.callAsyncWrapper(
-    70, // uniffi_logins_fn_func_create_login_store_with_nss_keymanager
+    68, // uniffi_logins_fn_func_create_login_store_with_nss_keymanager
     FfiConverterString.lower(path),
     FfiConverterTypePrimaryPasswordAuthenticator.lower(primaryPasswordAuthenticator),
 )
@@ -70,7 +70,7 @@ export async function createLoginStoreWithStaticKeyManager(
 FfiConverterString.checkType(path);
 FfiConverterString.checkType(key);
 const result = await UniFFIScaffolding.callAsyncWrapper(
-    71, // uniffi_logins_fn_func_create_login_store_with_static_key_manager
+    69, // uniffi_logins_fn_func_create_login_store_with_static_key_manager
     FfiConverterString.lower(path),
     FfiConverterString.lower(key),
 )
@@ -81,119 +81,8 @@ return handleRustResult(
 )
 }
 
-/**
- * Record key regeneration metrics
- * @param {KeyRegenerationEventReason[keyof KeyRegenerationEventReason]} reason
- */
-export function recordKeyRegenerationEvent(
-    reason) {
-   
-FfiConverterTypeKeyRegenerationEventReason.checkType(reason);
-const result = UniFFIScaffolding.callSync(
-    72, // uniffi_logins_fn_func_record_key_regeneration_event
-    FfiConverterTypeKeyRegenerationEventReason.lower(reason),
-)
-return handleRustResult(
-    result,
-    (result) => undefined,
-    null,
-)
-}
 
 
-
-
-
-/**
- * What `check_decryptability()` found, see there.
- */
-export class DecryptabilityReport {
-    constructor(
-        {
-            total, 
-            undecryptable
-        } = {
-            total: undefined, 
-            undecryptable: undefined
-        }
-    ) {
-        try {
-            FfiConverterUInt64.checkType(total)
-        } catch (e) {
-            if (e instanceof UniFFITypeError) {
-                e.addItemDescriptionPart("total");
-            }
-            throw e;
-        }
-        try {
-            FfiConverterUInt64.checkType(undecryptable)
-        } catch (e) {
-            if (e instanceof UniFFITypeError) {
-                e.addItemDescriptionPart("undecryptable");
-            }
-            throw e;
-        }
-        /**
-         * @type {number}
-         */
-        this.total = total;
-        /**
-         * @type {number}
-         */
-        this.undecryptable = undecryptable;
-    }
-
-    equals(other) {
-        return (
-            this.total == other.total
-            && this.undecryptable == other.undecryptable
-        )
-    }
-}
-
-// Export the FFIConverter object to make external types work.
-export class FfiConverterTypeDecryptabilityReport extends FfiConverterArrayBuffer {
-    static read(dataStream) {
-        return new DecryptabilityReport({
-            total: FfiConverterUInt64.read(dataStream),
-            undecryptable: FfiConverterUInt64.read(dataStream),
-        });
-    }
-    static write(dataStream, value) {
-        FfiConverterUInt64.write(dataStream, value.total);
-        FfiConverterUInt64.write(dataStream, value.undecryptable);
-    }
-
-    static computeSize(value) {
-        let totalSize = 0;
-        totalSize += FfiConverterUInt64.computeSize(value.total);
-        totalSize += FfiConverterUInt64.computeSize(value.undecryptable);
-        return totalSize
-    }
-
-    static checkType(value) {
-        super.checkType(value);
-        if (!(value instanceof DecryptabilityReport)) {
-            throw new UniFFITypeError(`Expected 'DecryptabilityReport', found '${typeof value}'`);
-        }
-        try {
-            FfiConverterUInt64.checkType(value.total);
-        } catch (e) {
-            if (e instanceof UniFFITypeError) {
-                e.addItemDescriptionPart(".total");
-            }
-            throw e;
-        }
-        try {
-            FfiConverterUInt64.checkType(value.undecryptable);
-        } catch (e) {
-            if (e instanceof UniFFITypeError) {
-                e.addItemDescriptionPart(".undecryptable");
-            }
-            throw e;
-        }
-    }
-}
 
 
 
@@ -1484,6 +1373,99 @@ export class FfiConverterTypeLoginEntryWithMeta extends FfiConverterArrayBuffer 
 
 
 /**
+ * Metrics tracking deletion of logins that cannot be decrypted, see `delete_undecryptable_records_for_remote_replacement`
+ * for more details
+ */
+export class LoginsDeletionMetrics {
+    constructor(
+        {
+            localDeleted, 
+            mirrorDeleted
+        } = {
+            localDeleted: undefined, 
+            mirrorDeleted: undefined
+        }
+    ) {
+        try {
+            FfiConverterUInt64.checkType(localDeleted)
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart("localDeleted");
+            }
+            throw e;
+        }
+        try {
+            FfiConverterUInt64.checkType(mirrorDeleted)
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart("mirrorDeleted");
+            }
+            throw e;
+        }
+        /**
+         * @type {number}
+         */
+        this.localDeleted = localDeleted;
+        /**
+         * @type {number}
+         */
+        this.mirrorDeleted = mirrorDeleted;
+    }
+
+    equals(other) {
+        return (
+            this.localDeleted == other.localDeleted
+            && this.mirrorDeleted == other.mirrorDeleted
+        )
+    }
+}
+
+// Export the FFIConverter object to make external types work.
+export class FfiConverterTypeLoginsDeletionMetrics extends FfiConverterArrayBuffer {
+    static read(dataStream) {
+        return new LoginsDeletionMetrics({
+            localDeleted: FfiConverterUInt64.read(dataStream),
+            mirrorDeleted: FfiConverterUInt64.read(dataStream),
+        });
+    }
+    static write(dataStream, value) {
+        FfiConverterUInt64.write(dataStream, value.localDeleted);
+        FfiConverterUInt64.write(dataStream, value.mirrorDeleted);
+    }
+
+    static computeSize(value) {
+        let totalSize = 0;
+        totalSize += FfiConverterUInt64.computeSize(value.localDeleted);
+        totalSize += FfiConverterUInt64.computeSize(value.mirrorDeleted);
+        return totalSize
+    }
+
+    static checkType(value) {
+        super.checkType(value);
+        if (!(value instanceof LoginsDeletionMetrics)) {
+            throw new UniFFITypeError(`Expected 'LoginsDeletionMetrics', found '${typeof value}'`);
+        }
+        try {
+            FfiConverterUInt64.checkType(value.localDeleted);
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart(".localDeleted");
+            }
+            throw e;
+        }
+        try {
+            FfiConverterUInt64.checkType(value.mirrorDeleted);
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart(".mirrorDeleted");
+            }
+            throw e;
+        }
+    }
+}
+
+
+/**
  * RunMaintenanceOptions
  */
 export class RunMaintenanceOptions {
@@ -1637,71 +1619,6 @@ export class FfiConverterTypeBulkResultEntry extends FfiConverterArrayBuffer {
     static checkType(value) {
       if (!(value instanceof BulkResultEntry)) {
         throw new UniFFITypeError(`${value} is not a subclass instance of BulkResultEntry`);
-      }
-    }
-}
-
-/**
- * KeyRegenerationEventReason
- */
-export const KeyRegenerationEventReason = Object.freeze(/** @lends KeyRegenerationEventReason */ {
-    /**
-     * LOST
-     */
-    LOST: 0,
-    /**
-     * CORRUPT
-     */
-    CORRUPT: 1,
-    /**
-     * OTHER
-     */
-    OTHER: 2,
-});
-
-// Export the FFIConverter object to make external types work.
-export class FfiConverterTypeKeyRegenerationEventReason extends FfiConverterArrayBuffer {
-    static #validValues = Object.values(KeyRegenerationEventReason)
-
-    static read(dataStream) {
-        // Use sequential indices (1-based) for the wire format to match the Rust scaffolding
-        switch (dataStream.readInt32()) {
-            case 1:
-                return KeyRegenerationEventReason.LOST
-            case 2:
-                return KeyRegenerationEventReason.CORRUPT
-            case 3:
-                return KeyRegenerationEventReason.OTHER
-            default:
-                throw new UniFFITypeError("Unknown KeyRegenerationEventReason variant");
-        }
-    }
-
-    static write(dataStream, value) {
-        // Use sequential indices (1-based) for the wire format to match the Rust scaffolding
-        if (value === KeyRegenerationEventReason.LOST) {
-            dataStream.writeInt32(1);
-            return;
-        }
-        if (value === KeyRegenerationEventReason.CORRUPT) {
-            dataStream.writeInt32(2);
-            return;
-        }
-        if (value === KeyRegenerationEventReason.OTHER) {
-            dataStream.writeInt32(3);
-            return;
-        }
-        throw new UniFFITypeError("Unknown KeyRegenerationEventReason variant");
-    }
-
-    static computeSize(value) {
-        return 4;
-    }
-
-    static checkType(value) {
-      // Check that the value is a valid enum variant
-      if (!this.#validValues.includes(value)) {
-          throw new UniFFITypeError(`${value} is not a valid value for KeyRegenerationEventReason`);
       }
     }
 }
@@ -2440,7 +2357,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
        
         FfiConverterInt64.checkType(serverModifiedMillis);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            368, // uniffi_logins_fn_method_loginsbridgedengine_apply
+            362, // uniffi_logins_fn_method_loginsbridgedengine_apply
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
             FfiConverterInt64.lower(serverModifiedMillis),
         )
@@ -2461,7 +2378,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
        
         FfiConverterString.checkType(newSyncId);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            369, // uniffi_logins_fn_method_loginsbridgedengine_ensure_current_sync_id
+            363, // uniffi_logins_fn_method_loginsbridgedengine_ensure_current_sync_id
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
             FfiConverterString.lower(newSyncId),
         )
@@ -2479,7 +2396,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
     async lastSync() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            370, // uniffi_logins_fn_method_loginsbridgedengine_last_sync
+            364, // uniffi_logins_fn_method_loginsbridgedengine_last_sync
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2495,7 +2412,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
     async reset() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            371, // uniffi_logins_fn_method_loginsbridgedengine_reset
+            365, // uniffi_logins_fn_method_loginsbridgedengine_reset
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2511,7 +2428,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
     async resetLastSync() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            372, // uniffi_logins_fn_method_loginsbridgedengine_reset_last_sync
+            366, // uniffi_logins_fn_method_loginsbridgedengine_reset_last_sync
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2528,7 +2445,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
     async resetSyncId() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            373, // uniffi_logins_fn_method_loginsbridgedengine_reset_sync_id
+            367, // uniffi_logins_fn_method_loginsbridgedengine_reset_sync_id
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2550,7 +2467,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
         FfiConverterInt64.checkType(newTimestamp);
         FfiConverterSequenceString.checkType(uploadedIds);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            374, // uniffi_logins_fn_method_loginsbridgedengine_set_uploaded
+            368, // uniffi_logins_fn_method_loginsbridgedengine_set_uploaded
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
             FfiConverterInt64.lower(newTimestamp),
             FfiConverterSequenceString.lower(uploadedIds),
@@ -2571,7 +2488,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
        
         FfiConverterSequenceString.checkType(incomingEnvelopesAsJson);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            375, // uniffi_logins_fn_method_loginsbridgedengine_store_incoming
+            369, // uniffi_logins_fn_method_loginsbridgedengine_store_incoming
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
             FfiConverterSequenceString.lower(incomingEnvelopesAsJson),
         )
@@ -2588,7 +2505,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
     async syncFinished() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            376, // uniffi_logins_fn_method_loginsbridgedengine_sync_finished
+            370, // uniffi_logins_fn_method_loginsbridgedengine_sync_finished
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2605,7 +2522,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
     async syncId() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            377, // uniffi_logins_fn_method_loginsbridgedengine_sync_id
+            371, // uniffi_logins_fn_method_loginsbridgedengine_sync_id
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2621,7 +2538,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
     async syncStarted() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            378, // uniffi_logins_fn_method_loginsbridgedengine_sync_started
+            372, // uniffi_logins_fn_method_loginsbridgedengine_sync_started
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2637,7 +2554,7 @@ export class LoginsBridgedEngine extends LoginsBridgedEngineInterface {
     async wipe() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            379, // uniffi_logins_fn_method_loginsbridgedengine_wipe
+            373, // uniffi_logins_fn_method_loginsbridgedengine_wipe
             FfiConverterTypeLoginsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2957,15 +2874,6 @@ export class LoginStoreInterface {
       throw Error("bridgedEngine not implemented");
     }
     /**
-     * Count the logins that do not decrypt with the current key, without returning or deleting
-     * anything. Fails with the key manager's error (e.g. `AuthenticationCanceled`, `MissingKey`)
-     * as soon as the key itself is unavailable, rather than asking for it once per login.
-     * @returns {Promise<DecryptabilityReport>}}
-     */
-    async checkDecryptability() {
-      throw Error("checkDecryptability not implemented");
-    }
-    /**
      * count
      * @returns {Promise<number>}}
      */
@@ -3030,6 +2938,7 @@ export class LoginStoreInterface {
      * 
      * NB: This function was created to unblock iOS logins users who are unable to sync logins and should not be used
      * outside of this use case.
+     * @returns {Promise<LoginsDeletionMetrics>}}
      */
     async deleteUndecryptableRecordsForRemoteReplacement() {
       throw Error("deleteUndecryptableRecordsForRemoteReplacement not implemented");
@@ -3269,7 +3178,7 @@ export class LoginStore extends LoginStoreInterface {
         FfiConverterString.checkType(path);
         FfiConverterTypeEncryptorDecryptor.checkType(encdec);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            329, // uniffi_logins_fn_constructor_loginstore_new
+            324, // uniffi_logins_fn_constructor_loginstore_new
             FfiConverterString.lower(path),
             FfiConverterTypeEncryptorDecryptor.lower(encdec),
         )
@@ -3290,7 +3199,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterTypeLoginEntry.checkType(login);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            330, // uniffi_logins_fn_method_loginstore_add
+            325, // uniffi_logins_fn_method_loginstore_add
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterTypeLoginEntry.lower(login),
         )
@@ -3311,7 +3220,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterSequenceTypeLoginEntry.checkType(logins);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            331, // uniffi_logins_fn_method_loginstore_add_many
+            326, // uniffi_logins_fn_method_loginstore_add_many
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterSequenceTypeLoginEntry.lower(logins),
         )
@@ -3332,7 +3241,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterSequenceTypeLoginEntryWithMeta.checkType(entriesWithMeta);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            332, // uniffi_logins_fn_method_loginstore_add_many_with_meta
+            327, // uniffi_logins_fn_method_loginstore_add_many_with_meta
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterSequenceTypeLoginEntryWithMeta.lower(entriesWithMeta),
         )
@@ -3353,7 +3262,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterTypeLoginEntry.checkType(login);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            333, // uniffi_logins_fn_method_loginstore_add_or_update
+            328, // uniffi_logins_fn_method_loginstore_add_or_update
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterTypeLoginEntry.lower(login),
         )
@@ -3374,7 +3283,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterTypeLoginEntryWithMeta.checkType(entryWithMeta);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            334, // uniffi_logins_fn_method_loginstore_add_with_meta
+            329, // uniffi_logins_fn_method_loginstore_add_with_meta
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterTypeLoginEntryWithMeta.lower(entryWithMeta),
         )
@@ -3399,7 +3308,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterSequenceString.checkType(ids);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            335, // uniffi_logins_fn_method_loginstore_are_potentially_vulnerable_passwords
+            330, // uniffi_logins_fn_method_loginstore_are_potentially_vulnerable_passwords
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterSequenceString.lower(ids),
         )
@@ -3419,31 +3328,12 @@ export class LoginStore extends LoginStoreInterface {
     async bridgedEngine() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            336, // uniffi_logins_fn_method_loginstore_bridged_engine
+            331, // uniffi_logins_fn_method_loginstore_bridged_engine
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
             result,
             FfiConverterTypeLoginsBridgedEngine.lift.bind(FfiConverterTypeLoginsBridgedEngine),
-            FfiConverterTypeLoginsApiError.lift.bind(FfiConverterTypeLoginsApiError),
-        )
-    }
-
-    /**
-     * Count the logins that do not decrypt with the current key, without returning or deleting
-     * anything. Fails with the key manager's error (e.g. `AuthenticationCanceled`, `MissingKey`)
-     * as soon as the key itself is unavailable, rather than asking for it once per login.
-     * @returns {Promise<DecryptabilityReport>}}
-     */
-    async checkDecryptability() {
-       
-        const result = await UniFFIScaffolding.callAsyncWrapper(
-            337, // uniffi_logins_fn_method_loginstore_check_decryptability
-            FfiConverterTypeLoginStore.lowerReceiver(this),
-        )
-        return handleRustResult(
-            result,
-            FfiConverterTypeDecryptabilityReport.lift.bind(FfiConverterTypeDecryptabilityReport),
             FfiConverterTypeLoginsApiError.lift.bind(FfiConverterTypeLoginsApiError),
         )
     }
@@ -3455,7 +3345,7 @@ export class LoginStore extends LoginStoreInterface {
     async count() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            338, // uniffi_logins_fn_method_loginstore_count
+            332, // uniffi_logins_fn_method_loginstore_count
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3475,7 +3365,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterString.checkType(formActionOrigin);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            339, // uniffi_logins_fn_method_loginstore_count_by_form_action_origin
+            333, // uniffi_logins_fn_method_loginstore_count_by_form_action_origin
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(formActionOrigin),
         )
@@ -3496,7 +3386,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterString.checkType(origin);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            340, // uniffi_logins_fn_method_loginstore_count_by_origin
+            334, // uniffi_logins_fn_method_loginstore_count_by_origin
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(origin),
         )
@@ -3517,7 +3407,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterString.checkType(id);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            341, // uniffi_logins_fn_method_loginstore_delete
+            335, // uniffi_logins_fn_method_loginstore_delete
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(id),
         )
@@ -3535,7 +3425,7 @@ export class LoginStore extends LoginStoreInterface {
     async deleteAll() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            342, // uniffi_logins_fn_method_loginstore_delete_all
+            336, // uniffi_logins_fn_method_loginstore_delete_all
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3553,7 +3443,7 @@ export class LoginStore extends LoginStoreInterface {
     async deleteAllExceptFxa() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            343, // uniffi_logins_fn_method_loginstore_delete_all_except_fxa
+            337, // uniffi_logins_fn_method_loginstore_delete_all_except_fxa
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3573,7 +3463,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterSequenceString.checkType(ids);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            344, // uniffi_logins_fn_method_loginstore_delete_many
+            338, // uniffi_logins_fn_method_loginstore_delete_many
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterSequenceString.lower(ids),
         )
@@ -3591,16 +3481,17 @@ export class LoginStore extends LoginStoreInterface {
      * 
      * NB: This function was created to unblock iOS logins users who are unable to sync logins and should not be used
      * outside of this use case.
+     * @returns {Promise<LoginsDeletionMetrics>}}
      */
     async deleteUndecryptableRecordsForRemoteReplacement() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            345, // uniffi_logins_fn_method_loginstore_delete_undecryptable_records_for_remote_replacement
+            339, // uniffi_logins_fn_method_loginstore_delete_undecryptable_records_for_remote_replacement
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
             result,
-            (result) => undefined,
+            FfiConverterTypeLoginsDeletionMetrics.lift.bind(FfiConverterTypeLoginsDeletionMetrics),
             FfiConverterTypeLoginsApiError.lift.bind(FfiConverterTypeLoginsApiError),
         )
     }
@@ -3615,7 +3506,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterTypeLoginEntry.checkType(look);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            346, // uniffi_logins_fn_method_loginstore_find_login_to_update
+            340, // uniffi_logins_fn_method_loginstore_find_login_to_update
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterTypeLoginEntry.lower(look),
         )
@@ -3636,7 +3527,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterString.checkType(id);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            347, // uniffi_logins_fn_method_loginstore_get
+            341, // uniffi_logins_fn_method_loginstore_get
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(id),
         )
@@ -3657,7 +3548,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterString.checkType(baseDomain);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            348, // uniffi_logins_fn_method_loginstore_get_by_base_domain
+            342, // uniffi_logins_fn_method_loginstore_get_by_base_domain
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(baseDomain),
         )
@@ -3679,7 +3570,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterSequenceString.checkType(ids);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            349, // uniffi_logins_fn_method_loginstore_get_many
+            343, // uniffi_logins_fn_method_loginstore_get_many
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterSequenceString.lower(ids),
         )
@@ -3700,7 +3591,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterString.checkType(baseDomain);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            350, // uniffi_logins_fn_method_loginstore_has_logins_by_base_domain
+            344, // uniffi_logins_fn_method_loginstore_has_logins_by_base_domain
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(baseDomain),
         )
@@ -3718,7 +3609,7 @@ export class LoginStore extends LoginStoreInterface {
     async isEmpty() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            351, // uniffi_logins_fn_method_loginstore_is_empty
+            345, // uniffi_logins_fn_method_loginstore_is_empty
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3742,7 +3633,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterString.checkType(id);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            352, // uniffi_logins_fn_method_loginstore_is_potentially_vulnerable_password
+            346, // uniffi_logins_fn_method_loginstore_is_potentially_vulnerable_password
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(id),
         )
@@ -3760,7 +3651,7 @@ export class LoginStore extends LoginStoreInterface {
     async list() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            353, // uniffi_logins_fn_method_loginstore_list
+            347, // uniffi_logins_fn_method_loginstore_list
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3778,7 +3669,7 @@ export class LoginStore extends LoginStoreInterface {
     async listCandidates() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            354, // uniffi_logins_fn_method_loginstore_list_candidates
+            348, // uniffi_logins_fn_method_loginstore_list_candidates
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3805,7 +3696,7 @@ export class LoginStore extends LoginStoreInterface {
         FfiConverterSequenceString.checkType(origins);
         FfiConverterSequenceString.checkType(domains);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            355, // uniffi_logins_fn_method_loginstore_list_candidates_by_origin
+            349, // uniffi_logins_fn_method_loginstore_list_candidates_by_origin
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterSequenceString.lower(origins),
             FfiConverterSequenceString.lower(domains),
@@ -3826,7 +3717,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterString.checkType(id);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            356, // uniffi_logins_fn_method_loginstore_record_breach_alert_dismissal
+            350, // uniffi_logins_fn_method_loginstore_record_breach_alert_dismissal
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(id),
         )
@@ -3849,7 +3740,7 @@ export class LoginStore extends LoginStoreInterface {
         FfiConverterString.checkType(id);
         FfiConverterInt64.checkType(timestamp);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            357, // uniffi_logins_fn_method_loginstore_record_breach_alert_dismissal_time
+            351, // uniffi_logins_fn_method_loginstore_record_breach_alert_dismissal_time
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(id),
             FfiConverterInt64.lower(timestamp),
@@ -3874,7 +3765,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterSequenceString.checkType(passwords);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            358, // uniffi_logins_fn_method_loginstore_record_potentially_vulnerable_passwords
+            352, // uniffi_logins_fn_method_loginstore_record_potentially_vulnerable_passwords
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterSequenceString.lower(passwords),
         )
@@ -3891,7 +3782,7 @@ export class LoginStore extends LoginStoreInterface {
     async registerWithSyncManager() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            359, // uniffi_logins_fn_method_loginstore_register_with_sync_manager
+            353, // uniffi_logins_fn_method_loginstore_register_with_sync_manager
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3907,7 +3798,7 @@ export class LoginStore extends LoginStoreInterface {
     async reset() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            360, // uniffi_logins_fn_method_loginstore_reset
+            354, // uniffi_logins_fn_method_loginstore_reset
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3923,7 +3814,7 @@ export class LoginStore extends LoginStoreInterface {
     async resetAllBreaches() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            361, // uniffi_logins_fn_method_loginstore_reset_all_breaches
+            355, // uniffi_logins_fn_method_loginstore_reset_all_breaches
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3945,7 +3836,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterOptionalTypeRunMaintenanceOptions.checkType(options);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            362, // uniffi_logins_fn_method_loginstore_run_maintenance
+            356, // uniffi_logins_fn_method_loginstore_run_maintenance
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterOptionalTypeRunMaintenanceOptions.lower(options),
         )
@@ -3962,7 +3853,7 @@ export class LoginStore extends LoginStoreInterface {
     async shutdown() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            363, // uniffi_logins_fn_method_loginstore_shutdown
+            357, // uniffi_logins_fn_method_loginstore_shutdown
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -3981,7 +3872,7 @@ export class LoginStore extends LoginStoreInterface {
        
         FfiConverterString.checkType(id);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            364, // uniffi_logins_fn_method_loginstore_touch
+            358, // uniffi_logins_fn_method_loginstore_touch
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(id),
         )
@@ -4005,7 +3896,7 @@ export class LoginStore extends LoginStoreInterface {
         FfiConverterString.checkType(id);
         FfiConverterTypeLoginEntry.checkType(login);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            365, // uniffi_logins_fn_method_loginstore_update
+            359, // uniffi_logins_fn_method_loginstore_update
             FfiConverterTypeLoginStore.lowerReceiver(this),
             FfiConverterString.lower(id),
             FfiConverterTypeLoginEntry.lower(login),
@@ -4033,7 +3924,7 @@ export class LoginStore extends LoginStoreInterface {
     async wipeLocal() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            366, // uniffi_logins_fn_method_loginstore_wipe_local
+            360, // uniffi_logins_fn_method_loginstore_wipe_local
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -4049,7 +3940,7 @@ export class LoginStore extends LoginStoreInterface {
     async wipeLocalExceptFxa() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            367, // uniffi_logins_fn_method_loginstore_wipe_local_except_fxa
+            361, // uniffi_logins_fn_method_loginstore_wipe_local_except_fxa
             FfiConverterTypeLoginStore.lowerReceiver(this),
         )
         return handleRustResult(

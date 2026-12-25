@@ -9,9 +9,6 @@
 #define SKSL_VARIABLE
 
 #include "include/core/SkTypes.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "src/partition_alloc/raw_ptr.h"
-#include "src/partition_alloc/raw_ptr_exclusion.h"
 #include "src/sksl/SkSLPosition.h"
 #include "src/sksl/ir/SkSLIRNode.h"
 #include "src/sksl/ir/SkSLLayout.h"
@@ -80,8 +77,6 @@ public:
      * Useful when doing IR rewrites, e.g. inlining a function call.
      */
     struct ScratchVariable {
-        SK_ONLY_STACK_ALLOCATABLE;
-
         const Variable* fVarSymbol;
         std::unique_ptr<Statement> fVarDecl;
     };
@@ -142,8 +137,7 @@ public:
     }
 
 private:
-    // RAW_PTR_EXCLUSION: Performance: +2% on sksl_small.
-    RAW_PTR_EXCLUSION IRNode* fDeclaringElement = nullptr;
+    IRNode* fDeclaringElement = nullptr;
     ModifierFlags fModifierFlags;
     Position fModifiersPosition;
     VariableStorage fStorage;
@@ -193,7 +187,7 @@ public:
     std::string_view mangledName() const override;
 
 private:
-    raw_ptr<InterfaceBlock> fInterfaceBlockElement = nullptr;
+    InterfaceBlock* fInterfaceBlockElement = nullptr;
     Layout fLayout;
     std::string fMangledName;
 

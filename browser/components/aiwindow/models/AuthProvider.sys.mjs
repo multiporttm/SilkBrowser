@@ -9,19 +9,11 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 // "tos" is legacy naming: the consent is for the Firefox Terms of Use (ToU).
 const PREF_TOU_CONSENT_TIME = "browser.smartwindow.tos.consentTime";
-const PREF_TOU_CONSENT_SOURCE = "browser.smartwindow.tos.consentSource";
-// Written by GuestAuthProviderImpl.
-const PREF_GUEST_REFUSAL = "browser.smartwindow.auth.guest.refusal";
 
 const lazy = XPCOMUtils.declareLazy({
-  AccessService:
-    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs",
-  guestRefusal: {
-    pref: PREF_GUEST_REFUSAL,
-  },
   hasAIWindowToUConsent: {
     pref: PREF_TOU_CONSENT_TIME,
-    onUpdate: () => lazy.AccessService.recomputeState(),
+    default: 0,
   },
   log: () =>
     console.createInstance({
@@ -53,17 +45,14 @@ class AuthProviderSingleton extends EventTarget {
   constructor() {
     super();
     this.#selector = new AuthImplSelector();
-    this.#selector.addEventListener("AuthImplSelector:Logout", () => {
-      this.dispatchEvent(new Event("AuthProvider:Logout"));
-      lazy.AccessService.recomputeState();
-    });
-    this.#selector.addEventListener("AuthImplSelector:ImplChanged", event => {
-      this.#dispatch("ImplChanged", event.detail);
-      lazy.AccessService.recomputeState();
-    });
-    this.#selector.addEventListener("AuthImplSelector:ImplSwitched", event =>
-      this.#dispatch("ImplSwitched", event.detail)
+    this.#selector.addEventListener("AuthImplSelector:Logout", () =>
+      this.dispatchEvent(new Event("AuthProvider:Logout"))
     );
+    for (const type of ["ImplChanged", "ImplSwitched"]) {
+      this.#selector.addEventListener(`AuthImplSelector:${type}`, event =>
+        this.#dispatch(type, event.detail)
+      );
+    }
   }
 
   /**
@@ -96,23 +85,15 @@ class AuthProviderSingleton extends EventTarget {
     return !!lazy.hasAIWindowToUConsent;
   }
 
-  /**
-   * @param {string} [source] - The surface where the user accepted the Terms
-   *   of Use. Left unchanged when omitted.
-   */
-  recordToUConsent(source) {
+  recordToUConsent() {
     Services.prefs.setIntPref(
       PREF_TOU_CONSENT_TIME,
       Math.floor(Date.now() / 1000)
     );
-    if (source) {
-      Services.prefs.setStringPref(PREF_TOU_CONSENT_SOURCE, source);
-    }
   }
 
   clearToUConsent() {
     Services.prefs.clearUserPref(PREF_TOU_CONSENT_TIME);
-    Services.prefs.clearUserPref(PREF_TOU_CONSENT_SOURCE);
   }
 
   /**
@@ -126,21 +107,17 @@ class AuthProviderSingleton extends EventTarget {
   }
 
   /**
-   * Lets the active backend react to the server rejecting a token, e.g. by
-   * dropping or refreshing it, or by requesting a fallback to another backend.
+   * Drops a token the server rejected, so the next getToken call fetches a
+   * fresh one.
    *
    * @param {string|null} token
-   * @param {object} options
-   * @param {boolean} options.isRetry Whether the token was obtained after an
-   *   earlier rejection for the same request, and was rejected too.
-   * @param {number} options.status HTTP status of the rejection.
-   * @param {number|string} [options.error] Error code of the response body.
-   * @returns {Promise<boolean>} Whether the request should be retried with the
-   *   token returned by the next getToken call
    */
-  async handleTokenRejection(token, { isRetry, status, error }) {
+  async invalidateToken(token) {
+    if (!token) {
+      return;
+    }
     const impl = await this.#selector.getImpl();
-    return impl.handleTokenRejection(token, { isRetry, status, error });
+    await impl.invalidateToken(token);
   }
 
   /**
@@ -159,28 +136,6 @@ class AuthProviderSingleton extends EventTarget {
   async isSignedIn() {
     const impl = await this.#selector.getImpl();
     return impl.isSignedIn();
-  }
-
-  /**
-   * Whether the user is signed in, from state known without waiting. False
-   * until a backend has been chosen.
-   *
-   * @returns {boolean}
-   */
-  get signedIn() {
-    return !!this.#selector.currentImpl?.signedIn;
-  }
-
-  /**
-   * Why MLPA last refused guest access, so the UI can explain the
-   * unauthenticated state. It is recorded before the switch to a Mozilla
-   * account that follows the refusal, and kept until a guest token is issued
-   * again.
-   *
-   * @returns {?string} A value from GuestRefusals, or null
-   */
-  get guestRefusal() {
-    return lazy.guestRefusal || null;
   }
 
   /**

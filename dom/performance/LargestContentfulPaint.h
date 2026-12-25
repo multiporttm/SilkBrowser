@@ -7,7 +7,6 @@
 
 #include "imgRequestProxy.h"
 #include "mozilla/dom/Element.h"
-#include "mozilla/dom/PaintTimingInfo.h"
 #include "mozilla/dom/PerformanceEntry.h"
 #include "mozilla/dom/PerformanceLargestContentfulPaintBinding.h"
 #include "nsCycleCollectionParticipant.h"
@@ -56,7 +55,7 @@ class LCPHelpers final {
                                        const nsRect& aTargetRectRelativeToSelf);
 
   static void FinalizeLCPEntryForText(PerformanceMainThread* aPerformance,
-                                      PaintTimingInfo* aPaintTimingInfo,
+                                      const TimeStamp& aRenderTime,
                                       Element* aContainingBlock,
                                       const nsRect& aTargetRectRelativeToSelf,
                                       const nsPresContext* aPresContext);
@@ -77,7 +76,7 @@ class LargestContentfulPaint final : public PerformanceEntry {
                                            PerformanceEntry)
 
   LargestContentfulPaint(PerformanceMainThread* aPerformance,
-                         PaintTimingInfo* aPaintTimingInfo,
+                         const TimeStamp& aRenderTime,
                          const Maybe<TimeStamp>& aLoadTime,
                          const unsigned long aSize, nsIURI* aURI,
                          Element* aElement, bool aShouldExposeRenderTime);
@@ -88,12 +87,8 @@ class LargestContentfulPaint final : public PerformanceEntry {
   DOMHighResTimeStamp RenderTime() const;
   DOMHighResTimeStamp LoadTime() const;
   DOMHighResTimeStamp StartTime() const override;
-  DOMHighResTimeStamp PaintTime() const;
-  Nullable<DOMHighResTimeStamp> GetPresentationTime() const;
-
-  PaintTimingInfo* GetPaintTimingInfo() const override {
-    return mPaintTimingInfo;
-  }
+  DOMHighResTimeStamp PaintTime() const { return RenderTime(); }
+  Nullable<DOMHighResTimeStamp> GetPresentationTime() const { return nullptr; }
 
   unsigned long Size() const { return mSize; }
   void GetId(nsAString& aId) const {
@@ -118,16 +113,16 @@ class LargestContentfulPaint final : public PerformanceEntry {
 
   void QueueEntry();
 
-  void ReportLCPToNavigationTimings();
-
  private:
   ~LargestContentfulPaint() = default;
+
+  void ReportLCPToNavigationTimings();
 
   RefPtr<PerformanceMainThread> mPerformance;
 
   // This is always set but only exposed to web content if
   // mShouldExposeRenderTime is true.
-  const RefPtr<PaintTimingInfo> mPaintTimingInfo;
+  const TimeStamp mRenderTime;
   const Maybe<TimeStamp> mLoadTime;
   // This is set to false when for security reasons web content it not allowed
   // to see the RenderTime.

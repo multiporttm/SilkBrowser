@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-# Documentation: https://source.firefox.dev/docs/taskcluster/partner-repacks.html
+# Documentation: https://firefox-source-docs.mozilla.org/taskcluster/partner-repacks.html
 
 import logging
 import os

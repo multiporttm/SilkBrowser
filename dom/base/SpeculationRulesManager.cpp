@@ -6,7 +6,6 @@
 #include "mozilla/dom/SpeculationRulesManager.h"
 
 #include "mozilla/Maybe.h"
-#include "mozilla/Preferences.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/PrefetchIPCTypes.h"
 #include "mozilla/dom/PrefetchLog.h"
@@ -27,15 +26,6 @@ void SpeculationRulesManager::StartPrefetch(Document* aDocument,
                                             const PrefetchCandidate& aCand) {
   WindowGlobalChild* wgc = aDocument->GetWindowGlobalChild();
   if (!wgc || wgc->IsClosed()) {
-    return;
-  }
-
-  // Extensions flip `network.prefetch-next` through
-  // `browser.privacy.network.networkPredictionEnabled` to disable all
-  // prefetching; speculation rules prefetch must honour the same kill-switch.
-  if (!Preferences::GetBool("network.prefetch-next", true)) {
-    LOG_SPECRULES(("StartPrefetch: network.prefetch-next is false, skipping %s",
-                   aCand.url.get()));
     return;
   }
 
@@ -77,10 +67,9 @@ void SpeculationRulesManager::StartPrefetch(Document* aDocument,
   }
 
   const bool anonymizeClientIP = false;
-  const bool isImmediate = aCand.eagerness == Eagerness::Immediate;
 
   SpeculativePrefetchArgs args(WrapNotNull(uri.get()), referrerInfo,
-                               noVarySearchHint, anonymizeClientIP, isImmediate,
+                               noVarySearchHint, anonymizeClientIP,
                                std::move(tags));
 
   auto actor =

@@ -31,6 +31,11 @@ const SIMULATION_MENU_ID = "simulation-menu-button-menu";
 const TREE_FILTERS_MENU_ID = "accessibility-tree-filters-menu";
 const PREFS_MENU_ID = "accessibility-tree-filters-prefs-menu";
 
+const MENU_INDEXES = {
+  [TREE_FILTERS_MENU_ID]: 0,
+  [PREFS_MENU_ID]: 1,
+};
+
 /**
  * Wait for accessibility service to shut down. We consider it shut down when
  * an "a11y-init-or-shutdown" event is received with a value of "0".
@@ -650,9 +655,9 @@ async function toggleMenuItem(doc, toolboxDoc, menuId, menuItemIndex) {
   const toolboxWin = toolboxDoc.defaultView;
   const panelWin = doc.defaultView;
 
-  const menuButton = doc.querySelector(
-    `.toolbar-menu-button[aria-controls="${menuId}"]`
-  );
+  const menuButton = doc.querySelectorAll(".toolbar-menu-button")[
+    MENU_INDEXES[menuId]
+  ];
   ok(menuButton, "Expected menu button");
 
   const menuEl = toolboxDoc.getElementById(menuId);

@@ -13,6 +13,7 @@ import socket
 import sys
 import time
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
 
 try:
@@ -30,7 +31,6 @@ from mozharness.base.script import (
     PreScriptAction,
     PreScriptRun,
     ScriptMixin,
-    resource_marker,
 )
 
 PERFHERDER_SCHEMA_RELPATH = os.path.join(
@@ -39,35 +39,18 @@ PERFHERDER_SCHEMA_RELPATH = os.path.join(
     "common",
     "performance-artifact-schema.json",
 )
-PERF_EXPECTED_CHANGES_RELPATH = os.path.join(
-    "testing",
-    "performance",
-    "common",
-    "expected_changes.yml",
-)
 
 
-def _source_path(relpath):
-    """Return the path of `relpath`, from the source checkout containing
-    mozharness, or from mozharness.zip, which carries it at the same relative
-    path."""
+def perfherder_schema_path():
     mozharness_root = os.path.abspath(
         os.path.dirname(os.path.dirname(mozharness.__file__))
     )
     topsrcdir = os.path.dirname(os.path.dirname(mozharness_root))
     for root in (topsrcdir, mozharness_root):
-        path = os.path.join(root, relpath)
+        path = os.path.join(root, PERFHERDER_SCHEMA_RELPATH)
         if os.path.exists(path):
             return path
-    return os.path.join(topsrcdir, relpath)
-
-
-def perfherder_schema_path():
-    return _source_path(PERFHERDER_SCHEMA_RELPATH)
-
-
-def perf_expected_changes_path():
-    return _source_path(PERF_EXPECTED_CHANGES_RELPATH)
+    return os.path.join(topsrcdir, PERFHERDER_SCHEMA_RELPATH)
 
 
 class MultipleWheelMatchError(Exception):
@@ -95,9 +78,23 @@ def pip_command(*, python_executable, subcommand=None, args=None, non_uv_args=No
     return full_command
 
 
-def pip_install_marker(args):
+@contextmanager
+def resource_marker(script, name, text):
+    """Record the time the block takes as a marker, if the script's resource
+    monitor is running."""
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        if monitor := getattr(script, "_resource_monitor", None):
+            monitor.record_marker(
+                name, start, time.monotonic(), {"type": "Text", "text": text}
+            )
+
+
+def pip_install_marker(script, args):
     name = "uv pip install" if get_uv_executable() else "pip install"
-    return resource_marker(name, " ".join(args))
+    return resource_marker(script, name, " ".join(args))
 
 
 def get_tlsv1_post():
@@ -325,6 +322,7 @@ class VirtualenvMixin:
         pip install -r requirements1.txt -r requirements2.txt module_url
         """
         import http.client
+        import time
         import urllib.error
         import urllib.request
 
@@ -456,7 +454,7 @@ class VirtualenvMixin:
 
         # Allow for errors while building modules, but require a
         # return status of 0.
-        with pip_install_marker(pip_command_args):
+        with pip_install_marker(self, pip_command_args):
             self.retry(
                 self.run_command,
                 # None will cause default value to be used
@@ -589,7 +587,7 @@ class VirtualenvMixin:
                 "skipping virtualenv creation." % self.query_python_path()
             )
         else:
-            with resource_marker("virtualenv", f"create {venv_path}"):
+            with resource_marker(self, "virtualenv", f"create {venv_path}"):
                 self.run_command(
                     [sys.executable, "--version"],
                 )
@@ -655,7 +653,7 @@ class VirtualenvMixin:
                     args=wheel_args,
                 )
 
-                with pip_install_marker(wheel_args):
+                with pip_install_marker(self, wheel_args):
                     self.run_command(
                         pip_install_command,
                         cwd=dirs["abs_work_dir"],
@@ -845,11 +843,6 @@ class ResourceMonitoringMixin(PerfherderResourceOptionsMixin):
 
     @PreScriptRun
     def _start_forwarding_resource_monitor(self):
-        # run-task sets this when it starts the task command, which is this
-        # script or a shell script running it. Remove it so that the commands
-        # mozharness runs don't inherit it.
-        command_start = os.environ.pop("RUN_TASK_COMMAND_START", None)
-
         try:
             from mozsystemmonitor.resourcemonitor import (
                 FORWARD_ENV,
@@ -864,14 +857,6 @@ class ResourceMonitoringMixin(PerfherderResourceOptionsMixin):
         self.info("Starting resource monitoring, forwarding to parent monitor.")
         self._resource_monitor = SystemResourceMonitor()
         self._resource_monitor.start()
-
-        if command_start is not None:
-            SystemResourceMonitor.record_marker(
-                "task command",
-                float(command_start),
-                time.monotonic(),
-                {"type": "Text", "text": "until mozharness starts resource monitoring"},
-            )
 
     @PostScriptAction("create-virtualenv")
     def _start_resource_monitoring(self, action, success=None):

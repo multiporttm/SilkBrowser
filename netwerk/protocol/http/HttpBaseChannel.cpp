@@ -54,7 +54,6 @@
 #include "mozilla/dom/nsMixedContentBlocker.h"
 #include "mozilla/glean/NetwerkProtocolHttpMetrics.h"
 #include "mozilla/net/ChannelClassifierUtils.h"
-#include "mozilla/net/DocumentLoadListener.h"
 #include "mozilla/net/OpaqueResponseUtils.h"
 #include "mozilla/net/SFV.h"
 #include "nsBufferedStreams.h"
@@ -330,30 +329,6 @@ static bool isSecureOrTrustworthyURL(nsIURI* aURI) {
           nsMixedContentBlocker::IsPotentiallyTrustworthyLoopbackURL(aURI));
 }
 
-// The default value of the RFC 9218 incremental flag for a resource of the
-// given type. We follow Chrome's model, where only types that are unusable
-// until fully received are non-incremental.
-static bool DefaultIncremental(ExtContentPolicyType aType) {
-  if (!StaticPrefs::network_http_priority_incremental_by_default()) {
-    return false;
-  }
-  switch (aType) {
-    case ExtContentPolicyType::TYPE_STYLESHEET:
-    case ExtContentPolicyType::TYPE_SCRIPT:
-    case ExtContentPolicyType::TYPE_JSON:
-    case ExtContentPolicyType::TYPE_TEXT:
-    case ExtContentPolicyType::TYPE_FONT:
-    case ExtContentPolicyType::TYPE_UA_FONT:
-    case ExtContentPolicyType::TYPE_XSLT:
-    case ExtContentPolicyType::TYPE_DTD:
-    case ExtContentPolicyType::TYPE_WEB_MANIFEST:
-    case ExtContentPolicyType::TYPE_WEB_IDENTITY:
-      return false;
-    default:
-      return true;
-  }
-}
-
 nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,
                                nsProxyInfo* aProxyInfo,
                                uint32_t aProxyResolveFlags, nsIURI* aProxyURI,
@@ -419,8 +394,6 @@ nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,
         break;
     }
   }
-
-  mClassOfService.SetIncremental(DefaultIncremental(contentPolicyType));
 
   RefPtr<mozilla::dom::BrowsingContext> browsingContext;
   mLoadInfo->GetBrowsingContext(getter_AddRefs(browsingContext));
@@ -2137,10 +2110,7 @@ nsresult HttpBaseChannel::SetRequestHeaderInternal(
   LOG(
       ("HttpBaseChannel::SetRequestHeader [this=%p header=\"%s\" value=\"%s\" "
        "merge=%u]\n",
-       this, flatHeader.get(),
-       PromiseFlatCString(SanitizeHeaderValueForLog(flatHeader, flatValue))
-           .get(),
-       aMerge));
+       this, flatHeader.get(), flatValue.get(), aMerge));
 
   // Verify header names are valid HTTP tokens and header values are reasonably
   // close to whats allowed in RFC 2616.
@@ -2225,8 +2195,7 @@ HttpBaseChannel::SetResponseHeader(const nsACString& header,
   LOG(
       ("HttpBaseChannel::SetResponseHeader [this=%p header=\"%s\" value=\"%s\" "
        "merge=%u]\n",
-       this, PromiseFlatCString(header).get(),
-       PromiseFlatCString(SanitizeHeaderValueForLog(header, value)).get(),
+       this, PromiseFlatCString(header).get(), PromiseFlatCString(value).get(),
        merge));
 
   if (!mResponseHead) return NS_ERROR_NOT_AVAILABLE;
@@ -2927,17 +2896,16 @@ nsresult HttpBaseChannel::ComputeCrossOriginOpenerPolicyMismatch() {
     return NS_ERROR_DOM_COOP_FAILED;
   }
 
-  // In xpcshell-tests and in some error edge-cases we may not
-  // always have a current window global. In that case, we're
-  // conservative about the current principal.
+  // In xpcshell-tests we don't always have a current window global
   RefPtr<mozilla::dom::WindowGlobalParent> currentWindowGlobal =
       ctx->Canonical()->GetCurrentWindowGlobal();
+  if (!currentWindowGlobal) {
+    return NS_OK;
+  }
 
-  // We use the top window principal as the documentOrigin, if available.
+  // We use the top window principal as the documentOrigin
   nsCOMPtr<nsIPrincipal> documentOrigin =
-      currentWindowGlobal
-          ? nsCOMPtr<nsIPrincipal>(currentWindowGlobal->DocumentPrincipal())
-          : NullPrincipal::Create(ctx->OriginAttributesRef());
+      currentWindowGlobal->DocumentPrincipal();
 
   bool compareResult = CompareCrossOriginOpenerPolicies(
       documentPolicy, documentOrigin, resultPolicy, resultOrigin);
@@ -2980,7 +2948,7 @@ nsresult HttpBaseChannel::ComputeCrossOriginOpenerPolicyMismatch() {
     return NS_OK;
   }
 
-  if (!currentWindowGlobal || !currentWindowGlobal->IsInitialDocument()) {
+  if (!currentWindowGlobal->IsInitialDocument()) {
     StoreHasCrossOriginOpenerPolicyMismatch(true);
     return NS_OK;
   }
@@ -4713,19 +4681,6 @@ already_AddRefed<nsILoadInfo> HttpBaseChannel::CloneLoadInfoForRedirect(
     // Preserve the container from the channel attributes, as it could
     // legitimately differ from the loadContext.
     attrs.mUserContextId = channelAttrs.mUserContextId;
-
-    // The container must be settled before any redirect sink derives a
-    // principal or a client from the new channel. The DocumentLoadListener is
-    // found through the browsing context rather than the notification
-    // callbacks, which may have been wrapped (e.g. by
-    // webRequest.onAuthRequired) in a way that does not forward C++-only IIDs.
-    RefPtr<DocumentLoadListener> documentLoadListener =
-        XRE_IsParentProcess() ? DocumentLoadListener::GetForChannel(this)
-                              : nullptr;
-    if (documentLoadListener) {
-      documentLoadListener->SelectContainerForRedirect(aNewURI, aRedirectFlags,
-                                                       attrs);
-    }
 
     MOZ_ASSERT(
         attrs.mPrivateBrowsingId == channelAttrs.mPrivateBrowsingId,

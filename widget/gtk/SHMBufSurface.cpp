@@ -4,20 +4,25 @@
 
 #include "SHMBufSurface.h"
 
-#include <libdrm/drm_fourcc.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <string.h>
+#include <sys/mman.h>
 
 #include "GLContextEGL.h"
+#include "GLContextProvider.h"
 #include "GLUploadHelpers.h"
-#include "ScopedGLHelpers.h"
+#include "ImageContainer.h"
 #include "gfxPlatform.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/gfx/Tools.h"
-#include "mozilla/ipc/FileDescriptor.h"
+#include "mozilla/ipc/SharedMemoryHandle.h"
+#include "mozilla/ipc/SharedMemoryMapping.h"
 #include "mozilla/layers/ImageDataSerializer.h"
-#include "mozilla/layers/PNativeLayerRemoteChild.h"
+#include "mozilla/webrender/RenderTextureHost.h"
 #include "mozilla/widget/BufferSurface.h"
 #include "mozilla/widget/DMABufSurface.h"
+#include "nsGtkUtils.h"
 #include "nsRegion.h"
 #ifdef MOZ_WAYLAND
 #  include "nsWaylandDisplay.h"
@@ -73,29 +78,6 @@ SHMBufSurface::SHMBufSurface() {
 SHMBufSurface::~SHMBufSurface() {
   LOGDMABUF("SHMBufSurface::~SHMBufSurface()");
   ReleaseTextures();
-}
-
-bool SHMBufSurface::Serialize(SurfaceDescriptorSHMSurface& aOutDescriptor) {
-#ifdef MOZ_WAYLAND
-  mozilla::ipc::MutableSharedMemoryHandle handle = CloneShmHandle();
-  if (!handle) {
-    return false;
-  }
-
-  RGBDescriptor rgbDesc(GetSize(0), GetFormat(), mColorPrimaries,
-                        mTransferFunction);
-
-  Maybe<ipc::FileDescriptor> refCount;
-  if (GetGlobalRefCountFd()) {
-    refCount = Some(ipc::FileDescriptor(GlobalRefCountExport()));
-  }
-
-  aOutDescriptor = SurfaceDescriptorSHMSurface(rgbDesc, std::move(handle),
-                                               std::move(refCount));
-  return true;
-#else
-  return false;
-#endif
 }
 
 bool SHMBufSurface::CreateTexture(mozilla::gl::GLContext* aGLContext,
@@ -181,25 +163,6 @@ RefPtr<SHMBufSurfaceRGBA> SHMBufSurfaceRGBA::Create(
   return surface;
 }
 
-#ifdef MOZ_WAYLAND
-/* static */
-RefPtr<SHMBufSurfaceRGBA> SHMBufSurfaceRGBA::Create(
-    layers::SurfaceDescriptorSHMSurface&& aDesc) {
-  RefPtr<SHMBufSurfaceRGBA> surface = new SHMBufSurfaceRGBA();
-  if (!surface->CreateImpl(std::move(aDesc.handle()), aDesc.desc())) {
-    LOGDMABUFS("SHMBufSurfaceRGBA::Create() failed to adopt shm handle");
-    return nullptr;
-  }
-  if (aDesc.refCount()) {
-    surface->GlobalRefCountImport(
-        aDesc.refCount()->ClonePlatformHandle().release());
-  }
-  LOGDMABUFS("SHMBufSurfaceRGBA::Create() [%p] adopted shm handle [%d x %d]",
-             (void*)surface, surface->GetWidth(), surface->GetHeight());
-  return surface;
-}
-#endif
-
 SHMBufSurfaceRGBA::SHMBufSurfaceRGBA() {
   LOGDMABUF("SHMBufSurfaceRGBA::SHMBufSurfaceRGBA()");
   mBufferPlaneCount = 1;
@@ -207,29 +170,39 @@ SHMBufSurfaceRGBA::SHMBufSurfaceRGBA() {
 
 bool SHMBufSurfaceRGBA::CreateImpl(const IntSize& aSize,
                                    int32_t aFOURCCFormat) {
+#ifdef MOZ_WAYLAND
+  nsWaylandDisplay* waylandDisplay = WaylandDisplayGet();
+  if (!waylandDisplay->GetShm()) {
+    NS_WARNING("SHMBufSurfaceRGBA: Missing Wayland shm interface!");
+    return false;
+  }
+
   mWidth[0] = aSize.width;
   mHeight[0] = aSize.height;
   mFOURCCFormat = aFOURCCFormat;
-  CheckedInt<int> stride = GetWidth() * GetFormatBPP();
-  if (!stride.isValid()) {
-    return false;
-  }
-  mStrides[0] = stride.value();
 
-  CheckedInt<int> size = GetStride() * GetHeight();
-  if (!size.isValid()) {
-    return false;
-  }
+  mStrides[0] = GetWidth() * GetFormatBPP();
+  const int size = GetStride() * GetHeight();
 
-  mShmHandle = ipc::shared_memory::Create(size.value());
+  mShmHandle = ipc::shared_memory::Create(size);
   if (!mShmHandle) {
     NS_WARNING("SHMBufSurfaceRGBA: Unable to allocate shared memory!");
+    return false;
+  }
+  mShmPool = WUniquePtr<wl_shm_pool>(
+      wl_shm_create_pool(waylandDisplay->GetShm(),
+                         mShmHandle.Clone().TakePlatformHandle().get(), size));
+  if (!mShmPool) {
+    NS_WARNING("SHMBufSurfaceRGBA: Unable to allocate shared memory pool!");
     return false;
   }
 
   LOGDMABUF("SHMBufSurfaceRGBA::Create() size [%d x %d] format %x", GetWidth(),
             GetHeight(), mFOURCCFormat);
   return true;
+#else
+  return false;
+#endif
 }
 
 bool SHMBufSurfaceRGBA::CreateImpl(
@@ -245,25 +218,6 @@ bool SHMBufSurfaceRGBA::CreateImpl(
   mStrides[0] = 0;
   mOffsets[0] = 0;
   SetFormat(rgb.format());
-  CheckedInt<int> stride = GetWidth() * GetFormatBPP();
-  if (!stride.isValid()) {
-    return false;
-  }
-  mStrides[0] = stride.value();
-
-  return true;
-}
-
-bool SHMBufSurfaceRGBA::CreateImpl(ipc::MutableSharedMemoryHandle&& aHandle,
-                                   const layers::RGBDescriptor& aDescriptor) {
-  LOGDMABUF("SHMBufSurfaceRGBA::CreateImpl() shm handle");
-
-  mShmHandle = std::move(aHandle);
-  mColorPrimaries = aDescriptor.colorSpace();
-  mTransferFunction = aDescriptor.transferFunction();
-  mWidth[0] = aDescriptor.size().width;
-  mHeight[0] = aDescriptor.size().height;
-  SetFormat(aDescriptor.format());
   mStrides[0] = GetWidth() * GetFormatBPP();
 
   return true;
@@ -305,41 +259,14 @@ bool SHMBufSurfaceRGBA::UploadTexture(int aPlane, bool aNeedInit) {
   MOZ_DIAGNOSTIC_ASSERT(!aPlane, "SHM RGBA surface has one plane only!");
 
   LOGDMABUF("SHMBufSurfaceRGBA::UploadTexture()");
-  if (GetFormat() != SurfaceFormat::B8G8R8A8 &&
-      GetFormat() != SurfaceFormat::B8G8R8X8) {
-    LOGDMABUF(
-        "  failed, only SurfaceFormat::B8G8R8A8/X8 formats are supported");
-    return false;
-  }
-
-  unsigned char* data = static_cast<unsigned char*>(GetImageData());
-  if (!data) {
-    return false;
-  }
-
-  const IntSize size = GetSize();
-  const int32_t rowLength = mStrides[0] / GetFormatBPP();
 
   // SHM surface is backed by a single plane so we upload it as a whole.
-  const gl::ScopedBindTextureUnit boundTU(mGL, LOCAL_GL_TEXTURE0);
-  const gl::ScopedBindTexture boundTex(mGL, mTexture[0]);
-  const gl::ResetUnpackState unpack(mGL);
-  mGL->fPixelStorei(LOCAL_GL_UNPACK_ROW_LENGTH, rowLength);
-  // GLES can't use RGB conversion but supports LOCAL_GL_BGRA.
-  int internalFormat = mGL->IsGLES() ? LOCAL_GL_BGRA : LOCAL_GL_RGBA;
-  if (aNeedInit) {
-    mGL->fTexImage2D(LOCAL_GL_TEXTURE_2D, 0, internalFormat, size.width,
-                     size.height, 0, LOCAL_GL_BGRA, LOCAL_GL_UNSIGNED_BYTE,
-                     data);
-  } else {
-    mGL->fTexSubImage2D(LOCAL_GL_TEXTURE_2D, 0, 0, 0, size.width, size.height,
-                        LOCAL_GL_BGRA, LOCAL_GL_UNSIGNED_BYTE, data);
-  }
-  if (mGL->fGetError() != LOCAL_GL_NO_ERROR) {
-    LOGDMABUF("  failed to upload texture data");
-    return false;
-  }
-  return true;
+  const IntSize size = GetSize();
+  const nsIntRegion region(IntRect(IntPoint(), size));
+  return gl::UploadImageDataToTexture(
+             mGL, static_cast<unsigned char*>(GetImageData()), size, IntPoint(),
+             mStrides[0], GetFormat(), region, mTexture[0], size,
+             /* aOutUploadSize */ nullptr, aNeedInit) != SurfaceFormat::UNKNOWN;
 }
 
 already_AddRefed<gfx::DrawTarget> SHMBufSurfaceRGBA::Lock() {
@@ -351,20 +278,9 @@ already_AddRefed<gfx::DrawTarget> SHMBufSurfaceRGBA::Lock() {
 
 #ifdef MOZ_WAYLAND
 wl_buffer* SHMBufSurfaceRGBA::CreateWlBuffer() {
-  if (!mShmHandle) {
-    return nullptr;
-  }
+  // We can't create wl_buffer on borrowed SHM memory.
   if (!mShmPool) {
-    mShmPool = WUniquePtr<wl_shm_pool>(
-        wl_shm_create_pool(WaylandDisplayGet()->GetShm(),
-                           mShmHandle.Clone().TakePlatformHandle().get(),
-                           GetStride() * GetHeight()));
-    if (!mShmPool) {
-      NS_WARNING(
-          "SHMBufSurfaceRGBA::CreateWlBuffer(): Unable to allocate shared "
-          "memory pool!");
-      return nullptr;
-    }
+    return nullptr;
   }
   auto* buffer = wl_shm_pool_create_buffer(
       mShmPool.get(), 0, GetWidth(), GetHeight(), mStrides[0], GetWLFormat());
@@ -440,13 +356,8 @@ bool SHMBufSurfaceYUV::CreateImpl(uint8_t* aBuffer,
   if (descriptor.hdrMetadata()) {
     mHDRMetadata = descriptor.hdrMetadata().value();
   }
-  if (descriptor.colorDepth() == gfx::ColorDepth::COLOR_10) {
-    mFOURCCFormat = DRM_FORMAT_S010;
-  } else {
-    MOZ_ASSERT(descriptor.colorDepth() == gfx::ColorDepth::COLOR_8);
-    mFOURCCFormat = DRM_FORMAT_YUV420;
-  }
-
+  mColorDepth = Some(descriptor.colorDepth());
+  mFOURCCFormat = VA_FOURCC_I420;
   // Right now we support YUV with separated planes only produced by
   // SW decoders.
   mBufferPlaneCount = 3;
@@ -515,16 +426,5 @@ already_AddRefed<DMABufSurface> SHMBufSurfaceYUV::UploadToDMABufSurface(
     return nullptr;
   }
 
-  RefPtr<DMABufSurfaceYUV> surface =
-      DMABufSurfaceYUV::CreateYUVSurface(aGLContext, this);
-  if (!surface) {
-    LOGDMABUF("  failed to create DMABuf surface!");
-    return nullptr;
-  }
-  surface->SetYUVColorSpace(mColorSpace);
-  surface->SetColorPrimaries(mColorPrimaries);
-  surface->SetTransferFunction(mTransferFunction);
-  surface->SetColorRange(mColorRange);
-  surface->SetHDRMetadata(mHDRMetadata);
-  return surface.forget();
+  return DMABufSurfaceYUV::CreateYUVSurface(aGLContext, this);
 }

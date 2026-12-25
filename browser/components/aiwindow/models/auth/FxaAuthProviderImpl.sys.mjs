@@ -9,8 +9,6 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   FxAccounts: "resource://gre/modules/FxAccounts.sys.mjs",
-  FxaSignedInWatcher:
-    "moz-src:///browser/components/aiwindow/models/auth/FxaSignedInWatcher.sys.mjs",
   getFxAccountsSingleton: "resource://gre/modules/FxAccounts.sys.mjs",
   OAUTH_CLIENT_ID: "resource://gre/modules/FxAccountsCommon.sys.mjs",
   ONLOGOUT_NOTIFICATION: "resource://gre/modules/FxAccountsCommon.sys.mjs",
@@ -42,10 +40,6 @@ export class FxaAuthProviderImpl extends AuthProviderImpl {
     return "fxa";
   }
 
-  get signedIn() {
-    return lazy.FxaSignedInWatcher.signedIn;
-  }
-
   async getToken() {
     try {
       const fxAccounts = lazy.getFxAccountsSingleton();
@@ -59,15 +53,9 @@ export class FxaAuthProviderImpl extends AuthProviderImpl {
     }
   }
 
-  async handleTokenRejection(token, { isRetry, status }) {
-    if (status !== 401) {
-      return false;
-    }
-    if (token) {
-      const fxAccounts = lazy.getFxAccountsSingleton();
-      await fxAccounts.removeCachedOAuthToken({ token });
-    }
-    return !isRetry;
+  async invalidateToken(token) {
+    const fxAccounts = lazy.getFxAccountsSingleton();
+    await fxAccounts.removeCachedOAuthToken({ token });
   }
 
   async isSignedIn() {
@@ -87,6 +75,10 @@ export class FxaAuthProviderImpl extends AuthProviderImpl {
   async signIn(browser) {
     return lazy.SpecialMessageActions.fxaSignInFlow(
       {
+        autoClose: Services.prefs.getBoolPref(
+          "browser.smartwindow.firstrun.hasCompleted",
+          false
+        ),
         entrypoint: "smartwindow",
         extraParams: {
           service: "smartwindow",

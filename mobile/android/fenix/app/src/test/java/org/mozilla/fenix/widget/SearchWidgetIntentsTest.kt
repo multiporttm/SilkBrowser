@@ -9,7 +9,6 @@ import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
 import android.speech.RecognizerIntent
-import androidx.core.graphics.createBitmap
 import mozilla.components.browser.state.search.SearchEngine
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
@@ -145,7 +144,7 @@ class SearchWidgetIntentsTest {
         SearchEngine(
             id = id,
             name = "Engine",
-            icon = createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+            icon = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
             type = SearchEngine.Type.BUNDLED,
         )
 

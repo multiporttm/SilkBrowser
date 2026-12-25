@@ -375,12 +375,12 @@ nsresult nsNSSCertificateDB::handleCACertDownload(NotNull<nsIArray*> x509Certs,
   }
 
   if (!CERT_IsCACert(tmpCert.get(), nullptr)) {
-    DisplayCertificateAlert(ctx, "pipnss-not-a-ca-cert"_ns, certToShow);
+    DisplayCertificateAlert(ctx, "NotACACert", certToShow);
     return NS_ERROR_FAILURE;
   }
 
   if (tmpCert->isperm) {
-    DisplayCertificateAlert(ctx, "pipnss-ca-cert-exists"_ns, certToShow);
+    DisplayCertificateAlert(ctx, "CaCertExists", certToShow);
     return NS_ERROR_FAILURE;
   }
 
@@ -575,7 +575,7 @@ nsresult nsNSSCertificateDB::ImportCACerts(nsTArray<nsTArray<uint8_t>>& caCerts,
 }
 
 void nsNSSCertificateDB::DisplayCertificateAlert(nsIInterfaceRequestor* ctx,
-                                                 const nsACString& aL10nId,
+                                                 const char* stringID,
                                                  nsIX509Cert* certToShow) {
   if (!NS_IsMainThread()) {
     NS_ERROR(
@@ -588,7 +588,7 @@ void nsNSSCertificateDB::DisplayCertificateAlert(nsIInterfaceRequestor* ctx,
   // as discussed in bug 310446, and should make use of certToShow.
 
   nsAutoString tmpMessage;
-  GetPIPNSSString(aL10nId, tmpMessage);
+  GetPIPNSSBundleString(stringID, tmpMessage);
   nsCOMPtr<nsIPrompt> prompt(do_GetInterface(ctx));
   if (!prompt) {
     if (NS_FAILED(nsNSSComponent::GetNewPrompter(getter_AddRefs(prompt))) ||
@@ -634,8 +634,7 @@ nsNSSCertificateDB::ImportUserCertificate(uint8_t* data, uint32_t length,
   UniquePK11SlotInfo slot(PK11_KeyForCertExists(cert.get(), nullptr, ctx));
   if (!slot) {
     RefPtr certToShow = MakeRefPtr<nsNSSCertificate>(cert.get());
-    DisplayCertificateAlert(ctx, "pipnss-user-cert-ignored-no-private-key"_ns,
-                            certToShow);
+    DisplayCertificateAlert(ctx, "UserCertIgnoredNoPrivateKey", certToShow);
     return NS_ERROR_FAILURE;
   }
   slot = nullptr;
@@ -657,7 +656,7 @@ nsNSSCertificateDB::ImportUserCertificate(uint8_t* data, uint32_t length,
 
   {
     RefPtr certToShow = MakeRefPtr<nsNSSCertificate>(cert.get());
-    DisplayCertificateAlert(ctx, "pipnss-user-cert-imported"_ns, certToShow);
+    DisplayCertificateAlert(ctx, "UserCertImported", certToShow);
   }
 
   rv = NS_OK;
@@ -987,10 +986,12 @@ void nsNSSCertificateDB::get_default_nickname(CERTCertificate* cert,
     caname = tempIssuerOrg.get();
   }
 
+  nsAutoString tmpNickFmt;
+  GetPIPNSSBundleString("nick_template", tmpNickFmt);
+  NS_ConvertUTF16toUTF8 nickFmt(tmpNickFmt);
+
   nsAutoCString baseName;
-  GetPIPNSSString("pipnss-cert-nickname"_ns,
-                  {{"commonName"_ns, username}, {"caName"_ns, caname}},
-                  baseName);
+  baseName.AppendPrintf(nickFmt.get(), username.get(), caname.get());
   if (baseName.IsEmpty()) {
     return;
   }

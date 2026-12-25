@@ -9,7 +9,6 @@ include NeckoChannelParams;
 
 include "mozilla/dom/FetchIPCTypes.h";
 include "mozilla/dom/IPCBlobUtils.h";
-include "mozilla/dom/PermissionMessageUtils.h";
 include "mozilla/ipc/TransportSecurityInfoUtils.h";
 include "mozilla/ipc/URIUtils.h";
 
@@ -27,7 +26,6 @@ using nsILoadInfo::CrossOriginEmbedderPolicy from "nsILoadInfo.h";
 [RefCounted] using class mozilla::RemoteLazyInputStream from "mozilla/RemoteLazyInputStream.h";
 [RefCounted] using class nsITransportSecurityInfo from "nsITransportSecurityInfo.h";
 [RefCounted] using class nsIURI from "nsIURI.h";
-[RefCounted, Tainted] using class nsIPrincipal from "nsIPrincipal.h";
 [RefCounted] using class mozilla::dom::BlobImpl from "mozilla/dom/BlobImpl.h";
 
 namespace mozilla {
@@ -80,8 +78,8 @@ struct IPCInternalRequest {
   bool keepalive;
   bool hasStreamBody;
   nsCString fragment;
-  nullable nsIPrincipal principal;
-  nullable nsIPrincipal interceptionTriggeringPrincipal;
+  PrincipalInfo? principalInfo;
+  PrincipalInfo? interceptionTriggeringPrincipalInfo;
   nsContentPolicyType interceptionContentPolicyType;
   RedirectHistoryEntryInfo[] interceptionRedirectChain;
   bool interceptionFromThirdParty;
@@ -98,7 +96,7 @@ struct InternalResponseMetadata {
   nsresult errorCode;
   nsCString alternativeDataType;
   nullable nsITransportSecurityInfo securityInfo;
-  nullable nsIPrincipal principal;
+  PrincipalInfo? principalInfo;
   nullable BlobImpl bodyBlobImpl;
   nsString bodyLocalPath;
   RequestCredentials credentialsMode;

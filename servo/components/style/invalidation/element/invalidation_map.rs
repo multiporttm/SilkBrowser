@@ -700,6 +700,7 @@ fn on_pseudo_class<C: Collector>(pc: &NonTSPseudoClass, collector: &mut C) -> Re
     collector.update_states(pc.state_flag(), pc.document_state_flag());
 
     let attr_name = match *pc {
+        #[cfg(feature = "gecko")]
         NonTSPseudoClass::MozTableBorderNonzero => local_name!("border"),
         #[cfg(feature = "gecko")]
         NonTSPseudoClass::MozSelectListBox => {

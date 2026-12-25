@@ -103,7 +103,7 @@ GeckoMediaPluginServiceChild::GetContentParent(
       thread, __func__,
       [nodeIdVariant = aNodeIdVariant, self, api = std::move(api),
        tags = aTags.Clone(), helper, rawHolder](GMPServiceChild* child) {
-        nsTArray<GeckoChildID> alreadyBridgedTo;
+        nsTArray<base::ProcessId> alreadyBridgedTo;
 
         // We want to force the content process to keep all of our
         // GMPContentParent IPDL objects alive while we wait to resolve which
@@ -149,13 +149,13 @@ GeckoMediaPluginServiceChild::GetContentParent(
 
               // If we didn't explicitly fail, we should have been told about a
               // process running.
-              MOZ_ASSERT(aResult.childID() != kInvalidGeckoChildID);
+              MOZ_ASSERT(aResult.pid() != base::kInvalidProcessId);
 
               // It is possible the GMP process may have terminated before we
               // were able to process this result. In that case, we should just
               // fail as normal as the initialization of the IPDL objects would
               // have just failed anyways and produced the same result.
-              bool contains = child->HasAlreadyBridgedTo(aResult.childID());
+              bool contains = child->HasAlreadyBridgedTo(aResult.pid());
               if (NS_WARN_IF(!contains && !aResult.endpoint().IsValid())) {
                 MediaResult error(
                     aResult.result(),
@@ -173,7 +173,7 @@ GeckoMediaPluginServiceChild::GetContentParent(
 
               RefPtr<GMPContentParent> parent =
                   child->GetBridgedGMPContentParent(
-                      aResult.childID(), std::move(aResult.endpoint()));
+                      aResult.pid(), std::move(aResult.endpoint()));
               if (!contains) {
                 parent->SetDisplayName(aResult.displayName());
                 parent->SetPluginId(aResult.pluginId());
@@ -555,9 +555,9 @@ void GeckoMediaPluginServiceChild::RemoveShutdownBlockerIfNeeded() {
 }
 
 already_AddRefed<GMPContentParent> GMPServiceChild::GetBridgedGMPContentParent(
-    GeckoChildID aOtherChildID, ipc::Endpoint<PGMPContentParent>&& endpoint) {
-  return do_AddRef(mContentParents.LookupOrInsertWith(aOtherChildID, [&] {
-    MOZ_ASSERT(aOtherChildID == endpoint.OtherChildID());
+    ProcessId aOtherPid, ipc::Endpoint<PGMPContentParent>&& endpoint) {
+  return do_AddRef(mContentParents.LookupOrInsertWith(aOtherPid, [&] {
+    MOZ_ASSERT(aOtherPid == endpoint.OtherPid());
 
     auto parent = MakeRefPtr<GMPContentParent>();
 
@@ -579,12 +579,12 @@ void GMPServiceChild::RemoveGMPContentParent(
   }
 }
 
-bool GMPServiceChild::HasAlreadyBridgedTo(GeckoChildID aChildID) const {
-  return mContentParents.Contains(aChildID);
+bool GMPServiceChild::HasAlreadyBridgedTo(base::ProcessId aPid) const {
+  return mContentParents.Contains(aPid);
 }
 
 void GMPServiceChild::GetAndBlockAlreadyBridgedTo(
-    nsTArray<GeckoChildID>& aAlreadyBridgedTo,
+    nsTArray<base::ProcessId>& aAlreadyBridgedTo,
     nsTArray<RefPtr<GMPContentParentCloseBlocker>>& aBlockers) {
   aAlreadyBridgedTo.SetCapacity(mContentParents.Count());
   aBlockers.SetCapacity(mContentParents.Count());

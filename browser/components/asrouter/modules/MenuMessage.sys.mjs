@@ -143,13 +143,13 @@ export const MenuMessage = {
         ? MenuMessage.SHOWING_SET_TO_DEFAULT_MENU_MESSAGE_ATTR
         : MenuMessage.SHOWING_FXA_MENU_MESSAGE_ATTR;
 
-    win.PanelUI.mainView.setAttribute(menuMessageAttribute, message.id);
-
     let msgElement = await this.constructMenuMessage(
       win,
       message,
       MenuMessage.SOURCES.APP_MENU
     );
+
+    win.PanelUI.mainView.setAttribute(menuMessageAttribute, message.id);
 
     msgElement.addEventListener("MenuMessage:Close", () => {
       win.PanelUI.mainView.removeAttribute(menuMessageAttribute);
@@ -285,6 +285,12 @@ export const MenuMessage = {
       msgElement.style.setProperty(
         "--image-width",
         `${message.content.imageWidth}px`
+      );
+    }
+    if (message.content.imageHeight !== undefined) {
+      msgElement.style.setProperty(
+        "--image-height",
+        `${message.content.imageHeight}px`
       );
     }
     if (message.content.logoWidth !== undefined) {

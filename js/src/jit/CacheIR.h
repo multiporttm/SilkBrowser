@@ -196,7 +196,6 @@ class TypedOperandId : public OperandId {
   _(UnaryArith)           \
   _(BinaryArith)          \
   _(NewObject)            \
-  _(CloneObject)          \
   _(NewArray)             \
   _(Lambda)
 
@@ -206,7 +205,7 @@ enum class CacheKind : uint8_t {
 #undef DEFINE_KIND
 };
 
-const char* CacheKindName(CacheKind kind);
+extern const char* const CacheKindNames[];
 
 extern size_t NumInputsForCacheKind(CacheKind kind);
 
@@ -226,7 +225,11 @@ struct CacheIROpInfo {
 static_assert(sizeof(CacheIROpInfo) == 1);
 extern const CacheIROpInfo CacheIROpInfos[];
 
-const char* CacheIRCodeName(CacheOp op);
+extern const char* const CacheIROpNames[];
+
+inline const char* CacheIRCodeName(CacheOp op) {
+  return CacheIROpNames[static_cast<size_t>(op)];
+}
 
 extern const uint32_t CacheIROpHealth[];
 

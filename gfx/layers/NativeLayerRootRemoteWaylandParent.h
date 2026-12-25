@@ -46,7 +46,7 @@ class NativeLayerRootRemoteWaylandParent final
                        Matrix4x4 aTransform, SamplingFilter aSamplingFilter,
                        bool aSurfaceIsFlipped);
   void HandleChangedSurface(uint64_t aID,
-                            Maybe<SurfaceTransferWaylandBuffer>& aDesc,
+                            const Maybe<SurfaceDescriptorDMABuf>& aDesc,
                             bool aIsDRM, bool aIsHDR, IntSize aSize);
 
   RefPtr<NativeLayerRoot> mRealNativeLayerRoot;

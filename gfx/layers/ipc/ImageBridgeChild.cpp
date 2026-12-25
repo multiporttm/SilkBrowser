@@ -36,7 +36,6 @@
 #include "nsTArray.h"                // for AutoTArray, nsTArray, etc
 #include "nsTArrayForwardDeclare.h"  // for AutoTArray
 #include "nsThreadUtils.h"           // for NS_IsMainThread
-#include "nsXULAppAPI.h"
 #include "transport/runnable_utils.h"
 
 #if defined(XP_WIN)
@@ -163,6 +162,11 @@ void ImageBridgeChild::NotifyNotUsed(uint64_t aTextureId,
     }
     mTexturesWaitingNotifyNotUsed.erase(it);
   }
+}
+
+void ImageBridgeChild::CancelWaitForNotifyNotUsed(uint64_t aTextureId) {
+  MOZ_RELEASE_ASSERT(InImageBridgeChildThread());
+  mTexturesWaitingNotifyNotUsed.erase(aTextureId);
 }
 
 // Singleton
@@ -932,7 +936,7 @@ void ImageBridgeChild::ClearImagesFromCompositable(
 }
 
 bool ImageBridgeChild::IsSameProcess() const {
-  return OtherChildID() == XRE_GetChildID();
+  return OtherPid() == base::GetCurrentProcId();
 }
 
 bool ImageBridgeChild::CanPostTask() const {

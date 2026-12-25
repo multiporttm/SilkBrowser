@@ -243,7 +243,7 @@ testRule({
     },
     {
       code: `
-        :root { --custom-token: var(--color-orange-90); }
+        :root { --custom-token: var(--color-orange-100); }
         .bg { background-color: var(--random-token, var(--custom-token)); }
       `,
       description:

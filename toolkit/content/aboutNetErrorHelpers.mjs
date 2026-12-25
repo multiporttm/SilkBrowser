@@ -10,8 +10,7 @@ import {
 // The following parameters are parsed from the error URL:
 //   e - the error code
 //   s - custom CSS class to allow alternate styling/favicons
-//   u - the URL that failed to load
-//   d - the description, or the protocol list for unknownProtocolFound
+//   d - error description
 //   captive - "true" to indicate we're behind a captive portal.
 //             Any other value is ignored.
 //   captivePortalState - the captive portal service state string
@@ -40,24 +39,10 @@ export let gNoConnectivity =
 // the File menu. gOffline is true for both that case and when there's no
 // network connectivity.
 export let gOffline = gErrorCode === "netOffline" || gNoConnectivity;
-
-/**
- * @returns {Promise<boolean>} Whether this proxy failure is the VPN's.
- */
-export async function isVPNError() {
-  if (
-    (gErrorCode !== "proxyConnectFailure" &&
-      gErrorCode !== "proxyResolveFailure") ||
-    !RPMGetBoolPref("browser.ipProtection.enabled", false)
-  ) {
-    return false;
-  }
-  try {
-    return await RPMSendQuery("IPP:IsVPNError");
-  } catch {
-    return false;
-  }
-}
+export const VPN_ACTIVE = RPMGetBoolPref(
+  "browser.ipProtection.userEnabled",
+  false
+);
 
 export function isCaptive() {
   return searchParams.get("captive") == "true";

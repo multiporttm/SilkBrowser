@@ -94,11 +94,11 @@ private fun matchSegment(query: String, rawUrl: String): String? {
 
 private fun String.noCommonSubdomains(): String {
     // This kind of stripping allows us to match "twitter" to "mobile.twitter.com".
-    val prefixesToStrip = listOf("www.", "mobile.", "m.")
+    val domainsToStrip = listOf("www", "mobile", "m")
 
-    prefixesToStrip.forEach { prefix ->
-        if (this.startsWith(prefix)) {
-            return this.substring(prefix.length)
+    domainsToStrip.forEach { domain ->
+        if (this.startsWith(domain)) {
+            return this.substring(domain.length + 1)
         }
     }
     return this

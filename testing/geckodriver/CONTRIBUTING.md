@@ -1,2 +1,2 @@
 Please see our contributor documentation at
-https://source.firefox.dev/docs/testing/geckodriver/#for-developers.
+https://firefox-source-docs.mozilla.org/testing/geckodriver/#for-developers.

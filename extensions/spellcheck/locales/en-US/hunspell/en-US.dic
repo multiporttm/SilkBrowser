@@ -1,4 +1,4 @@
-51932
+51702
 0/nm
 0th/pt
 1/n1
@@ -105,7 +105,6 @@ Abidjan/M
 Abie/M
 Abigail/M
 Abilene/M
-Abkhazian/M
 Abner/M
 Aborigine/MS
 Abra/M
@@ -274,7 +273,6 @@ Aires/M
 Aisha/M
 Ajax/M
 Ajay/M
-Akan/M
 Akbar/M
 Akhmatova/M
 Akihito/M
@@ -761,7 +759,6 @@ Araby/M
 Araceli/M
 Arafat/M
 Aragon/M
-Aragonese/M
 Araguaya/M
 Aral/M
 Aramaic/M
@@ -932,7 +929,6 @@ AstraZeneca/M
 Astrakhan/M
 Astrid/M
 AstroTurf/M
-Asturian/M
 Asturias/M
 Asuncion/M
 Asunción/M
@@ -1174,7 +1170,6 @@ Baltimore/M
 Baluchistan/M
 Balzac/M
 Bamako/M
-Bambara/M
 Bambi/M
 Banach/M
 Bancorp
@@ -1262,7 +1257,6 @@ Baruch/M
 Bary/M
 Baryshnikov/M
 Basel/M
-Bashkir/M
 Basho/M
 Basia/M
 Basie/M
@@ -2431,7 +2425,6 @@ Chalmers
 Chamberlain/M
 Chambers/M
 Chambersburg/M
-Chamorro/M
 Champaign/M
 Champlain/M
 Champollion/M
@@ -2551,7 +2544,6 @@ Chicago/M
 Chicagoan/M
 Chicana/MS
 Chicano/MS
-Chichewa/M
 Chickasaw/M
 Chiclets/M
 Chico/M
@@ -3711,7 +3703,6 @@ Dyna/M
 DynamoDB/M
 Dyson/M
 Dzerzhinsky/M
-Dzongkha/M
 Dzungaria/M
 Dürer/M
 Düsseldorf/M
@@ -4113,7 +4104,6 @@ Estonia/M
 Estonian/SM
 Estrada/M
 Estrella/M
-Eswatini/M
 Ethan/M
 Ethel/M
 Ethelbert
@@ -4123,7 +4113,6 @@ Ethereum/M
 Ethernet/M
 Ethiopia/M
 Ethiopian/SM
-Ethiopic/M
 Etienne/M
 Etna/M
 Eton/M
@@ -4283,7 +4272,6 @@ Fargo/M
 Farley/M
 Farmer/M
 Farmington/M
-Faroese/M
 Farr/M
 Farragut/M
 Farrah/M
@@ -4696,7 +4684,6 @@ Galbraith/M
 Gale/M
 Galen/M
 Galibi/M
-Galician/M
 Galilean/M
 Galilee/M
 Galileo/M
@@ -5223,7 +5210,6 @@ Gunther/M
 Guofeng/M
 Gupta/M
 Gurkha/M
-Gurmukhi/M
 Gus/M
 Gussie/M
 Gussy's
@@ -5977,7 +5963,6 @@ Ida/M
 Idaho/M
 Idahoan/MS
 Ieyasu/M
-Igbo/M
 Iggy/M
 Ignace/M
 Ignacio/M
@@ -6026,7 +6011,6 @@ Indiana/M
 Indianan/SM
 Indianapolis/M
 Indianian
-Indic/M
 Indies/M
 Indio/M
 Indira/M
@@ -6067,7 +6051,6 @@ Instagramming
 Instamatic/M
 Intel/M
 Intelsat/M
-Interlingua/M
 Internationale/M
 Internet/SM
 Interpol/M
@@ -6586,7 +6569,6 @@ KS
 KY
 Kaaba/M
 Kabul/M
-Kabyle/M
 Kafka/M
 Kafkaesque
 Kagoshima/M
@@ -6673,8 +6655,6 @@ Karyn/M
 Kasai/M
 Kasey/M
 Kashmir/M
-Kashmiri/M
-Kashubian/M
 Kaspar/M
 Kasparov/M
 Kasper/M
@@ -6870,7 +6850,6 @@ Kinney/M
 Kinsey/M
 Kinshasa/M
 Kinsley/M
-Kinyarwanda/M
 Kiowa/M
 Kip/M
 Kipling/M
@@ -6890,7 +6869,6 @@ Kirkland/M
 Kirkpatrick/M
 Kirov/M
 Kirsten/M
-Kirundi/M
 Kisangani/M
 Kishinev
 Kislev/M
@@ -6943,12 +6921,10 @@ Kohl/M
 Koizumi/M
 Kojak/M
 Kokomo/M
-Kolkata/M
 Kolyma/M
 Kommunizma/M
 Kong/M
 Kongo/M
-Konkani/M
 Konrad/M
 Konstantin/M
 Koo/M
@@ -7395,7 +7371,6 @@ Liechtensteiner/M
 Lief's
 Liege/M
 Lieut
-Ligurian/M
 Lil/MY
 Lila/M
 Lilah/M
@@ -7436,7 +7411,6 @@ Lindsay/M
 Lindsey/M
 Lindy/M
 Linea/M
-Lingala/M
 LinkedIn/M
 Linn/M
 Linnaeus/M
@@ -7669,7 +7643,6 @@ Luvs/M
 Luxembourg/ZMR
 Luxembourger/M
 Luxembourgian
-Luxembourgish/M
 Luz/M
 Luzon/M
 Lvov/M
@@ -7853,7 +7826,6 @@ Mair/M
 Maire/M
 Maisie/M
 Maison/M
-Maithili/M
 Maitreya/M
 Maj
 Majesty/S
@@ -8105,7 +8077,6 @@ Marseilles/M
 Marsh/M
 Marsha/M
 Marshall/M
-Marshallese/M
 Marta/M
 Martel/M
 Martha/M
@@ -8240,7 +8211,6 @@ Mayflower/M
 Maynard/M
 Mayne/M
 Mayo/M
-Mayotte/M
 Maypole
 Mayra/M
 Mays/M
@@ -9051,7 +9021,6 @@ Nazi/SM
 Nazism/M
 Nb
 Nd
-Ndebele/M
 Ndjamena/M
 Ne
 NeWS
@@ -9327,7 +9296,6 @@ NyQuil/M
 Nyasa/M
 Nye/M
 Nyerere/M
-Nynorsk/M
 Nyssa/M
 O'Brien/M
 O'Casey/M
@@ -9382,7 +9350,6 @@ Ocaml/M
 Occam/M
 Occident
 Occidental/M
-Occitan/M
 Oceania/M
 Oceanside
 Oceanus/M
@@ -9398,7 +9365,6 @@ Oder/M
 Odessa/M
 Odets/M
 Odette/M
-Odia/M
 Odie/M
 Odin/M
 Odis/M
@@ -9530,7 +9496,6 @@ Orlando/M
 Orleans/M
 Orlon/M
 Orly/M
-Oromo/M
 Orpheus/M
 Orphic
 Orr/MN
@@ -9563,7 +9528,6 @@ Oslo/M
 Osman/M
 Osmond/M
 Osmund/M
-Ossetian/M
 Ossie/M
 Ostrogoth/M
 Ostwald/M
@@ -9666,7 +9630,6 @@ Paine/M
 Paiute/M
 Pakistan/M
 Pakistani/SM
-Palau/M
 Palembang/M
 Paleocene/M
 Paleogene/M
@@ -9749,7 +9712,6 @@ Pascagoula/M
 Pascal/SM
 Pascale/M
 Pasco/M
-Pashto/M
 Pasquale/M
 Passion
 Passover/MS
@@ -11106,7 +11068,6 @@ Sanskrit/M
 Sanson/M
 Sansone/M
 Santa/M
-Santali/M
 Santana/M
 Santayana/M
 Santeria/M
@@ -11478,7 +11439,6 @@ Shirley/M
 Shiva/M
 Shockley/M
 Sholom/M
-Shona/M
 Short/M
 Shorthorn/M
 Shoshana/M
@@ -11528,7 +11488,6 @@ Sikkimese/M
 Sikorsky/M
 Silas/M
 Silesia
-Silesian/M
 Silurian/M
 Silva/M
 Silvan/M
@@ -11563,7 +11522,6 @@ Singaporean/SM
 Singer/M
 Singh/M
 Singleton/M
-Sinhala/M
 Sinhalese/M
 Sinica/M
 Sinkiang/M
@@ -11676,11 +11634,9 @@ Sophoclean/M
 Sophocles/M
 Sophronia/M
 Sopwith/M
-Sorbian/M
 Sorbonne/M
 Sorcha/M
 Sosa/M
-Sotho/M
 Soto/M
 Souphanouvong/M
 Sourceforge/M
@@ -12063,7 +12019,6 @@ Tait/M
 Taiwan/M
 Taiwanese/M
 Taiyuan/M
-Tajik/M
 Tajikistan/M
 Taklamakan/M
 Talbert/M
@@ -12334,7 +12289,6 @@ Tiebout/M
 Tienanmen/M
 Tierney/M
 Tiffany/M
-Tigrinya/M
 Tigris/M
 Tijuana/M
 TikTok/SMDRZG
@@ -12402,7 +12356,6 @@ Togo/M
 Togolese/M
 Tojo/M
 Tokay/M
-Tokelau/M
 Tokugawa/M
 Tokyo/M
 Tokyoite
@@ -12541,7 +12494,6 @@ Truth/M
 Tsimshian/M
 Tsiolkovsky/M
 Tsitsihar/M
-Tsonga/M
 Tsongkhapa/M
 Tswana/M
 Tu
@@ -12577,7 +12529,6 @@ Turkestan/M
 Turkey/M
 Turkic
 Turkish/M
-Turkmen/M
 Turkmenistan/M
 Turlock/M
 Turner/M
@@ -12599,7 +12550,6 @@ Twain/M
 Tweed/M
 Tweedledee/M
 Tweedledum/M
-Twi/M
 Twila/M
 Twinkies/M
 Twitter/M
@@ -12848,7 +12798,6 @@ Velma/M
 Velveeta/M
 Velásquez/M
 Velázquez
-Venda/M
 Venetian/M
 Venezuela/M
 Venezuelan/SM
@@ -13302,7 +13251,6 @@ Wolff/M
 Wolfgang/M
 Wollongong/M
 Wollstonecraft/M
-Wolof/M
 Wolsey/M
 Wolverhampton
 Wonder/M
@@ -13563,7 +13511,6 @@ Zhejiang/M
 Zhengzhou/M
 Zhivago/M
 Zhou/M
-Zhuang/M
 Zhukov/M
 Zia/M
 Zibo/M
@@ -13772,8 +13719,6 @@ academician/MS
 academy/SM
 acanthus/S
 accede/GDS
-accelerant/MS
-accelerants'
 accelerate/GNXDS
 accelerator/SM
 accelerometer/SM
@@ -14503,8 +14448,6 @@ allow/EGDS
 allowable/U
 allowably
 allowance/S
-allowlist/MDSG
-allowlists'
 alloy/GMDS
 alloyed/U
 allspice
@@ -14816,8 +14759,6 @@ angelica
 angelical/Y
 anger/GDS
 angina
-angiogram/SM
-angiograms'
 angioplasty/S
 angiosperm/S
 angle/MZGDRS
@@ -15086,7 +15027,7 @@ anyone/M
 anyplace
 anything/M
 anytime
-anyway/S
+anyway
 anywhere
 anywise
 aorta/MS
@@ -15317,7 +15258,7 @@ archfiend/S
 archiepiscopal
 archipelago/MS
 archipelagoes
-architect/SMD
+architect/SM
 architectonic/S
 architectural/Y
 architecture/MS
@@ -15827,8 +15768,6 @@ autocratic
 autocratically
 autocross
 autodidact/SM
-autofill/SGMD
-autofills'
 autofocus
 autograph/DG
 autographs
@@ -15848,10 +15787,7 @@ autonomic
 autonomous/Y
 autonomy
 autopilot/S
-autoplay/MDSG
-autoplays'
 autopsy/GDS
-autosave/GDS
 autosuggestion
 autoworker/S
 autumn/SM
@@ -16001,11 +15937,8 @@ backcourt/S
 backdate/GDS
 backdoor
 backdrop/S
-backend/MS
-backends'
 backer/M
 backfield/SM
-backfill/DSG
 backfire/GDS
 backflip/MS
 backflipped
@@ -17087,8 +17020,6 @@ bite/RSZ
 biter/M
 biting/Y
 bitmap/S
-bitrate/SM
-bitrates'
 bitten
 bitter/PRYTS
 bittern/SM
@@ -17244,8 +17175,6 @@ blockchain/MS
 blocker/MS
 blockhead/SM
 blockhouse/S
-blocklist/SGMD
-blocklists'
 blocky
 blog/SM
 blogged
@@ -17795,8 +17724,7 @@ breakfast/DGS
 breakfront/S
 breakneck
 breakout/S
-breakpoint/MS
-breakpoints'
+breakpoints
 breakthrough
 breakthroughs
 breakup/S
@@ -18536,7 +18464,6 @@ cannibalize/GDS
 cannily/U
 canniness
 canning
-cannoli
 cannon/GMDS
 cannonade/GDS
 cannonball/S
@@ -18580,7 +18507,6 @@ capable/I
 capably/I
 capacious/PY
 capacitance
-capacitive
 capacitor/S
 capacity/S
 caparison/DGS
@@ -18640,7 +18566,6 @@ caravansary/SM
 caravanserai/MS
 caravel/S
 caraway/S
-carb/SM
 carbide/S
 carbine/S
 carbohydrate/S
@@ -18654,7 +18579,7 @@ carbonize/GDS
 carborundum
 carboxylic
 carboy/S
-carbs'
+carbs
 carbuncle/S
 carbuncular
 carburetor/SM
@@ -18896,7 +18821,7 @@ caterer/M
 caterpillar/MS
 caterwaul/SDG
 catfight/S
-catfish/GMDS
+catfish/MS
 catgut
 catharses
 catharsis
@@ -19005,8 +18930,6 @@ celibacy
 celibate/MS
 cell/SMD
 cellar/MS
-cellblock/SM
-cellblocks'
 cellist/SM
 cellmate/SM
 cello/MS
@@ -19297,14 +19220,11 @@ check's
 check/AUSDG
 checkable
 checkbook/SM
-checkbox/MS
-checkboxes'
+checkbox
 checker/MDGS
 checkerboard/SM
 checkers/M
 checklist/S
-checkmark/MS
-checkmarks'
 checkmate/GDS
 checkoff/S
 checkout/S
@@ -19930,7 +19850,6 @@ clopped
 clopping
 closable/I
 close/DRSMYZTGBJP
-closed/U
 closefisted
 closefitting
 closemouthed
@@ -21844,9 +21763,6 @@ cryptographer/SM
 cryptographic
 cryptography
 cryptologist/MS
-cryptominer/SM
-cryptominers'
-cryptomining/M
 cryptosystem/S
 crystal/SM
 crystalize/DSG
@@ -22011,8 +21927,7 @@ customarily
 customary/U
 customer/M
 customhouse/S
-customization/MS
-customizations'
+customization/M
 customize/DSGB
 cut/S
 cutaneous
@@ -22665,8 +22580,6 @@ denudation
 denude/GDS
 denunciation/S
 deny/ZGDRS
-denylist/MDGS
-denylists'
 deodorant/S
 deodorization/M
 deodorize/DRSZG
@@ -23898,8 +23811,6 @@ drool/SDG
 droop/GSD
 droopy/TPR
 drop/MS
-dropdown/MS
-dropdowns'
 dropkick/S
 droplet/SM
 dropout/SM
@@ -24202,8 +24113,6 @@ eavesdropper/SM
 eavesdropping
 ebb/SDG
 ebony/S
-ebook/SM
-ebooks'
 ebullience
 ebullient/Y
 ebullition
@@ -24255,7 +24164,6 @@ ecstatic
 ecstatically
 ectopic
 ectopically
-ectoplasm
 ecu/S
 ecumenical/Y
 ecumenicism
@@ -25101,7 +25009,6 @@ espalier/DSG
 especial/Y
 espionage
 esplanade/S
-esport/SM
 espousal
 espouse/GDS
 espresso/S
@@ -25511,9 +25418,10 @@ expo/MS
 exponent/MS
 exponential/Y
 exponentiation
-export/BSZGMDR
+export/ASGD
+exportable
 exportation
-exporter/M
+exporter/MS
 expose/DSG
 exposed/U
 exposition/SM
@@ -25901,8 +25809,6 @@ fav/S
 fava/S
 fave/S
 favela/S
-favicon/SM
-favicons'
 favor/ESMDG
 favorable/U
 favorably/U
@@ -26224,9 +26130,7 @@ fingerless
 fingerling/SM
 fingermark/S
 fingernail/S
-fingerprint/SZGDR
-fingerprinter/M
-fingerprinters'
+fingerprint/SGD
 fingertip/S
 finial/S
 finical
@@ -26673,9 +26577,9 @@ folktale/S
 folkway/S
 foll
 follicle/S
-follow/USDG
-follower/SM
-following/SM
+follow/SDRZGJ
+follower/M
+following/M
 followup/S
 folly/SM
 foment/SGD
@@ -26874,8 +26778,6 @@ format/ASV
 formation's/I
 formation/CFAS
 formatted/A
-formatter/MS
-formatters'
 formatting/A
 formed/U
 former/AI
@@ -27162,8 +27064,6 @@ front/FSDG
 frontage/S
 frontal/Y
 frontbench/ZRS
-frontend/MS
-frontends'
 frontier/MS
 frontiersman/M
 frontiersmen/M
@@ -27239,7 +27139,6 @@ full/DRZTGSP
 fullback/MS
 fuller/M
 fullness/M
-fullscreen/M
 fully
 fulminate/DSXGN
 fulsome/PY
@@ -27433,14 +27332,10 @@ gamble/DRSZG
 gambler/M
 gambling/M
 gambol/SDG
-game/MYZTGDRSP
+game/MYTGDRSP
 gamecock/MS
 gamekeeper/MS
-gamepad/SM
-gamepads'
 gameplay/M
-gamer/M
-gamers'
 gamesmanship
 gamest/RZ
 gamete/S
@@ -27527,7 +27422,6 @@ gasoline/M
 gasometer/S
 gasp/DGS
 gassed/C
-gasses
 gassing/C
 gassy/RT
 gastric
@@ -27693,15 +27587,11 @@ geodesic/S
 geodesy
 geodetic
 geoengineering
-geofence/GDS
 geog
 geographer/SM
 geographic
 geographical/Y
 geography/SM
-geolocate/XGNDS
-geolocation/M
-geolocations'
 geologic
 geological/Y
 geologist/MS
@@ -27721,9 +27611,6 @@ geopolitics
 geostationary
 geosynchronous
 geosyncline/S
-geotag/S
-geotagged
-geotagging
 geothermal
 geothermic
 geranium/S
@@ -28270,7 +28157,6 @@ graphologist/MS
 graphology
 graphs
 grapnel/S
-grappa
 grapple/GDS
 grasp/SDBG
 grass/MDSG
@@ -28302,8 +28188,6 @@ gravimeter/S
 gravitas
 gravitate/GNDS
 gravitational
-graviton/MS
-gravitons'
 gravity/M
 gravy/S
 gray/MDRTGSP
@@ -28443,11 +28327,9 @@ groundspeed
 groundswell/S
 groundwater
 groundwork
-group's/I
-group/UASGD
-grouper/MS
+group/JSZGMDR
+grouper/M
 groupie/MS
-groupings
 groupthink
 groupware
 grouse/MZGDRS
@@ -28708,8 +28590,6 @@ haircut/S
 hairdo/S
 hairdresser/SM
 hairdressing
-hairdryer/MS
-hairdryers'
 hairgrip/S
 hairless
 hairlike
@@ -28854,7 +28734,6 @@ hangmen/M
 hangnail/S
 hangout/S
 hangover/MS
-hangry
 hangup/S
 hank/MRZS
 hanker/GJD
@@ -28882,7 +28761,6 @@ hardback/S
 hardball
 hardboard
 hardbound
-hardcode/GDS
 hardcore
 hardcover/S
 harden/ZGDR
@@ -28912,8 +28790,7 @@ harelipped
 harem/S
 haricot/S
 harissa
-hark/DNXGS
-harken/DG
+hark/DGS
 harlequin/SM
 harlot/SM
 harlotry
@@ -29639,8 +29516,6 @@ homophobic
 homophone/S
 homosexual/SM
 homosexuality/M
-homunculi
-homunculus
 hon/SZTGDR
 honcho/MS
 hone/S
@@ -29677,7 +29552,6 @@ hoodoo/MDSG
 hoodwink/DGS
 hooey
 hoof/MDRSZG
-hoofbeats
 hoofer/M
 hook's
 hook/UDSG
@@ -29796,8 +29670,6 @@ hostess/MDSG
 hostile/MYS
 hostility/S
 hostler/MS
-hostname/SM
-hostnames'
 hot/SYP
 hotbed/S
 hotblooded
@@ -30129,7 +30001,6 @@ hypotenuse/S
 hypothalami
 hypothalamus
 hypothermia
-hypothermic
 hypotheses
 hypothesis
 hypothesize/DSG
@@ -30237,8 +30108,6 @@ idyllic
 idyllically
 if/S
 iffy/RTP
-iframe/MS
-iframes'
 iftar/S
 igloo/S
 igneous
@@ -30283,7 +30152,6 @@ illuminating/Y
 illumine/DSBG
 illus/V
 illusion/S
-illusionary
 illusionist/SM
 illusory
 illustrate/GNVXDS
@@ -30912,7 +30780,7 @@ ingratiate/GNDS
 ingratiating/Y
 ingredient/S
 ingress/S
-ingroup
+ingroup/M
 inguinal
 ingénue/SM
 inhabit/DG
@@ -31072,7 +30940,8 @@ inspiring/U
 inst
 instability/S
 install/UBZRSDG
-installation/UMS
+installation's
+installation/AS
 installment/SM
 instance/GD
 instant/MRYS
@@ -31293,10 +31162,9 @@ interrogate/DSGNVX
 interrogative/YS
 interrogator/SM
 interrogatory/S
-interrupt/ZGVDRS
+interrupt/ZGDRS
 interruptible/U
 interruption/S
-interruptive/Y
 interscholastic
 intersect/GDS
 intersection/SM
@@ -31373,7 +31241,6 @@ intrude/DRSZG
 intruder/M
 intrusion/S
 intrusive/YP
-intubate/DSG
 intuit/SDGV
 intuition/SM
 intuitive/PY
@@ -32034,8 +31901,6 @@ key/SGMD
 keybinding/S
 keyboard/ZGSMDR
 keyboardist/SM
-keycard/MS
-keycards'
 keychain/S
 keyhole/S
 keyless
@@ -32850,7 +32715,6 @@ lidar/SM
 lidded
 lidless
 lido/S
-lidocaine
 lie/DS
 lied/R
 lief/RT
@@ -32867,8 +32731,6 @@ lifebuoy/S
 lifecycle
 lifeforms
 lifeguard/SM
-lifehack/MS
-lifehacks'
 lifeless/YP
 lifelike
 lifeline/S
@@ -32889,8 +32751,6 @@ ligate/GNDS
 ligature/GDS
 light's
 light/ACDGTS
-lightbulb/MS
-lightbulbs'
 lighted/U
 lighten/SDRZG
 lighter/SM
@@ -32933,7 +32793,6 @@ lily/SM
 limb/MS
 limber/UDSG
 limberness
-limbic
 limbless
 limbo/S
 lime/GDS
@@ -33046,8 +32905,6 @@ listed/U
 listen/BDRZGS
 listener/M
 listeria
-listicle/MS
-listicles'
 listing/S
 listless/YP
 listserv/M
@@ -33082,7 +32939,7 @@ litter/MDRSZG
 litterateur/MS
 litterbug/MS
 litterer/M
-little/TRP
+little/P
 littoral/S
 littérateur/SM
 liturgical/Y
@@ -33108,7 +32965,6 @@ livestock/M
 livestream/SGMD
 liveware
 livid/Y
-lividity
 living/MS
 lix/K
 lizard/MS
@@ -33145,10 +33001,9 @@ lobotomy/S
 lobster/MS
 local/SMY
 locale/MS
-localhost/M
 locality/SM
 localization/M
-localize/DRSZGB
+localize/DRSZG
 locate/AESDNGX
 location's
 locator/MS
@@ -33253,8 +33108,7 @@ look/DRSZG
 lookalike/S
 looker/M
 lookout/MS
-lookup/SM
-lookups'
+lookup
 loom/MDSG
 loon/MS
 loonie
@@ -34130,7 +33984,6 @@ meatpacking
 meaty/TPR
 mebibyte/SM
 mecca/S
-mech/M
 mechanic/MS
 mechanical/Y
 mechanics/M
@@ -34139,9 +33992,6 @@ mechanistic
 mechanistically
 mechanization/M
 mechanize/DSG
-mechs
-mechs'
-med/SM
 medal/S
 medalist/MS
 medallion/SM
@@ -34175,7 +34025,6 @@ meditation/M
 meditative/Y
 medium/MS
 medley/S
-meds'
 medulla/S
 medusa/M
 medusae/M
@@ -34524,11 +34373,7 @@ microscopic
 microscopical/Y
 microscopy
 microsecond/S
-microservice/SM
-microservices'
 microsurgery
-microtransaction/MS
-microtransactions'
 microwave/DSMGB
 microwaveable
 mid
@@ -34799,7 +34644,6 @@ misconceive/GDS
 misconception/S
 misconduct/DGS
 misconfiguration
-misconfigure/GDS
 misconstruction/S
 misconstrue/GDS
 miscount/DSG
@@ -35122,7 +34966,6 @@ monk/MS
 monkey/MDGS
 monkeypox
 monkeyshine/S
-monkfish
 monkish
 monkshood/S
 mono
@@ -35168,7 +35011,6 @@ monopolize/DRSZG
 monopolizer/M
 monopoly/SM
 monorail/S
-monospace/DM
 monosyllabic
 monosyllable/S
 monotheism/M
@@ -36861,7 +36703,6 @@ ocarina/S
 occasion/GDS
 occasional/Y
 occidental/S
-occipital
 occlude/GDS
 occlusion/S
 occlusive
@@ -36930,8 +36771,6 @@ of
 off/SZGDRJ
 offal
 offbeat/S
-offboard/SDG
-offboarding/M
 offend/ZGDRS
 offender/M
 offense/MS
@@ -37032,7 +36871,6 @@ omit/S
 omitted
 omitting
 omnibus/S
-omnichannel
 omnidirectional
 omnipotence
 omnipotent
@@ -37043,8 +36881,7 @@ omniscient
 omnivore/MS
 omnivorous/PY
 on/Y
-onboard/DSG
-onboarding/M
+onboard
 once
 oncogene/S
 oncologist/SM
@@ -38221,7 +38058,6 @@ passkey/S
 passphrase/S
 passport/MS
 password/MS
-passwordless
 passé
 past/DSG
 pasta/S
@@ -38952,7 +38788,6 @@ phosphorous
 phosphorus
 phosphorylate/DSGN
 photo/SGD
-photobomb/DGS
 photocell/S
 photocopy/DRSZG
 photodetector/S
@@ -38972,7 +38807,6 @@ photojournalism
 photojournalist/SM
 photometer/S
 photon/MS
-photonic
 photorealistic
 photosensitive
 photosensor/S
@@ -39139,7 +38973,6 @@ pinch/GDS
 pincushion/S
 pine's
 pine/AGDS
-pineal
 pineapple/S
 pinewood/S
 piney
@@ -39378,9 +39211,6 @@ playpen/S
 playroom/S
 playschool/S
 plaything/S
-playthrough/M
-playthroughs
-playthroughs'
 playtime
 playwright/SM
 playwriting
@@ -39500,7 +39330,6 @@ pneumococcal
 pneumococci/M
 pneumococcus/M
 pneumonia
-pneumothorax
 po'boy
 poach/DRSZG
 poacher/M
@@ -40171,8 +40000,6 @@ prequel/S
 prerecord/GSD
 preregister/SGD
 preregistration
-prerelease/SM
-prereleases'
 prerequisite/S
 prerogative/S
 pres
@@ -40365,7 +40192,7 @@ probabilistic
 probability/S
 probable/SM
 probably
-probate/NV
+probate/N
 probational
 probationary
 probationer/SM
@@ -40395,8 +40222,6 @@ proclivity/S
 procrastinate/DSGN
 procrastinator/MS
 procreate/V
-proctologist/SM
-proctologists'
 proctor/GMDS
 procure/L
 procurer/M
@@ -40676,7 +40501,7 @@ prowler/M
 proximal
 proximate
 proximity
-proxy/DSMG
+proxy/SM
 prude/MS
 prudence
 prudent/Y
@@ -40698,7 +40523,6 @@ psephology
 pseud/S
 pseudo/S
 pseudonym/S
-pseudonymize/DSG
 pseudonymous
 pseudorandom/Y
 pseudoscience/S
@@ -41694,7 +41518,6 @@ reel's
 reel/UGDS
 reenergize
 reeve/MG
-reexport/SDG
 ref/SZMR
 refashion/DGS
 refection
@@ -41783,8 +41606,8 @@ regimentation
 region/SM
 regional/YS
 regionalism/S
-register's
-register/UGDS
+register/GMDS
+registered/U
 registrant/MS
 registrar/MS
 registration/SM
@@ -41801,6 +41624,7 @@ regretted
 regretting
 regrind/GS
 reground
+regroup/DGS
 regrow/H
 regular/MYS
 regularity/S
@@ -41833,7 +41657,6 @@ reinforce/LGDS
 reinforcement/S
 reinsertion
 reinstall/DG
-reinstallation/S
 reinstate/L
 reinsurance
 reintroduction
@@ -42098,7 +41921,6 @@ resistor/S
 resit/S
 resitting
 resize/R
-reskill/G
 resold
 resole/DSG
 resolute/PY
@@ -42205,7 +42027,6 @@ retrace/GDS
 retract/DBG
 retractile
 retraction/S
-retractors'
 retrain/DGS
 retransmission/M
 retread/D
@@ -42246,8 +42067,6 @@ revelation/SM
 revelatory
 reveler/M
 revelry/S
-revenant/SM
-revenants'
 revenge/GDS
 revenuer/SM
 reverb
@@ -42371,8 +42190,6 @@ ride/MZGRS
 rider/M
 riderless
 ridership
-rideshare/SM
-rideshares'
 ridge/MGDS
 ridgeline/S
 ridgepole/S
@@ -42483,7 +42300,6 @@ riveter/M
 riviera/S
 rivulet/S
 riyal/S
-rizz
 rm
 roach/GMDS
 road's
@@ -42589,10 +42405,9 @@ room/MDRZGS
 roomer/M
 roomette/S
 roomful/S
-roomie/M
-roomies'
+roomie
 roommate/SM
-roomy/RSTP
+roomy/RTP
 roost/SDRZG
 rooster/M
 root/MDRZGS
@@ -42984,7 +42799,7 @@ sandbagging
 sandbank/S
 sandbar/S
 sandblast/ZGDRS
-sandbox/DSG
+sandbox/S
 sandcastle/S
 sandfly/M
 sandhog/S
@@ -43178,7 +42993,6 @@ scandalize/DSG
 scandalmonger/SM
 scandalous/Y
 scandium
-scannable
 scanned
 scanner/SM
 scanning
@@ -43335,7 +43149,6 @@ scoopful/S
 scoot/DRSZG
 scooter/M
 scope/MGDS
-scopolamine
 scorbutic
 scorch/DRSZG
 score/MZGDRS
@@ -43397,8 +43210,6 @@ screech/GDS
 screechy/TR
 screed/S
 screen/SJMDRZG
-screencast/MS
-screencasts'
 screener/M
 screenplay/S
 screensaver/SM
@@ -43884,7 +43695,6 @@ serum/S
 servant/MS
 serve/CAFSDG
 server/SM
-serverless
 servery/S
 service/MGDS
 serviceability
@@ -43987,7 +43797,6 @@ shall
 shallot/S
 shallow/TPRYS
 shalom
-shalt
 sham/GMDS
 shaman/SM
 shamanic
@@ -44599,7 +44408,7 @@ skier/M
 skiff/SM
 skiffle
 skiing/M
-skill/CADS
+skill/CSD
 skilled/U
 skillet/SM
 skillful/UY
@@ -45052,7 +44861,6 @@ snowy/PRT
 snub/S
 snubbed
 snubbing
-snuck
 snuff/SDRYZG
 snuffbox/S
 snuffer/M
@@ -45357,8 +45165,6 @@ soybean/S
 sozzled
 spa/SM
 space/DRSZG
-spacebar/MS
-spacebars'
 spacecraft/MS
 spaceflight/S
 spaceman/M
@@ -45387,7 +45193,6 @@ spam/MS
 spammed
 spammer/SM
 spamming
-spammy
 span/S
 spandex
 spangle/DSG
@@ -45489,11 +45294,6 @@ speedboat/S
 speeder/M
 speedily
 speedometer/S
-speedran
-speedrun/S
-speedrunner/MS
-speedrunners'
-speedrunning
 speedster/S
 speedup/S
 speedway/SM
@@ -46447,8 +46247,6 @@ sty/SM
 stye/MS
 style's
 style/ADSG
-stylesheet/MS
-stylesheets'
 styli
 stylish/PY
 stylist/SM
@@ -46490,12 +46288,9 @@ subdivision/SM
 subdomain/MS
 subdominant
 subdue/DSG
-subdural
 subeditor/MS
 subfamily/SM
 subfield/S
-subfolder/SM
-subfolders'
 subfreezing
 subgenre/S
 subgroup/MS
@@ -46612,8 +46407,6 @@ subtotal/SGD
 subtract/GVSD
 subtraction/S
 subtrahend/S
-subtree/SM
-subtrees'
 subtropic/S
 subtropical
 subtweet/S
@@ -47395,7 +47188,6 @@ tantalizing/Y
 tantalum
 tantamount
 tantra
-tantric
 tantrum/S
 tap/SZGMDR
 tapas
@@ -47428,7 +47220,6 @@ tarmacadam
 tarmacked
 tarmacking
 tarn/S
-tarnation
 tarnish/GDS
 tarnished/U
 taro/S
@@ -47484,7 +47275,6 @@ taunting/Y
 taupe
 taut/PXTNRY
 tauten/DG
-tautologic
 tautological/Y
 tautologous
 tautology/S
@@ -47610,7 +47400,6 @@ telegraphically
 telegraphist/SM
 telegraphs
 telegraphy
-telehealth/M
 telekinesis
 telekinetic
 telemarketer/SM
@@ -48373,7 +48162,6 @@ toolbar/SM
 toolbox/S
 toolkit
 toolmaker/MS
-tooltip/SM
 toot/DRZGS
 tooth/MD
 toothache/S
@@ -48557,8 +48345,6 @@ trackback/SM
 trackball/S
 tracker/M
 trackless
-trackpad/MS
-trackpads'
 tracksuit/S
 tract's
 tract/CKFEAS
@@ -48566,7 +48352,7 @@ tractability/IE
 tractable/I
 tractably/I
 traction/KCAEF
-tractor/AFCMS
+tractor/FCMS
 trad
 trade/BJDRSMZG
 trademark/SGD
@@ -49025,7 +48811,6 @@ trunk/SGM
 truss/GDS
 trust's
 trust/ESGD
-trusted/U
 trustee/MS
 trusteeship/S
 trustful/EY
@@ -49632,7 +49417,6 @@ unimportant
 unimpressive
 uninformative
 uninhibited/Y
-uninstallations'
 uninstaller/M
 uninsured
 unintelligent
@@ -49688,7 +49472,6 @@ unmoral
 unmorality
 unmovable
 unmusical
-unmute/GDS
 unnecessary
 unnerving/Y
 unobservant
@@ -49820,9 +49603,7 @@ upland/S
 uplevel/GSD
 uplift/JSDG
 uplink/SM
-upload/ASDG
-uploader/MS
-uploaders'
+upload/SDG
 upmarket
 upmost
 upon
@@ -49848,14 +49629,11 @@ uproar/S
 uproarious/Y
 uproot/GSD
 upscale
-upsell/GS
 upset/S
 upsetting
 upshot/S
 upside/S
 upsilon/S
-upskill/GDS
-upsold
 upstage/GDS
 upstairs
 upstanding
@@ -50040,9 +49818,7 @@ vanning
 vanquish/ZGDRS
 vanquisher/M
 vantage/S
-vape/ZGDRS
-vaper/M
-vapers'
+vape/GDS
 vapid/YP
 vapidity
 vapor/SM
@@ -50409,7 +50185,6 @@ virologist/SM
 virology
 virtual/Y
 virtualization
-virtualize/GDS
 virtue/SM
 virtuosi/M
 virtuosity
@@ -50441,7 +50216,6 @@ visit's
 visit/ASGD
 visitant/MS
 visitation/S
-visited/U
 visitor/MS
 visor/SM
 vista/S
@@ -51127,7 +50901,6 @@ whitelist/GDS
 whiten/ZGDRJ
 whiteout/S
 whitepaper/MS
-whitespace/M
 whitetail/MS
 whitewall/S
 whitewash/DSG
@@ -51186,8 +50959,8 @@ whosoever
 whup/S
 whupped
 whupping
+why
 why'd
-why/M
 whys
 wick/DRSZGJ
 wicked/TPRY
@@ -51353,8 +51126,6 @@ wiseguy/S
 wish/DRSZG
 wishbone/SM
 wishful/Y
-wishlist/GSMD
-wishlists'
 wishy-washy
 wisp/MS
 wispy/RT
@@ -51861,7 +51632,6 @@ zeolite/S
 zephyr/S
 zeppelin/MS
 zero/DHSG
-zeroes
 zest/S
 zestful/YP
 zesty/RT

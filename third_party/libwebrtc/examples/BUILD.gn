@@ -72,16 +72,14 @@ rtc_library("read_auth_file") {
 }
 
 if (rtc_include_tests) {
-  rtc_cc_test("read_auth_file_unittest") {
+  rtc_test("examples_unittests") {
+    testonly = true
     sources = [ "turnserver/read_auth_file_unittest.cc" ]
     deps = [
       ":read_auth_file",
-      "../test:test_support",
+      "//test:test_support",
+      "//testing/gtest",
     ]
-  }
-
-  rtc_test_suite("examples_unittests") {
-    tests = [ ":read_auth_file_unittest" ]
   }
 }
 
@@ -334,7 +332,6 @@ if (is_ios || (is_mac && target_cpu != "x86")) {
         "../sdk:audio_session_objc",
         "../sdk:base_objc",
         "../sdk:helpers_objc",
-        "../sdk:logging_config_objc",
         "../sdk:mediaconstraints_objc",
         "../sdk:metal_objc",
         "../sdk:peerconnectionfactory_base_objc",
@@ -633,7 +630,8 @@ if (is_ios || (is_mac && target_cpu != "x86")) {
         ]
       }
 
-      rtc_xctest("apprtcmobile_tests") {
+      rtc_test("apprtcmobile_tests") {
+        is_xctest = true
         info_plist = "objc/AppRTCMobile/ios/Info.plist"
         deps = [
           ":AppRTCMobile_lib",

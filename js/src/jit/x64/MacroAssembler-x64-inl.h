@@ -75,10 +75,6 @@ void MacroAssembler::load32SignExtendToPtr(const Address& src, Register dest) {
   movslq(Operand(src), dest);
 }
 
-void MacroAssembler::load32ZeroExtendToPtr(const Address& src, Register dest) {
-  load32(src, dest);
-}
-
 // ===============================================================
 // Logical instructions
 
@@ -183,11 +179,6 @@ void MacroAssembler::or64(const Operand& src, Register64 dest) {
 
 void MacroAssembler::xor64(const Operand& src, Register64 dest) {
   xorq(src, dest.reg);
-}
-
-void MacroAssembler::andNot64(Register64 lhs, Register64 rhs, Register64 dest) {
-  MOZ_ASSERT(Assembler::HasBMI1());
-  andnq(rhs.reg, lhs.reg, dest.reg);
 }
 
 // ===============================================================
@@ -627,7 +618,6 @@ void MacroAssembler::cmp64Set(Condition cond, Address lhs, Imm64 rhs,
 
 template <typename T1, typename T2>
 void MacroAssembler::cmpPtrSet(Condition cond, T1 lhs, T2 rhs, Register dest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   bool destIsZero = maybeEmitSetZeroByteRegister(lhs, rhs, dest);
   cmpPtr(lhs, rhs);
   emitSet(cond, dest, destIsZero);
@@ -839,30 +829,10 @@ void MacroAssembler::branchPtr(Condition cond, const AbsoluteAddress& lhs,
                                ImmWord rhs, Label* label) {
   if (X86Encoding::IsAddressImmediate(lhs.addr)) {
     branchPtrImpl(cond, Operand(lhs), rhs, label);
-    return;
-  }
-
-  ScratchRegisterScope scratch(*this);
-  mov(ImmPtr(lhs.addr), scratch);
-  if (intptr_t(rhs.value) == int32_t(rhs.value)) {
-    branchPtrImpl(cond, Operand(scratch, 0x0), rhs, label);
-    return;
-  }
-
-  // The scratch register holds the address, so it can't also hold the
-  // immediate. Compare the two halves instead. These are two separate loads,
-  // so the location must not be written concurrently.
-  MOZ_RELEASE_ASSERT(cond == Equal || cond == NotEqual);
-  Imm32 low(int32_t(rhs.value));
-  Imm32 high(int32_t(rhs.value >> 32));
-  if (cond == NotEqual) {
-    branch32(NotEqual, Address(scratch, 0), low, label);
-    branch32(NotEqual, Address(scratch, 4), high, label);
   } else {
-    Label notEqual;
-    branch32(NotEqual, Address(scratch, 0), low, &notEqual);
-    branch32(Equal, Address(scratch, 4), high, label);
-    bind(&notEqual);
+    ScratchRegisterScope scratch(*this);
+    mov(ImmPtr(lhs.addr), scratch);
+    branchPtrImpl(cond, Operand(scratch, 0x0), rhs, label);
   }
 }
 
@@ -1009,12 +979,8 @@ void MacroAssembler::branchTestNullOrUndefined(Condition cond,
   MOZ_ASSERT(cond == Equal || cond == NotEqual);
   ScratchRegisterScope scratch(*this);
   movq(value.valueReg(), scratch);
-  // Shift arithmetically so that the bits fit an 8-bit immediate, as in
-  // ImmTag.
-  sarq(Imm32(JS::detail::ValueNullOrUndefinedShift), scratch);
-  cmp32(scratch,
-        Imm32(SignExtendTagBits(JS::detail::ValueNullOrUndefinedBits,
-                                64 - JS::detail::ValueNullOrUndefinedShift)));
+  shrq(Imm32(JS::detail::ValueNullOrUndefinedShift), scratch);
+  cmp32(scratch, Imm32(JS::detail::ValueNullOrUndefinedBits));
   j(cond, label);
 }
 
@@ -1031,14 +997,12 @@ void MacroAssembler::branchToComputedAddress(const BaseIndex& address) {
 
 void MacroAssembler::cmpPtrMovePtr(Condition cond, Register lhs, Imm32 rhs,
                                    Register src, Register dest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   cmpPtr(lhs, rhs);
   cmovCCq(cond, src, dest);
 }
 
 void MacroAssembler::cmpPtrMovePtr(Condition cond, Register lhs, Register rhs,
                                    Register src, Register dest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   cmpPtr(lhs, rhs);
   cmovCCq(cond, src, dest);
 }
@@ -1052,14 +1016,12 @@ void MacroAssembler::cmpPtrMovePtr(Condition cond, Register lhs,
 
 void MacroAssembler::cmp32MovePtr(Condition cond, Register lhs, Imm32 rhs,
                                   Register src, Register dest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   cmp32(lhs, rhs);
   cmovCCq(cond, Operand(src), dest);
 }
 
 void MacroAssembler::cmp32LoadPtr(Condition cond, const Address& lhs, Imm32 rhs,
                                   const Address& src, Register dest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   cmp32(lhs, rhs);
   cmovCCq(cond, Operand(src), dest);
 }
@@ -1370,8 +1332,7 @@ void MacroAssemblerX64::fallibleUnboxPtrImpl(const Operand& src, Register dest,
   //
   // Note: src and dest can be the same register.
   ScratchRegisterScope scratch(asMasm());
-  MOZ_ASSERT(!src.containsReg(scratch));
-  movShiftedTag(type, scratch);
+  mov(ImmShiftedTag(type), scratch);
   xorq(src, scratch);
   mov(scratch, dest);
   shrq(Imm32(JSVAL_TAG_SHIFT), scratch);

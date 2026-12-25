@@ -19,10 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
+import mozilla.components.compose.base.theme.acornPrivateColorScheme
+import mozilla.components.compose.base.theme.privateColorPalette
 import mozilla.components.ui.icons.R as iconsR
 
 /**
@@ -69,9 +69,9 @@ fun SelectableChip(
 }
 
 @Composable
-@Preview
-private fun SelectableChipPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+@PreviewLightDark
+private fun SelectableChipPreview() {
+    AcornTheme {
         Surface {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -86,8 +86,27 @@ private fun SelectableChipPreview(@PreviewParameter(PreviewThemeProvider::class)
 
 @Composable
 @Preview
-private fun SelectableChipWithCustomColorsPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun SelectableChipPrivatePreview() {
+    AcornTheme(
+        colors = privateColorPalette,
+        colorScheme = acornPrivateColorScheme(),
+    ) {
+        Surface {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                SelectableChip(text = "ChirpOne", selected = false) {}
+                SelectableChip(text = "ChirpTwo", selected = true) {}
+            }
+        }
+    }
+}
+
+@Composable
+@PreviewLightDark
+private fun SelectableChipWithCustomColorsPreview() {
+    AcornTheme {
         Surface {
             Row(
                 modifier = Modifier.fillMaxWidth(),

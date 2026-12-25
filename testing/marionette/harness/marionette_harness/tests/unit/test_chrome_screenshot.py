@@ -20,12 +20,12 @@ class TestScreenCaptureChrome(
     ChromeHandlerMixin, WindowManagerMixin, ScreenCaptureTestCase
 ):
     def setUp(self):
-        super().setUp()
+        super(TestScreenCaptureChrome, self).setUp()
         self.marionette.set_context("chrome")
 
     def tearDown(self):
         self.close_all_windows()
-        super().tearDown()
+        super(TestScreenCaptureChrome, self).tearDown()
 
     @property
     def window_dimensions(self):

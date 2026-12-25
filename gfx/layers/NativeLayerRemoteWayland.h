@@ -82,8 +82,6 @@ class NativeLayerRemoteWayland final : public NativeLayer {
   void FlushDirtyLayerInfoToCommandQueue();
 
  protected:
-  void ExportFrontBufferSurface(Maybe<SurfaceTransferWaylandBuffer>& aDesc);
-
   Maybe<NativeLayerWaylandSurfaceHandler> mSurfaceHandler;
   const RefPtr<widget::DRMFormat> mDRMFormat;
   RefPtr<NativeLayerCommandQueue> mCommandQueue;

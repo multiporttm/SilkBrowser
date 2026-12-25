@@ -4,9 +4,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
 
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   getPlacesSemanticHistoryManager:
     "resource://gre/modules/PlacesSemanticHistoryManager.sys.mjs",
@@ -402,9 +401,7 @@ async function searchBrowsingHistorySemantic({
   await semanticManager.embedder.ensureEngine();
 
   // Embed search term
-  let tensor = await semanticManager.embedder.embed(searchTerm, {
-    purpose: "tool-browsing-history:query",
-  });
+  let tensor = await semanticManager.embedder.embed(searchTerm);
   const vec = extractVectorFromTensor(tensor);
   const vector = lazy.PlacesUtils.tensorToSQLBindable(vec);
 

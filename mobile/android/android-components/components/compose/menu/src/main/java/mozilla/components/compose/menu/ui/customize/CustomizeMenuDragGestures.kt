@@ -20,42 +20,32 @@ import mozilla.components.compose.draggable.InteractionState
 import mozilla.components.compose.draggable.ListInteractionState
 
 /**
- * Drag the item with [groupId] once the user long presses where this is applied.
+ * Drag the group with [groupId] once the user long presses where this is applied.
  *
- * @param dragState State of dragging the items, or `null` to not drag them.
- * @param groupId Id of the item to drag.
+ * @param dragState State of dragging the groups, or `null` to not drag them.
+ * @param groupId Id of the group to drag.
  */
-internal fun Modifier.dragGroupAfterLongPress(dragState: CustomizeMenuDragState<*>?, groupId: Any): Modifier =
-    dragState?.let { dragAfterLongPress(it.interactionState, it.listState, groupId) } ?: this
+internal fun Modifier.dragGroupAfterLongPress(dragState: CustomizeMenuDragState?, groupId: Any): Modifier =
+    dragState?.let { dragGroupAfterLongPress(it.interactionState, it.listState, groupId) } ?: this
 
 /**
- * Drag the item with [groupId] as soon as the user moves vertically where this is applied, without a long press, or
+ * Drag the group with [groupId] as soon as the user moves vertically where this is applied, without a long press, or
  * call [onLongPress] once the user held it for a long press without moving, after which this touch no longer drags it.
  *
- * @param dragState State of dragging the items, or `null` to not drag them.
- * @param groupId Id of the item to drag.
+ * @param dragState State of dragging the groups, or `null` to not drag them.
+ * @param groupId Id of the group to drag.
  * @param onLongPress Called when the user long presses without moving, while the finger is still down.
  */
-internal fun Modifier.dragGroup(
-    dragState: CustomizeMenuDragState<*>?,
-    groupId: Any,
-    onLongPress: () -> Unit,
-): Modifier = dragState?.let { dragOnVerticalMove(it.interactionState, it.listState, groupId, onLongPress) } ?: this
+internal fun Modifier.dragGroup(dragState: CustomizeMenuDragState?, groupId: Any, onLongPress: () -> Unit): Modifier =
+    dragState?.let { dragGroup(it.interactionState, it.listState, groupId, onLongPress) } ?: this
 
-/**
- * Drag the list item with [key] once the user long presses where this is applied.
- *
- * @param interactionState State of dragging the items of the list.
- * @param listState State of the list showing the item.
- * @param key Key of the list item to drag.
- */
-internal fun Modifier.dragAfterLongPress(
+private fun Modifier.dragGroupAfterLongPress(
     interactionState: ListInteractionState,
     listState: LazyListState,
-    key: Any,
+    groupId: Any,
 ): Modifier =
-    this.pointerInput(interactionState, listState, key) {
-        val gesture = ListItemDragGesture(interactionState, listState, key)
+    this.pointerInput(interactionState, listState, groupId) {
+        val gesture = GroupDragGesture(interactionState, listState, groupId)
         detectDragGesturesAfterLongPress(
             onDragStart = { gesture.start(shouldLongPress = true) },
             onDrag = { change, dragAmount ->
@@ -67,29 +57,33 @@ internal fun Modifier.dragAfterLongPress(
         )
     }
 
-/**
- * Drag the list item with [key] as soon as the user moves vertically where this is applied, without a long press, or
- * call [onLongPress] once the user held it for a long press without moving, after which this touch no longer drags it.
- *
- * @param interactionState State of dragging the items of the list.
- * @param listState State of the list showing the item.
- * @param key Key of the list item to drag.
- * @param onLongPress Called when the user long presses without moving, while the finger is still down.
- */
-internal fun Modifier.dragOnVerticalMove(
+private fun Modifier.dragGroup(
     interactionState: ListInteractionState,
     listState: LazyListState,
-    key: Any,
+    groupId: Any,
     onLongPress: () -> Unit,
 ): Modifier =
-    this.pointerInput(interactionState, listState, key) {
-        val gesture = ListItemDragGesture(interactionState, listState, key)
+    this.pointerInput(interactionState, listState, groupId) {
+        val gesture = GroupDragGesture(interactionState, listState, groupId)
         awaitEachGesture {
             val down = awaitFirstDown()
-            val slopChange =
-                awaitVerticalSlopOrLongPress(down, gesture, interactionState, onLongPress) ?: return@awaitEachGesture
+            var slop: PointerInputChange? = null
+            val isBeforeLongPress =
+                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    slop = awaitVerticalSlop(down, gesture)
+                    true
+                }
+            if (isBeforeLongPress == null) {
+                if (isStill(down) && interactionState.draggedItem == InteractionState.List.None) {
+                    onLongPress()
+                    consumeUntilUp(down.id)
+                    return@awaitEachGesture
+                }
+                slop = awaitVerticalSlop(down, gesture)
+            }
+            val slopChange = slop ?: return@awaitEachGesture
             try {
-                // Everything moved since the finger went down, for the item not to stay behind by the touch slop.
+                // Everything moved since the finger went down, for the group not to stay behind by the touch slop.
                 gesture.drag(slopChange.position.y - down.position.y)
                 val isCompleted =
                     verticalDrag(slopChange.id) { change ->
@@ -103,40 +97,15 @@ internal fun Modifier.dragOnVerticalMove(
         }
     }
 
-/** Wait for the pointer of [down] to move vertically by the touch slop, picking the item up then if it can be. */
+/** Wait for the pointer of [down] to move vertically by the touch slop, picking the group up then if it can be. */
 private suspend fun AwaitPointerEventScope.awaitVerticalSlop(
     down: PointerInputChange,
-    gesture: ListItemDragGesture,
+    gesture: GroupDragGesture,
 ): PointerInputChange? =
-    // The touch is left to the list unless the item is dragged.
+    // The touch is left to the list unless the group is dragged.
     awaitVerticalTouchSlopOrCancellation(down.id) { change, _ ->
         if (gesture.start(shouldLongPress = false)) change.consume()
     }
-
-/**
- * Wait for the pointer of [down] to move vertically by the touch slop, or call [onLongPress] if it is held still for a
- * long press, in which case this consumes the rest of the touch and returns `null`.
- */
-private suspend fun AwaitPointerEventScope.awaitVerticalSlopOrLongPress(
-    down: PointerInputChange,
-    gesture: ListItemDragGesture,
-    interactionState: ListInteractionState,
-    onLongPress: () -> Unit,
-): PointerInputChange? {
-    var slop: PointerInputChange? = null
-    val isBeforeLongPress =
-        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-            slop = awaitVerticalSlop(down, gesture)
-            true
-        }
-    if (isBeforeLongPress != null) return slop
-    if (isStill(down) && interactionState.draggedItem == InteractionState.List.None) {
-        onLongPress()
-        consumeUntilUp(down.id)
-        return null
-    }
-    return awaitVerticalSlop(down, gesture)
-}
 
 /** Whether the pointer of [down] is still down within the touch slop of where it went down. */
 private fun AwaitPointerEventScope.isStill(down: PointerInputChange): Boolean {
@@ -153,19 +122,19 @@ private suspend fun AwaitPointerEventScope.consumeUntilUp(id: PointerId) {
 }
 
 /**
- * Drags the list item with [key] for one gesture at a time. A gesture drags only if no other item is dragged when it
- * starts, and leaves the drag of another gesture alone, as the state it drives is shared by all items of the list.
+ * Drags the group with [groupId] for one gesture at a time. A gesture drags only if no other group is dragged when it
+ * starts, and leaves the drag of another gesture alone, as the state it drives is shared by all groups.
  */
-private class ListItemDragGesture(
+private class GroupDragGesture(
     private val interactionState: ListInteractionState,
     private val listState: LazyListState,
-    private val key: Any,
+    private val groupId: Any,
 ) {
     private var isDragging = false
 
-    /** Pick the item up, if no other item is dragged. Returns whether the item is dragged by this gesture. */
+    /** Pick the group up, if no other group is dragged. Returns whether the group is dragged by this gesture. */
     fun start(shouldLongPress: Boolean): Boolean {
-        val center = listState.centerOf(key)
+        val center = listState.centerOf(groupId)
         if (center != null && interactionState.draggedItem == InteractionState.List.None) {
             interactionState.onTouchSlopPassed(center, shouldLongPress)
             isDragging = interactionState.draggedItem != InteractionState.List.None

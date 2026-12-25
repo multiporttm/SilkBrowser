@@ -18,14 +18,20 @@ loader.lazyRequireGetter(
   "resource://devtools/client/shared/telemetry.js"
 );
 
-const COMPONENTS_L10N = require("resource://devtools/client/shared/components-l10n.js");
+// Localized strings for (devtools/client/locales/en-US/components.properties)
+loader.lazyGetter(this, "L10N", function () {
+  const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+  return new LocalizationHelper(
+    "devtools/client/locales/components.properties"
+  );
+});
 
 loader.lazyGetter(this, "FILE_BUG_BUTTON", function () {
-  return COMPONENTS_L10N.getStr("app-error-boundary-file-bug-button");
+  return L10N.getStr("appErrorBoundary.fileBugButton");
 });
 
 loader.lazyGetter(this, "RELOAD_PAGE_INFO", function () {
-  return COMPONENTS_L10N.getStr("app-error-boundary-reload-panel-info");
+  return L10N.getStr("appErrorBoundary.reloadPanelInfo");
 });
 
 /**
@@ -320,9 +326,9 @@ class AppErrorBoundary extends Component {
   render() {
     if (this.state.errorInfo !== null) {
       // "The (componentDesc) has crashed"
-      const errorDescription = COMPONENTS_L10N.getStr(
-        "app-error-boundary-description",
-        { panel: this.props.panel }
+      const errorDescription = L10N.getFormatStr(
+        "appErrorBoundary.description",
+        this.props.panel
       );
 
       const href = this.getBugLink();

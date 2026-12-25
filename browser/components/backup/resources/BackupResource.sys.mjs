@@ -11,7 +11,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BackupError: "moz-src:///browser/components/backup/BackupError.mjs",
   ERRORS: "chrome://browser/content/backup/backup-constants.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-  Sanitizer: "resource:///modules/Sanitizer.sys.mjs",
 });
 
 XPCOMUtils.defineLazyPreferenceGetter(
@@ -19,6 +18,20 @@ XPCOMUtils.defineLazyPreferenceGetter(
   "isBrowsingHistoryEnabled",
   "places.history.enabled",
   true
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "isSanitizeOnShutdownEnabled",
+  "privacy.sanitize.sanitizeOnShutdown",
+  false
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "isHistoryClearedOnShutdown",
+  "privacy.clearOnShutdown_v2.browsingHistoryAndDownloads",
+  false
 );
 
 // Convert from bytes to kilobytes (not kibibytes).
@@ -265,7 +278,15 @@ export class BackupResource {
       return false;
     }
 
-    return !lazy.Sanitizer.willClearOnShutdown("browsingHistoryAndDownloads");
+    if (!lazy.isSanitizeOnShutdownEnabled) {
+      return true;
+    }
+
+    if (lazy.isHistoryClearedOnShutdown) {
+      return false;
+    }
+
+    return true;
   }
 
   constructor() {}

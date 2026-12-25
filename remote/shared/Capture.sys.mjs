@@ -86,10 +86,11 @@ capture.usesReadback = function (browsingContext, readback) {
 /**
  * Draw a rectangle off the framebuffer.
  *
- * @param {BrowsingContext} browsingContext
- *     The BrowsingContext from which the snapshot should be taken. Its top
- *     chrome window is used for the framebuffer, and provides the interfaces
+ * @param {DOMWindow} win
+ *     The DOM window used for the framebuffer, and providing the interfaces
  *     for creating an HTMLCanvasElement.
+ * @param {BrowsingContext} browsingContext
+ *     The BrowsingContext from which the snapshot should be taken.
  * @param {number} left
  *     The left, X axis offset of the rectangle.
  * @param {number} top
@@ -101,10 +102,6 @@ capture.usesReadback = function (browsingContext, readback) {
  * @param {object=} options
  * @param {HTMLCanvasElement=} options.canvas
  *     Optional canvas to reuse for the screenshot.
- * @param {number=} options.devicePixelRatio
- *     Optional device pixel ratio of the browsing context's window, used as
- *     scale instead of the one of the top chrome window, unless overridden by
- *     the browsing context.
  * @param {number=} options.flags
  *     Optional integer representing flags to pass to drawWindow; these
  *     are defined on CanvasRenderingContext2D.
@@ -131,6 +128,7 @@ capture.usesReadback = function (browsingContext, readback) {
  *     has been painted on.
  */
 capture.canvas = async function (
+  win,
   browsingContext,
   left,
   top,
@@ -138,7 +136,6 @@ capture.canvas = async function (
   height,
   {
     canvas = null,
-    devicePixelRatio = null,
     flags = null,
     maxHeight = null,
     maxWidth = null,
@@ -148,8 +145,6 @@ capture.canvas = async function (
     drawView = false,
   } = {}
 ) {
-  const chromeWindow = browsingContext.topChromeWindow;
-
   const readbackRequested = readback;
   readback = capture.usesReadback(browsingContext, readback);
   if (readbackRequested && !readback) {
@@ -170,11 +165,8 @@ capture.canvas = async function (
 
   // FIXME(bug 1761032): This looks a bit sketchy, overrideDPPX doesn't
   // influence rendering...
-  const effectiveDevicePixelRatio =
-    browsingContext.overrideDPPX ||
-    devicePixelRatio ||
-    chromeWindow.devicePixelRatio;
-  let scale = effectiveDevicePixelRatio;
+  const devicePixelRatio = browsingContext.overrideDPPX || win.devicePixelRatio;
+  let scale = devicePixelRatio;
 
   if (maxWidth !== null) {
     scale = Math.min(scale, maxWidth / width);
@@ -183,7 +175,7 @@ capture.canvas = async function (
     scale = Math.min(scale, maxHeight / height);
   }
 
-  const isDownscaled = scale < effectiveDevicePixelRatio;
+  const isDownscaled = scale < devicePixelRatio;
   const canvasHeight = isDownscaled
     ? Math.max(1, Math.round(height * scale))
     : height * scale;
@@ -212,7 +204,7 @@ capture.canvas = async function (
 
   try {
     if (canvas === null) {
-      canvas = chromeWindow.document.createElementNS(XHTML_NS, "canvas");
+      canvas = win.document.createElementNS(XHTML_NS, "canvas");
       canvas.width = canvasWidth;
       canvas.height = canvasHeight;
     }
@@ -233,15 +225,7 @@ capture.canvas = async function (
       } else {
         ctx.scale(scale, scale);
       }
-      ctx.drawWindow(
-        chromeWindow,
-        left + dX,
-        top + dY,
-        width,
-        height,
-        BG_COLOUR,
-        flags
-      );
+      ctx.drawWindow(win, left + dX, top + dY, width, height, BG_COLOUR, flags);
     } else {
       let rect = new DOMRect(left, top, width, height);
       let snapshot = await browsingContext.currentWindowGlobal.drawSnapshot(

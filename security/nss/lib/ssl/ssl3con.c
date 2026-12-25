@@ -2544,22 +2544,6 @@ ssl_InsertRecordHeader(const sslSocket *ss, ssl3CipherSpec *cwSpec,
     return SECSuccess;
 }
 
-/* Application data is only ever written under 0-RTT or application traffic
- * keys. Epoch 0 carries no protection at all and, in TLS 1.3, epoch 2 carries
- * handshake keys. The read side enforces the same rule. */
-static PRBool
-ssl_SpecAllowsApplicationData(const ssl3CipherSpec *spec)
-{
-    if (spec->epoch == TrafficKeyClearText) {
-        return PR_FALSE;
-    }
-    if (spec->version >= SSL_LIBRARY_VERSION_TLS_1_3 &&
-        spec->epoch == TrafficKeyHandshake) {
-        return PR_FALSE;
-    }
-    return PR_TRUE;
-}
-
 SECStatus
 ssl_ProtectRecord(sslSocket *ss, ssl3CipherSpec *cwSpec, SSLContentType ct,
                   const PRUint8 *pIn, PRUint32 contentLen, sslBuffer *wrBuf)
@@ -2576,12 +2560,6 @@ ssl_ProtectRecord(sslSocket *ss, ssl3CipherSpec *cwSpec, SSLContentType ct,
         SSL_TRC(3, ("%d: SSL[-]: write sequence number at limit 0x%0llx",
                     SSL_GETPID(), cwSpec->nextSeqNum));
         PORT_SetError(SSL_ERROR_TOO_MANY_RECORDS);
-        return SECFailure;
-    }
-
-    if (ct == ssl_ct_application_data &&
-        !ssl_SpecAllowsApplicationData(cwSpec)) {
-        PORT_SetError(SSL_ERROR_HANDSHAKE_NOT_COMPLETED);
         return SECFailure;
     }
 
@@ -2739,16 +2717,9 @@ ssl3_SendRecord(sslSocket *ss,
 
     if (ss->recordWriteCallback) {
         PRUint16 epoch;
-        PRBool allowed;
         ssl_GetSpecReadLock(ss);
         epoch = ss->ssl3.cwSpec->epoch;
-        allowed = ct != ssl_ct_application_data ||
-                  ssl_SpecAllowsApplicationData(ss->ssl3.cwSpec);
         ssl_ReleaseSpecReadLock(ss);
-        if (!allowed) {
-            PORT_SetError(SSL_ERROR_HANDSHAKE_NOT_COMPLETED);
-            return -1;
-        }
         rv = ss->recordWriteCallback(ss->fd, epoch, ct, pIn, nIn,
                                      ss->recordWriteCallbackArg);
         if (rv != SECSuccess) {
@@ -5695,10 +5666,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
         sid = NULL;
     }
 
-    if (!sid) {
-        ss->resumptionOutcome = ssl_resumption_not_offered;
-    }
-
     /* We can't resume based on a different token. If the sid exists,
      * make sure the token that holds the master secret still exists ...
      * If we previously did client-auth, make sure that the token that holds
@@ -5710,7 +5677,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
         if (sid->version >= SSL_LIBRARY_VERSION_TLS_1_3) {
             if (!tls13_ResumptionCompatible(ss, sid->u.ssl3.cipherSuite)) {
                 sidOK = PR_FALSE;
-                ss->resumptionOutcome = ssl_resumption_dropped_no_cipher;
             }
         } else {
             /* Check that the cipher suite we need is enabled. */
@@ -5720,7 +5686,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
             SSLVersionRange vrange = { sid->version, sid->version };
             if (!suite || !ssl3_config_match(suite, ss->ssl3.policy, &vrange, ss)) {
                 sidOK = PR_FALSE;
-                ss->resumptionOutcome = ssl_resumption_dropped_no_cipher;
             }
 
             /* Check that no (valid) ECHConfigs are setup in combination with a
@@ -5729,7 +5694,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
                 /* If there are ECH configs, the client must not resume but
                  * offer ECH. */
                 sidOK = PR_FALSE;
-                ss->resumptionOutcome = ssl_resumption_dropped_ech;
             }
         }
 
@@ -5742,7 +5706,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
             }
             if (slot == NULL) {
                 sidOK = PR_FALSE;
-                ss->resumptionOutcome = ssl_resumption_dropped_no_secret;
             } else {
                 PK11SymKey *wrapKey = NULL;
                 if (!PK11_IsPresent(slot) ||
@@ -5752,7 +5715,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
                                                 sid->u.ssl3.masterWrapSeries,
                                                 ss->pkcs11PinArg)) == NULL)) {
                     sidOK = PR_FALSE;
-                    ss->resumptionOutcome = ssl_resumption_dropped_no_secret;
                 }
                 if (wrapKey)
                     PK11_FreeSymKey(wrapKey);
@@ -5766,7 +5728,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
         */
         if (sidOK && !ssl3_ClientAuthTokenPresent(sid)) {
             sidOK = PR_FALSE;
-            ss->resumptionOutcome = ssl_resumption_dropped_no_client_auth;
         }
 
         if (sidOK) {
@@ -5791,7 +5752,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
                     version = ss->clientHelloVersion;
                 } else {
                     sidOK = PR_FALSE;
-                    ss->resumptionOutcome = ssl_resumption_dropped_no_version;
                 }
             } else {
                 /*
@@ -5803,7 +5763,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
                 if (sid->version < ss->vrange.min ||
                     sid->version > ss->vrange.max) {
                     sidOK = PR_FALSE;
-                    ss->resumptionOutcome = ssl_resumption_dropped_no_version;
                 }
             }
         }
@@ -5818,7 +5777,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
 
     if (sid) {
         requestingResume = PR_TRUE;
-        ss->resumptionOutcome = ssl_resumption_offered;
         SSL_AtomicIncrementLong(&ssl3stats.sch_sid_cache_hits);
 
         PRINT_BUF(4, (ss, "client, found session-id:", sid->u.ssl3.sessionID,
@@ -5877,7 +5835,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
      */
     if (sid->u.ssl3.lock) {
         unlockNeeded = PR_TRUE;
-        ssl_ReferenceSID(sid);
         PR_RWLock_Rlock(sid->u.ssl3.lock);
     }
 
@@ -6012,7 +5969,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
     if (unlockNeeded) {
         /* Note: goto loser can't be used past this point. */
         PR_RWLock_Unlock(sid->u.ssl3.lock);
-        ssl_FreeSID(sid);
     }
 
     if (ss->xtnData.sentSessionTicketInClientHello) {
@@ -6021,22 +5977,20 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
 
     if (ss->ssl3.hs.sendingSCSV) {
         /* Since we sent the SCSV, pretend we sent empty RI extension. */
-        ssl3_RecordExtensionAdvertised(&ss->xtnData, ssl_renegotiation_info_xtn);
+        TLSExtensionData *xtnData = &ss->xtnData;
+        xtnData->advertised[xtnData->numAdvertised++] =
+            ssl_renegotiation_info_xtn;
     }
 
     flags = 0;
     rv = ssl3_FlushHandshake(ss, flags);
     if (rv != SECSuccess) {
-        sslBuffer_Clear(&chBuf);
-        sslBuffer_Clear(&extensionBuf);
         return rv; /* error code set by ssl3_FlushHandshake */
     }
 
     if (version >= SSL_LIBRARY_VERSION_TLS_1_3) {
         rv = tls13_MaybeDo0RTTHandshake(ss);
         if (rv != SECSuccess) {
-            sslBuffer_Clear(&chBuf);
-            sslBuffer_Clear(&extensionBuf);
             return SECFailure; /* error code set already. */
         }
     }
@@ -6049,7 +6003,6 @@ ssl3_SendClientHello(sslSocket *ss, sslClientHelloType type)
 loser:
     if (unlockNeeded) {
         PR_RWLock_Unlock(sid->u.ssl3.lock);
-        ssl_FreeSID(sid);
     }
     sslBuffer_Clear(&chBuf);
     sslBuffer_Clear(&extensionBuf);
@@ -7601,6 +7554,8 @@ alert_loser:
     (void)SSL3_SendAlert(ss, alert_fatal, desc);
 
 loser:
+    /* Clean up the temporary pointer to the handshake buffer. */
+    ss->xtnData.signedCertTimestamps.len = 0;
     ssl_MapLowLevelError(errCode);
     return SECFailure;
 }
@@ -7740,7 +7695,6 @@ ssl3_HandleServerHelloPart2(sslSocket *ss, const SECItem *sidBytes,
             }
 
             /* Got a Match */
-            ss->resumptionOutcome = ssl_resumption_accepted;
             SSL_AtomicIncrementLong(&ssl3stats.hsh_sid_cache_hits);
 
             /* If we sent a session ticket, then this is a stateless resume. */
@@ -7777,12 +7731,6 @@ ssl3_HandleServerHelloPart2(sslSocket *ss, const SECItem *sidBytes,
     else
         SSL_AtomicIncrementLong(&ssl3stats.hsh_sid_cache_misses);
 
-    if (ss->resumptionOutcome == ssl_resumption_offered) {
-        ss->resumptionOutcome = ss->statelessResume
-                                    ? ssl_resumption_version_downgrade
-                                    : ssl_resumption_declined;
-    }
-
     /* We tried to resume a 1.3 session but the server negotiated 1.2. */
     if (ss->statelessResume) {
         PORT_Assert(sid->version == SSL_LIBRARY_VERSION_TLS_1_3);
@@ -7817,9 +7765,10 @@ ssl3_HandleServerHelloPart2(sslSocket *ss, const SECItem *sidBytes,
         ssl3_ExtensionNegotiated(ss, ssl_extended_master_secret_xtn);
 
     /* Copy Signed Certificate Timestamps, if any. */
-    if (ss->xtnData.msg.signedCertTimestamps.len) {
+    if (ss->xtnData.signedCertTimestamps.len) {
         rv = SECITEM_CopyItem(NULL, &sid->u.ssl3.signedCertTimestamps,
-                              &ss->xtnData.msg.signedCertTimestamps);
+                              &ss->xtnData.signedCertTimestamps);
+        ss->xtnData.signedCertTimestamps.len = 0;
         if (rv != SECSuccess)
             goto loser;
     }
@@ -9694,6 +9643,8 @@ ssl3_HandleClientHello(sslSocket *ss, PRUint8 *b, PRUint32 length)
         rv = tls13_HandleClientHelloPart2(ss, &suites, sid,
                                           ss->ssl3.hs.echAccepted ? echInner->data : savedMsg,
                                           ss->ssl3.hs.echAccepted ? echInner->len : savedLen);
+        SECITEM_FreeItem(echInner, PR_TRUE);
+        echInner = NULL;
     } else {
         rv = ssl3_HandleClientHelloPart2(ss, &suites, sid,
                                          savedMsg, savedLen);
@@ -9702,18 +9653,12 @@ ssl3_HandleClientHello(sslSocket *ss, PRUint8 *b, PRUint32 length)
         errCode = PORT_GetError();
         goto loser;
     }
-    /* Drop anything pointing into the inner ClientHello before freeing it. */
-    ssl3_ClearExtensionDataViews(&ss->xtnData);
-    SECITEM_FreeItem(echInner, PR_TRUE);
     return SECSuccess;
 
 alert_loser:
     (void)SSL3_SendAlert(ss, level, desc);
 /* FALLTHRU */
 loser:
-    ssl3_DestroyRemoteExtensions(&ss->ssl3.hs.remoteExtensions);
-    ssl3_DestroyRemoteExtensions(&ss->ssl3.hs.echOuterExtensions);
-    ssl3_ClearExtensionDataViews(&ss->xtnData);
     SECITEM_FreeItem(echInner, PR_TRUE);
     PORT_SetError(errCode);
     return SECFailure;
@@ -9967,9 +9912,6 @@ cipher_found:
             ss->sec.originalKeaGroup = ssl_LookupNamedGroup(sid->keaGroup);
             ss->sec.signatureScheme = sid->sigScheme;
 
-            if (ss->sec.localCert) {
-                CERT_DestroyCertificate(ss->sec.localCert);
-            }
             ss->sec.localCert =
                 CERT_DupCertificate(ss->sec.serverCert->serverCert);
 
@@ -10466,6 +10408,7 @@ ssl_CreateDHEKeyPair(const sslNamedGroupDef *groupDef,
     SECKEYDHParams dhParam;
     SECKEYPublicKey *pubKey = NULL;   /* Ephemeral DH key */
     SECKEYPrivateKey *privKey = NULL; /* Ephemeral DH key */
+    sslEphemeralKeyPair *pair;
 
     dhParam.prime.data = params->prime.data;
     dhParam.prime.len = params->prime.len;
@@ -10484,16 +10427,11 @@ ssl_CreateDHEKeyPair(const sslNamedGroupDef *groupDef,
         return SECFailure;
     }
 
-    sslKeyPair *keys = ssl_NewKeyPair(privKey, pubKey);
-    if (!keys) {
+    pair = ssl_NewEphemeralKeyPair(groupDef, privKey, pubKey);
+    if (!pair) {
         SECKEY_DestroyPrivateKey(privKey);
         SECKEY_DestroyPublicKey(pubKey);
-        return SECFailure;
-    }
 
-    sslEphemeralKeyPair *pair = ssl_NewEphemeralKeyPair(groupDef, keys);
-    if (!pair) {
-        ssl_FreeKeyPair(keys);
         return SECFailure;
     }
 
@@ -12846,7 +12784,7 @@ ssl3_FillInCachedSID(sslSocket *ss, sslSessionID *sid, PK11SymKey *secret)
     }
     sid->sigScheme = ss->sec.signatureScheme;
     sid->lastAccessTime = sid->creationTime = ssl_Time(ss);
-    sid->expirationTime = sid->creationTime + (PRTime)ssl_ticket_lifetime * PR_USEC_PER_SEC;
+    sid->expirationTime = sid->creationTime + (ssl_ticket_lifetime * PR_USEC_PER_SEC);
     if (sid->localCert) {
         CERT_DestroyCertificate(sid->localCert);
     }
@@ -13094,10 +13032,6 @@ ssl3_HandleHandshakeMessage(sslSocket *ss, PRUint8 *b, PRUint32 length,
             }
             break;
     }
-    /* Nothing may keep pointing into the message once it has been handled. */
-    ssl3_ClearExtensionDataViews(&ss->xtnData);
-    ssl3_DestroyRemoteExtensions(&ss->ssl3.hs.remoteExtensions);
-    ssl3_DestroyRemoteExtensions(&ss->ssl3.hs.echOuterExtensions);
     if (ss->version >= SSL_LIBRARY_VERSION_TLS_1_3 &&
         (epoch != ss->ssl3.crSpec->epoch) && !endOfRecord) {
         /* If we changed read cipher states, there must not be any
@@ -14027,8 +13961,7 @@ ssl3_HandleRecord(sslSocket *ss, SSL3Ciphertext *cText)
          * Additionaly, this is used to silently drop DTLS encryption/record
          * errors/alerts using the error handling below as suggested in the
          * DTLS specification [RFC6347, Section 4.1.2.7]. */
-        if (spec->cipherDef->cipher == cipher_null &&
-            spec->macDef->mac == ssl_mac_null && cText->buf->len == 0) {
+        if (spec->cipherDef->cipher == cipher_null && cText->buf->len == 0) {
             /* Handle a zero-length unprotected record
              * In this case, we treat it as a no-op and let later functions decide
              * whether to ignore or alert accordingly. */
@@ -14267,7 +14200,6 @@ ssl3_InitState(sslSocket *ss)
                 sizeof(ss->ssl3.hs.newSessionTicket));
 
     ss->ssl3.hs.zeroRttState = ssl_0rtt_none;
-    ss->resumptionOutcome = ssl_resumption_outcome_unknown;
 
     ss->ssl3.hs.dtlsReceivedHVR = PR_FALSE;
     return SECSuccess;

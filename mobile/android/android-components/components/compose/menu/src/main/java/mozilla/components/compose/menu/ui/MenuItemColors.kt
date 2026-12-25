@@ -9,13 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import mozilla.components.compose.base.theme.information
-import mozilla.components.compose.base.theme.success
-import mozilla.components.compose.base.theme.warning
 import mozilla.components.compose.menu.ui.MenuItemState.ACTIVE
-import mozilla.components.compose.menu.ui.MenuItemState.CAUTION
 import mozilla.components.compose.menu.ui.MenuItemState.DEFAULT
 import mozilla.components.compose.menu.ui.MenuItemState.DISABLED
-import mozilla.components.compose.menu.ui.MenuItemState.SUCCESS
 import mozilla.components.compose.menu.ui.MenuItemState.WARNING
 import mozilla.components.compose.menu.ui.utils.DISABLED_ALPHA
 
@@ -29,8 +25,6 @@ internal val MenuItemState.contentColor: Color
             ACTIVE -> MaterialTheme.colorScheme.tertiary
             DISABLED -> MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
             WARNING -> MaterialTheme.colorScheme.error
-            CAUTION -> MaterialTheme.colorScheme.warning
-            SUCCESS -> MaterialTheme.colorScheme.success
         }
 
 /**
@@ -65,14 +59,4 @@ internal val MenuItemState.newIndicatorContainerColor: Color
         when (this) {
             DISABLED -> MaterialTheme.colorScheme.information.copy(alpha = DISABLED_ALPHA)
             else -> MaterialTheme.colorScheme.information
-        }
-
-/** Background color of the icon container of a menu item in this state. */
-internal val MenuItemState.iconContainerColor: Color
-    @Composable
-    @ReadOnlyComposable
-    get() =
-        when (this) {
-            ACTIVE -> MaterialTheme.colorScheme.surfaceBright
-            else -> Color.Transparent
         }

@@ -31,7 +31,14 @@ static nsresult NormalizeModuleNameOut(const char* moduleNameIn,
     return NS_OK;
   }
 
-  return GetPIPNSSString("pipnss-root-cert-module-name"_ns, moduleNameOut);
+  nsAutoString localizedRootModuleName;
+  nsresult rv =
+      GetPIPNSSBundleString("RootCertModuleName", localizedRootModuleName);
+  if (NS_FAILED(rv)) {
+    return rv;
+  }
+  moduleNameOut.Assign(NS_ConvertUTF16toUTF8(localizedRootModuleName));
+  return NS_OK;
 }
 
 NS_IMETHODIMP
@@ -70,7 +77,7 @@ PKCS11Module::GetSlots(nsTArray<RefPtr<nsIPKCS11Slot>>& slots) {
   return NS_OK;
 }
 
-#if !defined(MOZ_NO_SMART_CARDS)
+#if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
 nsresult PKCS11Module::GetModuleInfo(ModuleInfo& moduleInfo) {
   nsresult rv = CheckForSmartCardChanges();
   if (NS_FAILED(rv)) {
@@ -130,4 +137,4 @@ RemotePKCS11Module::GetSlots(nsTArray<RefPtr<nsIPKCS11Slot>>& slots) {
   }
   return NS_OK;
 }
-#endif  // !MOZ_NO_SMART_CARDS
+#endif  // NIGHTLY_BUILD && !MOZ_NO_SMART_CARDS

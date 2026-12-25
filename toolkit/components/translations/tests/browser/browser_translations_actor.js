@@ -74,7 +74,7 @@ add_task(async function test_pivot_language_behavior() {
         fromLanguagePairs.map(({ fromLang, toLang }) => ({
           sourceLanguage: fromLang,
           targetLanguage: toLang,
-          variant: undefined,
+          varient: undefined,
         }))
       ),
       "Non-pivot languages are retained on non-debug builds."
@@ -199,7 +199,7 @@ async function usingAppLocale(locale, callback) {
     appLocales: [locale],
   });
 
-  if (Services.locale.appLocale !== locale) {
+  if (Services.locale.appLocaleAsBCP47 !== locale) {
     throw new Error("Unable to change the app locale.");
   }
   await callback();

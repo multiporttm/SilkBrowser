@@ -71,9 +71,6 @@ export const TaskbarTabs = new (class {
    */
   async getTaskbarTabTitleInfo(aId) {
     let taskbarTab = await this.getTaskbarTab(aId);
-    if (!taskbarTab) {
-      throw new Error(`Taskbar Tab Id ${aId} is invalid.`);
-    }
     return {
       name: taskbarTab.name,
       userContextId: taskbarTab.userContextId,
@@ -128,10 +125,9 @@ export const TaskbarTabs = new (class {
     let pin = null;
     if (result.created || aDetails.ensurePinned) {
       // Don't wait for the pinning to complete.
-      pin = this.#pinTaskbarTab(result.taskbarTab, {
+      pin = this.#pinTaskbarTab(result.taskbarTab, result.icon, {
         window: aDetails.window ?? null,
       });
-      this.#applyWindowClass(result.taskbarTab, pin);
     }
 
     return {
@@ -148,7 +144,7 @@ export const TaskbarTabs = new (class {
     if (!aDetails.manifest?.name && aUrl.scheme === "moz-extension") {
       aDetails.manifest = {
         ...aDetails.manifest,
-        name: WebExtensionPolicy.getByURI(aUrl)?.name?.trim(),
+        name: WebExtensionPolicy.getByURI(aUrl)?.name,
       };
     }
 
@@ -160,15 +156,9 @@ export const TaskbarTabs = new (class {
 
     if (result.created) {
       this.#updateMetrics();
-    }
 
-    let iconFile = TaskbarTabsUtils.getTaskbarTabIconFile(result.taskbarTab.id);
-    if (!iconFile) {
-      result.icon = result.created
-        ? await fetchIconForTaskbarTab(result.taskbarTab, aDetails)
-        : await loadSavedTaskbarTabIcon(result.taskbarTab.id);
-    } else if (result.created || !(await IOUtils.exists(iconFile.path))) {
-      result.icon = await this.#fetchAndSaveIcon(result.taskbarTab, aDetails);
+      let icon = await fetchIconForTaskbarTab(result.taskbarTab, aDetails);
+      result.icon = icon;
     } else {
       result.icon = await loadSavedTaskbarTabIcon(result.taskbarTab.id);
     }
@@ -176,39 +166,16 @@ export const TaskbarTabs = new (class {
     return result;
   }
 
-  async #fetchAndSaveIcon(aTaskbarTab, aDetails) {
-    let icon = await fetchIconForTaskbarTab(aTaskbarTab, aDetails);
-    if (!(await TaskbarTabsPin.saveTaskbarTabIcon(aTaskbarTab, icon))) {
-      icon = await TaskbarTabsUtils.getDefaultIcon();
-      await TaskbarTabsPin.saveTaskbarTabIcon(aTaskbarTab, icon);
-    }
-    return icon;
-  }
-
-  async #pinTaskbarTab(aTaskbarTab, aDetails) {
-    let result = await TaskbarTabsPin.pinTaskbarTab(aTaskbarTab, aDetails);
+  async #pinTaskbarTab(aTaskbarTab, aIcon, aDetails) {
+    let result = await TaskbarTabsPin.pinTaskbarTab(
+      aTaskbarTab,
+      aIcon,
+      aDetails
+    );
     this.#registry.patchTaskbarTab(aTaskbarTab, {
       shortcutRelativePath: result.shortcut,
     });
     return result;
-  }
-
-  /**
-   * On Linux, gives the windows of a Taskbar Tab their own window class once
-   * pinning has created its desktop entry. See
-   * TaskbarTabsWindowManager.applyWindowClass.
-   *
-   * @param {TaskbarTab} aTaskbarTab - The Taskbar Tab being pinned.
-   * @param {Promise<{shortcut: ?string}>} aPin - The pin of the Taskbar Tab.
-   */
-  async #applyWindowClass(aTaskbarTab, aPin) {
-    let { shortcut } = await aPin;
-    if (shortcut) {
-      this.#windowManager.applyWindowClass(
-        aTaskbarTab,
-        () => this.#registry.getTaskbarTab(aTaskbarTab.id) !== null
-      );
-    }
   }
 
   async findTaskbarTab(...args) {
@@ -264,8 +231,7 @@ export const TaskbarTabs = new (class {
     if (created) {
       // Don't wait for pinning to complete. (This is separate so we can call
       // it with the newly-created window.)
-      let pin = this.#pinTaskbarTab(taskbarTab, { window: win });
-      this.#applyWindowClass(taskbarTab, pin);
+      this.#pinTaskbarTab(taskbarTab, icon, { window: win });
     }
 
     return {
@@ -394,7 +360,11 @@ async function fetchIconForTaskbarTab(aTaskbarTab, aDetails) {
  * @returns {imgIContainer} The icon saved on disk.
  */
 async function loadSavedTaskbarTabIcon(aTaskbarTabId) {
-  let iconPath = TaskbarTabsUtils.getTaskbarTabIconFile(aTaskbarTabId);
+  let iconPath = TaskbarTabsUtils.getTaskbarTabsFolder();
+  iconPath.append("icons");
+  iconPath.append(
+    aTaskbarTabId + "." + lazy.ShellService.shortcutIconType.extension
+  );
 
   try {
     return await TaskbarTabsUtils._remoteDecodeImageFromFile(

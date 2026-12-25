@@ -207,7 +207,6 @@ void OverrideStreamSettings(
     layer.scalability_mode = overrides.scalability_mode;
     layer.scale_resolution_down_to = overrides.scale_resolution_down_to;
     layer.scale_resolution_down_by = overrides.scale_resolution_down_by;
-    layer.encoding_complexity = overrides.encoding_complexity;
     // Update with configured num temporal layers if supported by codec.
     if (overrides.num_temporal_layers > 0 && temporal_layers_supported) {
       layer.num_temporal_layers = *overrides.num_temporal_layers;
@@ -507,8 +506,6 @@ std::vector<VideoStream> EncoderStreamFactory::CreateDefaultVideoStreams(
     }
   }
   layer.scalability_mode = encoder_config.simulcast_layers[0].scalability_mode;
-  layer.encoding_complexity =
-      encoder_config.simulcast_layers[0].encoding_complexity;
   return {layer};
 }
 
@@ -605,47 +602,39 @@ std::vector<Resolution> EncoderStreamFactory::GetStreamResolutions(
     RTC_DCHECK_LE(max_num_layers, encoder_config.number_of_streams);
 
     // When the `scale_resolution_down_to` API is used, disable upper layers
-    // that are bigger than what adaptation restrictions allow, or trailing
-    // inactive layers that are bigger than the input resolution. For example if
+    // that are bigger than what adaptation restrictions allow. For example if
     // restrictions are 540p, simulcast 180p:360p:720p becomes 180p:360p:- as
     // opposed to 180p:360p:540p. This makes CPU adaptation consistent with BW
     // adaptation (bitrate allocator disabling layers rather than downscaling)
     // and means we don't have to break power of two optimization paths (i.e.
     // S-modes based simulcast). Note that the lowest active layer is never
     // disabled.
-    if (has_scale_resolution_down_to) {
-      std::optional<int> max_pixels;
-      if (restrictions_.has_value() &&
-          restrictions_->max_pixels_per_frame().has_value()) {
-        max_pixels =
-            dchecked_cast<int>(restrictions_->max_pixels_per_frame().value());
-      }
-      const int input_pixels = width * height;
-      int prev_layer_pixels =
+    if (has_scale_resolution_down_to && restrictions_.has_value() &&
+        restrictions_->max_pixels_per_frame().has_value()) {
+      int max_pixels =
+          dchecked_cast<int>(restrictions_->max_pixels_per_frame().value());
+      int prev_pixel_count =
           encoder_config.simulcast_layers[0]
               .scale_resolution_down_to.value_or(Resolution())
               .PixelCount();
-      size_t num_layers = 1;
+      std::optional<size_t> restricted_num_layers;
       for (size_t i = 1; i < max_num_layers; ++i) {
-        int layer_pixels = encoder_config.simulcast_layers[i]
-                               .scale_resolution_down_to.value_or(Resolution())
-                               .PixelCount();
-        if (layer_pixels < prev_layer_pixels) {
+        int pixel_count = encoder_config.simulcast_layers[i]
+                              .scale_resolution_down_to.value_or(Resolution())
+                              .PixelCount();
+        if (!restricted_num_layers.has_value() && max_pixels < pixel_count) {
+          // Current layer is the highest layer allowed by restrictions.
+          restricted_num_layers = i;
+        }
+        if (pixel_count < prev_pixel_count) {
           // Cannot limit layers because config is not lower-to-higher.
-          num_layers = max_num_layers;
+          restricted_num_layers = std::nullopt;
           break;
         }
-        const bool exceeds_restrictions =
-            max_pixels.has_value() && *max_pixels < layer_pixels;
-        const bool inactive_above_input =
-            !encoder_config.simulcast_layers[i].active &&
-            input_pixels < layer_pixels;
-        if (!exceeds_restrictions && !inactive_above_input) {
-          num_layers = i + 1;
-        }
-        prev_layer_pixels = layer_pixels;
+        prev_pixel_count = pixel_count;
       }
-      max_num_layers = std::max(min_num_layers, num_layers);
+      max_num_layers = std::max(min_num_layers,
+                                restricted_num_layers.value_or(max_num_layers));
     }
 
     Resolution norm_resolution =

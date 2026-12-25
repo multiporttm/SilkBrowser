@@ -121,11 +121,11 @@ class FontEditor extends PureComponent {
             {},
             dom.span(
               { className: "label-open" },
-              getStr("font-inspector-show-more")
+              getStr("fontinspector.showMore")
             ),
             dom.span(
               { className: "label-close" },
-              getStr("font-inspector-show-less")
+              getStr("fontinspector.showLess")
             )
           ),
           moreFontsList
@@ -139,7 +139,7 @@ class FontEditor extends PureComponent {
         {
           className: "font-control-label",
         },
-        getStr("font-inspector-fonts-used-label")
+        getStr("fontinspector.fontsUsedLabel")
       ),
       dom.div(
         {
@@ -250,7 +250,7 @@ class FontEditor extends PureComponent {
   renderInstances(fontInstances = [], selectedInstance = {}) {
     // Append a "Custom" instance entry which represents the latest manual axes changes.
     const customInstance = {
-      name: getStr("font-inspector-custom-instance-name"),
+      name: getStr("fontinspector.customInstanceName"),
       values: this.props.fontEditor.customInstanceValues,
     };
     fontInstances = [...fontInstances, customInstance];
@@ -290,7 +290,7 @@ class FontEditor extends PureComponent {
         {
           className: "font-control-label",
         },
-        getStr("font-inspector-font-instance-label")
+        getStr("fontinspector.fontInstanceLabel")
       ),
       instanceSelect
     );

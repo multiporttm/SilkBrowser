@@ -1750,14 +1750,6 @@ void nsGlobalWindowInner::ReportToConsole(
                                   aMessageName.get(), aParams, aLocation);
 }
 
-void nsGlobalWindowInner::ReportToConsole(
-    uint32_t aErrorFlags, const nsCString& aCategory, FluentResourceFile aFile,
-    const nsCString& aL10nId, const nsTArray<intl::FluentArg>& aArgs,
-    const mozilla::SourceLocation& aLocation) {
-  nsContentUtils::ReportToConsole(aErrorFlags, aCategory, mDoc, aFile, aL10nId,
-                                  aArgs, aLocation);
-}
-
 nsresult nsGlobalWindowInner::EnsureScriptEnvironment() {
   // NOTE: We can't use FORWARD_TO_OUTER here because we don't want to fail if
   // we're called on an inactive inner window.
@@ -2174,11 +2166,6 @@ void nsGlobalWindowInner::GetEventTargetParent(EventChainPreVisitor& aVisitor) {
           mIsHandlingResizeEvent = true;
         }
       }
-      aVisitor.mWantsPostHandleEvent = true;
-      break;
-    case eUnload:
-    case eLoad:
-      aVisitor.mWantsPostHandleEvent = true;
       break;
     case eMouseDown:
       if (aVisitor.mEvent->IsTrusted()) {
@@ -2219,7 +2206,6 @@ enum class EmptyFrameLibrary {
   None,
   CKEditor,
   GWT,
-  CYC,
   ZE,
 };
 
@@ -2232,9 +2218,9 @@ enum class EmptyFrameLibrary {
 // for its editor iframe. See bug 2020927,
 // https://github.com/gwtproject/gwt/issues/10292 , and
 // https://github.com/gwtproject/gwt/blob/4b6a646faf0e9ce579658d78b6acf9fe5c840379/user/src/com/google/gwt/user/client/ui/impl/RichTextAreaImplMozilla.java#L44
+// .
 //
-// Polarion and Cyclos appear to use the GWT Editor too, but with different
-// class names.
+// Polarion appears to use the GWT Editor too, but with a different class name.
 //
 // Old version of ZE appears to have a similar problem. Newer versions don't,
 // because they have `srcdoc`. See bug 2020668.
@@ -2254,9 +2240,6 @@ MOZ_CAN_RUN_SCRIPT static bool IsDeferredLoadEmptyFrame(Element& aEmbedder) {
              classes->Contains(nsGkAtoms::polarion_rte_RichTextArea,
                                eCaseMatters)) {
     lib = EmptyFrameLibrary::GWT;
-  } else if (StaticPrefs::dom_about_blank_cyclos_gwt_hack_enabled() &&
-             classes->Contains(nsGkAtoms::richTextField, eCaseMatters)) {
-    lib = EmptyFrameLibrary::CYC;
   } else if (StaticPrefs::dom_about_blank_ze_hack_enabled() &&
              classes->Contains(nsGkAtoms::ze_area, eCaseMatters)) {
     lib = EmptyFrameLibrary::ZE;
@@ -2294,7 +2277,6 @@ MOZ_CAN_RUN_SCRIPT static bool IsDeferredLoadEmptyFrame(Element& aEmbedder) {
       blocklistPref = "dom.about-blank-ckeditor-hack.disabled-domains";
       break;
     case EmptyFrameLibrary::GWT:
-    case EmptyFrameLibrary::CYC:
       blocklistPref = "dom.about-blank-gwt-hack.disabled-domains";
       break;
     case EmptyFrameLibrary::ZE:
@@ -2320,12 +2302,10 @@ MOZ_CAN_RUN_SCRIPT static bool IsDeferredLoadEmptyFrame(Element& aEmbedder) {
   if (!jsapi.Init(global)) {
     return false;
   }
-  if (lib == EmptyFrameLibrary::GWT || lib == EmptyFrameLibrary::CYC) {
+  if (lib == EmptyFrameLibrary::GWT) {
     JS::Rooted<JSObject*> globalObj(jsapi.cx(), global->GetGlobalJSObject());
     JS::Rooted<JS::Value> val(jsapi.cx());
-    const char* property =
-        lib == EmptyFrameLibrary::GWT ? "__gwt_stylesLoaded" : "cyclos_gwt";
-    if (!JS_GetProperty(jsapi.cx(), globalObj, property, &val)) {
+    if (!JS_GetProperty(jsapi.cx(), globalObj, "__gwt_stylesLoaded", &val)) {
       JS_ClearPendingException(jsapi.cx());
       return false;
     }
@@ -2345,7 +2325,6 @@ MOZ_CAN_RUN_SCRIPT static bool IsDeferredLoadEmptyFrame(Element& aEmbedder) {
   }
   switch (lib) {
     case EmptyFrameLibrary::GWT:
-    case EmptyFrameLibrary::CYC:
     case EmptyFrameLibrary::None:
       MOZ_ASSERT_UNREACHABLE();
       return false;
@@ -4071,10 +4050,10 @@ void nsGlobalWindowInner::Prompt(const nsAString& aMessage,
 }
 
 void nsGlobalWindowInner::Focus(CallerType aCallerType, ErrorResult& aError) {
-  LazyFocusActionId actionId;
-  FORWARD_TO_OUTER_OR_THROW(
-      FocusOuter, (aCallerType, /* aFromOtherProcess */ false, actionId),
-      aError, );
+  FORWARD_TO_OUTER_OR_THROW(FocusOuter,
+                            (aCallerType, /* aFromOtherProcess */ false,
+                             nsFocusManager::GenerateFocusActionId()),
+                            aError, );
 }
 
 nsresult nsGlobalWindowInner::Focus(CallerType aCallerType) {
@@ -5330,11 +5309,12 @@ nsGlobalWindowInner::ShowSlowScriptDialog(JSContext* aCx,
   NS_ENSURE_TRUE(prompt, KillSlowScript);
 
   bool failed = false;
-  auto getFluentString = [&](const nsACString& aL10nId,
-                             const nsTArray<intl::FluentArg>& aArgs = {}) {
+  auto getString = [&](const char* name, PropertiesFile propFile =
+                                             PropertiesFile::DOM_PROPERTIES) {
     nsAutoString result;
-    nsresult rv = nsContentUtils::FormatFluentString(
-        FluentResourceFile::DOM_DIALOGS, aL10nId, aArgs, result);
+    nsresult rv = nsContentUtils::GetLocalizedString(propFile, name, result);
+
+    // GetStringFromName can return NS_OK and still give nullptr string
     failed = failed || NS_FAILED(rv) || result.IsEmpty();
     return result;
   };
@@ -5345,8 +5325,11 @@ nsGlobalWindowInner::ShowSlowScriptDialog(JSContext* aCx,
 
   nsAutoString title, checkboxMsg, msg;
   if (isAddonScript) {
-    title = getFluentString("dom-slow-addon-script-dialog-title"_ns);
-    checkboxMsg = getFluentString("dom-slow-addon-script-dialog-checkbox"_ns);
+    title = getString("KillAddonScriptTitle");
+    checkboxMsg = getString("KillAddonScriptGlobalMessage");
+
+    auto appName =
+        getString("brandShortName", PropertiesFile::BRAND_PROPERTIES);
 
     nsCOMPtr<nsIAddonPolicyService> aps =
         do_GetService("@mozilla.org/addons/policy-service;1");
@@ -5355,17 +5338,19 @@ nsGlobalWindowInner::ShowSlowScriptDialog(JSContext* aCx,
       addonName = aAddonId;
     }
 
-    AutoTArray<intl::FluentArg, 1> args = {{"extensionName"_ns, addonName}};
-    msg = getFluentString("dom-slow-addon-script-dialog-message"_ns, args);
+    rv = nsContentUtils::FormatLocalizedString(
+        msg, PropertiesFile::DOM_PROPERTIES, "KillAddonScriptMessage",
+        addonName, appName);
+
+    failed = failed || NS_FAILED(rv);
   } else {
-    title = getFluentString("dom-slow-script-dialog-title"_ns);
-    checkboxMsg = getFluentString("dom-slow-script-dialog-dont-ask-again"_ns);
-    msg = getFluentString("dom-slow-script-dialog-message"_ns);
+    title = getString("KillScriptTitle");
+    checkboxMsg = getString("DontAskAgain");
+    msg = getString("KillScriptMessage");
   }
 
-  auto stopButton = getFluentString("dom-slow-script-dialog-stop-button"_ns);
-  auto waitButton =
-      getFluentString("dom-slow-script-dialog-continue-button"_ns);
+  auto stopButton = getString("StopScriptButton");
+  auto waitButton = getString("WaitForScriptButton");
 
   if (failed) {
     NS_ERROR("Failed to get localized strings.");
@@ -5398,20 +5383,18 @@ nsGlobalWindowInner::ShowSlowScriptDialog(JSContext* aCx,
         ++cutLength;
       }
 
-      nsAutoString ellipsis;
-      intl::LocaleService::GetInstance()->GetEllipsis(ellipsis);
-      filenameUTF16.Replace(cutStart, cutLength, ellipsis);
+      // Insert U+2026 HORIZONTAL ELLIPSIS
+      filenameUTF16.ReplaceLiteral(cutStart, cutLength, u"\x2026");
     }
-    filenameUTF16.Append(':');
-    filenameUTF16.AppendInt(lineno);
-    AutoTArray<intl::FluentArg, 1> args = {{"location"_ns, filenameUTF16}};
-    rv = nsContentUtils::FormatFluentString(
-        FluentResourceFile::DOM_DIALOGS, "dom-slow-script-dialog-location"_ns,
-        args, scriptLocation);
+    rv = nsContentUtils::FormatLocalizedString(
+        scriptLocation, PropertiesFile::DOM_PROPERTIES, "KillScriptLocation",
+        filenameUTF16);
 
     if (NS_SUCCEEDED(rv)) {
       msg.AppendLiteral("\n\n");
       msg.Append(scriptLocation);
+      msg.Append(':');
+      msg.AppendInt(lineno);
     }
   }
 

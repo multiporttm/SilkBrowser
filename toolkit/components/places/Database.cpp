@@ -1193,8 +1193,7 @@ nsresult Database::InitSchema(bool* aDatabaseMigrated) {
   bool databaseInitialized = currentSchemaVersion > 0;
 
   if (databaseInitialized &&
-      currentSchemaVersion ==
-          static_cast<int32_t>(nsINavHistoryService::DATABASE_SCHEMA_VERSION)) {
+      currentSchemaVersion == nsINavHistoryService::DATABASE_SCHEMA_VERSION) {
     // The database is up to date and ready to go.
     return NS_OK;
   }
@@ -1218,8 +1217,7 @@ nsresult Database::InitSchema(bool* aDatabaseMigrated) {
     //       The only thing we will do for downgrades is setting back the schema
     //       version, so that next upgrades will run again the migration step.
 
-    if (currentSchemaVersion <
-        static_cast<int32_t>(nsINavHistoryService::DATABASE_SCHEMA_VERSION)) {
+    if (currentSchemaVersion < nsINavHistoryService::DATABASE_SCHEMA_VERSION) {
       *aDatabaseMigrated = true;
 
       if (currentSchemaVersion < 52) {
@@ -1582,9 +1580,6 @@ nsresult Database::InitSchema(bool* aDatabaseMigrated) {
     // The favicons database may predate this one.
     rv = mMainConn->ExecuteSimpleSQL(
         CREATE_IDX_MOZ_ICONS_TO_PAGES_ICON("favicons."));
-    NS_ENSURE_SUCCESS(rv, rv);
-    rv = mMainConn->ExecuteSimpleSQL(
-        "ANALYZE favicons.moz_icons_to_pages_iconindex"_ns);
     NS_ENSURE_SUCCESS(rv, rv);
 
     // The bookmarks roots get initialized in CheckRoots().
@@ -2498,11 +2493,8 @@ nsresult Database::MigrateV88Up() {
 }
 
 nsresult Database::MigrateV89Up() {
-  nsresult rv = mMainConn->ExecuteSimpleSQL(
-      CREATE_IDX_MOZ_ICONS_TO_PAGES_ICON("favicons."));
-  NS_ENSURE_SUCCESS(rv, rv);
   return mMainConn->ExecuteSimpleSQL(
-      "ANALYZE favicons.moz_icons_to_pages_iconindex"_ns);
+      CREATE_IDX_MOZ_ICONS_TO_PAGES_ICON("favicons."));
 }
 
 int64_t Database::CreateMobileRoot() {
@@ -2651,6 +2643,13 @@ void Database::Shutdown() {
   DispatchToAsyncThread(event);
 
   mClosed = true;
+
+  // Execute PRAGMA optimize as last step, this will ensure proper database
+  // performance across restarts. The 0x12 flags mean: run ANALYZE on tables
+  // that might benefit (0x02), with a row limit to keep runtime bounded (0x10).
+  nsCOMPtr<mozIStoragePendingStatement> ps;
+  MOZ_ALWAYS_SUCCEEDS(mMainConn->ExecuteSimpleSQLAsync(
+      "PRAGMA optimize(0x12)"_ns, nullptr, getter_AddRefs(ps)));
 
   if (NS_FAILED(mMainConn->AsyncClose(connectionShutdown))) {
     (void)connectionShutdown->Complete(NS_ERROR_UNEXPECTED, nullptr);

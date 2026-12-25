@@ -1513,7 +1513,7 @@ static void ReportZoneStats(const JS::ZoneStats& zStats,
                  "Shared compiled regexp data.");
 
   ZRREPORT_BYTES(pathPrefix + "zone-object"_ns, zStats.zoneObject,
-                 "The JS::Zone object itself and its atom cache.");
+                 "The JS::Zone object itself.");
 
   ZRREPORT_BYTES(pathPrefix + "regexp-zone"_ns, zStats.regexpZone,
                  "The regexp zone and regexp data.");
@@ -2017,10 +2017,6 @@ void ReportJSRuntimeExplicitTreeStats(const JS::RuntimeStats& rtStats,
                 rtStats.runtime.uncompressedSourceCache,
                 "The uncompressed source code cache.");
 
-  RREPORT_BYTES(rtPath + "runtime/runtime/megamorphic-set-prop-cache"_ns,
-                KIND_HEAP, rtStats.runtime.megamorphicSetPropCache,
-                "The megamorphic SetProp cache.");
-
   RREPORT_BYTES(rtPath + "runtime/script-data"_ns, KIND_HEAP,
                 rtStats.runtime.scriptData,
                 "The table holding script data shared in the runtime.");
@@ -2096,10 +2092,6 @@ void ReportJSRuntimeExplicitTreeStats(const JS::RuntimeStats& rtStats,
   RREPORT_BYTES(rtPath + "runtime/jit-lazylink"_ns, KIND_HEAP,
                 rtStats.runtime.jitLazyLink,
                 "IonMonkey compilations waiting for lazy linking.");
-
-  RREPORT_BYTES(rtPath + "runtime/jit-hints"_ns, KIND_HEAP,
-                rtStats.runtime.jitHints,
-                "The map of hints used to speed up JIT compilation.");
 
   if (rtTotalOut) {
     *rtTotalOut = rtTotal;
@@ -2830,17 +2822,6 @@ static void AccumulateTelemetryCallback(JSMetric id,
             .Add(1);
       }
       break;
-    case JSMetric::GC_GRAY_BITS_VALID:
-      if (sample.as<bool>()) {
-        glean::javascript_gc::gray_bits_valid
-            .EnumGet(glean::javascript_gc::GrayBitsValidLabel::eTrue)
-            .Add(1);
-      } else {
-        glean::javascript_gc::gray_bits_valid
-            .EnumGet(glean::javascript_gc::GrayBitsValidLabel::eFalse)
-            .Add(1);
-      }
-      break;
     case JSMetric::GC_BUDGET_WAS_INCREASED:
       if (sample.as<bool>()) {
         glean::javascript_gc::budget_was_increased
@@ -3019,19 +3000,6 @@ static void SetUseCounterCallback(JSObject* obj, JSUseCounter counter) {
     case JSUseCounter::DATEPARSE_IMPL_DEF:
       SetUseCounter(obj, eUseCounter_custom_JS_dateparse_impl_def);
       return;
-    case JSUseCounter::SUPER_CALL_IN_NESTED_CLASS_COMPUTED_KEY:
-      SetUseCounter(
-          obj, eUseCounter_custom_JS_super_call_in_nested_class_computed_key);
-      return;
-    case JSUseCounter::SUPER_CALL_IN_NESTED_CLASS_HERITAGE:
-      SetUseCounter(obj,
-                    eUseCounter_custom_JS_super_call_in_nested_class_heritage);
-      return;
-    case JSUseCounter::SUPER_CALL_IN_EVAL_IN_NESTED_CLASS_COMPUTED_KEY:
-      SetUseCounter(
-          obj,
-          eUseCounter_custom_JS_super_call_in_eval_in_nested_class_computed_key);
-      return;
     case JSUseCounter::COUNT:
       break;
   }
@@ -3059,7 +3027,7 @@ static void DestroyRealm(JS::GCContext* gcx, JS::Realm* realm) {
   JS::SetRealmPrivate(realm, nullptr);
 }
 
-static void PreserveWrapper(JSContext* cx, JSObject* obj) {
+static void PreserveWrapper(JSContext* cx, JS::Handle<JSObject*> obj) {
   MOZ_ASSERT(cx);
   MOZ_ASSERT(obj);
   MOZ_ASSERT(mozilla::dom::IsDOMObject(obj));

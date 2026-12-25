@@ -157,7 +157,7 @@ UniquePtr<SurfaceFactory> SurfaceFactory::Create(
 }
 
 SurfaceFactory::SurfaceFactory(const PartialSharedSurfaceDesc& partialDesc)
-    : mDesc(partialDesc) {}
+    : mDesc(partialDesc), mMutex("SurfaceFactor::mMutex") {}
 
 SurfaceFactory::~SurfaceFactory() = default;
 

@@ -28,8 +28,6 @@ class nsWindowX11 final : public nsWindow {
   void UnlockNativePointer() override;
   void UpdateNativePointerBarriers();
 
-  Bounds ComputeBounds() override;
-
  protected:
   virtual ~nsWindowX11() = default;
 
@@ -39,8 +37,6 @@ class nsWindowX11 final : public nsWindow {
   bool SendWorkspaceMoveRequest(int32_t workspaceID);
 
   void OnMapNative() override;
-
-  bool IsFullscreenSupported() override;
 
   typedef enum {
     GTK_WIDGET_COMPOSITED_DEFAULT = 0,

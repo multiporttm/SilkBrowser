@@ -42,7 +42,6 @@
 #include "LulDwarfInt.h"
 
 #include <cassert>
-#include <iterator>
 
 namespace lul_test {
 namespace test_assembler {

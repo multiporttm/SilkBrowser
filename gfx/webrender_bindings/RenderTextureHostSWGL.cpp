@@ -149,8 +149,7 @@ void RenderTextureHostSWGL::CleanupPlanes() {
     return;
   }
   if (!mPlanes.empty()) {
-    // Delete without making mContext current, as the caller may be rendering
-    // with another context.
+    wr_swgl_make_current(mContext);
     for (const auto& plane : mPlanes) {
       wr_swgl_delete_texture(mContext, plane.mTexture);
     }
@@ -226,8 +225,7 @@ bool wr_swgl_lock_composite_surface(void* aContext, wr::ExternalImageId aId,
 }
 
 void wr_swgl_unlock_composite_surface(void* aContext, wr::ExternalImageId aId) {
-  RenderTextureHost* texture =
-      RenderThread::Get()->GetRenderTextureForUnlock(aId);
+  RenderTextureHost* texture = RenderThread::Get()->GetRenderTexture(aId);
   if (!texture) {
     return;
   }

@@ -55,7 +55,6 @@
 #include "mozilla/RefPtr.h"
 #include "mozilla/ReflowOutput.h"
 #include "mozilla/RelativeTo.h"
-#include "mozilla/RestyleManager.h"
 #include "mozilla/ScrollContainerFrame.h"
 #include "mozilla/ScrollState.h"
 #include "mozilla/ScrollTypes.h"
@@ -114,7 +113,6 @@
 #include "mozilla/dom/PerformanceContainerTiming.h"
 #include "mozilla/dom/PointerEventHandler.h"
 #include "mozilla/dom/PolicyContainer.h"
-#include "mozilla/dom/ProcessingInstruction.h"
 #include "mozilla/dom/Promise.h"
 #include "mozilla/dom/SVGElement.h"
 #include "mozilla/dom/Sanitizer.h"
@@ -1595,10 +1593,10 @@ already_AddRefed<ShadowRoot> Element::AttachShadowWithoutNameChecks(
     dispatcher->PostDOMEvent();
   }
 
-  const ClosestCommonInclusiveAncestorSelectionData* data =
-      GetExistingClosestCommonInclusiveAncestorSelectionData();
-  if (data) {
-    for (const AbstractRange* range : data->mRanges) {
+  const LinkedList<AbstractRange>* ranges =
+      GetExistingClosestCommonInclusiveAncestorRanges();
+  if (ranges) {
+    for (const AbstractRange* range : *ranges) {
       if (range->MayCrossShadowBoundary()) {
         MOZ_ASSERT(range->IsRange());
         CrossShadowBoundaryRange* crossBoundaryRange =
@@ -1763,15 +1761,6 @@ void Element::UnattachShadow() {
   MOZ_ASSERT(!GetPrimaryFrame());
 
   shadowRoot->Unattach();
-  SetShadowRoot(nullptr);
-}
-
-void Element::UnlinkShadowRoot(ShadowRoot& aRoot) {
-  MOZ_ASSERT(&aRoot == GetShadowRoot());
-  MOZ_ASSERT(aRoot.GetHost() == this);
-  nsAutoScriptBlocker scriptBlocker;
-  aRoot.Unbind();
-  aRoot.SetHost(nullptr);
   SetShadowRoot(nullptr);
 }
 
@@ -2250,17 +2239,13 @@ Maybe<nsTArray<RefPtr<Element>>> Element::GetUnresolvedAttributeTargetElements(
     // 4. Let value be the attribute value.
     const nsAttrValue* value = GetParsedAttr(aAttr);
     // 1. If the attribute is not specified on element, return null.
-    if (!value) {
+    if (!value || value->GetAtomCount() == 0) {
       return Nothing();
     }
 
-    // nsAttrValue::ParseAtomArray represents empty and whitespace-only values
-    // as nsAttrValue::eString.
     MOZ_ASSERT(value->Type() == nsAttrValue::eAtomArray ||
-                   value->Type() == nsAttrValue::eAtom ||
-                   value->Type() == nsAttrValue::eString,
-               "Attribute used for accessible relations must be parsed or an "
-               "empty/whitespace-only string.");
+                   value->Type() == nsAttrValue::eAtom,
+               "Attribute used for accessible relations must be parsed.");
     // 5. Let tokens be value, split on ASCII whitespace.
     // 6. For each id of tokens:
     for (uint32_t i = 0; i < value->GetAtomCount(); i++) {
@@ -2320,11 +2305,7 @@ void Element::GetAttrAssociatedElementsForBindings(
 
   auto& [_, cachedAttrElements] =
       ExtendedDOMSlots()->mAttrElementsMap.LookupOrInsert(aAttr);
-  // aUseCachedValue is null when the binding has no cached attr-associated
-  // elements object for this JS world yet, even if another world filled
-  // cachedAttrElements. In that case we must return the freshly computed
-  // elements below rather than signalling a cache hit.
-  if (aUseCachedValue && elements && elements == cachedAttrElements) {
+  if (elements && elements == cachedAttrElements) {
     // 2. If the contents of elements is equal to the contents of this's cached
     // attr-associated elements, then return this's cached attr-associated
     // elements object.
@@ -2795,10 +2776,6 @@ void Element::RemoveReferenceTargetChangeObserver(
 }
 
 void Element::NotifyReferenceTargetChanged() {
-  if (auto* root = GetShadowRoot()) {
-    MutationObservers::NotifyResolvedReferenceTargetChanged(root);
-  }
-
   using ReferenceTargetChangeCallback =
       FragmentOrElement::nsExtendedDOMSlots::ReferenceTargetChangeCallback;
 
@@ -2810,7 +2787,8 @@ void Element::NotifyReferenceTargetChanged() {
   // TODO (bug 1983819): Adjust initial N for the increased number of callbacks
   // once accessibility code is listening for reference target changes.
   // At time of writing, 2 accounts for:
-  // - (Rarely) observer in ShadowRoot for nested shadow roots, and
+  // - (Rarely) observer in ShadowRoot for nested shadow roots, and EITHER
+  //   - Observer in nsLabelsNodeList to update the .labels property, OR
   //   - Observer added via AddAttrAssociatedElementObserver() call in
   //     nsGenericHTMLFormElement for form-associated elements using the form
   //     content attribute, to ensure the form's .elements list is updated.
@@ -3035,7 +3013,7 @@ nsresult Element::BindToTree(BindContext& aContext, nsINode& aParent) {
   MOZ_ASSERT(!!GetParent() == aParent.IsContent());
 
   MOZ_ASSERT_IF(!aContext.IsMove(),
-                !HasAnyOfStyleFlags(Element::kAllServoDescendantBits));
+                !HasAnyOfFlags(Element::kAllServoDescendantBits));
 
   SetSubtreeRootPointer(aParent.SubtreeRoot());
   const bool connected = aParent.IsInComposedDoc();
@@ -3043,8 +3021,7 @@ nsresult Element::BindToTree(BindContext& aContext, nsINode& aParent) {
   if (connected) {
     // Clear the lazy frame construction bits.
     // XXX Why here?
-    UnsetStyleFlags(NodeStyleFlags::NeedsFrame |
-                    NodeStyleFlags::DescendantsNeedFrames);
+    UnsetFlags(NODE_NEEDS_FRAME | NODE_DESCENDANTS_NEED_FRAMES);
   }
   if (aParent.IsInUncomposedDoc()) {
     SetIsInDocument();
@@ -3115,7 +3092,7 @@ nsresult Element::BindToTree(BindContext& aContext, nsINode& aParent) {
     if (HasID()) {
       AddToIdTable(DoGetID());
     }
-    HandleShadowDOMRelatedInsertionSteps(hadParent, aContext.IsMove());
+    HandleShadowDOMRelatedInsertionSteps(hadParent);
   }
 
   // https://html.spec.whatwg.org/#dom-trees
@@ -3315,9 +3292,9 @@ void Element::UnbindFromTree(UnbindContext& aContext) {
     if (mState.HasState(ElementState::FULLSCREEN)) {
       // The element being removed is an ancestor of the fullscreen element,
       // exit fullscreen state.
-      nsContentUtils::ReportToConsole(nsIScriptError::warningFlag, "DOM"_ns,
-                                      OwnerDoc(), FluentResourceFile::DOM,
-                                      "dom-fullscreen-element-removed"_ns);
+      nsContentUtils::ReportToConsole(
+          nsIScriptError::warningFlag, "DOM"_ns, OwnerDoc(),
+          PropertiesFile::DOM_PROPERTIES, "RemovedFullscreenElement");
       // Fully exit fullscreen.
       Document::ExitFullscreenInDocTree(OwnerDoc());
     }
@@ -3428,8 +3405,7 @@ void Element::UnbindFromTree(UnbindContext& aContext) {
     shadowRoot->Unbind();
   }
 
-  MOZ_ASSERT_IF(!aContext.IsMove(),
-                !HasAnyOfStyleFlags(kAllServoDescendantBits));
+  MOZ_ASSERT_IF(!aContext.IsMove(), !HasAnyOfFlags(kAllServoDescendantBits));
   MOZ_ASSERT_IF(!aContext.IsMove(),
                 !document || document->GetServoRestyleRoot() != this);
 }
@@ -4657,16 +4633,15 @@ void Element::List(FILE* out, int32_t aIndent, const nsCString& aPrefix) const {
   fprintf(out, " state=[%llx]",
           static_cast<unsigned long long>(State().GetInternalValue()));
   fprintf(out, " flags=[%08x]", static_cast<unsigned int>(GetFlags()));
-  fprintf(out, " styleflags=[%08x]",
-          static_cast<unsigned int>(GetStyleFlags()));
+  fprintf(out, " selectorflags=[%08x]",
+          static_cast<unsigned int>(GetSelectorFlags()));
   if (IsClosestCommonInclusiveAncestorForRangeInSelection()) {
-    const ClosestCommonInclusiveAncestorSelectionData* data =
-        GetExistingClosestCommonInclusiveAncestorSelectionData();
+    const LinkedList<AbstractRange>* ranges =
+        GetExistingClosestCommonInclusiveAncestorRanges();
     int32_t count = 0;
-    if (data) {
+    if (ranges) {
       // Can't use range-based iteration on a const LinkedList, unfortunately.
-      for (const AbstractRange* r = data->mRanges.getFirst(); r;
-           r = r->getNext()) {
+      for (const AbstractRange* r = ranges->getFirst(); r; r = r->getNext()) {
         ++count;
       }
     }
@@ -4760,16 +4735,6 @@ void Element::GetEventTargetParentForLinks(EventChainPreVisitor& aVisitor) {
   // Optimisation: return early if this event doesn't interest us.
   // IMPORTANT: this switch and the switch below it must be kept in sync!
   switch (aVisitor.mEvent->mMessage) {
-    // These must match the early-return switch in PostHandleEventForLinks.
-    case eMouseDown:
-    case ePointerClick:
-    case ePointerAuxClick:
-    case eLegacyDOMActivate:
-    case eKeyPress:
-      // Don't check CheckHandleEventForLinksPrecondition here, listeners may
-      // still make us a link.
-      aVisitor.mWantsPostHandleEvent = true;
-      return;
     case eMouseOver:
     case eFocus:
     case eMouseOut:
@@ -5242,7 +5207,7 @@ static const char* GetFullscreenError(CallerType aCallerType,
   }
 
   if (!aDocument->ConsumeTransientUserGestureActivation()) {
-    return "dom-fullscreen-denied-not-input-driven";
+    return "FullscreenDeniedNotInputDriven";
   }
 
   // Entering full-screen on mouse mouse event is only allowed with left mouse
@@ -5250,7 +5215,7 @@ static const char* GetFullscreenError(CallerType aCallerType,
   if (StaticPrefs::full_screen_api_mouse_event_allow_left_button_only() &&
       (EventStateManager::sCurrentMouseBtn == MouseButton::eMiddle ||
        EventStateManager::sCurrentMouseBtn == MouseButton::eSecondary)) {
-    return "dom-fullscreen-denied-mouse-event-only-left-button";
+    return "FullscreenDeniedMouseEventOnlyLeftBtn";
   }
 
   return nullptr;
@@ -5799,13 +5764,9 @@ void Element::SetOuterHTML(const TrustedHTMLOrNullIsEmptyString& aOuterHTML,
     }
     auto* nim = NodeInfoManager();
     RefPtr<DocumentFragment> fragment = new (nim) DocumentFragment(nim);
-    nsContentUtils::FragmentParseFlags parseFlags{
-        nsContentUtils::FragmentParseFlag::PreventScriptExecution};
-    if (OwnerDoc()->GetCompatibilityMode() == eCompatibility_NavQuirks) {
-      parseFlags += nsContentUtils::FragmentParseFlag::Quirks;
-    }
     nsContentUtils::ParseFragmentHTML(
-        *compliantString, fragment, localName, namespaceID, parseFlags,
+        *compliantString, fragment, localName, namespaceID,
+        OwnerDoc()->GetCompatibilityMode() == eCompatibility_NavQuirks, true,
         nsContentUtils::kParseFragmentPrivilegedDefaultSanitization,
         mozilla::Nothing());
     parent->ReplaceChild(*fragment, *this, aError);
@@ -5904,10 +5865,6 @@ void Element::InsertAdjacentHTML(
   nsIContent* oldLastChild = destination->GetLastChild();
   bool oldLastChildIsText = oldLastChild && oldLastChild->IsText();
   if (doc->IsHTMLDocument() && !OwnerDoc()->MayHaveDOMMutationObservers() &&
-      // A <template for> parsed directly into destination could patch
-      // markers already in the tree, which the fragment parse of steps 4-5
-      // cannot see.
-      !ProcessingInstruction::SubtreeHasPatchMarkers(destination) &&
       ((position == eBeforeEnd && !oldLastChildIsText) ||
        (position == eAfterEnd && !GetNextSibling()) ||
        (position == eAfterBegin && !GetFirstChild()))) {
@@ -5920,13 +5877,9 @@ void Element::InsertAdjacentHTML(
       // Spec bug: http://www.w3.org/Bugs/Public/show_bug.cgi?id=12434
       contextLocal = nsGkAtoms::body;
     }
-    nsContentUtils::FragmentParseFlags parseFlags{
-        nsContentUtils::FragmentParseFlag::PreventScriptExecution};
-    if (doc->GetCompatibilityMode() == eCompatibility_NavQuirks) {
-      parseFlags += nsContentUtils::FragmentParseFlag::Quirks;
-    }
     aError = nsContentUtils::ParseFragmentHTML(
-        *compliantString, destination, contextLocal, contextNs, parseFlags,
+        *compliantString, destination, contextLocal, contextNs,
+        doc->GetCompatibilityMode() == eCompatibility_NavQuirks, true,
         nsContentUtils::kParseFragmentPrivilegedDefaultSanitization,
         std::move(customElementRegistry));
     doc->ResumeDOMNotifications();
@@ -6216,14 +6169,6 @@ void Element::SetSavedScrollState(UniquePtr<ScrollState> aState) {
   ExtendedDOMSlots()->mSavedScrollState = std::move(aState);
 }
 
-void Element::ClearServoDataIfParentIsUnstyled(
-    const Element* aFlattenedTreeParent) {
-  if (!aFlattenedTreeParent || !aFlattenedTreeParent->HasServoData() ||
-      Servo_Element_IsDisplayNone(aFlattenedTreeParent)) {
-    RestyleManager::ClearServoDataFromSubtree(this);
-  }
-}
-
 void Element::ClearServoData(Document* aDoc) {
   MOZ_ASSERT(aDoc);
   MOZ_ASSERT(NS_IsMainThread());
@@ -6231,9 +6176,8 @@ void Element::ClearServoData(Document* aDoc) {
     Servo_Element_ClearData(this);
   } else {
     // NOTE: Matches the flags cleared in GeckoElement::clear_data.
-    UnsetStyleFlags(NodeStyleFlags::HasSnapshot |
-                    NodeStyleFlags::HandledSnapshot | kAllServoDescendantBits |
-                    NodeStyleFlags::NeedsFrame);
+    UnsetFlags(ELEMENT_HAS_SNAPSHOT | ELEMENT_HANDLED_SNAPSHOT |
+               kAllServoDescendantBits | NODE_NEEDS_FRAME);
   }
   // Since this element is losing its servo data, nothing under it may have
   // servo data either, so we can forget restyles rooted at this element. This
@@ -6516,14 +6460,14 @@ void Element::AddSizeOfExcludingThis(nsWindowSizes& aSizes,
 }
 
 #ifdef DEBUG
-static bool BitsArePropagated(const Element* aElement, NodeStyleFlags aBits,
+static bool BitsArePropagated(const Element* aElement, uint32_t aBits,
                               nsINode* aRestyleRoot) {
   const Element* curr = aElement;
   while (curr) {
     if (curr == aRestyleRoot) {
       return true;
     }
-    if (!curr->HasAllStyleFlags(aBits)) {
+    if (!curr->HasAllFlags(aBits)) {
       return false;
     }
     nsINode* parentNode = curr->GetParentNode();
@@ -6544,7 +6488,7 @@ static inline void AssertNoBitsPropagatedFrom(nsINode* aRoot) {
 
   auto* element = aRoot->GetFlattenedTreeParentElementForStyle();
   while (element) {
-    MOZ_ASSERT(!element->HasAnyOfStyleFlags(Element::kAllServoDescendantBits));
+    MOZ_ASSERT(!element->HasAnyOfFlags(Element::kAllServoDescendantBits));
     element = element->GetFlattenedTreeParentElementForStyle();
   }
 #endif
@@ -6553,12 +6497,11 @@ static inline void AssertNoBitsPropagatedFrom(nsINode* aRoot) {
 // Sets `aBits` on `aElement` and all of its flattened-tree ancestors up to and
 // including aStopAt or the root element (whichever is encountered first), and
 // as long as `aBitsToStopAt` isn't found anywhere in the chain.
-static inline Element* PropagateBits(Element* aElement, NodeStyleFlags aBits,
-                                     nsINode* aStopAt,
-                                     NodeStyleFlags aBitsToStopAt) {
+static inline Element* PropagateBits(Element* aElement, uint32_t aBits,
+                                     nsINode* aStopAt, uint32_t aBitsToStopAt) {
   Element* curr = aElement;
-  while (curr && !curr->HasAllStyleFlags(aBitsToStopAt)) {
-    curr->SetStyleFlags(aBits);
+  while (curr && !curr->HasAllFlags(aBitsToStopAt)) {
+    curr->SetFlags(aBits);
     if (curr == aStopAt) {
       break;
     }
@@ -6566,7 +6509,7 @@ static inline Element* PropagateBits(Element* aElement, NodeStyleFlags aBits,
   }
 
   if (aBitsToStopAt != aBits && curr) {
-    curr->SetStyleFlags(aBits);
+    curr->SetFlags(aBits);
   }
 
   return curr;
@@ -6606,7 +6549,7 @@ static inline Element* PropagateBits(Element* aElement, NodeStyleFlags aBits,
 // Note that, since we track a root, we try to optimize the case where an
 // element under the current root is dirtied, that's why we don't trivially use
 // `nsContentUtils::GetCommonFlattenedTreeAncestorForStyle`.
-static void NoteDirtyElement(Element* aElement, NodeStyleFlags aBits) {
+static void NoteDirtyElement(Element* aElement, uint32_t aBits) {
   MOZ_ASSERT(aElement->IsInComposedDoc());
 
   // Check the existing root early on, since it may allow us to short-circuit
@@ -6635,7 +6578,7 @@ static void NoteDirtyElement(Element* aElement, NodeStyleFlags aBits) {
 
     // Similarly, if our parent already has the bit we're propagating, we can
     // assume everything is already set up.
-    if (parent->HasAllStyleFlags(aBits)) {
+    if (parent->HasAllFlags(aBits)) {
       return;
     }
 
@@ -6680,7 +6623,7 @@ static void NoteDirtyElement(Element* aElement, NodeStyleFlags aBits) {
       !parent->IsElement() ||
       !PropagateBits(parent->AsElement(), aBits, existingRoot, aBits);
 
-  const auto existingBits = doc->GetServoRestyleRootDirtyBits();
+  uint32_t existingBits = doc->GetServoRestyleRootDirtyBits();
   if (!reachedDocRoot || existingRoot == doc) {
     // We're a descendant of the existing root. All that's left to do is to
     // make sure the bit we propagated is also registered on the root.
@@ -6704,8 +6647,8 @@ static void NoteDirtyElement(Element* aElement, NodeStyleFlags aBits) {
       doc->SetServoRestyleRoot(commonAncestor, existingBits | aBits);
       Element* curr = commonAncestor;
       while ((curr = curr->GetFlattenedTreeParentElementForStyle())) {
-        MOZ_ASSERT(curr->HasAllStyleFlags(aBits));
-        curr->UnsetStyleFlags(aBits);
+        MOZ_ASSERT(curr->HasAllFlags(aBits));
+        curr->UnsetFlags(aBits);
       }
       AssertNoBitsPropagatedFrom(commonAncestor);
     } else {
@@ -6735,8 +6678,8 @@ void Element::NoteDirtySubtreeForServo() {
 
   Document* doc = GetComposedDoc();
   nsINode* existingRoot = doc->GetServoRestyleRoot();
-  const auto existingBits =
-      existingRoot ? doc->GetServoRestyleRootDirtyBits() : NodeStyleFlags(0);
+  uint32_t existingBits =
+      existingRoot ? doc->GetServoRestyleRootDirtyBits() : 0;
 
   if (existingRoot && existingRoot->IsElement() && existingRoot != this &&
       nsContentUtils::ContentIsFlattenedTreeDescendantOfForStyle(
@@ -6748,11 +6691,12 @@ void Element::NoteDirtySubtreeForServo() {
     doc->ClearServoRestyleRoot();
   }
 
-  NoteDirtyElement(this, existingBits | NodeStyleFlags::HasDirtyDescendants);
+  NoteDirtyElement(this,
+                   existingBits | ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO);
 }
 
 void Element::NoteDirtyForServo() {
-  NoteDirtyElement(this, NodeStyleFlags::HasDirtyDescendants);
+  NoteDirtyElement(this, ELEMENT_HAS_DIRTY_DESCENDANTS_FOR_SERVO);
 }
 
 void Element::NoteDescendantsNeedFramesForServo() {
@@ -6760,8 +6704,8 @@ void Element::NoteDescendantsNeedFramesForServo() {
   // Note() method operates on the parent of the frame-requiring content, unlike
   // the other Note() methods above (which operate directly on the element that
   // needs processing).
-  NoteDirtyElement(this, NodeStyleFlags::DescendantsNeedFrames);
-  SetStyleFlags(NodeStyleFlags::DescendantsNeedFrames);
+  NoteDirtyElement(this, NODE_DESCENDANTS_NEED_FRAMES);
+  SetFlags(NODE_DESCENDANTS_NEED_FRAMES);
 }
 
 double Element::FirstLineBoxBSize() const {
@@ -6814,34 +6758,9 @@ void Element::RegUnRegAccessKey(bool aDoReg) {
   }
 }
 
-/* https://html.spec.whatwg.org/#target-for-html-insertion */
-static FragmentOrElement* TargetForHTMLInsertion(Element* aElement) {
-  if (auto* templateElement = HTMLTemplateElement::FromNode(aElement)) {
-    return templateElement->Content();
-  }
-  return aElement;
-}
-
 void Element::SetHTML(const nsAString& aHTML, const SetHTMLOptions& aOptions,
                       ErrorResult& aError) {
   nsContentUtils::SetHTML(this, this, aHTML, aOptions, aError);
-}
-
-/* https://html.spec.whatwg.org/#dom-element-appendhtml */
-void Element::AppendHTML(const nsAString& aHTML, const SetHTMLOptions& aOptions,
-                         ErrorResult& aError) {
-  RefPtr<FragmentOrElement> target = TargetForHTMLInsertion(this);
-  nsContentUtils::SetHTML(target, this, aHTML, aOptions, aError,
-                          nsContentUtils::HTMLInsertMode::Insert);
-}
-
-/* https://html.spec.whatwg.org/#dom-element-prependhtml */
-void Element::PrependHTML(const nsAString& aHTML,
-                          const SetHTMLOptions& aOptions, ErrorResult& aError) {
-  RefPtr<FragmentOrElement> target = TargetForHTMLInsertion(this);
-  nsContentUtils::SetHTML(target, this, aHTML, aOptions, aError,
-                          nsContentUtils::HTMLInsertMode::Insert,
-                          target->GetFirstChild());
 }
 
 void Element::GetHTML(const GetHTMLOptions& aOptions, nsAString& aResult) {
@@ -6903,62 +6822,9 @@ void Element::SetHTMLUnsafe(const TrustedHTMLOrString& aHTML,
                             const SetHTMLUnsafeOptions& aOptions,
                             nsIPrincipal* aSubjectPrincipal,
                             ErrorResult& aError) {
-  Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* html = nsContentUtils::GetCompliantHTMLForInsertion(
-      aHTML, u"Element setHTMLUnsafe"_ns, *this, aSubjectPrincipal,
-      compliantStringHolder, aError);
-  if (aError.Failed()) {
-    return;
-  }
-  nsContentUtils::SetHTMLUnsafe(this, this, *html, aOptions, aError);
-}
-
-/* https://html.spec.whatwg.org/#dom-element-appendhtmlunsafe */
-void Element::AppendHTMLUnsafe(const TrustedHTMLOrString& aHTML,
-                               const SetHTMLUnsafeOptions& aOptions,
-                               nsIPrincipal* aSubjectPrincipal,
-                               ErrorResult& aError) {
-  Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* html = nsContentUtils::GetCompliantHTMLForInsertion(
-      aHTML, u"Element appendHTMLUnsafe"_ns, *this, aSubjectPrincipal,
-      compliantStringHolder, aError);
-  if (aError.Failed()) {
-    return;
-  }
-  RefPtr<FragmentOrElement> target = TargetForHTMLInsertion(this);
-  nsContentUtils::SetHTMLUnsafe(target, this, *html, aOptions, aError,
-                                nsContentUtils::HTMLInsertMode::Insert);
-}
-
-/* https://html.spec.whatwg.org/#dom-element-prependhtmlunsafe */
-void Element::PrependHTMLUnsafe(const TrustedHTMLOrString& aHTML,
-                                const SetHTMLUnsafeOptions& aOptions,
-                                nsIPrincipal* aSubjectPrincipal,
-                                ErrorResult& aError) {
-  Maybe<nsAutoString> compliantStringHolder;
-  const nsAString* html = nsContentUtils::GetCompliantHTMLForInsertion(
-      aHTML, u"Element prependHTMLUnsafe"_ns, *this, aSubjectPrincipal,
-      compliantStringHolder, aError);
-  if (aError.Failed()) {
-    return;
-  }
-  RefPtr<FragmentOrElement> target = TargetForHTMLInsertion(this);
-  RefPtr<nsINode> firstChild = target->GetFirstChild();
-  nsContentUtils::SetHTMLUnsafe(target, this, *html, aOptions, aError,
-                                nsContentUtils::HTMLInsertMode::Insert,
-                                firstChild);
-}
-
-/* https://html.spec.whatwg.org/#dom-element-streamappendhtmlunsafe */
-already_AddRefed<WritableStream> Element::StreamAppendHTMLUnsafe(
-    const SetHTMLUnsafeOptions& aOptions, ErrorResult& aError) {
-  RefPtr<FragmentOrElement> target = TargetForHTMLInsertion(this);
-  if (target->IsHTMLElement(nsGkAtoms::html)) {
-    aError.ThrowHierarchyRequestError(
-        "Cannot stream HTML into the root element.");
-    return nullptr;
-  }
-  return nsContentUtils::StreamAppendHTMLUnsafe(target, this, aOptions, aError);
+  nsContentUtils::SetHTMLUnsafe(this, this, aHTML, aOptions,
+                                false /*aIsShadowRoot*/, aSubjectPrincipal,
+                                aError);
 }
 
 // https://html.spec.whatwg.org/#event-beforematch

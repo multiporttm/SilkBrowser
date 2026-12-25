@@ -58,7 +58,7 @@ namespace ipc {
   PrincipalInfo[] allowlist;
 };
 
-[Comparable, Tainted] union PrincipalInfo
+[Comparable] union PrincipalInfo
 {
   ContentPrincipalInfo;
   SystemPrincipalInfo;

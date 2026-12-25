@@ -110,11 +110,15 @@ interface nsICocoaAppShellTestUtils extends nsISupports {
   postNativeTestEvent(): void;
   /** <!-- binding_to(idl, attribute, XPIDL_nsICocoaAppShellTestUtils_lostNativeWakeups) --> */
   readonly lostNativeWakeups: u32;
-  /** <!-- binding_to(idl, method, XPIDL_nsICocoaAppShellTestUtils_getMainMenuItemTitles) --> */
-  getMainMenuItemTitles(): string[];
 }
 
 // https://searchfox.org/firefox-main/source/widget/nsIMacDockSupport.idl
+
+/** <!-- binding_to(idl, interface_name, XPIDL_nsIAppBundleLaunchOptions) --> */
+interface nsIAppBundleLaunchOptions extends nsISupports {
+  /** <!-- binding_to(idl, attribute, XPIDL_nsIAppBundleLaunchOptions_addsToRecentItems) --> */
+  readonly addsToRecentItems: boolean;
+}
 
 /** <!-- binding_to(idl, interface_name, XPIDL_nsIMacDockSupport) --> */
 interface nsIMacDockSupport extends nsISupports {
@@ -131,7 +135,7 @@ interface nsIMacDockSupport extends nsISupports {
   /** <!-- binding_to(idl, method, XPIDL_nsIMacDockSupport_ensureAppIsPinnedToDock) --> */
   ensureAppIsPinnedToDock(aAppPath?: string, aAppToReplacePath?: string): boolean;
   /** <!-- binding_to(idl, method, XPIDL_nsIMacDockSupport_launchAppBundle) --> */
-  launchAppBundle(aAppBundle: nsIFile, aArgs: string[]): void;
+  launchAppBundle(aAppBundle: nsIFile, aArgs: string[], aLaunchOptions?: nsIAppBundleLaunchOptions): void;
 }
 
 // https://searchfox.org/firefox-main/source/widget/nsIMacFinderProgress.idl
@@ -343,6 +347,7 @@ interface nsIXPCComponents_Interfaces {
   nsIMacShellService: nsJSIID<nsIMacShellService>;
   nsIASWebAuthSessionRequest: nsJSIID<nsIASWebAuthSessionRequest>;
   nsICocoaAppShellTestUtils: nsJSIID<nsICocoaAppShellTestUtils>;
+  nsIAppBundleLaunchOptions: nsJSIID<nsIAppBundleLaunchOptions>;
   nsIMacDockSupport: nsJSIID<nsIMacDockSupport>;
   nsIMacFinderProgressCanceledCallback: nsJSIID<nsIMacFinderProgressCanceledCallback>;
   nsIMacFinderProgress: nsJSIID<nsIMacFinderProgress>;

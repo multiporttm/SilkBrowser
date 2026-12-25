@@ -21,12 +21,10 @@
         <html:h1 class="translations-panel-header-wrapper">
           <html:span id="full-page-translations-panel-header"></html:span>
         </html:h1>
-        <html:moz-button id="translations-panel-settings"
-                         class="translations-panel-settings-button"
-                         type="icon ghost"
-                         iconsrc="chrome://global/skin/icons/settings.svg"
-                         data-l10n-id="translations-panel-settings-button">
-        </html:moz-button>
+        <toolbarbutton id="translations-panel-settings"
+                       class="panel-info-button translations-panel-settings-gear-icon"
+                       data-l10n-id="translations-panel-settings-button"
+                       closemenu="none"/>
       </hbox>
 
       <vbox class="translations-panel-content">
@@ -72,32 +70,26 @@
           </hbox>
           <hbox id="full-page-translations-panel-error-message-hint"></hbox>
           <hbox pack="end">
-            <html:moz-button id="full-page-translations-panel-translate-hint-action"></html:moz-button>
+            <button id="full-page-translations-panel-translate-hint-action" />
           </hbox>
         </vbox>
       </vbox>
 
-      <html:div class="panel-footer translations-panel-footer translations-panel-footer-row">
-        <html:moz-button id="full-page-translations-panel-companion-button"
-                         data-l10n-id="translations-panel-companion-button"
-                         iconsrc="chrome://browser/skin/translations-companion.svg">
-        </html:moz-button>
-        <html:moz-button-group class="translations-panel-button-group">
-          <html:moz-button
-            id="full-page-translations-panel-restore-button"
-            data-l10n-id="translations-panel-restore-button"
-          ></html:moz-button>
-          <html:moz-button
-            id="full-page-translations-panel-cancel"
-            data-l10n-id="translations-panel-translate-cancel"
-          ></html:moz-button>
-          <html:moz-button
-            id="full-page-translations-panel-translate"
-            type="primary"
-            data-l10n-id="translations-panel-translate-button"
-          ></html:moz-button>
-        </html:moz-button-group>
-      </html:div>
+      <html:moz-button-group class="panel-footer translations-panel-footer translations-panel-button-group">
+        <html:moz-button
+          id="full-page-translations-panel-restore-button"
+          data-l10n-id="translations-panel-restore-button"
+        ></html:moz-button>
+        <html:moz-button
+          id="full-page-translations-panel-cancel"
+          data-l10n-id="translations-panel-translate-cancel"
+        ></html:moz-button>
+        <html:moz-button
+          id="full-page-translations-panel-translate"
+          type="primary"
+          data-l10n-id="translations-panel-translate-button"
+        ></html:moz-button>
+      </html:moz-button-group>
     </panelview>
 
     <panelview id="full-page-translations-panel-view-unsupported-language"

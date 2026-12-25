@@ -17,7 +17,7 @@ import mozilla.components.concept.awesomebar.AwesomeBar
 import mozilla.components.concept.engine.Engine
 import mozilla.components.feature.awesomebar.facts.emitClipboardSuggestionClickedFact
 import mozilla.components.feature.session.SessionUseCases
-import mozilla.components.support.utils.WebUrlFinder
+import mozilla.components.support.utils.WebURLFinder
 import mozilla.components.ui.icons.R as iconsR
 
 private const val MIME_TYPE_TEXT_PLAIN = "text/plain"
@@ -85,7 +85,7 @@ class ClipboardSuggestionProvider(
 }
 
 private fun findUrl(text: String): String? {
-    val finder = WebUrlFinder(text)
+    val finder = WebURLFinder(text)
     return finder.bestWebURL()
 }
 

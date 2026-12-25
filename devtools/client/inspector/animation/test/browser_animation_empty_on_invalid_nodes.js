@@ -20,7 +20,7 @@ add_task(async function () {
   );
   is(
     panel.querySelector(".animation-error-message > p").textContent,
-    ANIMATION_L10N.formatValueSync("animation-inspector-no-animation"),
+    ANIMATION_L10N.getStr("panel.noAnimation"),
     "The correct error message is displayed"
   );
   ok(

@@ -33,9 +33,6 @@
             case "mailto":
               top.location = "mailto:example@example.com";
               break;
-            case "url":
-              top.location = params.get("url");
-              break;
             default:
               throw Error("Invalid variant!");
           }

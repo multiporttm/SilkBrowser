@@ -62,12 +62,8 @@ class Dispatchable;
 
 namespace mozilla {
 class ThrottledEventQueue;
-namespace intl {
-struct FluentArg;
-}  // namespace intl
 namespace dom {
 
-enum class FluentResourceFile : uint8_t;
 class PRemoteWorkerDebuggerChild;
 class PRemoteWorkerDebuggerParent;
 class RemoteWorkerChild;
@@ -253,6 +249,18 @@ class WorkerPrivate final
   // mMainThreadDebuggeeEventTarget, so if you want those, you need to enhance
   // things.
   using TerminationCallback = std::function<void(void)>;
+
+  struct LocationInfo {
+    nsCString mHref;
+    nsCString mProtocol;
+    nsCString mHost;
+    nsCString mHostname;
+    nsCString mPort;
+    nsCString mPathname;
+    nsCString mSearch;
+    nsCString mHash;
+    nsString mOrigin;
+  };
 
   NS_INLINE_DECL_REFCOUNTING(WorkerPrivate)
 
@@ -480,14 +488,6 @@ class WorkerPrivate final
       const nsTArray<nsString>& aParams = nsTArray<nsString>(),
       const mozilla::SourceLocation& aLocation =
           mozilla::JSCallingLocation::Get());
-
-  static void ReportErrorToConsole(uint32_t aErrorFlags,
-                                   const nsCString& aCategory,
-                                   FluentResourceFile aFile,
-                                   const nsCString& aL10nId,
-                                   const nsTArray<intl::FluentArg>& aArgs,
-                                   const mozilla::SourceLocation& aLocation =
-                                       mozilla::JSCallingLocation::Get());
 
   int32_t SetTimeout(JSContext* aCx, TimeoutHandler* aHandler, int32_t aTimeout,
                      bool aIsInterval, Timeout::Reason aReason,
@@ -797,6 +797,8 @@ class WorkerPrivate final
     return duration.ToMilliseconds();
   }
 
+  LocationInfo& GetLocationInfo() { return mLocationInfo; }
+
   void CopyJSSettings(workerinternals::JSSettings& aSettings) {
     mozilla::MutexAutoLock lock(mMutex);
     aSettings = mJSSettings;
@@ -1036,11 +1038,6 @@ class WorkerPrivate final
       const PolicyContainer::Headers& aHeaders);
 
   void StorePolicyContainerArgsOnClient();
-
-  const Maybe<mozilla::ipc::PolicyContainerArgs>& GetPolicyContainerArgs()
-      const {
-    return mLoadInfo.mPolicyContainerArgs;
-  }
 
   Maybe<const mozilla::ipc::CSPInfo&> GetCSPInfo() const {
     if (!mLoadInfo.mCSPContext) {
@@ -1562,6 +1559,7 @@ class WorkerPrivate final
   // The lifetime of these objects within LoadInfo is managed explicitly;
   // they do not need to be cycle collected.
   WorkerLoadInfo mLoadInfo;
+  LocationInfo mLocationInfo;
 
   // Protected by mMutex.
   workerinternals::JSSettings mJSSettings MOZ_GUARDED_BY(mMutex);

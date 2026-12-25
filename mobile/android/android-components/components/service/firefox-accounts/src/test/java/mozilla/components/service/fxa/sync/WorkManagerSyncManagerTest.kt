@@ -9,13 +9,14 @@ import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkQuery
+import androidx.work.WorkerParameters
+import androidx.work.impl.utils.taskexecutor.TaskExecutor
 import androidx.work.testing.SynchronousExecutor
-import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -27,7 +28,6 @@ import kotlinx.coroutines.test.runTest
 import mozilla.appservices.sync15.DeviceType
 import mozilla.appservices.syncmanager.DeviceSettings
 import mozilla.appservices.syncmanager.ServiceStatus
-import mozilla.appservices.syncmanager.SyncReason as RustSyncReason
 import mozilla.appservices.syncmanager.SyncResult
 import mozilla.components.concept.sync.AccessTokenInfo
 import mozilla.components.concept.sync.AccountObserver
@@ -55,10 +55,15 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class) // TestScope.runCurrent
 @RunWith(AndroidJUnit4::class)
 class WorkManagerSyncManagerTest {
+    private lateinit var mockParam: WorkerParameters
+    private lateinit var mockTags: Set<String>
+    private lateinit var mockTaskExecutor: TaskExecutor
+
     private val defaultSyncConfig =
         SyncConfig(
             supportedEngines = setOf(SyncEngine.Tabs),
@@ -76,6 +81,13 @@ class WorkManagerSyncManagerTest {
 
     @Before
     fun setUp() {
+        mockParam = mock()
+        mockTags = mock()
+        mockTaskExecutor = mock()
+        `when`(mockParam.taskExecutor).thenReturn(mockTaskExecutor)
+        `when`(mockTaskExecutor.serialTaskExecutor).thenReturn(mock())
+        `when`(mockParam.tags).thenReturn(mockTags)
+
         GlobalAccountManager.setInstance(accountManager)
 
         WorkManagerTestInitHelper.initializeTestWorkManager(
@@ -89,15 +101,14 @@ class WorkManagerSyncManagerTest {
         WorkManagerTestInitHelper.closeWorkDatabase()
     }
 
-    private fun createSyncWorker(vararg tags: String) =
-        TestListenableWorkerBuilder<WorkManagerSyncWorker>(testContext).setTags(tags.toList()).build()
-
     @Test
     fun `GIVEN work is not set to be debounced THEN it is not considered to be synced within the buffer`() {
+        `when`(mockTags.contains(SyncWorkerTag.Debounce.name)).thenReturn(false)
+
         engineSyncTimestamp["test"] = System.currentTimeMillis() - SYNC_STAGGER_BUFFER_MS - 100L
         engineSyncTimestamp["test2"] = System.currentTimeMillis()
 
-        val workerManagerSyncWorker = createSyncWorker()
+        val workerManagerSyncWorker = WorkManagerSyncWorker(testContext, mockParam)
 
         assertFalse(workerManagerSyncWorker.isDebounced())
         assertFalse(workerManagerSyncWorker.lastSyncedWithinStaggerBuffer("test"))
@@ -106,10 +117,12 @@ class WorkManagerSyncManagerTest {
 
     @Test
     fun `GIVEN work is set to be debounced THEN last synced timestamp is compared to buffer`() {
+        `when`(mockTags.contains(SyncWorkerTag.Debounce.name)).thenReturn(true)
+
         engineSyncTimestamp["test"] = System.currentTimeMillis() - SYNC_STAGGER_BUFFER_MS - 100L
         engineSyncTimestamp["test2"] = System.currentTimeMillis()
 
-        val workerManagerSyncWorker = createSyncWorker(SyncWorkerTag.Debounce.name)
+        val workerManagerSyncWorker = WorkManagerSyncWorker(testContext, mockParam)
 
         assert(workerManagerSyncWorker.isDebounced())
         assertFalse(workerManagerSyncWorker.lastSyncedWithinStaggerBuffer("test"))
@@ -125,7 +138,9 @@ class WorkManagerSyncManagerTest {
 
     @Test
     fun `GIVEN work is set to be debounced WHEN there is not a saved time stamp THEN work will not be debounced`() {
-        val workerManagerSyncWorker = createSyncWorker(SyncWorkerTag.Debounce.name)
+        `when`(mockTags.contains(SyncWorkerTag.Debounce.name)).thenReturn(true)
+
+        val workerManagerSyncWorker = WorkManagerSyncWorker(testContext, mockParam)
 
         assert(workerManagerSyncWorker.isDebounced())
         assertFalse(workerManagerSyncWorker.lastSyncedWithinStaggerBuffer("test"))
@@ -287,7 +302,7 @@ class WorkManagerSyncManagerTest {
             syncManager.initialize()
             runCurrent()
 
-            val result = syncManager.connect()
+            val result = syncManager.connect(params = ConnectParams())
 
             assertEquals(ConnectResult.Failure.NeedsAuthentication, result)
         }
@@ -301,7 +316,7 @@ class WorkManagerSyncManagerTest {
             syncManager.initialize()
             runCurrent()
 
-            val result = syncManager.connect()
+            val result = syncManager.connect(ConnectParams())
 
             assertEquals(ConnectResult.Failure.NeedsSyncAuthorization, result)
         }
@@ -322,7 +337,7 @@ class WorkManagerSyncManagerTest {
             syncManager.initialize()
             runCurrent()
 
-            syncManager.connect()
+            syncManager.connect(ConnectParams())
 
             val syncConnectedInStorage = syncStateStorage.syncConnected
             assertNotNull(syncConnectedInStorage, "Sync connected state in storage should not be null")
@@ -339,7 +354,7 @@ class WorkManagerSyncManagerTest {
 
             val syncManager = createSyncManager(syncConfig = syncConfigWithDecoupling)
             syncManager.initialize()
-            syncManager.connect()
+            syncManager.connect(ConnectParams())
             runCurrent()
 
             assertEquals(
@@ -365,7 +380,7 @@ class WorkManagerSyncManagerTest {
                     syncConfig = syncConfigWithDecoupling,
                 )
             syncManager.initialize()
-            syncManager.connect()
+            syncManager.connect(ConnectParams())
             runCurrent()
 
             assertEquals(
@@ -376,55 +391,73 @@ class WorkManagerSyncManagerTest {
         }
 
     @Test
-    fun `GIVEN connected account with sync scope, WHEN connect is called, THEN first sync is initiated`() =
+    fun `GIVEN sync decoupling is on, sync is disconnected, WHEN connect is called with unsupported engines, THEN an IllegalStateException is thrown and sync remains disconnected`() =
+        runTest(testDispatcher) {
+            val account = TestAccount(initialScopes = setOf(SCOPE_SYNC))
+            whenever(accountManager.connectedAccount()).thenReturn(account)
+            val syncStateStorage = TestSyncStateStorage()
+            syncStateStorage.storeSyncConnected(connected = false)
+
+            val syncManager =
+                createSyncManager(
+                    syncConfig = syncConfigWithDecoupling,
+                    syncStateStorage = syncStateStorage,
+                    start = false,
+                )
+            syncManager.initialize()
+            runCurrent()
+
+            assertFailsWith<IllegalStateException> {
+                syncManager.connect(ConnectParams(engines = setOf(SyncEngine.Passwords), initiateSync = true))
+            }
+
+            assertEquals(
+                SyncConnectionState.Disconnected,
+                syncManager.syncConnectionState.value,
+                "Sync should not be connected",
+            )
+        }
+
+    @Test
+    fun `GIVEN connected account with sync scope, WHEN connect is called with initiateSync=true, THEN immediate sync is initiated`() =
         runTest(testDispatcher) {
             whenever(accountManager.connectedAccount()).thenReturn(TestAccount(initialScopes = setOf(SCOPE_SYNC)))
 
-            val testRustSyncManager = TestRustSyncManager().apply { expectSuccessfulSync() }
             val syncManager =
                 createSyncManager(
-                    testRustSyncManager = testRustSyncManager,
                     syncConfig = defaultSyncConfig,
                     start = false,
                 )
             syncManager.initialize()
             runCurrent()
 
-            syncManager.connect()
+            syncManager.connect(ConnectParams(initiateSync = true))
 
             val workManager = WorkManager.getInstance(testContext)
             val immediateWork =
                 workManager.getWorkInfos(WorkQuery.fromUniqueWorkNames(SyncWorkerName.Immediate.name)).get()
             assertEquals(1, immediateWork.size, "Unexpected count of immediate sync work")
-
-            runSyncWorkers(tags = listOf(SyncWorkerTag.Common.name))
-            testDispatcher.scheduler.advanceUntilIdle()
-
-            assertEquals(RustSyncReason.ENABLED_CHANGE, testRustSyncManager.requestedSyncParams.reason)
         }
 
     @Test
-    fun `GIVEN pending startup sync, WHEN connect is called, THEN first sync replaces it`() =
+    fun `GIVEN connected account with sync scope, WHEN connect is called with initiateSync=false, THEN no immediate sync is initiated`() =
         runTest(testDispatcher) {
             whenever(accountManager.connectedAccount()).thenReturn(TestAccount(initialScopes = setOf(SCOPE_SYNC)))
-            val testRustSyncManager = TestRustSyncManager().apply { expectSuccessfulSync() }
-            val syncManager = createSyncManager(testRustSyncManager = testRustSyncManager)
+
+            val syncManager =
+                createSyncManager(
+                    syncConfig = defaultSyncConfig.copy(periodicSyncConfig = PeriodicSyncConfig()),
+                    start = false,
+                )
             syncManager.initialize()
             runCurrent()
-            syncManager.now(SyncReason.Startup)
+
+            syncManager.connect(ConnectParams(initiateSync = false))
+
             val workManager = WorkManager.getInstance(testContext)
-            val startupWork = workManager.getWorkInfosForUniqueWork(SyncWorkerName.Immediate.name).get().single()
-
-            syncManager.connect()
-
-            assertNull(workManager.getWorkInfoById(startupWork.id).get())
-            val firstWork = workManager.getWorkInfosForUniqueWork(SyncWorkerName.Immediate.name).get().single()
-            assertNotEquals(startupWork.id, firstWork.id)
-
-            runSyncWorkers(tags = listOf(SyncWorkerTag.Common.name))
-            testDispatcher.scheduler.advanceUntilIdle()
-
-            assertEquals(RustSyncReason.ENABLED_CHANGE, testRustSyncManager.requestedSyncParams.reason)
+            val immediateWork =
+                workManager.getWorkInfos(WorkQuery.fromUniqueWorkNames(SyncWorkerName.Immediate.name)).get()
+            assertEquals(0, immediateWork.size, "Unexpected count of immediate sync work")
         }
 
     @Test
@@ -440,7 +473,7 @@ class WorkManagerSyncManagerTest {
             syncManager.initialize()
             runCurrent()
 
-            syncManager.connect()
+            syncManager.connect(ConnectParams(initiateSync = false))
 
             val periodicWork =
                 WorkManager.getInstance(testContext)
@@ -455,7 +488,7 @@ class WorkManagerSyncManagerTest {
             val testRustSyncManager = TestRustSyncManager()
             val syncManager =
                 createSyncManager(syncConfig = syncConfigWithDecoupling, testRustSyncManager = testRustSyncManager)
-            syncManager.connect()
+            syncManager.connect(ConnectParams(initiateSync = false))
 
             assertTrue(
                 testRustSyncManager.isConnected,
@@ -473,7 +506,7 @@ class WorkManagerSyncManagerTest {
             whenever(accountManager.authenticatedAccount()).thenReturn(TestAccount())
             val syncManager = createSyncManager(syncConfig = syncConfigWithDecoupling, start = true)
             syncManager.initialize()
-            syncManager.connect()
+            syncManager.connect(ConnectParams(initiateSync = true))
             runCurrent()
 
             syncManager.disconnect()
@@ -503,7 +536,7 @@ class WorkManagerSyncManagerTest {
                     start = true,
                 )
             syncManager.initialize()
-            syncManager.connect()
+            syncManager.connect(ConnectParams(initiateSync = true))
             syncManager.setEngineEnabled(engine = SyncEngine.Tabs, enabled = true)
             runCurrent()
 
@@ -534,7 +567,7 @@ class WorkManagerSyncManagerTest {
                     start = false,
                 )
 
-            syncManager.connect()
+            syncManager.connect(ConnectParams(initiateSync = true))
 
             runSyncWorkers(tags = listOf(SyncWorkerTag.Common.name))
 
@@ -575,7 +608,7 @@ class WorkManagerSyncManagerTest {
                 syncManager.syncConnectionState.collect { syncConnectionStates.add(it) }
             }
 
-            syncManager.connect()
+            syncManager.connect(ConnectParams(initiateSync = false))
             runCurrent()
 
             syncManager.disconnect()
@@ -608,7 +641,7 @@ class WorkManagerSyncManagerTest {
             // when the account is authenticated
             val account = TestAccount()
             whenever(accountManager.authenticatedAccount()).thenReturn(account)
-            registeredAccountObserver().onAuthenticated(account, AuthType.Signin())
+            registeredAccountObserver().onAuthenticated(account, AuthType.Signin)
             runCurrent()
 
             assertEquals(
@@ -671,7 +704,6 @@ class WorkManagerSyncManagerTest {
                 failures = emptyMap(),
                 persistedState = "{\"foo\": \"bar\"}",
                 declined = null,
-                accountEngineChoices = null,
                 nextSyncAllowedAt = null,
                 telemetryJson = null,
             )

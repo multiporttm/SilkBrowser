@@ -11,17 +11,24 @@ def libVcsUrl = providers.gradleProperty("libVcsUrl").get()
 
 // The `Arg` suffixes matter. Naming these `groupId`, `artifactId` or `description` shadows the
 // assignments to the publication down in `pom`, which then silently do nothing.
-// mozilla-central applies android-components' publish.gradle instead of this one.
-ext.configurePublish = { groupIdArg, artifactIdArg, descriptionArg ->
+ext.configurePublish = { groupIdArg = null, artifactIdArg = null, descriptionArg = null ->
+    def theGroupId = groupIdArg ?: rootProject.config.componentsGroupId
+    def theArtifactId = artifactIdArg ?: project.ext.artifactId
+    def theDescription = descriptionArg ?: project.ext.description
+
     // This is a little cludgey, but it seems unlikely to cause a problem, and
     // we are already doing it inside taskcluster.
-    def isMegazord = artifactIdArg.endsWith("-megazord")
+    def isMegazord = theArtifactId.endsWith("-megazord")
 
     publishing {
         publications {
             aar(MavenPublication) {
-                project.afterEvaluate {
-                    from components.release
+                // This doesn't work in m-c, but the entire "publish" flow will almost certainly need rethinking there,
+                // so just paper over this for now.
+                if (!gradle.root.hasProperty("mozconfig")) {
+                    project.afterEvaluate {
+                        from components.release
+                    }
                 }
 
                 if (isMegazord) {
@@ -35,9 +42,9 @@ ext.configurePublish = { groupIdArg, artifactIdArg, descriptionArg ->
                 // see https://github.com/researchgate/gradle-release/issues/125 and
                 // https://stackoverflow.com/q/28020520.
                 pom {
-                    groupId = groupIdArg
-                    artifactId = artifactIdArg
-                    description = descriptionArg
+                    groupId = theGroupId
+                    artifactId = theArtifactId
+                    description = theDescription
                     // For mavenLocal publishing workflow, increment the version number every publish.
                     // We only do this to the .pom file and not in $MEGAZORD_VERSION, because otherwise we
                     // would need to rebuild the megazord .so on every publish, even if nothing else had changed.
@@ -52,7 +59,8 @@ ext.configurePublish = { groupIdArg, artifactIdArg, descriptionArg ->
                     // Megazords include compiled code from third-party rust dependencies.
                     // We add the license info of those dependencies to the .pom to make it
                     // easy for consumers to incorporate into their license info page.
-                    if (isMegazord) {
+                    // Not clear what to do in mozilla-central though - bug 1963617.
+                    if (isMegazord && !gradle.root.hasProperty("mozconfig")) {
                         def depLicenses = new XmlSlurper().parse(new File("${projectDir}/dependency-licenses.xml"))
                         depLicenses.license.each { node ->
                             license {

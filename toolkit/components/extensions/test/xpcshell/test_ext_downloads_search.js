@@ -141,26 +141,8 @@ add_task(async function test_search() {
   await extension.startup();
   await extension.awaitMessage("ready");
 
-  // A time taken in the same millisecond as a download start is ambiguous for
-  // startedBefore and startedAfter, so each time boundary gets a millisecond
-  // of its own, after the previous download started and before the next one
-  // does. Nothing tells when the clock ticks, so this polls it.
-  async function timeBoundary() {
-    async function nextMillisecond() {
-      const now = new Date();
-      await TestUtils.waitForCondition(
-        () => Date.now() > now.valueOf(),
-        "clock ticked",
-        1
-      );
-      return now;
-    }
-    await nextMillisecond();
-    return nextMillisecond();
-  }
-
   // Do some downloads...
-  const time1 = await timeBoundary();
+  const time1 = new Date();
 
   let downloadIds = {};
   let msg = await download({ url: TXT_URL });
@@ -176,7 +158,7 @@ add_task(async function test_search() {
   equal(msg.status, "success", "download() succeeded");
   downloadIds.txt3 = msg.id;
 
-  const time2 = await timeBoundary();
+  const time2 = new Date();
 
   msg = await download({ url: HTML_URL });
   equal(msg.status, "success", "download() succeeded");
@@ -187,7 +169,7 @@ add_task(async function test_search() {
   equal(msg.status, "success", "download() succeeded");
   downloadIds.html2 = msg.id;
 
-  const time3 = await timeBoundary();
+  const time3 = new Date();
 
   // Search for each individual download and check
   // the corresponding DownloadItem.
@@ -350,14 +332,12 @@ add_task(async function test_search() {
   // Check that positive search terms work case-insensitive.
   await checkSearch({ query: ["nEwfILe"] }, ["txt2"], "term nEwfiLe");
 
-  // Check that negative search terms work. The terms include a "." as
-  // otherwise they could match a part of the randomly named temporary
-  // directory the downloads are in.
-  await checkSearch({ query: ["-.txt"] }, ["html1", "html2"], "term -.txt");
+  // Check that negative search terms work.
+  await checkSearch({ query: ["-txt"] }, ["html1", "html2"], "term -txt");
 
   // Check that positive and negative search terms together work.
   await checkSearch(
-    { query: [".html", "-renamed"] },
+    { query: ["html", "-renamed"] },
     ["html1"],
     "positive and negative terms"
   );

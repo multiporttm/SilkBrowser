@@ -10,9 +10,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#include "mozilla/AppShutdown.h"
 #include "mozilla/BackgroundHangMonitor.h"
-#include "mozilla/Components.h"
 #include "mozilla/GRefPtr.h"
 #include "mozilla/GUniquePtr.h"
 #include "mozilla/Hal.h"
@@ -25,7 +23,6 @@
 #include "nsAppShell.h"
 #include "nsBaseAppShell.h"
 #include "nsCRT.h"
-#include "nsIAppStartup.h"
 #include "nsIObserverService.h"
 #include "nsIPowerManagerService.h"
 #include "nsWindow.h"
@@ -169,14 +166,7 @@ gboolean nsAppShell::EventProcessorCallback(GIOChannel* source,
       self->NativeEventCallback();
       break;
     case QUIT_TOKEN:
-      if (nsCOMPtr<nsIAppStartup> appStartup =
-              components::AppStartup::Service();
-          appStartup &&
-          !AppShutdown::IsInOrBeyond(ShutdownPhase::AppShutdownConfirmed)) {
-        appStartup->Quit(nsIAppStartup::eForceQuit, 0);
-      } else {
-        self->Exit();
-      }
+      self->Exit();
       break;
     default:
       NS_ASSERTION(false, "wrong token");
@@ -446,19 +436,12 @@ void nsAppShell::TermSignalHandler(int signo) {
     NS_WARNING("Wrong signal!");
     return;
   }
-  if (!sAppShell) {
-    NS_WARNING("SIGTERM received without an app shell");
-    return;
-  }
   sAppShell->ScheduleQuitEvent();
 }
 
 void nsAppShell::InstallTermSignalHandler() {
-  if (!XRE_IsParentProcess() || PR_GetEnv("MOZ_DISABLE_SIG_HANDLER")) {
-    return;
-  }
-  MOZ_DIAGNOSTIC_ASSERT(sAppShell, "Install the handler after the app shell");
-  if (!sAppShell) {
+  if (!XRE_IsParentProcess() || PR_GetEnv("MOZ_DISABLE_SIG_HANDLER") ||
+      !sAppShell) {
     return;
   }
 

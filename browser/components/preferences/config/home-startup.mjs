@@ -12,7 +12,6 @@
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { createDefaultBrowserConfig } from "chrome://browser/content/preferences/config/default-browser.mjs";
-import { PRIVATE_BROWSING_AUTO_START } from "chrome://browser/content/preferences/settings/privateBrowsing.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -23,8 +22,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionSettingsStore:
     "resource://gre/modules/ExtensionSettingsStore.sys.mjs",
   HomePage: "resource:///modules/HomePage.sys.mjs",
-  LaunchOnLogin:
-    "moz-src:///toolkit/modules/launchonlogin/LaunchOnLogin.sys.mjs",
+  LaunchOnLogin: "resource://gre/modules/LaunchOnLogin.sys.mjs",
   Management: "resource://gre/modules/Extension.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
 });
@@ -873,7 +871,7 @@ Preferences.addSetting({
    */
   id: "browserRestoreSession",
   pref: "browser.startup.page",
-  deps: [PRIVATE_BROWSING_AUTO_START],
+  deps: ["privateBrowsingAutoStart"],
   get:
     /**
      * Returns the value of the "Open previous windows and tabs" option based
@@ -909,7 +907,7 @@ Preferences.addSetting({
     return newValue;
   },
   disabled: deps => {
-    return deps[PRIVATE_BROWSING_AUTO_START].value;
+    return deps.privateBrowsingAutoStart.value;
   },
 });
 
@@ -926,16 +924,13 @@ Preferences.addSetting(
     // in HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run
     // but it is not possible to change it back to enabled as the disabled value is just a random
     // hexadecimal number
-    setup(emitChange) {
+    setup() {
       if (!lazy.LaunchOnLogin.isSupported()) {
         return;
       }
       // @ts-ignore bug 1996860
       lazy.LaunchOnLogin.isAllowed().then(val => {
-        if (val !== this._getLaunchOnLoginApprovedCachedValue) {
-          this._getLaunchOnLoginApprovedCachedValue = val;
-          emitChange();
-        }
+        this._getLaunchOnLoginApprovedCachedValue = val;
       });
     },
   })

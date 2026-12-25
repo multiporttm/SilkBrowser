@@ -17,8 +17,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   AIWindowUI:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
-  AIWINDOW_TOPIC:
-    "moz-src:///browser/components/aiwindow/ui/modules/AIWindowConstants.sys.mjs",
   ChatsController: "resource:///modules/ChatsController.sys.mjs",
 });
 
@@ -84,18 +82,12 @@ class ChatsInView extends ViewPage {
     await Promise.all(Array.from(this.cards).map(card => card.updateComplete));
   }
 
-  #onConversationSaved = () => this.controller.updateCache();
-
   start() {
     if (this._started) {
       return;
     }
     this._started = true;
 
-    Services.obs.addObserver(
-      this.#onConversationSaved,
-      lazy.AIWINDOW_TOPIC.CONVERSATION_SAVED
-    );
     this.controller.updateCache();
 
     this.toggleVisibilityInCardContainer();
@@ -107,10 +99,6 @@ class ChatsInView extends ViewPage {
     }
     this._started = false;
 
-    Services.obs.removeObserver(
-      this.#onConversationSaved,
-      lazy.AIWINDOW_TOPIC.CONVERSATION_SAVED
-    );
     this.toggleVisibilityInCardContainer();
   }
 
@@ -219,13 +207,17 @@ class ChatsInView extends ViewPage {
     const descriptionHeader = "firefoxview-chats-empty-header";
     const descriptionLabels = ["firefoxview-chats-empty-description"];
 
+    let asset = Services.prefs.getBoolPref("browser.nova.enabled", false)
+      ? "chrome://browser/skin/sidebar/kit-page-history.svg"
+      : "chrome://browser/content/firefoxview/history-empty.svg";
+
     return html`
       <fxview-empty-state
         headerLabel=${descriptionHeader}
         .descriptionLabels=${descriptionLabels}
         class="empty-state chats"
         ?isSelectedTab=${this.selectedTab}
-        mainImageUrl="chrome://browser/skin/sidebar/kit-page-history.svg"
+        mainImageUrl=${asset}
       >
       </fxview-empty-state>
     `;

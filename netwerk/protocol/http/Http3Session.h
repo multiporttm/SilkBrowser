@@ -130,9 +130,8 @@ class Http3SessionBase {
                                  uint64_t* aStreamId,
                                  Http3StreamBase* aStream) = 0;
   virtual void CloseSendingSide(uint64_t aStreamId) = 0;
-  virtual nsresult SendHTTPDatagram(uint64_t aStreamId,
-                                    nsTArray<uint8_t>& aData,
-                                    uint64_t aTrackingId) = 0;
+  virtual void SendHTTPDatagram(uint64_t aStreamId, nsTArray<uint8_t>& aData,
+                                uint64_t aTrackingId) = 0;
   virtual nsresult SendPriorityUpdateFrame(uint64_t aStreamId,
                                            uint8_t aPriorityUrgency,
                                            bool aPriorityIncremental) = 0;
@@ -146,10 +145,6 @@ class Http3SessionBase {
   virtual void FinishTunnelSetup(nsAHttpTransaction* aTransaction) = 0;
 
   virtual void CloseStream(Http3StreamBase* aStream, nsresult aResult) {}
-  // A CONNECT-UDP stream closed from its own side, not by the session. Drops it
-  // from the lookup tables, or a response arriving later is routed to it.
-  virtual void ForgetTunnelStream(Http3StreamBase* aStream,
-                                  nsAHttpTransaction* aTransaction) {}
 
   // For WebTransport
   virtual void CloseWebTransportConn() = 0;
@@ -157,9 +152,10 @@ class Http3SessionBase {
   virtual bool CloseWebTransport(
       uint64_t aSessionId, uint32_t aError, const nsACString& aMessage,
       mozilla::dom::WebTransportStatsData& aStats) = 0;
-  virtual nsresult SendDatagram(Http3WebTransportSession* aSession,
-                                nsTArray<uint8_t>& aData, uint64_t aSendGroupId,
-                                int64_t aSendOrder, TimeStamp aTimestamp) = 0;
+  virtual void SendDatagram(Http3WebTransportSession* aSession,
+                            nsTArray<uint8_t>& aData, uint64_t aTrackingId,
+                            uint64_t aSendGroupId, int64_t aSendOrder,
+                            TimeStamp aTimestamp) = 0;
   virtual uint64_t MaxDatagramSize(uint64_t aSessionId) = 0;
   virtual nsresult ExportWebTransportKeyingMaterial(
       uint64_t aSessionId, const nsTArray<uint8_t>& aLabel,
@@ -168,21 +164,6 @@ class Http3SessionBase {
   virtual void SetDatagramMaxBufferedDatagrams(
       uint64_t aSessionId, uint32_t aMaxBufferedDatagrams) = 0;
   virtual void SetDatagramMaxAge(uint64_t aSessionId, double aMaxAge) = 0;
-  // Have the next output pass check its sessions for a datagram progress
-  // request; see WebTransportSessionBase::RequestOutgoingDatagramProgress().
-  virtual void RequestOutgoingDatagramProgress() = 0;
-  // A snapshot of this session's outgoing-datagram queue state, for driving
-  // a content-process credit grant. aRemainingBytes/aMaxQueuedBytes bound
-  // that queue's byte budget; aQueuedDatagrams is informational only.
-  virtual bool GetDatagramQueueCapacity(uint64_t aSessionId,
-                                        size_t* aRemainingBytes,
-                                        size_t* aQueuedDatagrams,
-                                        size_t* aMaxQueuedBytes) = 0;
-  // Cumulative sent/expired/dropped outgoing-datagram counts for this
-  // session, for driving the aggregate DatagramCapacity feedback.
-  virtual bool GetDatagramSessionStats(uint64_t aSessionId, uint64_t* aSent,
-                                       uint64_t* aExpired,
-                                       uint64_t* aDropped) = 0;
   virtual bool GetWebTransportSessionStats(
       uint64_t aSessionId, mozilla::dom::WebTransportStatsData& aStats) = 0;
   virtual nsresult RegisterWebTransportSendGroup(uint64_t aSessionId,
@@ -201,7 +182,7 @@ class Http3SessionBase {
   virtual void StreamStopSending(Http3WebTransportStream* aStream,
                                  uint64_t aErrorCode) = 0;
   virtual void SetSendOrder(Http3StreamBase* aStream, int64_t aSendOrder) = 0;
-  virtual void SetSendGroup(Http3WebTransportStream* aStream,
+  virtual void SetSendGroup(Http3StreamBase* aStream,
                             uint64_t aSendGroupId) = 0;
 };
 
@@ -232,7 +213,7 @@ class Http3Session final : public Http3SessionBase,
   nsresult Init(nsHttpConnectionInfo* aConnInfo, nsINetAddr* selfAddr,
                 nsINetAddr* peerAddr, HttpConnectionUDP* udpConn,
                 uint32_t aProviderFlags, nsIInterfaceRequestor* callbacks,
-                nsIUDPSocket* socket, bool aIsInTunnel = false);
+                nsIUDPSocket* socket, bool aIsTunnel = false);
 
   // Re-key this session's connection info after
   // nsHttpConnectionMgr::HandOffHttp3OnlyConnection has moved the owning
@@ -248,16 +229,6 @@ class Http3Session final : public Http3SessionBase,
   }
   bool IsClosing() const { return (mState == CLOSING || mState == CLOSED); }
   bool IsClosed() const { return mState == CLOSED; }
-
-  inline bool HasNoActiveStreams() const {
-    return mStreamTransactionHash.Count() == 0 &&
-           mWebTransportSessions.IsEmpty() && mWebTransportStreams.IsEmpty() &&
-           mTunnelStreams.IsEmpty();
-  }
-
-  // Called from the connection manager's timeout tick. Closes a TRR session
-  // whose path went silent; returns the seconds until the next check is due.
-  uint32_t ReadTimeoutTick();
 
   bool AddStream(nsAHttpTransaction* aHttpTransaction, int32_t aPriority,
                  nsIInterfaceRequestor* aCallbacks);
@@ -297,14 +268,7 @@ class Http3Session final : public Http3SessionBase,
                                     WebTransportStreamType aStreamType,
                                     uint64_t* aStreamId);
   void CloseStream(Http3StreamBase* aStream, nsresult aResult) override;
-  // Takes aStream's id out of mStreamIdHash and keeps the idle connection
-  // bookkeeping that TryActivating relies on in step with it. A Nothing()
-  // aResult means the stream's outcome is unknown, so no reuse telemetry is
-  // recorded.
-  void RemoveStreamId(Http3StreamBase* aStream, Maybe<nsresult> aResult);
   void CloseStreamInternal(Http3StreamBase* aStream, nsresult aResult);
-  void ForgetTunnelStream(Http3StreamBase* aStream,
-                          nsAHttpTransaction* aTransaction) override;
 
   void SetCleanShutdown(bool aCleanShutdown) {
     mCleanShutdown = aCleanShutdown;
@@ -321,7 +285,6 @@ class Http3Session final : public Http3SessionBase,
   // This function will be called by QuicSocketControl when the certificate
   // verification is done.
   void Authenticated(int32_t aError, bool aServCertHashesSucceeded = false);
-  void NoteHandshakeTimeout() { mHandshakeTimedOut = true; }
 
   nsresult ProcessOutputAndEvents(nsIUDPSocket* socket);
 
@@ -350,11 +313,12 @@ class Http3Session final : public Http3SessionBase,
   void StreamStopSending(Http3WebTransportStream* aStream,
                          uint64_t aErrorCode) override;
 
-  nsresult SendDatagram(Http3WebTransportSession* aSession,
-                        nsTArray<uint8_t>& aData, uint64_t aSendGroupId,
-                        int64_t aSendOrder, TimeStamp aTimestamp) override;
-  nsresult SendHTTPDatagram(uint64_t aStreamId, nsTArray<uint8_t>& aData,
-                            uint64_t aTrackingId) override;
+  void SendDatagram(Http3WebTransportSession* aSession,
+                    nsTArray<uint8_t>& aData, uint64_t aTrackingId,
+                    uint64_t aSendGroupId, int64_t aSendOrder,
+                    TimeStamp aTimestamp) override;
+  void SendHTTPDatagram(uint64_t aStreamId, nsTArray<uint8_t>& aData,
+                        uint64_t aTrackingId) override;
 
   uint64_t MaxDatagramSize(uint64_t aSessionId) override;
   nsresult ExportWebTransportKeyingMaterial(
@@ -369,14 +333,6 @@ class Http3Session final : public Http3SessionBase,
   void SetDatagramMaxBufferedDatagrams(uint64_t aSessionId,
                                        uint32_t aMaxBufferedDatagrams) override;
   void SetDatagramMaxAge(uint64_t aSessionId, double aMaxAge) override;
-  void RequestOutgoingDatagramProgress() override {
-    mOutgoingDatagramProgressRequested = true;
-  }
-  bool GetDatagramQueueCapacity(uint64_t aSessionId, size_t* aRemainingBytes,
-                                size_t* aQueuedDatagrams,
-                                size_t* aMaxQueuedBytes) override;
-  bool GetDatagramSessionStats(uint64_t aSessionId, uint64_t* aSent,
-                               uint64_t* aExpired, uint64_t* aDropped) override;
   nsresult GetWebTransportSessionProtocol(uint64_t aSessionId,
                                           nsACString& aProtocol) override;
   void SetWebTransportAnticipatedConcurrentIncomingUnidirectionalStreams(
@@ -385,8 +341,7 @@ class Http3Session final : public Http3SessionBase,
       uint64_t aSessionId, uint16_t aValue) override;
 
   void SetSendOrder(Http3StreamBase* aStream, int64_t aSendOrder) override;
-  void SetSendGroup(Http3WebTransportStream* aStream,
-                    uint64_t aSendGroupId) override;
+  void SetSendGroup(Http3StreamBase* aStream, uint64_t aSendGroupId) override;
 
   void CloseWebTransportConn() override;
 
@@ -401,6 +356,7 @@ class Http3Session final : public Http3SessionBase,
   already_AddRefed<nsHttpConnection> CreateTunnelStream(
       nsAHttpTransaction* aHttpTransaction, nsIInterfaceRequestor* aCallbacks,
       PRIntervalTime aRtt, bool aIsExtendedCONNECT);
+  void SetIsInTunnel() { mIsInTunnel = true; }
 
   void SetDontExclude() { mDontExclude = true; }
 
@@ -414,7 +370,6 @@ class Http3Session final : public Http3SessionBase,
                           bool justKidding);
 
   nsresult ProcessOutput(nsIUDPSocket* socket);
-  void NotifyOutgoingDatagramProgress();
   nsresult ProcessInput(nsIUDPSocket* socket);
   nsresult ProcessEvents();
 
@@ -422,8 +377,7 @@ class Http3Session final : public Http3SessionBase,
   nsresult ProcessTransactionRead(Http3StreamBase* stream);
   nsresult ProcessSlowConsumers();
 
-  void SetupTimer(uint64_t aTimeoutUs);
-  static void SetupTimerCallback(void* aContext, uint64_t aTimeoutUs);
+  void SetupTimer(uint64_t aTimeout);
 
   enum ResetType {
     RESET,
@@ -460,13 +414,12 @@ class Http3Session final : public Http3SessionBase,
     USED_CONN_CLOSED_BY_NECKO
   };
   void ZeroRttTelemetry(ZeroRttOutcome aOutcome);
-  void RecordTokenResumption(const nsACString& aOutcome);
 
   RefPtr<NeqoHttp3Conn> mHttp3Connection;
   RefPtr<nsAHttpConnection> mConnection;
-  // Maps a WebTransport stream to its session, so a RESET_STREAM or
-  // STOP_SENDING for a stream can be reported to the session.  Entries live
-  // as long as the stream is in mStreamIdHash.
+  // We need an extra map to store the mapping of WebTransportSession and
+  // WebTransportStreams to handle the case that a stream is already removed
+  // from mStreamIdHash and we still need the WebTransportSession.
   nsTHashMap<nsUint64HashKey, uint64_t> mWebTransportStreamToSessionMap;
   nsRefPtrHashtable<nsUint64HashKey, Http3StreamBase> mStreamIdHash;
   nsRefPtrHashtable<nsPtrHashKey<nsAHttpTransaction>, Http3StreamBase>
@@ -498,8 +451,6 @@ class Http3Session final : public Http3SessionBase,
   // socket.
   nsresult mSocketError{NS_OK};
   bool mBeforeConnectedError{false};
-  // True when neqo closed the connection with Error `TooManyPtos`.
-  bool mBlackholeError{false};
   uint64_t mCurrentBrowserId;
 
   // True if this http3 session uses NSPR for UDP IO.
@@ -529,9 +480,6 @@ class Http3Session final : public Http3SessionBase,
   TimeStamp mTimerShouldTrigger;
   TimeStamp mZeroRttStarted;
   TimeStamp mLastTRRResponseTime;  // Time of the last successful TRR response
-  // TRR sessions only: start of the current period with requests outstanding
-  // and no packet received. Null while idle.
-  TimeStamp mNoInputSince;
   uint64_t mBlockedByStreamLimitCount = 0;
   uint64_t mTransactionsBlockedByStreamLimitCount = 0;
   uint64_t mTransactionsSenderBlockedByFlowControlCount = 0;
@@ -547,7 +495,7 @@ class Http3Session final : public Http3SessionBase,
 
   int64_t mTotalBytesRead = 0;     // total data read
   int64_t mTotalBytesWritten = 0;  // total data read
-  TimeStamp mLastWriteTime;
+  PRIntervalTime mLastWriteTime = 0;
   nsCString mServer;
 
   // Records whether we sent an ECH Extension and whether it was a GREASE Xtn
@@ -556,11 +504,6 @@ class Http3Session final : public Http3SessionBase,
   // Records whether the handshake finished successfully and we established a
   // a connection.
   bool mHandshakeSucceeded = false;
-  bool mHandshakeTimedOut = false;
-
-  bool mTokenAccepted = false;
-  // Whether the last token tried was loaded from disk.
-  bool mTokenRestored = false;
 
   nsCOMPtr<nsINetAddr> mNetAddr;
 
@@ -591,14 +534,17 @@ class Http3Session final : public Http3SessionBase,
   // are exchanged.
   void FinishNegotiation(ExtendedConnectKind aKind, bool aSuccess);
 
+  inline bool HasNoActiveStreams() const {
+    return mStreamTransactionHash.Count() == 0 &&
+           mWebTransportSessions.IsEmpty() && mWebTransportStreams.IsEmpty() &&
+           mTunnelStreams.IsEmpty();
+  }
+
   nsTArray<RefPtr<Http3StreamBase>> mWebTransportSessions;
   nsTArray<RefPtr<Http3StreamBase>> mWebTransportStreams;
   nsTArray<RefPtr<Http3StreamBase>> mTunnelStreams;
 
   bool mHasWebTransportSession = false;
-  // Whether some session in mWebTransportSessions has a pending
-  // RequestOutgoingDatagramProgress(), so output passes needn't walk them all.
-  bool mOutgoingDatagramProgressRequested = false;
   // When true, we don't add this connection info into the Http/3 excluded list.
   bool mDontExclude = false;
   // True if any stream accepted Do0RTT() during the ZERORTT phase.  When the

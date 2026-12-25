@@ -26,14 +26,12 @@ SimpleTest.waitForFocus(async () => {
       case "request-to-cancel":
         aTIP.cancelComposition();
         break;
-      case "notify-content-change":
-        if (aNotification.textChanged) {
-          textChanges.push({
-            textChangeOffset: aNotification.textChangeOffset,
-            removedLength: aNotification.removedLength,
-            addedLength: aNotification.addedLength
-          });
-        }
+      case "notify-text-change":
+        textChanges.push({
+          offset: aNotification.offset,
+          removedLength: aNotification.removedLength,
+          addedLength: aNotification.addedLength
+        });
         break;
     }
     return true;
@@ -48,9 +46,7 @@ SimpleTest.waitForFocus(async () => {
       return "[]";
     }
     function stringifyTextChange(aChange) {
-      return `{ textChangeOffset: ${aChange.textChangeOffset}, removedLength: ${
-        aChange.removedLength
-      }, addedLength: ${aChange.addedLength} }`;
+      return `{ offset: ${aChange.offset}, removedLength: ${aChange.removedLength}, addedLength: ${aChange.addedLength} }`;
     }
     let result = "";
     for (const change of aChanges) {
@@ -98,7 +94,7 @@ SimpleTest.waitForFocus(async () => {
           stringifyTextChanges(textChanges),
           stringifyTextChanges([
             {
-              textChangeOffset: insertionOffset,
+              offset: insertionOffset,
               removedLength: rightTextLength,
               addedLength: insertingText.length + rightTextLength,
             },
@@ -119,7 +115,7 @@ SimpleTest.waitForFocus(async () => {
             {
               // At undoing, the offset is always same as the inserted offset because we keep the
               // left node at joining nodes so that simply removing the inserted data.
-              textChangeOffset: insertionOffset,
+              offset: insertionOffset,
               // Removed length should be the length of inserted text and the text length of the
               // right node at split because its data is once removed to move into the left `Text`.
               removedLength: insertingText.length + rightTextLength,

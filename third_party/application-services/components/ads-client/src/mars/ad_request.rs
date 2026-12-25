@@ -33,9 +33,6 @@ pub struct AdRequest {
     pub placements: Vec<AdPlacementRequest>,
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub relevance: AdRequestRelevance,
-    // Allows skipping if false, passing if true.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub supports_redirect_ads: bool,
 }
 
 /// Hash implementation intentionally excludes `context_id` as it rotates
@@ -67,7 +64,6 @@ impl Hash for AdRequest {
         }
         self.ohttp.hash(state);
         self.placements.hash(state);
-        self.supports_redirect_ads.hash(state);
     }
 }
 
@@ -81,7 +77,6 @@ impl From<AdRequest> for Request {
 }
 
 impl AdRequest {
-    #[allow(clippy::too_many_arguments)]
     pub fn try_new(
         blocks: Vec<String>,
         context_id: Option<String>,
@@ -90,7 +85,6 @@ impl AdRequest {
         ohttp: bool,
         placements: Vec<AdPlacementRequest>,
         relevance: AdRequestRelevance,
-        supports_redirect_ads: bool,
     ) -> Result<Self, BuildRequestError> {
         if placements.is_empty() {
             return Err(BuildRequestError::EmptyConfig);
@@ -105,7 +99,6 @@ impl AdRequest {
             ohttp,
             placements: vec![],
             relevance,
-            supports_redirect_ads,
         };
 
         let mut used_placement_ids: HashSet<String> = HashSet::new();
@@ -167,11 +160,6 @@ pub enum IABContentTaxonomy {
 
     #[serde(rename = "IAB-3.0")]
     IAB3_0,
-}
-
-#[derive(Clone, Debug, Hash, PartialEq, Eq, Serialize)]
-pub(super) struct CallbackBody {
-    pub(super) user_comment: String,
 }
 
 #[cfg(test)]
@@ -255,7 +243,6 @@ mod tests {
                 },
             ],
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -285,7 +272,6 @@ mod tests {
                 },
             ],
             relevance: AdRequestRelevance::default(),
-            supports_redirect_ads: true,
         };
 
         assert_eq!(request, expected_request);
@@ -305,7 +291,6 @@ mod tests {
                 placement: "example_placement".to_string(),
             }],
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -332,7 +317,6 @@ mod tests {
                 placement: "example_placement".to_string(),
             }],
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -358,7 +342,6 @@ mod tests {
                 placement: "example_placement".to_string(),
             }],
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -385,7 +368,6 @@ mod tests {
                 placement: "example_placement".to_string(),
             }],
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -412,7 +394,6 @@ mod tests {
                 placement: "example_placement".to_string(),
             }],
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -440,7 +421,6 @@ mod tests {
                 ("sports".to_string(), 0.8),
                 ("technology".to_string(), 0.25),
             ]),
-            true,
         )
         .unwrap();
 
@@ -465,7 +445,6 @@ mod tests {
                 placement: "example_placement".to_string(),
             }],
             HashMap::from([("sports".to_string(), 0.8)]),
-            true,
         )
         .unwrap();
 
@@ -508,7 +487,6 @@ mod tests {
                 },
             ],
             AdRequestRelevance::default(),
-            false,
         )
         .unwrap();
 
@@ -545,7 +523,6 @@ mod tests {
             false,
             make_placements(),
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
         let req_on = AdRequest::try_new(
@@ -556,7 +533,6 @@ mod tests {
             false,
             make_placements(),
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -583,7 +559,6 @@ mod tests {
             false,
             make_placements(),
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
         let req_https = AdRequest::try_new(
@@ -594,7 +569,6 @@ mod tests {
             false,
             make_placements(),
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -628,7 +602,6 @@ mod tests {
                 },
             ],
             AdRequestRelevance::default(),
-            true,
         );
         assert!(request.is_err());
     }
@@ -643,7 +616,6 @@ mod tests {
             false,
             vec![],
             AdRequestRelevance::default(),
-            true,
         );
         assert!(request.is_err());
     }
@@ -671,7 +643,6 @@ mod tests {
             false,
             make_placements(),
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
         let req2 = AdRequest::try_new(
@@ -682,7 +653,6 @@ mod tests {
             false,
             make_placements(),
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -705,7 +675,6 @@ mod tests {
                 placement: "tile_1".to_string(),
             }],
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -721,7 +690,6 @@ mod tests {
                 placement: "tile_2".to_string(),
             }],
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -748,7 +716,6 @@ mod tests {
             false,
             make_placements(),
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
         let req_ohttp = AdRequest::try_new(
@@ -759,7 +726,6 @@ mod tests {
             true,
             make_placements(),
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -783,7 +749,6 @@ mod tests {
                     placement: "tile_1".to_string(),
                 }],
                 relevance,
-                true,
             )
             .unwrap()
         };
@@ -829,7 +794,6 @@ mod tests {
                     placement: "tile_1".to_string(),
                 }],
                 relevance,
-                true,
             )
             .unwrap()
         };
@@ -856,7 +820,6 @@ mod tests {
                 placement: "tile_1".to_string(),
             }],
             AdRequestRelevance::default(),
-            true,
         )
         .unwrap();
 
@@ -873,44 +836,5 @@ mod tests {
             without_endpoint.finish(),
             "ENDPOINT must contribute to AdRequest hash",
         );
-    }
-
-    #[test]
-    fn supports_redirect_ads() {
-        use crate::http_cache::RequestHash;
-
-        let make_request = |supports_redirect_ads| {
-            AdRequest::try_new(
-                Default::default(),
-                Some(TEST_CONTEXT_ID.to_string()),
-                Environment::Test,
-                AdRequestFlags::default(),
-                false,
-                vec![AdPlacementRequest {
-                    content: None,
-                    count: 1,
-                    placement: "tile_1".to_string(),
-                }],
-                AdRequestRelevance::default(),
-                supports_redirect_ads,
-            )
-            .unwrap()
-        };
-        let serialized = to_value(make_request(false)).unwrap();
-        assert!(
-            serialized.get("supports_redirect_ads").is_none(),
-            "`supports_redirect_ads` can be omitted when empty, got: {serialized}"
-        );
-
-        let serialized = to_value(make_request(true)).unwrap();
-        assert!(
-            serialized.get("supports_redirect_ads").is_some(),
-            "`supports_redirect_ads` must be passed when true, got: {serialized}"
-        );
-
-        assert_ne!(
-            RequestHash::new(&make_request(false)),
-            RequestHash::new(&make_request(true))
-        )
     }
 }

@@ -57,15 +57,13 @@ export default class IPProtectionContentElement extends MozLitElement {
     activeSubscriptionEl: "#active-subscription-vpn-content",
     supportLinkEl: "#vpn-support-link",
     statusBoxEl: "ipprotection-status-box",
-    tryAgainButtonEl: "#try-again-button",
-    continueWithoutVpnButtonEl: "#continue-without-vpn-button",
     siteExclusionControlEl: "#site-exclusion-control",
     siteExclusionToggleEl: "#site-exclusion-toggle",
     siteExclusionDescriptionEl: '#site-exclusion-toggle > [slot="description"]',
     siteRulesEl: "#site-rules-control",
+    siteRuleHeadingEl: "#site-rule-heading",
+    siteRuleDescriptionEl: "#site-rule-description",
     siteInclusionPromptEl: "#site-inclusion-prompt",
-    autoStartPromptEl: "#auto-start-prompt",
-    autoStartPromptButtonEl: "#auto-start-prompt-button",
     settingsButtonEl: "#vpn-settings-button",
   };
 
@@ -163,18 +161,6 @@ export default class IPProtectionContentElement extends MozLitElement {
     Glean.ipprotection.clickUpgradeButton.record();
   }
 
-  handleTryAgain() {
-    this.dispatchEvent(
-      new CustomEvent("IPProtection:UserRetry", { bubbles: true })
-    );
-  }
-
-  handleToggleOff() {
-    this.dispatchEvent(
-      new CustomEvent("IPProtection:UserDisable", { bubbles: true })
-    );
-  }
-
   focus() {
     if (this.state.unauthenticated) {
       this.unauthenticatedEl?.focus();
@@ -189,7 +175,9 @@ export default class IPProtectionContentElement extends MozLitElement {
         new CustomEvent("IPProtection:UserEnable", { bubbles: true })
       );
     } else if (event.type === "ipprotection-status-card:user-toggled-off") {
-      this.handleToggleOff();
+      this.dispatchEvent(
+        new CustomEvent("IPProtection:UserDisable", { bubbles: true })
+      );
     }
   }
 
@@ -252,24 +240,6 @@ export default class IPProtectionContentElement extends MozLitElement {
     );
   }
 
-  handleEnableAutoStart() {
-    this.dispatchEvent(
-      new CustomEvent("IPProtection:EnableAutoStart", {
-        bubbles: true,
-        composed: true,
-      })
-    );
-  }
-
-  handleDismissAutoStartPrompt() {
-    this.dispatchEvent(
-      new CustomEvent("IPProtection:DismissAutoStartPrompt", {
-        bubbles: true,
-        composed: true,
-      })
-    );
-  }
-
   handleDismissLocationMessageBar(event) {
     this.dispatchEvent(
       new CustomEvent("IPProtection:DismissLocationMessageBar", {
@@ -306,6 +276,20 @@ export default class IPProtectionContentElement extends MozLitElement {
       this._messageDismissed = false;
     }
     this.#prevBandwidthWarning = !!this.state.bandwidthWarning;
+
+    this.#updateSiteRulesDescription();
+  }
+
+  async #updateSiteRulesDescription() {
+    let siteRulesEl = this.siteRulesEl;
+    if (!siteRulesEl) {
+      return;
+    }
+    await siteRulesEl.updateComplete;
+    let headingEl = this.siteRuleHeadingEl;
+    let descriptionEl = this.siteRuleDescriptionEl;
+    siteRulesEl.buttonEl.ariaDescribedByElements =
+      headingEl && descriptionEl ? [headingEl, descriptionEl] : null;
   }
 
   handleLocationButtonClick(e) {
@@ -451,32 +435,6 @@ export default class IPProtectionContentElement extends MozLitElement {
     );
   }
 
-  /**
-   * @returns {"inclusion"|"exclusion"|null}
-   *  The type of site rule currently overriding the global VPN state for this
-   *  site, or null if no rule is taking effect.
-   */
-  get #activeSiteRuleType() {
-    if (
-      !this.state.isSiteInclusionsEnabled ||
-      !this.state.isActive ||
-      !this.state.siteData ||
-      this.#hasErrors ||
-      !this.hasSiteRule
-    ) {
-      return null;
-    }
-
-    // A rule only takes effect when it is the opposite of the global VPN state.
-    if (this.hasSiteInclusion && !this.state.isProtectionEnabled) {
-      return "inclusion";
-    }
-    if (this.hasSiteExclusion && this.state.isProtectionEnabled) {
-      return "exclusion";
-    }
-    return null;
-  }
-
   statusCardTemplate() {
     let hasExclusion =
       !this.state.isSiteInclusionsEnabled && this.hasSiteExclusion;
@@ -485,7 +443,6 @@ export default class IPProtectionContentElement extends MozLitElement {
       <ipprotection-status-card
         .protectionEnabled=${this.canEnableConnection}
         .hasExclusion=${hasExclusion}
-        .siteRuleType=${this.#activeSiteRuleType}
         .isActivating=${this.state.isActivating}
         .hasUpgraded=${this.state.hasUpgraded}
       ></ipprotection-status-card>
@@ -555,38 +512,36 @@ export default class IPProtectionContentElement extends MozLitElement {
 
   errorTemplate() {
     const isNetworkError = this.state.error === ERRORS.NETWORK;
+    const isCatastrophicError = this.state.error === ERRORS.CATASTROPHIC;
     const isRestrictedGeoError = this.state.error === ERRORS.VPN_UNAVAILABLE;
 
-    let headerL10nId = "ipprotection-connection-status-blocked-error-title-2";
-    let descriptionL10nId = null;
+    let headerL10nId = "ipprotection-connection-status-generic-error-title-1";
+    let descriptionL10nId =
+      "ipprotection-connection-status-generic-error-description";
     let errorType = ERRORS.GENERIC;
-    let imageSrc =
-      "chrome://browser/content/ipprotection/assets/states/ipprotection-error.svg";
+    let imageSrc = null;
     let supportSlug = null;
-    let showButtons = true;
-    const isRetrying = !!this.state.isRetrying;
 
     if (isNetworkError) {
       headerL10nId = "ipprotection-connection-status-network-error-title-1";
       descriptionL10nId =
         "ipprotection-connection-status-network-error-description";
       errorType = ERRORS.NETWORK;
-      showButtons = false;
       imageSrc =
         "chrome://browser/content/ipprotection/assets/states/ipprotection-info.svg";
+    } else if (isCatastrophicError) {
+      headerL10nId = "ipprotection-connection-status-blocked-error-title-1";
+      descriptionL10nId =
+        "ipprotection-connection-status-generic-error-try-again";
+      errorType = ERRORS.CATASTROPHIC;
+      imageSrc =
+        "chrome://browser/content/ipprotection/assets/states/ipprotection-error.svg";
     } else if (isRestrictedGeoError) {
-      headerL10nId = "ipprotection-connection-status-blocked-error-title-2";
+      headerL10nId = "ipprotection-connection-status-blocked-error-title-1";
       descriptionL10nId =
         "ipprotection-connection-status-blocked-error-description-1";
       errorType = ERRORS.VPN_UNAVAILABLE;
-      showButtons = false;
-      imageSrc = null;
       supportSlug = LINKS.NO_ACCESS_SUPPORT_SLUG;
-    }
-
-    if (isRetrying) {
-      headerL10nId = "ipprotection-connection-status-trying-again-title-1";
-      descriptionL10nId = null;
     }
 
     return html`
@@ -604,33 +559,6 @@ export default class IPProtectionContentElement extends MozLitElement {
                 class="icon"
                 src=${imageSrc}
               />
-            `
-          : null}
-        ${showButtons
-          ? html`
-              <moz-button
-                id="try-again-button"
-                slot="action"
-                type="primary"
-                data-l10n-id="ipprotection-connection-status-try-again-button"
-                ?disabled=${isRetrying}
-                @click=${this.handleTryAgain}
-                closemenu="none"
-              ></moz-button>
-            `
-          : null}
-        ${showButtons && this.state.isDefaultMode
-          ? html`
-              <moz-button
-                id="continue-without-vpn-button"
-                slot="action"
-                type="secondary"
-                class="toolbarbutton"
-                data-l10n-id="ipprotection-connection-error-continue-without-vpn-1"
-                ?disabled=${isRetrying}
-                @click=${this.handleToggleOff}
-                closemenu="none"
-              ></moz-button>
             `
           : null}
       </ipprotection-status-box>
@@ -658,6 +586,58 @@ export default class IPProtectionContentElement extends MozLitElement {
     `;
   }
 
+  siteRulesStatusTemplate() {
+    if (
+      !this.state.isSiteInclusionsEnabled ||
+      !this.state.isActive ||
+      !this.state.siteData ||
+      this.#hasErrors ||
+      !this.hasSiteRule
+    ) {
+      return null;
+    }
+
+    // Check to see if the rule is actually taking effect i.e. is it opposite of the state of the global VPN
+    if (
+      (this.hasSiteInclusion && this.state.isProtectionEnabled) ||
+      (this.hasSiteExclusion && !this.state.isProtectionEnabled)
+    ) {
+      return null;
+    }
+
+    let dataL10nId;
+    let imgSrc;
+    let imgId;
+
+    // hasSiteRule can be set without a rule that classifies this site, so the
+    // rule type has to be resolved before we commit to rendering anything.
+    if (this.hasSiteInclusion) {
+      dataL10nId = "site-rules-description-inclusion";
+      imgSrc =
+        "chrome://browser/content/ipprotection/assets/states/ipprotection-on.svg";
+      imgId = "ipprotection-on";
+    } else if (this.hasSiteExclusion) {
+      dataL10nId = "site-rules-description-exclusion";
+      imgSrc =
+        "chrome://browser/content/ipprotection/assets/states/ipprotection-excluded.svg";
+      imgId = "ipprotection-excluded";
+    } else {
+      return null;
+    }
+
+    return html`<div id="site-rule-status-container">
+      <div id="site-rule-status-text-container">
+        <span
+          id="site-rule-heading"
+          data-l10n-id="site-rules-status-heading"
+          class="text-deemphasized"
+        ></span>
+        <span id="site-rule-description" data-l10n-id=${dataL10nId}></span>
+      </div>
+      <img src=${imgSrc} alt="" id=${imgId} />
+    </div>`;
+  }
+
   siteInclusionPromptTemplate() {
     if (!this.#showSiteInclusionPrompt()) {
       return null;
@@ -665,7 +645,6 @@ export default class IPProtectionContentElement extends MozLitElement {
 
     return html`<moz-promo
       id="site-inclusion-prompt"
-      class="vpn-prompt"
       type="vibrant"
       data-l10n-id="site-rules-inclusion-prompt"
       data-l10n-args=${JSON.stringify({
@@ -676,50 +655,17 @@ export default class IPProtectionContentElement extends MozLitElement {
     ></moz-promo>`;
   }
 
-  autoStartPromptTemplate() {
-    if (this.state.autoStartPrompt === "success") {
-      return html`<moz-promo
-        id="auto-start-prompt"
-        class="vpn-prompt"
-        type="vibrant"
-        data-l10n-id="ip-protection-auto-on-promo-success"
-        dismissable
-        @promo:user-dismissed=${this.handleDismissAutoStartPrompt}
-      ></moz-promo>`;
-    }
-
-    if (this.state.autoStartPrompt === "promo") {
-      return html`<moz-promo
-        id="auto-start-prompt"
-        class="vpn-prompt"
-        type="vibrant"
-        data-l10n-id="ip-protection-auto-on-promo"
-        dismissable
-        @promo:user-dismissed=${this.handleDismissAutoStartPrompt}
-      >
-        <moz-button
-          id="auto-start-prompt-button"
-          slot="actions"
-          type="secondary"
-          size="small"
-          data-l10n-id="ip-protection-auto-on-promo-button"
-          closemenu="none"
-          @click=${this.handleEnableAutoStart}
-        ></moz-button>
-      </moz-promo>`;
-    }
-
-    return null;
-  }
-
   siteRulesSettingsLinkTemplate() {
-    if (!this.state.isSiteInclusionsEnabled || !this.state.siteData) {
+    if (
+      !this.state.isSiteInclusionsEnabled ||
+      !this.state.siteData ||
+      this.#hasErrors
+    ) {
       return null;
     }
 
     return html` <moz-button
       id="site-rules-control"
-      class="vpn-bottom-item"
       type="ghost"
       data-l10n-id="site-rules-manage-rules-link-text"
       iconsrc="chrome://browser/content/ipprotection/assets/vpn-website-rules-icon.svg"
@@ -770,7 +716,6 @@ export default class IPProtectionContentElement extends MozLitElement {
         data-l10n-id="ipprotection-settings-link"
         iconsrc="chrome://global/skin/icons/settings.svg"
         id="vpn-settings-button"
-        class="vpn-bottom-item"
         @click=${this.handleClickSettingsButton}
       >
         ></moz-button
@@ -782,19 +727,25 @@ export default class IPProtectionContentElement extends MozLitElement {
     return html`
       <div id="outer-enrolling-container" aria-busy="true">
         <div id="enrolling-container">
-          <div class="skeleton skeleton-title"></div>
+          <span id="enrolling-header">
+            <span>
+              <div class="skeleton skeleton-title"></div>
+            </span>
+            <div class="skeleton skeleton-image"></div>
+          </span>
           <div class="skeleton skeleton-line-thick"></div>
         </div>
         <div class="skeleton skeleton-line-thick skeleton-line-outer"></div>
-        <div class="skeleton skeleton-line"></div>
+        ${this.state.bandwidthUsage
+          ? html` <div class="skeleton skeleton-line"></div>`
+          : null}
       </div>
     `;
   }
 
   mainContentTemplate() {
     if (this.state.isEnrolling) {
-      return html`${this.enrollingTemplate()}
-      ${this.siteRulesSettingsLinkTemplate()}${this.footerTemplate()}`;
+      return html`${this.enrollingTemplate()} ${this.footerTemplate()}`;
     }
 
     if (this.state.unauthenticated) {
@@ -805,10 +756,7 @@ export default class IPProtectionContentElement extends MozLitElement {
 
     if (this.#hasErrors) {
       return html` ${this.errorTemplate()}
-        <div class="vpn-bottom-content">
-          ${this.bandwidthUsageTemplate()}
-          ${this.siteRulesSettingsLinkTemplate()} ${this.footerTemplate()}
-        </div>`;
+        <div class="vpn-bottom-content">${this.footerTemplate()}</div>`;
     }
 
     if (this.state.paused) {
@@ -829,7 +777,7 @@ export default class IPProtectionContentElement extends MozLitElement {
         ${topMessageBar} ${this.statusCardTemplate()}
         ${this.locationSelectionButtonTemplate()}
         <div class="vpn-bottom-content">
-          ${bottomMessageBar} ${this.autoStartPromptTemplate()}
+          ${bottomMessageBar} ${this.siteRulesStatusTemplate()}
           ${this.bandwidthUsageTemplate()} ${this.siteInclusionPromptTemplate()}
           ${this.siteRulesSettingsLinkTemplate()} ${this.footerTemplate()}
         </div>
@@ -839,8 +787,7 @@ export default class IPProtectionContentElement extends MozLitElement {
     return html`
       ${topMessageBar} ${this.statusCardTemplate()}
       ${this.locationSelectionButtonTemplate()} ${bottomMessageBar}
-      ${this.autoStartPromptTemplate()} ${this.bandwidthUsageTemplate()}
-      ${this.exclusionToggleTemplate()}
+      ${this.bandwidthUsageTemplate()} ${this.exclusionToggleTemplate()}
       <div class="vpn-bottom-content">${this.footerTemplate()}</div>
     `;
   }

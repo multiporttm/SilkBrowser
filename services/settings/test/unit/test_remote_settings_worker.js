@@ -6,15 +6,13 @@ add_task(async function test_canonicaljson() {
   const timestamp = 42;
 
   const serialized = await RemoteSettingsWorker.canonicalStringify(
-    "main",
-    "foo",
     records,
     timestamp
   );
 
   Assert.equal(
     serialized,
-    '{"collection":"main/foo","data":[{"id":"1","title":"title 1"},{"id":"2","title":"title 2"}],"last_modified":"42"}'
+    '{"data":[{"id":"1","title":"title 1"},{"id":"2","title":"title 2"}],"last_modified":"42"}'
   );
 });
 
@@ -24,16 +22,11 @@ add_task(async function test_canonical_does_not_merge_ids_of_different_types() {
     { id: "1", title: "title 1" },
   ];
 
-  const serialized = await RemoteSettingsWorker.canonicalStringify(
-    "main",
-    "foo",
-    records,
-    42
-  );
+  const serialized = await RemoteSettingsWorker.canonicalStringify(records, 42);
 
   Assert.equal(
     serialized,
-    '{"collection":"main/foo","data":[{"id":1,"title":"injected"},{"id":"1","title":"title 1"}],"last_modified":"42"}'
+    '{"data":[{"id":1,"title":"injected"},{"id":"1","title":"title 1"}],"last_modified":"42"}'
   );
 });
 
@@ -65,7 +58,7 @@ add_task(async function test_import_json_dump_into_idb() {
 add_task(async function test_throws_error_if_worker_fails() {
   let error;
   try {
-    await RemoteSettingsWorker.canonicalStringify("main", "foo", null, 42);
+    await RemoteSettingsWorker.canonicalStringify(null, 42);
   } catch (e) {
     error = e;
   }
@@ -113,17 +106,8 @@ add_task(async function test_stops_worker_after_timeout() {
     1
   );
   // Run a task:
-  let serialized = await RemoteSettingsWorker.canonicalStringify(
-    "main",
-    "foo",
-    [],
-    42
-  );
-  Assert.equal(
-    serialized,
-    '{"collection":"main/foo","data":[],"last_modified":"42"}',
-    "API works."
-  );
+  let serialized = await RemoteSettingsWorker.canonicalStringify([], 42);
+  Assert.equal(serialized, '{"data":[],"last_modified":"42"}', "API works.");
   // Check that the worker gets stopped now the task is done:
   await TestUtils.waitForCondition(() => !RemoteSettingsWorker.worker);
   // Ensure the worker stays alive for 10 minutes instead:
@@ -132,15 +116,10 @@ add_task(async function test_stops_worker_after_timeout() {
     600000
   );
   // Run another task:
-  serialized = await RemoteSettingsWorker.canonicalStringify(
-    "main",
-    "foo",
-    [],
-    42
-  );
+  serialized = await RemoteSettingsWorker.canonicalStringify([], 42);
   Assert.equal(
     serialized,
-    '{"collection":"main/foo","data":[],"last_modified":"42"}',
+    '{"data":[],"last_modified":"42"}',
     "API still works."
   );
   Assert.ok(RemoteSettingsWorker.worker, "Worker should stay alive a bit.");

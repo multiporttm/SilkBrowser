@@ -26,16 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mozilla.components.compose.base.button.TextButton
-import mozilla.components.compose.base.list.RadioButtonListItem
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
-import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.RadioButtonListItem
 import org.mozilla.fenix.theme.FirefoxTheme
 
 /**
@@ -87,7 +85,7 @@ fun ProfilerLabeledRadioButton(
 fun WaitForProfilerDialog(@StringRes message: Int) {
     ProfilerDialogueCard {
         Column(
-            modifier = Modifier.padding(FirefoxTheme.layout.space.static100),
+            modifier = Modifier.padding(8.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -95,8 +93,7 @@ fun WaitForProfilerDialog(@StringRes message: Int) {
                 text = stringResource(message),
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(FirefoxTheme.layout.space.static100),
+                modifier = Modifier.padding(8.dp),
             )
 
             Spacer(modifier = Modifier.height(2.dp))
@@ -128,17 +125,17 @@ fun BaseProfilerDialogContent(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ProfilerDialogueCard {
-        Column(modifier = modifier.padding(FirefoxTheme.layout.space.static200)) {
+        Column(modifier = modifier.padding(16.dp)) {
             Text(
                 text = titleText,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 20.sp,
-                modifier = Modifier.padding(bottom = FirefoxTheme.layout.space.static200),
+                modifier = Modifier.padding(bottom = 16.dp),
             )
 
             content() // Unique content slot
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 horizontalArrangement = Arrangement.End,
@@ -149,7 +146,7 @@ fun BaseProfilerDialogContent(
                     onClick = onNegativeAction,
                 )
 
-                Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static100))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 TextButton(
                     text = positiveActionText,
@@ -175,15 +172,14 @@ fun ProfilerErrorDialog(
 ) {
     ProfilerDialogueCard {
         Column(
-            modifier = Modifier.padding(FirefoxTheme.layout.space.static200),
+            modifier = Modifier.padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = errorMessage,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = FirefoxTheme.layout.space.static200),
+                modifier = Modifier.padding(bottom = 16.dp),
             )
 
             TextButton(
@@ -213,40 +209,5 @@ private fun ProfilerDialogueCardPreview(@PreviewParameter(PreviewThemeProvider::
                 )
             }
         }
-    }
-}
-
-@Preview
-@Composable
-private fun WaitForProfilerDialogPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    FirefoxTheme(theme) {
-        WaitForProfilerDialog(message = R.string.profiler_waiting_start)
-    }
-}
-
-@Preview
-@Composable
-private fun BaseProfilerDialogContentPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    FirefoxTheme(theme) {
-        BaseProfilerDialogContent(
-            titleText = stringResource(R.string.preferences_start_profiler),
-            negativeActionText = stringResource(R.string.profiler_start_cancel),
-            onNegativeAction = {},
-            positiveActionText = stringResource(R.string.preferences_start_profiler),
-            onPositiveAction = {},
-        ) {
-            Text(text = stringResource(R.string.profiler_settings_title))
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun ProfilerErrorDialogPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    FirefoxTheme(theme) {
-        ProfilerErrorDialog(
-            errorMessage = "Failed to start profiler: the profiler is already running in another process",
-            onDismiss = {},
-        )
     }
 }

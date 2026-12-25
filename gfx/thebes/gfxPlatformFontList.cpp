@@ -3168,31 +3168,33 @@ void gfxPlatformFontList::CancelInitOtherFamilyNamesTask() {
 }
 
 void gfxPlatformFontList::ShareFontListShmBlockToProcess(
-    uint32_t aGeneration, uint32_t aIndex,
+    uint32_t aGeneration, uint32_t aIndex, base::ProcessId aPid,
     mozilla::ipc::ReadOnlySharedMemoryHandle* aOut) {
   auto list = SharedFontList();
   if (!list) {
     return;
   }
   if (!aGeneration || GetGeneration() == aGeneration) {
-    list->ShareShmBlockToProcess(aIndex, aOut);
+    list->ShareShmBlockToProcess(aIndex, aPid, aOut);
   } else {
     *aOut = nullptr;
   }
 }
 
 void gfxPlatformFontList::ShareFontListToProcess(
-    nsTArray<mozilla::ipc::ReadOnlySharedMemoryHandle>* aBlocks) {
+    nsTArray<mozilla::ipc::ReadOnlySharedMemoryHandle>* aBlocks,
+    base::ProcessId aPid) {
   auto list = SharedFontList();
   if (list) {
-    list->ShareBlocksToProcess(aBlocks);
+    list->ShareBlocksToProcess(aBlocks, aPid);
   }
 }
 
 mozilla::ipc::ReadOnlySharedMemoryHandle
-gfxPlatformFontList::ShareShmBlockToProcess(uint32_t aIndex) {
+gfxPlatformFontList::ShareShmBlockToProcess(uint32_t aIndex,
+                                            base::ProcessId aPid) {
   MOZ_RELEASE_ASSERT(SharedFontList());
-  return SharedFontList()->ShareBlockToProcess(aIndex);
+  return SharedFontList()->ShareBlockToProcess(aIndex, aPid);
 }
 
 void gfxPlatformFontList::ShmBlockAdded(
@@ -3359,10 +3361,18 @@ void gfxPlatformFontList::FontPrefs::Init() {
 
   // Add the CJK pref fonts from accept languages, the order should be same
   // order.
-  nsTArray<nsCString> acceptLangs;
-  LocaleService::GetInstance()->GetAcceptLanguages(acceptLangs);
+  nsAutoCString acceptLang;
+  nsresult rv = LocaleService::GetInstance()->GetAcceptLanguages(acceptLang);
 
-  for (const auto& lang : acceptLangs) {
+  // We use gfxFontUtils::ParseFontList to read the list even
+  // though it's not actually a list of fonts but of locale codes;
+  // the format is the same.
+  AutoTArray<nsCString, 5> list;
+  if (NS_SUCCEEDED(rv)) {
+    gfxFontUtils::ParseFontList(acceptLang, list);
+  }
+
+  for (const auto& lang : list) {
     eFontPrefLang fpl = GetFontPrefLangFor(lang.get());
     switch (fpl) {
       case eFontPrefLang_Japanese:
@@ -3379,7 +3389,7 @@ void gfxPlatformFontList::FontPrefs::Init() {
 
   // Try using app's locale
   nsAutoCString localeStr;
-  LocaleService::GetInstance()->GetAppLocale(localeStr);
+  LocaleService::GetInstance()->GetAppLocaleAsBCP47(localeStr);
 
   {
     Locale locale;
@@ -3439,7 +3449,6 @@ void gfxPlatformFontList::FontPrefs::Init() {
 
   // Last resort... set up CJK font prefs in the order listed by the user-
   // configurable ordering pref.
-  AutoTArray<nsCString, 5> list;
   gfxFontUtils::GetPrefsFontList(kCJKFallbackOrderPref, list);
   for (const auto& item : list) {
     eFontPrefLang fpl = GetFontPrefLangFor(item.get());

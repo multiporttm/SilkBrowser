@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.utils
 
-import android.annotation.SuppressLint
 import androidx.core.content.edit
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceManager
@@ -17,7 +16,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mozilla.fenix.R
 import org.mozilla.fenix.ext.components
 import org.robolectric.RobolectricTestRunner
 
@@ -37,16 +35,12 @@ class SecretSettingsPrefDefaultsTest {
         every { testContext.components.settings } returns settings
     }
 
-    // No public API creates a PreferenceScreen outside a PreferenceFragmentCompat.
-    @SuppressLint("RestrictedApi")
-    private fun createScreen() = PreferenceManager(testContext).createPreferenceScreen(testContext)
-
     @Test
     fun `resetAll removes top-level preference keys`() {
         val prefKey1 = "pref_1"
         val prefKey2 = "pref_2"
 
-        val screen = createScreen()
+        val screen = PreferenceManager(testContext).createPreferenceScreen(testContext)
         screen.addPreference(SwitchPreferenceCompat(testContext).apply { key = prefKey1 })
         screen.addPreference(SwitchPreferenceCompat(testContext).apply { key = prefKey2 })
         settings.preferences.edit {
@@ -65,7 +59,7 @@ class SecretSettingsPrefDefaultsTest {
         val nestedPrefKey1 = "nested_pref_1"
         val nestedPrefKey2 = "nested_pref_2"
 
-        val screen = createScreen()
+        val screen = PreferenceManager(testContext).createPreferenceScreen(testContext)
         val category = PreferenceCategory(testContext)
         screen.addPreference(category)
         category.addPreference(SwitchPreferenceCompat(testContext).apply { key = nestedPrefKey1 })
@@ -86,7 +80,7 @@ class SecretSettingsPrefDefaultsTest {
         val secretSettingsPrefKey = "pref_1"
         val unrelatedPrefKey = "pref_2"
 
-        val screen = createScreen()
+        val screen = PreferenceManager(testContext).createPreferenceScreen(testContext)
         screen.addPreference(SwitchPreferenceCompat(testContext).apply { key = secretSettingsPrefKey })
         settings.preferences.edit {
             putBoolean(secretSettingsPrefKey, true)
@@ -103,7 +97,7 @@ class SecretSettingsPrefDefaultsTest {
     fun `resetAll handles preferences without keys`() {
         val settingsPrefKey = "pref_1"
 
-        val screen = createScreen()
+        val screen = PreferenceManager(testContext).createPreferenceScreen(testContext)
         screen.addPreference(SwitchPreferenceCompat(testContext))
         screen.addPreference(SwitchPreferenceCompat(testContext).apply { key = settingsPrefKey })
         settings.preferences.edit { putBoolean(settingsPrefKey, true) }
@@ -111,20 +105,5 @@ class SecretSettingsPrefDefaultsTest {
         SecretSettingsPrefDefaults(settings).resetAll(screen)
 
         assertFalse(settings.preferences.contains(settingsPrefKey))
-    }
-
-    @Test
-    fun `resetAll does not disable per-device sync`() {
-        settings.syncPerDeviceEnabled = true
-        val screen = createScreen()
-        screen.addPreference(
-            SwitchPreferenceCompat(testContext).apply {
-                key = testContext.getString(R.string.pref_key_enable_sync_per_device)
-            }
-        )
-
-        SecretSettingsPrefDefaults(settings).resetAll(screen)
-
-        assertTrue(settings.syncPerDeviceEnabled)
     }
 }

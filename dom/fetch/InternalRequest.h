@@ -6,6 +6,7 @@
 #define mozilla_dom_InternalRequest_h
 
 #include "mozilla/LoadTainting.h"
+#include "mozilla/UniquePtr.h"
 #include "mozilla/dom/HeadersBinding.h"
 #include "mozilla/dom/InternalHeaders.h"
 #include "mozilla/dom/InternalResponse.h"
@@ -30,6 +31,7 @@ namespace mozilla {
 
 namespace ipc {
 class PBackgroundChild;
+class PrincipalInfo;
 }  // namespace ipc
 
 namespace dom {
@@ -49,8 +51,7 @@ namespace dom {
  * "iframe"          | TYPE_SUBDOCUMENT, TYPE_INTERNAL_IFRAME
  * "image"           | TYPE_INTERNAL_IMAGE, TYPE_INTERNAL_IMAGE_PRELOAD,
  *                   | TYPE_IMAGE, TYPE_INTERNAL_IMAGE_FAVICON, TYPE_IMAGESET,
- *                   | TYPE_INTERNAL_IMAGE_NOTIFICATION,
- *                   | TYPE_INTERNAL_IMAGESET_PRELOAD
+ *                   | TYPE_INTERNAL_IMAGE_NOTIFICATION
  * "json"            | TYPE_JSON, TYPE_INTERNAL_JSON_PRELOAD
  * "manifest"        | TYPE_WEB_MANIFEST
  * "object"          | TYPE_INTERNAL_OBJECT, TYPE_OBJECT
@@ -378,8 +379,11 @@ class InternalRequest final : public AtomicSafeRefCounted<InternalRequest> {
   static RequestCredentials MapChannelToRequestCredentials(
       nsIChannel* aChannel);
 
-  void SetPrincipal(nsIPrincipal* aPrincipal) { mPrincipal = aPrincipal; }
-  nsIPrincipal* GetPrincipal() const { return mPrincipal; }
+  // Takes ownership of the principal info.
+  void SetPrincipalInfo(UniquePtr<mozilla::ipc::PrincipalInfo> aPrincipalInfo);
+  const UniquePtr<mozilla::ipc::PrincipalInfo>& GetPrincipalInfo() const {
+    return mPrincipalInfo;
+  }
 
   const nsCString& GetPreferredAlternativeDataType() const {
     return mPreferredAlternativeDataType;
@@ -401,12 +405,12 @@ class InternalRequest final : public AtomicSafeRefCounted<InternalRequest> {
     return mEmbedderPolicy;
   }
 
-  void SetInterceptionTriggeringPrincipal(nsIPrincipal* aPrincipal) {
-    mInterceptionTriggeringPrincipal = aPrincipal;
-  }
+  void SetInterceptionTriggeringPrincipalInfo(
+      UniquePtr<mozilla::ipc::PrincipalInfo> aPrincipalInfo);
 
-  nsIPrincipal* GetInterceptionTriggeringPrincipal() const {
-    return mInterceptionTriggeringPrincipal;
+  const UniquePtr<mozilla::ipc::PrincipalInfo>&
+  GetInterceptionTriggeringPrincipalInfo() const {
+    return mInterceptionTriggeringPrincipalInfo;
   }
 
   nsContentPolicyType InterceptionContentPolicyType() const {
@@ -529,7 +533,7 @@ class InternalRequest final : public AtomicSafeRefCounted<InternalRequest> {
   nsILoadInfo::CrossOriginEmbedderPolicy mEmbedderPolicy =
       nsILoadInfo::EMBEDDER_POLICY_NULL;
 
-  nsCOMPtr<nsIPrincipal> mPrincipal;
+  UniquePtr<mozilla::ipc::PrincipalInfo> mPrincipalInfo;
 
   // Following members are specific for the FetchEvent.request or
   // NavigationPreload request which is extracted from the
@@ -538,8 +542,8 @@ class InternalRequest final : public AtomicSafeRefCounted<InternalRequest> {
   // InternalRequest::GetRequestConstructorCopy() since these information should
   // not be propagated when copying the Request in ServiceWorker script.
 
-  // This is the trigging principal of the InterceptedHttpChannel.
-  nsCOMPtr<nsIPrincipal> mInterceptionTriggeringPrincipal;
+  // This is the trigging principalInfo of the InterceptedHttpChannel.
+  UniquePtr<mozilla::ipc::PrincipalInfo> mInterceptionTriggeringPrincipalInfo;
 
   // This is the contentPolicyType of the InterceptedHttpChannel.
   nsContentPolicyType mInterceptionContentPolicyType{

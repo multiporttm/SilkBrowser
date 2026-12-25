@@ -1,10 +1,10 @@
 # User Actions
 
-A subset of actions are available to messages via fields like `action` on buttons.
+A subset of actions are available to messages via fields like `action` on buttons for CFRs.
 
 ## Usage
 
-To use an action, add the action `type` in `action` and any additional parameters in `data`. For example:
+For CFRs, you should add the action `type` in `action` and any additional parameters in `data`. For example:
 
 ```json
 "action": {
@@ -191,18 +191,8 @@ window or tab closed before sign-in could be completed.
 {
   data?: {
     // Identifies the surface that requested the launch, recorded as the
-    // `trigger` extra key on Smart Window telemetry, prefixed with
-    // "asrouter-". Defaults to "asrouter".
+    // `trigger` extra key on Smart Window telemetry. Defaults to "asrouter".
     source?: string;
-    // Where onboarding opens when the user has not completed it yet.
-    // "tab" (default) opens it in a new tab, keeping the current page.
-    // "current" loads it in the current tab. Ignored once onboarding is
-    // complete.
-    where?: "current" | "tab";
-    // Set to true only when the message displays the Smart Window Terms of Use
-    // inline and choosing the button accepts them. Records consent and skips
-    // the Terms of Use modal. Defaults to false.
-    touAccepted?: boolean;
   }
 }
 ```
@@ -210,8 +200,6 @@ window or tab closed before sign-in could be completed.
 ### `SHOW_QR_CODE`
 
 * args: `string` (a url)
-* title (optional): `string` Fluent ID from `browser.ftl` to use as the dialog heading
-* hideActions (optional): `boolean` hides the Save and Copy buttons
 
 Shows a QR code for the given url in a dialog over the current tab. Resolves once the dialog is closed.
 
@@ -302,7 +290,7 @@ Focuses and expands the awesome bar.
 
 ### `CANCEL`
 
-No-op action. The surface closes or hides the message, but no dismiss or block is recorded.
+No-op action used to dismiss CFR notifications (but not remove or block them)
 
 * args: (none)
 
@@ -829,42 +817,5 @@ Marking of a nested item is cancelled if the user opens a different subview.
     // holding it.
     itemIds: string[],
   }
-}
-```
-
-### `SUPPRESS_CHAT_SIDEBAR`
-
-On impression, sets the `browser.ml.chat.openSidebarOnProviderChange` pref to false, preventing the chat sidebar from opening.
-
-### `SET_SIDEBAR_CHAT_PROVIDER`
-
-Opens the sidebar launcher and sets the provider to use for AI chat. Unsets the pref when passed an empty string.
-
-* args:
-```ts
-{
-  data: {
-    // URL of the chat provider to set
-    value: string,
-  }
-}
-```
-
-### `SET_AI_CONTROL_DEFAULT`
-
-* args: `state` (an enum: "available", "blocked")
-
-Sets the global AI Controls default (browser.ai.control.default). Blocks or restores all AI features, like the Block AI toggle in about:preferences.
-
-**Note:** `"available"` makes every AI feature available, including features the user blocked individually in about:preferences. This is fine for about:welcome, where users are unlikely to have changed per-feature settings yet, but be aware when using the action elsewhere.
-
-Throws an error if `browser.ai.control.default` pref is locked.
-
-Example:
-
-```json
-"action": {
-  "type": "SET_AI_CONTROL_DEFAULT",
-  "data": { "state": "blocked" }
 }
 ```

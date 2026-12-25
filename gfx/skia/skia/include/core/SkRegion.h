@@ -10,11 +10,10 @@
 
 #include "include/core/SkPath.h"
 #include "include/core/SkRect.h"
-#include "include/core/SkSpan.h"
-#include "include/private/SkAPI.h"
-#include "include/private/SkAssert.h"
-#include "include/private/SkDebug.h"
-#include "include/private/SkTypeTraits.h"
+#include "include/private/base/SkAPI.h"
+#include "include/private/base/SkAssert.h"
+#include "include/private/base/SkDebug.h"
+#include "include/private/base/SkTypeTraits.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -225,12 +224,7 @@ public:
 
         example: https://fiddle.skia.org/c/@Region_setRects
     */
-    bool setRects(SkSpan<const SkIRect> rects);
-#if !defined(SK_DISABLE_LEGACY_SKREGION_UNSPANNED_APIS)
-    bool setRects(const SkIRect rects[], int count) {
-        return this->setRects({rects, count});
-    }
-#endif
+    bool setRects(const SkIRect rects[], int count);
 
     /** Constructs a copy of an existing region.
         Makes two regions identical by value. Internally, region and

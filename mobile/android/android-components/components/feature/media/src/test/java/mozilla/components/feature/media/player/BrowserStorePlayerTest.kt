@@ -2,19 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-@file:OptIn(UnstableApi::class)
-
 package mozilla.components.feature.media.player
 
 import android.graphics.Bitmap
 import android.os.HandlerThread
 import android.os.Looper
-import androidx.annotation.OptIn
-import androidx.core.graphics.createBitmap
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.time.Duration
 import kotlin.coroutines.ContinuationInterceptor
@@ -229,7 +224,7 @@ class BrowserStorePlayerTest {
     @Test
     fun `GIVEN a playing tab with artwork WHEN artwork is fetched THEN it is exposed for that track and the change is reported`() =
         runTest {
-            val bitmap = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             val tab =
                 mediaTab(
                     metadata =
@@ -264,7 +259,7 @@ class BrowserStorePlayerTest {
         assertNull(player.mediaMetadata.artworkData)
 
         store.dispatch(
-            ContentAction.UpdateIconAction(tab.id, tab.content.url, createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+            ContentAction.UpdateIconAction(tab.id, tab.content.url, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
         )
         drain()
 
@@ -282,12 +277,12 @@ class BrowserStorePlayerTest {
                 ContentAction.UpdateIconAction(
                     tab.id,
                     tab.content.url,
-                    createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+                    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
                 )
             )
             drain()
 
-            val newIcon = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val newIcon = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             store.dispatch(ContentAction.UpdateIconAction(tab.id, tab.content.url, newIcon))
             drain()
 
@@ -305,7 +300,7 @@ class BrowserStorePlayerTest {
                 ContentAction.UpdateIconAction(
                     tab.id,
                     tab.content.url,
-                    createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+                    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
                 )
             )
             drain()
@@ -315,7 +310,7 @@ class BrowserStorePlayerTest {
                 ContentAction.UpdateIconAction(
                     tab.id,
                     tab.content.url,
-                    createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+                    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
                 )
             )
             drain()
@@ -334,7 +329,7 @@ class BrowserStorePlayerTest {
                 ContentAction.UpdateIconAction(
                     tab.id,
                     tab.content.url,
-                    createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+                    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
                 )
             )
             drain()
@@ -350,7 +345,7 @@ class BrowserStorePlayerTest {
     @Test
     fun `GIVEN a tab whose session artwork has arrived WHEN its favicon loads THEN the artwork is not fetched again`() =
         runTest {
-            val bitmap = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             var fetches = 0
             val tab =
                 mediaTab(
@@ -371,7 +366,7 @@ class BrowserStorePlayerTest {
                 ContentAction.UpdateIconAction(
                     tab.id,
                     tab.content.url,
-                    createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+                    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
                 )
             )
             drain()
@@ -393,7 +388,7 @@ class BrowserStorePlayerTest {
                 ContentAction.UpdateIconAction(
                     tab.id,
                     tab.content.url,
-                    createBitmap(1, 1, Bitmap.Config.ARGB_8888),
+                    Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888),
                 )
             )
             drain()
@@ -404,7 +399,7 @@ class BrowserStorePlayerTest {
     @Test
     fun `GIVEN a private tab with artwork WHEN artwork is fetched THEN state does not expose artwork bytes`() =
         runTest {
-            val bitmap = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             val tab =
                 mediaTab(
                     private = true,
@@ -422,7 +417,7 @@ class BrowserStorePlayerTest {
     @Test
     fun `GIVEN a playing tab with cached artwork WHEN its media session is deactivated THEN the cached artwork is cleared`() =
         runTest {
-            val bitmap = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             val tab =
                 mediaTab(
                     metadata =
@@ -466,7 +461,7 @@ class BrowserStorePlayerTest {
     @Test
     fun `GIVEN two tabs with artwork WHEN the active tab changes THEN the cached artwork is not shown for the new tab until its fetch completes`() =
         runTest {
-            val bitmapA = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val bitmapA = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             val pendingB = CompletableDeferred<Bitmap?>()
             val tabA =
                 mediaTab(
@@ -509,7 +504,7 @@ class BrowserStorePlayerTest {
     @Test
     fun `GIVEN a tab with artwork WHEN its metadata changes THEN the old artwork is not shown until the new fetch completes`() =
         runTest {
-            val bitmapA = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val bitmapA = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             val pendingB = CompletableDeferred<Bitmap?>()
             val tab =
                 mediaTab(
@@ -546,7 +541,7 @@ class BrowserStorePlayerTest {
     @Test
     fun `GIVEN a fetch in flight for new metadata WHEN the metadata reverts THEN the earlier artwork is kept`() =
         runTest {
-            val bitmapA = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val bitmapA = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             val pendingB = CompletableDeferred<Bitmap?>()
             val metadataA = MediaSession.Metadata(title = "A", getArtwork = { bitmapA })
             val tab = mediaTab(metadata = metadataA)
@@ -563,7 +558,7 @@ class BrowserStorePlayerTest {
             drain()
             store.dispatch(MediaSessionAction.UpdateMediaMetadataAction(tab.id, metadataA))
             drain()
-            pendingB.complete(createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+            pendingB.complete(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
             drain()
 
             assertSame(bitmapA, player.artworkFor(store.state.tabs.single())?.bitmap)
@@ -681,7 +676,7 @@ class BrowserStorePlayerTest {
     @Test
     fun `GIVEN a playing tab WHEN its metadata is updated THEN artwork is re-fetched and mediaMetadata reflects the new title`() =
         runTest {
-            val bitmap = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             var artworkCalls = 0
             val tab =
                 mediaTab(

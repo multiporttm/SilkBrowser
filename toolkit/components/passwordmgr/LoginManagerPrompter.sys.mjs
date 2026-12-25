@@ -1065,8 +1065,5 @@ export class LoginManagerPrompter {
 Services.obs.addObserver(observer, "autocomplete-did-enter-text");
 
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
-  return console.createInstance({
-    logModule: "LoginManagerPrompter",
-    maxLogLevelPref: "signon.loglevel",
-  });
+  return lazy.LoginHelper.createLogger("LoginManagerPrompter");
 });

@@ -569,7 +569,6 @@ bool IonCacheIRCompiler::init() {
     case CacheKind::LazyConstant:
     case CacheKind::NewArray:
     case CacheKind::NewObject:
-    case CacheKind::CloneObject:
     case CacheKind::Lambda:
     case CacheKind::GetImport:
       MOZ_CRASH("Unsupported IC");
@@ -586,9 +585,6 @@ JitCode* IonCacheIRCompiler::compile(IonICStub* stub) {
   AutoCreatedBy acb(masm, "IonCacheIRCompiler::compile");
 
   masm.indirectTarget(TargetKind::Jump);
-#ifdef JS_CODEGEN_X64
-  masm.allowTagPool();
-#endif
   masm.setFramePushed(ionScript_->frameSize());
   if (cx_->runtime()->geckoProfiler().enabled()) {
     masm.enableProfilingInstrumentation();
@@ -640,12 +636,13 @@ JitCode* IonCacheIRCompiler::compile(IonICStub* stub) {
   perfSpewer_.endRecording();
 
   Linker linker(masm);
-  Rooted<JitCode*> newStubCode(
-      cx_, linker.newCode(cx_, CodeKind::Ion, localTracingSlots_));
+  Rooted<JitCode*> newStubCode(cx_, linker.newCode(cx_, CodeKind::Ion));
   if (!newStubCode) {
     cx_->recoverFromOutOfMemory();
     return nullptr;
   }
+
+  newStubCode->setLocalTracingSlots(localTracingSlots_);
 
   for (CodeOffset offset : nextCodeOffsets_) {
     Assembler::PatchDataWithValueCheck(CodeLocationLabel(newStubCode, offset),
@@ -699,7 +696,6 @@ void IonCacheIRCompiler::assertFloatRegisterAvailable(FloatRegister reg) {
     case CacheKind::LazyConstant:
     case CacheKind::NewArray:
     case CacheKind::NewObject:
-    case CacheKind::CloneObject:
     case CacheKind::Lambda:
     case CacheKind::GetImport:
       MOZ_CRASH("Unsupported IC");
@@ -1482,11 +1478,16 @@ bool IonCacheIRCompiler::emitAddAndStoreSlotShared(
     scratch2.emplace(allocator, masm);
   }
 
+  FailurePath* failure = nullptr;
   if (preserveWrapper) {
+    if (!addFailurePath(&failure)) {
+      return false;
+    }
     LiveRegisterSet save = liveVolatileRegs();
     save.takeUnchecked(scratch1);
     save.takeUnchecked(scratch2.ref());
     masm.preserveWrapper(obj, scratch1, scratch2.ref(), save);
+    masm.branchIfFalseBool(scratch1, failure->label());
   }
 
   Shape* newShape = shapeStubField(newShapeOffset);
@@ -1496,8 +1497,7 @@ bool IonCacheIRCompiler::emitAddAndStoreSlotShared(
     // only fallible operation here. Note that growSlotsPure is
     // fallible but does not GC.
 
-    FailurePath* failure;
-    if (!addFailurePath(&failure)) {
+    if (!failure && !addFailurePath(&failure)) {
       return false;
     }
 
@@ -1524,6 +1524,12 @@ bool IonCacheIRCompiler::emitAddAndStoreSlotShared(
     masm.branchIfFalseBool(scratch1, failure->label());
   }
 
+  // Update the object's shape.
+  masm.storeObjShape(newShape, obj,
+                     [](MacroAssembler& masm, const Address& addr) {
+                       EmitPreBarrier(masm, addr, MIRType::Shape);
+                     });
+
   // Perform the store. No pre-barrier required since this is a new
   // initialization.
   if (op == CacheOp::AddAndStoreFixedSlot) {
@@ -1536,12 +1542,6 @@ bool IonCacheIRCompiler::emitAddAndStoreSlotShared(
     Address slot(scratch1, offset);
     masm.storeConstantOrRegister(val, slot);
   }
-
-  // Update the object's shape.
-  masm.storeObjShape(newShape, obj,
-                     [](MacroAssembler& masm, const Address& addr) {
-                       EmitPreBarrier(masm, addr, MIRType::Shape);
-                     });
 
   emitPostBarrierSlot(obj, val, scratch1);
 
@@ -1956,7 +1956,7 @@ bool IonCacheIRCompiler::emitGuardDOMExpandoMissingOrGuardShape(
     ValOperandId expandoId, uint32_t shapeOffset) {
   JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
   ValueOperand val = allocator.useValueRegister(masm, expandoId);
-  Shape* shape = weakShapeStubField(shapeOffset);
+  Shape* shape = shapeStubField(shapeOffset);
 
   AutoScratchRegister objScratch(allocator, masm);
 
@@ -2033,8 +2033,7 @@ void IonIC::attachCacheIRStub(JSContext* cx, const CacheIRWriter& writer,
 
   // Try to reuse a previously-allocated CacheIRStubInfo.
   CacheIRStubKey::Lookup lookup(kind, ICStubEngine::IonIC, writer.codeStart(),
-                                writer.codeLength(),
-                                /* recordsProfilerCallSites = */ false);
+                                writer.codeLength());
   CacheIRStubInfo* stubInfo = jitRealm.getIonCacheIRStubInfo(lookup);
   if (!stubInfo) {
     // Allocate the shared CacheIRStubInfo. Note that the
@@ -2045,8 +2044,7 @@ void IonIC::attachCacheIRStub(JSContext* cx, const CacheIRWriter& writer,
     // For Ion ICs, we don't track/use the makesGCCalls flag, so just pass true.
     bool makesGCCalls = true;
     stubInfo = CacheIRStubInfo::New(kind, ICStubEngine::IonIC, makesGCCalls,
-                                    stubDataOffset, writer,
-                                    /* recordsProfilerCallSites = */ false);
+                                    stubDataOffset, writer);
     if (!stubInfo) {
       return;
     }
@@ -2105,7 +2103,7 @@ void IonIC::attachCacheIRStub(JSContext* cx, const CacheIRWriter& writer,
   // Record the stub code if perf spewer is enabled.
   CacheKind stubKind = newStub->stubInfo()->kind();
   compiler.perfSpewer().saveProfile(cx, script(), code,
-                                    CacheKindName(stubKind));
+                                    CacheKindNames[uint8_t(stubKind)]);
 
   // Add an entry to the profiler's code table, so that the profiler can
   // identify this as Ion code.
@@ -2394,19 +2392,6 @@ bool IonCacheIRCompiler::emitNewArrayObjectResult(uint32_t arrayLength,
   MOZ_CRASH("NewArray ICs not used in ion");
 }
 
-bool IonCacheIRCompiler::emitCloneObjectCopySlotsResult(
-    ObjOperandId objId, uint32_t numFixedSlots, uint32_t numDynamicSlots,
-    gc::AllocKind allocKind, uint32_t shapeOffset, uint32_t numSlots,
-    uint32_t siteOffset) {
-  MOZ_CRASH("CloneObject ICs not used in ion");
-}
-
-bool IonCacheIRCompiler::emitCloneObjectCopyPropertiesResult(
-    ObjOperandId objId, gc::AllocKind allocKind, uint32_t shapeOffset,
-    uint32_t siteOffset) {
-  MOZ_CRASH("CloneObject ICs not used in ion");
-}
-
 bool IonCacheIRCompiler::emitNewPlainObjectResult(uint32_t numFixedSlots,
                                                   uint32_t numDynamicSlots,
                                                   gc::AllocKind allocKind,
@@ -2449,7 +2434,9 @@ bool IonCacheIRCompiler::emitRegExpHasCaptureGroupsResult(
   MOZ_CRASH("Call ICs not used in ion");
 }
 
-bool IonCacheIRCompiler::emitMetaCreateThis(gc::AllocKind allocKind,
+bool IonCacheIRCompiler::emitMetaCreateThis(uint32_t numFixedSlots,
+                                            uint32_t numDynamicSlots,
+                                            gc::AllocKind allocKind,
                                             uint32_t thisShapeOffset,
                                             uint32_t siteOffset) {
   MOZ_CRASH("Call ICs not used in ion");

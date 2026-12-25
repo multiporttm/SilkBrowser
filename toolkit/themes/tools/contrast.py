@@ -18,9 +18,8 @@ text over the composited background. Each entry is judged against WCAG AA:
 4.5:1, or 3:1 for large text (24px, or 18.66px at weight 700 and up); --min
 overrides both, such as 7 under prefers-contrast.
 
-Text means a direct text-node child (for a slot, the text nodes assigned to it;
-a shadow host paints none of its own), the value of an input or textarea, and
-the `value` of a XUL label or description. Generated content, `::placeholder`,
+Text means a direct text-node child, the value of an input or textarea, and the
+`value` of a XUL label or description. Generated content, `::placeholder`,
 `::selection`, shadows and text decorations are not measured.
 
 A background image or `backdrop-filter` anywhere in the composited chain, or
@@ -183,6 +182,10 @@ CORE = r"""
     for (let i = layers.length - 2; i >= 0; i--) c = colorUtils.blendColors(layers[i].t, c);
     return c;
   };
+  const visible = el => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && (!el.checkVisibility || el.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+  };
   // The outline and the borders el paints, sides with the same color, width and
   // style merged. `outer` and `inner` say which side of the border edge an
   // outline covers; `reason` marks a line its computed color does not describe,
@@ -253,11 +256,11 @@ CORE = r"""
       }
       finishTransitions(subject.ownerDocument);
       await frames();
-      const subjectVisible = isVisible(subject);
+      const subjectVisible = visible(subject);
       const stateChangedNothing = unlockedLayers !== null && layersKey() == unlockedLayers;
       try {
         for (const el of nonText ? walk(subject) : []) {
-          if (!isVisible(el)) continue;
+          if (!visible(el)) continue;
           const cs = getComputedStyle(el);
           const lines = linesOf(el, cs);
           if (!lines.length) continue;
@@ -307,7 +310,7 @@ CORE = r"""
           }
         }
         for (const el of nonText ? [] : walk(subject)) {
-          if (!isVisible(el)) continue;
+          if (!visible(el)) continue;
           const cs = getComputedStyle(el);
           const text = textOf(el, cs);
           if (!text) continue;
@@ -358,39 +361,6 @@ BODY_TEMPLATE = r"""
 """
 
 FUNCTION_TEMPLATE = "async () => {%s}"
-
-
-def page_function(name="contrast"):
-    """JS declaring `async function NAME(subjects, {states, surface, min,
-    nonText} = {})`, for another probe to paste. It takes selectors or elements
-    and resolves with what this script prints as JSON for them."""
-    core = CORE % {
-        "selector": "(__byElement ? null : __list)",
-        "states": '(__options.states ?? ["default"])',
-        "surface": "(__options.surface ?? null)",
-        "min": "(__options.min ?? null)",
-        "nonText": "!!__options.nonText",
-    }
-    return (
-        f"async function {name}(__subjects, __options = {{}}) {{\n"
-        "  const __list =\n"
-        '    typeof __subjects == "string" || !__subjects[Symbol.iterator]\n'
-        "      ? [__subjects]\n"
-        "      : [...__subjects];\n"
-        '  const __byElement = __list.some(s => typeof s != "string");\n'
-        '  if (__byElement && __list.some(s => typeof s == "string")) {\n'
-        '    throw new Error("contrast() takes selectors or elements, not both");\n'
-        "  }\n"
-        "  globalThis.contrastSubjects = __byElement ? __list : [];\n"
-        "  try {\n"
-        "    return await (async () => {\n"
-        f"{probelib.PRELUDE}{core}"
-        "    })();\n"
-        "  } finally {\n"
-        "    delete globalThis.contrastSubjects;\n"
-        "  }\n"
-        "}\n"
-    )
 
 
 def parse_color(text):
@@ -558,7 +528,7 @@ def get_parser(prog=None):
     ap.add_argument(
         "--print-js",
         action="store_true",
-        help="print an async function for the Firefox MCP and exit",
+        help="print an async function for the devtools MCP and exit",
     )
     ap.add_argument(
         "--colors",

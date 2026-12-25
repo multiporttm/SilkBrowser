@@ -33,7 +33,7 @@ import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
-import android.net.Uri;
+import android.net.NetworkInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Debug;
@@ -58,23 +58,17 @@ import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 import androidx.collection.SimpleArrayMap;
 import androidx.core.content.res.ResourcesCompat;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.StringTokenizer;
 import org.jetbrains.annotations.NotNull;
-import org.json.JSONException;
-import org.json.JSONObject;
 import org.mozilla.gecko.annotation.WrapForJNI;
-import org.mozilla.gecko.process.GeckoServiceChildProcess;
 import org.mozilla.gecko.util.HardwareUtils;
 import org.mozilla.gecko.util.InputDeviceUtils;
-import org.mozilla.gecko.util.NetworkUtils;
 import org.mozilla.gecko.util.ProxySelector;
 import org.mozilla.gecko.util.ThreadUtils;
-import org.mozilla.gecko.xpidl.nsINetworkLinkService;
 import org.mozilla.geckoview.BuildConfig;
 import org.mozilla.geckoview.CrashHandler;
 import org.mozilla.geckoview.R;
@@ -90,10 +84,8 @@ public class GeckoAppShell {
 
   private static class GeckoCrashHandler extends CrashHandler {
 
-    public GeckoCrashHandler() {
-      // Uncaught exceptions that are not handled by the native crash reporter
-      // are reported via the parent process, so the service isn't required.
-      super(null);
+    public GeckoCrashHandler(final Class<? extends Service> handlerService) {
+      super(handlerService);
     }
 
     @Override
@@ -132,42 +124,21 @@ public class GeckoAppShell {
 
       // reportJavaCrash should have caused us to hard crash. If we're still here,
       // it probably means Gecko is not loaded, and we should do something else.
-      if (BuildConfig.MOZ_CRASHREPORTER) {
-        final JSONObject json = new JSONObject();
-        try {
-          final Bundle extras = getCrashExtras(thread, exc);
-          for (final String key : extras.keySet()) {
-            @SuppressWarnings("deprecation")
-            final Object value = extras.get(key);
-            json.put(key, value);
-          }
-        } catch (final JSONException e) {
-          Log.e(LOGTAG, "Error serializing crash extras", e);
-          return false;
-        }
-        return GeckoServiceChildProcess.reportException(json.toString());
+      if (BuildConfig.MOZ_CRASHREPORTER && BuildConfig.MOZILLA_OFFICIAL) {
+        // Only use Java crash reporter if enabled on official build.
+        return super.reportException(thread, exc);
       }
       return false;
     }
   }
 
-  public static String getCrashServerUrl(
-      @Nullable final String productId,
-      @Nullable final String version,
-      @Nullable final String buildId) {
-    return String.format(
-        "https://crash-reports.mozilla.com/submit?id=%1$s&version=%2$s&buildid=%3$s",
-        productId == null ? "" : Uri.encode(productId),
-        version == null ? "" : Uri.encode(version),
-        buildId == null ? "" : Uri.encode(buildId));
-  }
-
   private static String sAppNotes;
   private static CrashHandler sCrashHandler;
 
-  public static synchronized CrashHandler ensureCrashHandling() {
+  public static synchronized CrashHandler ensureCrashHandling(
+      final Class<? extends Service> handler) {
     if (sCrashHandler == null) {
-      sCrashHandler = new GeckoCrashHandler();
+      sCrashHandler = new GeckoCrashHandler(handler);
     }
 
     return sCrashHandler;
@@ -221,6 +192,25 @@ public class GeckoAppShell {
    * playing vibration now.
    */
   private static long sVibrationEndTime;
+
+  /*
+   * Keep in sync with constants found here:
+   * http://searchfox.org/firefox-main/source/uriloader/base/nsIWebProgressListener.idl
+   */
+  public static final int WPL_STATE_START = 0x00000001;
+  public static final int WPL_STATE_STOP = 0x00000010;
+  public static final int WPL_STATE_IS_DOCUMENT = 0x00020000;
+  public static final int WPL_STATE_IS_NETWORK = 0x00040000;
+
+  /* Keep in sync with constants found here:
+    http://searchfox.org/firefox-main/source/netwerk/base/nsINetworkLinkService.idl
+  */
+  public static final int LINK_TYPE_UNKNOWN = 0;
+  public static final int LINK_TYPE_ETHERNET = 1;
+  public static final int LINK_TYPE_USB = 2;
+  public static final int LINK_TYPE_WIFI = 3;
+  public static final int LINK_TYPE_WIMAX = 4;
+  public static final int LINK_TYPE_MOBILE = 9;
 
   public static final String PREFS_OOM_EXCEPTION = "OOMException";
 
@@ -806,34 +796,45 @@ public class GeckoAppShell {
   private static boolean isNetworkLinkUp() {
     ensureConnectivityManager();
     try {
-      return NetworkUtils.isConnected(sConnectivityManager);
+      final NetworkInfo info = sConnectivityManager.getActiveNetworkInfo();
+      if (info == null || !info.isConnected()) return false;
     } catch (final SecurityException se) {
       return false;
     }
+    return true;
   }
 
   @WrapForJNI(calledFrom = "gecko")
   private static boolean isNetworkLinkKnown() {
     ensureConnectivityManager();
     try {
-      return NetworkUtils.hasActiveNetwork(sConnectivityManager);
+      if (sConnectivityManager.getActiveNetworkInfo() == null) return false;
     } catch (final SecurityException se) {
       return false;
     }
+    return true;
   }
 
   @WrapForJNI(calledFrom = "gecko")
   private static int getNetworkLinkType() {
     ensureConnectivityManager();
-    switch (NetworkUtils.getConnectionType(sConnectivityManager)) {
-      case ETHERNET:
-        return nsINetworkLinkService.LINK_TYPE_ETHERNET;
-      case WIFI:
-        return nsINetworkLinkService.LINK_TYPE_WIFI;
-      case CELLULAR:
-        return nsINetworkLinkService.LINK_TYPE_MOBILE;
+    final NetworkInfo info = sConnectivityManager.getActiveNetworkInfo();
+    if (info == null) {
+      return LINK_TYPE_UNKNOWN;
+    }
+
+    switch (info.getType()) {
+      case ConnectivityManager.TYPE_ETHERNET:
+        return LINK_TYPE_ETHERNET;
+      case ConnectivityManager.TYPE_WIFI:
+        return LINK_TYPE_WIFI;
+      case ConnectivityManager.TYPE_WIMAX:
+        return LINK_TYPE_WIMAX;
+      case ConnectivityManager.TYPE_MOBILE:
+        return LINK_TYPE_MOBILE;
       default:
-        return nsINetworkLinkService.LINK_TYPE_UNKNOWN;
+        Log.w(LOGTAG, "Ignoring the current network type.");
+        return LINK_TYPE_UNKNOWN;
     }
   }
 
@@ -851,34 +852,6 @@ public class GeckoAppShell {
     }
 
     return lp.getDomains();
-  }
-
-  // Returns the IP addresses of the DNS servers configured on the active
-  // network. Used for RFC 9462 DDR verification. Called from DNS resolver
-  // threads, so it must not be restricted to the Gecko thread.
-  @WrapForJNI(calledFrom = "any", exceptionMode = "nsresult")
-  private static String[] getDNSServers() {
-    ensureConnectivityManager();
-    final Network net = sConnectivityManager.getActiveNetwork();
-    if (net == null) {
-      return new String[0];
-    }
-
-    final LinkProperties lp = sConnectivityManager.getLinkProperties(net);
-    if (lp == null) {
-      return new String[0];
-    }
-
-    final List<InetAddress> servers = lp.getDnsServers();
-    final String[] result = new String[servers.size()];
-    for (int i = 0; i < servers.size(); i++) {
-      // Strip the "%scope" suffix that getHostAddress() adds to scoped IPv6
-      // addresses, which Gecko can't parse.
-      final String address = servers.get(i).getHostAddress();
-      final int scope = address.indexOf('%');
-      result[i] = scope >= 0 ? address.substring(0, scope) : address;
-    }
-    return result;
   }
 
   @SuppressLint("ResourceType")
@@ -1065,8 +1038,8 @@ public class GeckoAppShell {
   }
 
   @WrapForJNI(calledFrom = "gecko")
-  private static int getCurrentConnectionType() {
-    return GeckoNetworkManager.getInstance().getCurrentConnectionType();
+  private static double[] getCurrentNetworkInformation() {
+    return GeckoNetworkManager.getInstance().getCurrentInformation();
   }
 
   @WrapForJNI(calledFrom = "gecko")
@@ -1504,8 +1477,6 @@ public class GeckoAppShell {
     return getApplicationContext().getPackageResourcePath();
   }
 
-  // Logs in release builds on purpose, to help read users' logs.
-  @SuppressLint("LogConditional")
   @WrapForJNI(calledFrom = "any")
   public static void setCommunicationAudioModeOn(final boolean on) {
     final AudioManager am =

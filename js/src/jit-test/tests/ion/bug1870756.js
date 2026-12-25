@@ -1,4 +1,4 @@
-// |jit-test| --fast-warmup; --no-threads; --arm-hwcap=armv7,vfp
+// |jit-test| --fast-warmup; --no-threads; --arm-hwcap=vfp
 
 function foo(n) { return n % 2; }
 

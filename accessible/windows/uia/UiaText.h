@@ -25,40 +25,34 @@ class UiaText : public ITextProvider2 {
   DECL_IUNKNOWN
 
   // ITextProvider
-  HRESULT STDMETHODCALLTYPE GetSelection(
-      /* [retval][out] */ __RPC__deref_out_opt SAFEARRAY** aRetVal) override;
+  virtual HRESULT STDMETHODCALLTYPE GetSelection(
+      /* [retval][out] */ __RPC__deref_out_opt SAFEARRAY** aRetVal);
 
-  HRESULT STDMETHODCALLTYPE GetVisibleRanges(
-      /* [retval][out] */ __RPC__deref_out_opt SAFEARRAY** aRetVal) override;
+  virtual HRESULT STDMETHODCALLTYPE GetVisibleRanges(
+      /* [retval][out] */ __RPC__deref_out_opt SAFEARRAY** aRetVal);
 
-  HRESULT STDMETHODCALLTYPE RangeFromChild(
+  virtual HRESULT STDMETHODCALLTYPE RangeFromChild(
       /* [in] */ __RPC__in_opt IRawElementProviderSimple* aChildElement,
-      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal)
-      override;
+      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal);
 
-  HRESULT STDMETHODCALLTYPE RangeFromPoint(
+  virtual HRESULT STDMETHODCALLTYPE RangeFromPoint(
       /* [in] */ struct UiaPoint aPoint,
-      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal)
-      override;
+      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_DocumentRange(
-      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal)
-      override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_DocumentRange(
+      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_SupportedTextSelection(
-      /* [retval][out] */ __RPC__out enum SupportedTextSelection* aRetVal)
-      override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_SupportedTextSelection(
+      /* [retval][out] */ __RPC__out enum SupportedTextSelection* aRetVal);
 
   // ITextProvider2
-  HRESULT STDMETHODCALLTYPE RangeFromAnnotation(
+  virtual HRESULT STDMETHODCALLTYPE RangeFromAnnotation(
       /* [in] */ __RPC__in_opt IRawElementProviderSimple* aAnnotationElement,
-      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal)
-      override;
+      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal);
 
-  HRESULT STDMETHODCALLTYPE GetCaretRange(
+  virtual HRESULT STDMETHODCALLTYPE GetCaretRange(
       /* [out] */ __RPC__out BOOL* aIsActive,
-      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal)
-      override;
+      /* [retval][out] */ __RPC__deref_out_opt ITextRangeProvider** aRetVal);
 
  private:
   virtual ~UiaText() = default;

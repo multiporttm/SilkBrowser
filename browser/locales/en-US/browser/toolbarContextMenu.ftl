@@ -30,15 +30,12 @@ toolbar-context-menu-reopen-closed-tabs =
         }
     .accesskey = o
 
-toolbar-context-turn-on-vertical-tabs2 =
+toolbar-context-turn-on-vertical-tabs =
     .label = Turn on Vertical Tabs
-    .accesskey = V
-toolbar-context-turn-off-vertical-tabs2 =
+toolbar-context-turn-off-vertical-tabs =
     .label = Turn off Vertical Tabs
-    .accesskey = V
-toolbar-context-customize-sidebar2 =
+toolbar-context-customize-sidebar =
     .label = Customize Sidebar
-    .accesskey = d
 
 toolbar-context-menu-manage-extension =
     .label = Manage Extension

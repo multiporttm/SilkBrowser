@@ -99,7 +99,6 @@ class CSSWarning extends Component {
     } = this.props;
 
     const {
-      targetFront,
       id: messageId,
       indent,
       cssSelectors,
@@ -132,14 +131,13 @@ class CSSWarning extends Component {
         { className: "devtools-monospace" },
         dom.div(
           { className: "elements-label" },
-          l10n.getStr("webconsole-css-warning-elements", {
-            selector: cssSelectors,
-          })
+          l10n.getFormatStr("webconsole.cssWarningElements.label", [
+            cssSelectors,
+          ])
         ),
         GripMessageBody({
           dispatch,
           escapeWhitespace: false,
-          targetFront,
           grip: cssMatchingElements,
           serviceContainer,
           setExpanded,

@@ -3,6 +3,7 @@
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { CardGrid } from "content-src/components/DiscoveryStreamComponents/CardGrid/CardGrid";
+import { CollapsibleSection } from "content-src/components/CollapsibleSection/CollapsibleSection";
 import { connect } from "react-redux";
 import { ReportContent } from "../DiscoveryStreamComponents/ReportContent/ReportContent";
 import { Highlights } from "content-src/components/DiscoveryStreamComponents/Highlights/Highlights";
@@ -16,6 +17,7 @@ import {
   keepOnlySections,
   selectLayoutRender,
 } from "content-src/lib/selectLayoutRender";
+import { TopSites } from "content-src/components/TopSites/TopSites";
 import { CardSections } from "../DiscoveryStreamComponents/CardSections/CardSections";
 import { Widgets } from "content-src/components/Widgets/Widgets";
 import { Spaces } from "content-src/components/Spaces/Spaces";
@@ -30,7 +32,16 @@ import {
   resolveThematicSpaces,
   SPACE_IDS,
 } from "common/PageLayoutVariants.mjs";
+import {
+  ASROUTER_NEWTAB_MESSAGE_POSITIONS,
+  shouldShowASRouterNewTabMessage,
+} from "../../lib/asrouter-message-utils.mjs";
 import { ErrorBoundary } from "content-src/components/ErrorBoundary/ErrorBoundary";
+import { MessageWrapper } from "content-src/components/MessageWrapper/MessageWrapper";
+import { ExternalComponentWrapper } from "content-src/components/ExternalComponentWrapper/ExternalComponentWrapper";
+
+// @nova-cleanup(remove-pref): Remove PREF_NOVA_ENABLED
+const PREF_NOVA_ENABLED = "nova.enabled";
 
 const ALLOWED_CSS_URL_PREFIXES = [
   "chrome://",
@@ -127,6 +138,17 @@ export class _DiscoveryStreamBase extends React.PureComponent {
     switch (component.type) {
       case "Highlights":
         return <Highlights />;
+      case "TopSites":
+        // @nova-cleanup(remove-conditional): Remove this guard when DiscoveryStreamBase
+        // is no longer used in the Nova layout
+        if (this.props.Prefs.values[PREF_NOVA_ENABLED]) {
+          return null;
+        }
+        return (
+          <div className="ds-top-sites">
+            <TopSites isFixed={true} title={component.header?.title} />
+          </div>
+        );
       case "SectionTitle":
         return <SectionTitle header={component.header} />;
       case "Navigation":
@@ -216,13 +238,15 @@ export class _DiscoveryStreamBase extends React.PureComponent {
       prefs: this.props.Prefs.values,
       locale,
     });
+    // @nova-cleanup(remove-pref): Delete this line; remove all !novaEnabled guards on ASRouterNewTabMessage blocks below.
+    const novaEnabled = this.props.Prefs.values[PREF_NOVA_ENABLED];
     const sectionsEnabled =
       this.props.Prefs.values["discoverystream.sections.enabled"];
+    const topicSelectionEnabled =
+      this.props.Prefs.values["discoverystream.topicSelection.enabled"];
     const reportAdsEnabled =
       this.props.Prefs.values["discoverystream.reportAds.enabled"];
     const spocsEnabled = this.props.Prefs.values["unifiedAds.spocs.enabled"];
-    const reportTileAdsEnabled =
-      this.props.Prefs.values["discoverystream.reportAds.tiles.enabled"];
 
     // Find the first component of a type and remove it from layout
     const extractComponent = type => {
@@ -249,8 +273,8 @@ export class _DiscoveryStreamBase extends React.PureComponent {
       return null;
     }
 
-    // Base.jsx renders top sites, so drop them from the feed.
-    extractComponent("TopSites");
+    // Extract TopSites to render before the rest and Message to use for header
+    const topSites = extractComponent("TopSites");
 
     // There are two ways to enable widgets:
     // Via `widgets.system.*` prefs or Nimbus experiment
@@ -265,7 +289,13 @@ export class _DiscoveryStreamBase extends React.PureComponent {
       widgetsNimbusEnabled ||
       widgetsSystemPrefsEnabled;
 
-    extractComponent("Message");
+    const message = extractComponent("Message") || {
+      header: {
+        link_text: topStories.learnMore.link.message,
+        link_url: topStories.learnMore.link.href,
+        title: topStories.title,
+      },
+    };
 
     const privacyLinkComponent = extractComponent("PrivacyLink");
     // renderLayout always returns a div, so gate on the same condition
@@ -273,6 +303,15 @@ export class _DiscoveryStreamBase extends React.PureComponent {
     const hasHighlights = Boolean(
       this.props.Sections?.find(s => s.id === "highlights")?.enabled
     );
+    let learnMore = {
+      link: {
+        href: message.header.link_url,
+        message: message.header.link_text,
+      },
+    };
+    let sectionTitle = message.header.title;
+    let subTitle = "";
+
     const { DiscoveryStream } = this.props;
 
     // Widgets, the content feed and Highlights are already three separate boxes
@@ -306,11 +345,23 @@ export class _DiscoveryStreamBase extends React.PureComponent {
           {isLeadSpace && this.props.aboveContentFeed}
 
           {hasFeed && (
-            <section className="ds-layout" data-section-id={topStories.id}>
-              <ErrorBoundary className="section-body-fallback">
-                <div>{this.renderLayout(rows)}</div>
-              </ErrorBoundary>
-            </section>
+            <CollapsibleSection
+              className="ds-layout"
+              collapsed={topStories.pref.collapsed}
+              dispatch={this.props.dispatch}
+              id={topStories.id}
+              isFixed={true}
+              learnMore={learnMore}
+              privacyNoticeURL={topStories.privacyNoticeURL}
+              showPrefName={topStories.pref.feed}
+              title={sectionTitle}
+              subTitle={subTitle}
+              mayHaveTopicsSelection={topicSelectionEnabled}
+              sectionsEnabled={sectionsEnabled}
+              eventSource="CARDGRID"
+            >
+              {this.renderLayout(rows)}
+            </CollapsibleSection>
           )}
           {isLeadSpace &&
             privacyLinkComponent &&
@@ -433,11 +484,46 @@ export class _DiscoveryStreamBase extends React.PureComponent {
     return (
       <React.Fragment>
         {/* Reporting stories/articles will only be available in sections, not the default card grid  */}
-        {((reportAdsEnabled && spocsEnabled) ||
-          sectionsEnabled ||
-          reportTileAdsEnabled) && (
+        {((reportAdsEnabled && spocsEnabled) || sectionsEnabled) && (
           <ReportContent spocs={DiscoveryStream.spocs} />
         )}
+
+        {/**
+         * The ABOVE_TOPSITES ASRouterNewTabMessage rendering actually occurs in Base.jsx
+         * for silly reasons. Essentially, it's easier for the browser_asrouter_newtab_message
+         * mochitest-browser test to render a test message if it doesn't have to rely on
+         * DiscoveryStreamBase being rendered. Thankfully, this can all be removed
+         * after Nova ships.
+         */}
+
+        {topSites &&
+          this.renderLayout([
+            {
+              width: 12,
+              components: [topSites],
+              sectionType: "topsites",
+            },
+          ])}
+
+        {
+          // @nova-cleanup(remove-conditional): Remove this entire block; Base.jsx handles ABOVE_WIDGETS in the Nova layout.
+        }
+        {!novaEnabled &&
+          shouldShowASRouterNewTabMessage(
+            this.props.Messages,
+            "ASRouterNewTabMessage",
+            ASROUTER_NEWTAB_MESSAGE_POSITIONS.ABOVE_WIDGETS
+          ) && (
+            <ErrorBoundary>
+              <MessageWrapper dispatch={this.props.dispatch}>
+                <ExternalComponentWrapper
+                  type="ASROUTER_NEWTAB_MESSAGE"
+                  messageData={this.props.Messages.messageData}
+                  className="asrouter-newtab-message-wrapper"
+                />
+              </MessageWrapper>
+            </ErrorBoundary>
+          )}
 
         {spacesActive ? (
           <Spaces
@@ -452,6 +538,27 @@ export class _DiscoveryStreamBase extends React.PureComponent {
         ) : (
           <React.Fragment>
             {widgetsGroup}
+
+            {
+              //@nova-cleanup(remove-conditional): Remove this entire block; in the Nova layout Base.jsx passes ABOVE_CONTENT_FEED in via the aboveContentFeed prop below. */
+            }
+            {!novaEnabled &&
+              shouldShowASRouterNewTabMessage(
+                this.props.Messages,
+                "ASRouterNewTabMessage",
+                ASROUTER_NEWTAB_MESSAGE_POSITIONS.ABOVE_CONTENT_FEED
+              ) && (
+                <ErrorBoundary>
+                  <MessageWrapper dispatch={this.props.dispatch}>
+                    <ExternalComponentWrapper
+                      type="ASROUTER_NEWTAB_MESSAGE"
+                      messageData={this.props.Messages.messageData}
+                      className="asrouter-newtab-message-wrapper"
+                    />
+                  </MessageWrapper>
+                </ErrorBoundary>
+              )}
+
             {contentGroupFor(null)}
             {highlightsGroup}
           </React.Fragment>
@@ -501,6 +608,7 @@ export class _DiscoveryStreamBase extends React.PureComponent {
 
 export const DiscoveryStreamBase = connect(state => ({
   DiscoveryStream: state.DiscoveryStream,
+  Messages: state.Messages,
   Prefs: state.Prefs,
   Sections: state.Sections,
   document: globalThis.document,

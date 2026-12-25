@@ -18,6 +18,7 @@
 #include "mozilla/gfx/Logging.h"
 #include "mozilla/gfx/gfxVars.h"
 #include "mozilla/ipc/Endpoint.h"
+#include "mozilla/layers/APZCTreeManagerChild.h"
 #include "mozilla/layers/APZChild.h"
 #include "mozilla/layers/CanvasChild.h"
 #include "mozilla/layers/CompositorBridgeParent.h"
@@ -35,7 +36,6 @@
 #include "nsISupportsImpl.h"   // for MOZ_COUNT_CTOR, etc
 #include "nsTArray.h"          // for nsTArray, nsTArray_Impl
 #include "nsThreadUtils.h"
-#include "nsXULAppAPI.h"
 #if defined(XP_WIN)
 #  include "WinUtils.h"
 #endif
@@ -89,7 +89,7 @@ CompositorBridgeChild::~CompositorBridgeChild() {
 }
 
 bool CompositorBridgeChild::IsSameProcess() const {
-  return OtherChildID() == XRE_GetChildID();
+  return OtherPid() == base::GetCurrentProcId();
 }
 
 void CompositorBridgeChild::PrepareFinalDestroy() {
@@ -131,15 +131,17 @@ void CompositorBridgeChild::Destroy() {
   // happens.
   RefPtr<CompositorBridgeChild> selfRef = this;
 
+  if (mSectionAllocator) {
+    delete mSectionAllocator;
+    mSectionAllocator = nullptr;
+  }
+
   if (mLayerManager) {
     mLayerManager->Destroy();
     mLayerManager = nullptr;
   }
 
   if (!mCanSend) {
-    delete mSectionAllocator;
-    mSectionAllocator = nullptr;
-
     // We may have already called destroy but still have lingering references
     // or CompositorBridgeChild::ActorDestroy was called. Ensure that we do our
     // post destroy clean up no matter what. It is safe to call multiple times.
@@ -171,11 +173,6 @@ void CompositorBridgeChild::Destroy() {
       texture->Destroy();
     }
   }
-
-  // Destroying textures releases their read locks, which may lazily recreate
-  // the allocator, so it has to be deleted afterwards.
-  delete mSectionAllocator;
-  mSectionAllocator = nullptr;
 
   // The WillClose message is synchronous, so we know that after it returns
   // any messages sent by the above code will have been processed on the
@@ -273,13 +270,12 @@ bool CompositorBridgeChild::CompositorIsInGPUProcess() {
     return false;
   }
 
-  return bridge->OtherChildID() !=
-         dom::ContentChild::GetSingleton()->OtherChildID();
+  return bridge->OtherPid() != dom::ContentChild::GetSingleton()->OtherPid();
 }
 
 mozilla::ipc::IPCResult CompositorBridgeChild::RecvDidComposite(
     const LayersId& aId, const nsTArray<TransactionId>& aTransactionIds,
-    const CompositeTimings& aTimings) {
+    const TimeStamp& aCompositeStart, const TimeStamp& aCompositeEnd) {
   for (const auto& id : aTransactionIds) {
     if (mLayerManager) {
       MOZ_RELEASE_ASSERT(!aId.IsValid());
@@ -287,11 +283,11 @@ mozilla::ipc::IPCResult CompositorBridgeChild::RecvDidComposite(
                          LayersBackend::LAYERS_WR);
       // Hold a reference to keep LayerManager alive. See Bug 1242668.
       RefPtr<WebRenderLayerManager> m = mLayerManager;
-      m->DidComposite(id, aTimings);
+      m->DidComposite(id, aCompositeStart, aCompositeEnd);
     } else if (aId.IsValid()) {
       RefPtr<dom::BrowserChild> child = dom::BrowserChild::GetFrom(aId);
       if (child) {
-        child->DidComposite(id, aTimings);
+        child->DidComposite(id, aCompositeStart, aCompositeEnd);
       }
     }
   }
@@ -491,6 +487,10 @@ void CompositorBridgeChild::NotifyNotUsed(uint64_t aTextureId,
   }
 }
 
+void CompositorBridgeChild::CancelWaitForNotifyNotUsed(uint64_t aTextureId) {
+  mTexturesWaitingNotifyNotUsed.erase(aTextureId);
+}
+
 FixedSizeSmallShmemSectionAllocator*
 CompositorBridgeChild::GetTileLockAllocator() {
   if (!IPCOpen()) {
@@ -552,6 +552,11 @@ bool CompositorBridgeChild::DeallocShmem(ipc::Shmem& aShmem) {
     return false;
   }
   return PCompositorBridgeChild::DeallocShmem(aShmem);
+}
+
+already_AddRefed<PAPZCTreeManagerChild>
+CompositorBridgeChild::AllocPAPZCTreeManagerChild(const LayersId& aLayersId) {
+  return MakeAndAddRef<APZCTreeManagerChild>();
 }
 
 already_AddRefed<PAPZChild> CompositorBridgeChild::AllocPAPZChild(

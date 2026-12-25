@@ -6,13 +6,11 @@
  */
 
 #include "include/core/SkColorSpace.h"
-
 #include "include/core/SkData.h"
-#include "include/private/SkTemplates.h"
+#include "include/private/base/SkTemplates.h"
 #include "modules/skcms/skcms.h"
 #include "src/core/SkChecksum.h"
 #include "src/core/SkColorSpacePriv.h"
-#include "src/partition_alloc/raw_ptr_exclusion.h"
 
 #include <cmath>
 #include <cstring>
@@ -35,7 +33,7 @@ namespace SkNamedPrimaries {
 struct TableEntry {
     CicpId cicp_id;
     SkColorSpacePrimaries sk_primaries;
-    RAW_PTR_EXCLUSION const skcms_Matrix3x3* to_xyzd50 = nullptr;  // RAW_PTR_EXCLUSION: global.
+    const skcms_Matrix3x3* to_xyzd50 = nullptr;
 };
 const static TableEntry cicp_table[] = {
     { CicpId::kRec709, kRec709, &SkNamedGamut::kSRGB },

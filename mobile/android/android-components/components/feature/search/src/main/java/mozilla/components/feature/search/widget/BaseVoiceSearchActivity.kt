@@ -4,6 +4,7 @@
 
 package mozilla.components.feature.search.widget
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
@@ -64,7 +65,7 @@ abstract class BaseVoiceSearchActivity : AppCompatActivity() {
 
     @VisibleForTesting
     internal fun activityResultImplementation(activityResult: ActivityResult) {
-        if (activityResult.resultCode == RESULT_OK) {
+        if (activityResult.resultCode == Activity.RESULT_OK) {
             val spokenText = activityResult.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             previousIntent?.apply {
                 spokenText?.let { onSpeechRecognitionEnded(it) }

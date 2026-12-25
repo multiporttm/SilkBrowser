@@ -46,10 +46,6 @@
      the container's border box. */
   --urlbar-container-padding-block: var(--urlbar-padding-block);
 
-  --search-add-engine-badge-fill: light-dark(var(--color-green-50), var(--color-green-20));
-  --search-add-engine-badge-stroke: light-dark(white, black);
-  --search-add-engine-badge-fill-deemphasized: currentColor;
-
   @media not -moz-pref("browser.nova.enabled") {
     --urlbar-basic-component-size: calc(var(--urlbar-height) - 2 * (var(--urlbar-input-container-border-width) + var(--urlbar-input-container-padding)));
     --urlbar-icon-padding: calc((var(--urlbar-height) - 2px /* border */ - 2px /* padding */ - 16px /* icon */) / 2);
@@ -92,16 +88,6 @@
     @media (max-width: 550px) {
       --urlbar-container-min-width: 140px;
     }
-  }
-
-  @media (prefers-contrast) {
-    --search-add-engine-badge-fill: light-dark(var(--color-green-70), var(--color-green-20));
-  }
-
-  @media (forced-colors) {
-    --search-add-engine-badge-fill: CanvasText;
-    --search-add-engine-badge-fill-deemphasized: CanvasText;
-    --search-add-engine-badge-stroke: Canvas;
   }
 }
 
@@ -276,10 +262,8 @@ toolbar[inactive="true"] .urlbar,
      it. */
   --urlbar-background-color: var(--input-background-color);
   --urlbar-background-color-focus: var(--input-background-color);
-  @media not (prefers-contrast) {
-    --toolbar-field-text-color: var(--input-text-color);
-    --toolbar-field-text-color-focus: var(--input-text-color);
-  }
+  --toolbar-field-text-color: var(--input-text-color);
+  --toolbar-field-text-color-focus: var(--input-text-color);
   --toolbar-field-border-color: var(--border-color-deemphasized);
 
   /* The action text follows the toolbar field text color, which the token on
@@ -892,8 +876,8 @@ toolbar[inactive="true"] .urlbar,
 /* Page action panel */
 .pageAction-panel-button > .toolbarbutton-icon {
   list-style-image: var(--pageAction-image, inherit);
-  width: var(--icon-size);
-  height: var(--icon-size);
+  width: 16px;
+  height: 16px;
 }
 
 #split-view-button {
@@ -921,6 +905,11 @@ toolbar[inactive="true"] .urlbar,
   &[starred] {
     list-style-image: url("chrome://browser/skin/bookmark.svg");
   }
+}
+
+#star-button[starred] {
+  fill-opacity: 1;
+  fill: var(--toolbarbutton-icon-fill-attention);
 }
 
 /* URL bar and page action buttons */
@@ -957,8 +946,8 @@ toolbar[inactive="true"] .urlbar,
 }
 
 .urlbar-icon {
-  width: var(--icon-size);
-  height: var(--icon-size);
+  width: 16px;
+  height: 16px;
   -moz-context-properties: fill, fill-opacity;
   fill: currentColor;
   fill-opacity: var(--urlbar-icon-fill-opacity);
@@ -1003,9 +992,7 @@ toolbar[inactive="true"] .urlbar,
 
 .searchbar-textbox:placeholder-shown::-moz-search-clear-button,
 .urlbar-input:placeholder-shown::-moz-search-clear-button {
-  /* Toggling display would reframe the input and reset its scroll position. */
-  width: 0;
-  margin-inline: 0;
+  display: none;
 }
 
 .searchbar-textbox::-moz-search-clear-button,
@@ -1077,8 +1064,8 @@ toolbar[inactive="true"] .urlbar,
 
   #remote-control-icon {
     list-style-image: url(chrome://browser/content/static-robot.png);
-    width: var(--icon-size);
-    height: var(--icon-size);
+    width: 16px;
+    height: 16px;
   }
 
   #urlbar > .urlbar-background {
@@ -1161,8 +1148,8 @@ toolbar[inactive="true"] .urlbar,
 }
 
 #translations-button-circle-arrows {
-  height: var(--icon-size);
-  width: var(--icon-size);
+  height: 16px;
+  width: 16px;
   list-style-image: url("chrome://global/skin/icons/loading.svg");
   fill: var(--toolbarbutton-icon-fill-attention);
   fill-opacity: 1;
@@ -1174,8 +1161,8 @@ toolbar[inactive="true"] .urlbar,
   color: var(--toolbarbutton-icon-fill-attention-text);
   border-radius: var(--border-radius-small);
   font-size: 0.8em;
-  height: var(--icon-size-medium);
-  min-width: var(--icon-size-medium);
+  height: 20px;
+  min-width: 20px;
   text-align: center;
   padding-top: 3px;
   padding-inline: 1px;
@@ -1314,7 +1301,7 @@ toolbar[inactive="true"] .urlbar,
   fill-opacity: var(--urlbar-icon-fill-opacity);
   pointer-events: none;
   margin-inline: 8px 6px;
-  width: var(--icon-size);
+  width: 16px;
 }
 
 .searchbar-search-icon-overlay {
@@ -1322,9 +1309,6 @@ toolbar[inactive="true"] .urlbar,
 
   .searchbar-search-button[addengines="true"] > & {
     list-style-image: url(chrome://browser/skin/search-indicator-badge-add.svg);
-    -moz-context-properties: fill, stroke;
-    fill: var(--search-add-engine-badge-fill-deemphasized);
-    stroke: var(--search-add-engine-badge-stroke);
     margin-inline: -15px 4px;
     margin-top: -10px;
     width: 11px;
@@ -1333,10 +1317,6 @@ toolbar[inactive="true"] .urlbar,
     &:dir(rtl) {
       margin-inline: -25px 14px;
     }
-  }
-
-  .searchbar-search-button[addengines="true"]:is(:hover, [aria-expanded="true"]) > & {
-    fill: var(--search-add-engine-badge-fill);
   }
 
   .searchbar-search-button:hover:not([addengines="true"]) > & {
@@ -1365,10 +1345,7 @@ toolbar[inactive="true"] .urlbar,
     content: "";
     position: absolute;
     display: block;
-    background: url(chrome://browser/skin/search-indicator-badge-add.svg) no-repeat center / contain;
-    -moz-context-properties: fill, stroke;
-    fill: var(--search-add-engine-badge-fill);
-    stroke: var(--search-add-engine-badge-stroke);
+    background: url(chrome://browser/skin/search-indicator-badge-add.svg) no-repeat center;
     height: 11px;
     width: 11px;
     margin-inline-start: 9px;
@@ -1423,7 +1400,7 @@ toolbar[inactive="true"] .urlbar,
       gap: var(--space-xsmall);
     }
 
-    .urlbar:is([sap-name="searchbar"], [sap-name="newtab_searchbar"], [sap-name="private_newtab_searchbar"]) & {
+    .urlbar:is([sap-name="searchbar"], [sap-name="newtab_searchbar"]) & {
       gap: var(--space-xsmall);
     }
   }
@@ -1434,7 +1411,7 @@ toolbar[inactive="true"] .urlbar,
     top: -999px;
   }
 
-  .urlbar:not([sap-name="searchbar"], [sap-name="newtab_searchbar"], [sap-name="private_newtab_searchbar"]) & {
+  .urlbar:not([sap-name="searchbar"], [sap-name="newtab_searchbar"]) & {
     @media (not -moz-pref("browser.urlbar.searchModeSwitcher.featureGate")) and (not -moz-pref("browser.urlbar.scotchBonnet.enableOverride")) {
       display: none;
     }
@@ -1508,16 +1485,10 @@ toolbar[inactive="true"] .urlbar,
     width: 11px;
     height: 11px;
     inset-block-start: var(--space-xxsmall);
-    inset-inline-start: calc(var(--icon-size) - 1px);
-    background: url(chrome://browser/skin/search-indicator-badge-add.svg) no-repeat center / contain;
-    -moz-context-properties: fill, stroke;
-    fill: var(--search-add-engine-badge-fill-deemphasized);
-    stroke: var(--search-add-engine-badge-stroke);
+    inset-inline-start: var(--icon-size);
+    background: url(chrome://browser/skin/search-indicator-badge-add.svg) no-repeat center;
+    background-size: contain;
     pointer-events: none;
-  }
-
-  &[addengines]:is(:hover, [open])::part(button)::after {
-    fill: var(--search-add-engine-badge-fill);
   }
 }
 
@@ -1583,7 +1554,7 @@ toolbar[inactive="true"] .urlbar,
   max-width: var(--search-engine-name-max-width);
 
   @media not -moz-pref("browser.urlbar.unifiedSearchButton.always") {
-    .urlbar:not([sap-name="searchbar"], [sap-name="newtab_searchbar"], [sap-name="private_newtab_searchbar"])[searchmode] & {
+    .urlbar:not([sap-name="searchbar"], [sap-name="newtab_searchbar"])[searchmode] & {
       display: block;
     }
   }
@@ -1602,7 +1573,7 @@ toolbar[inactive="true"] .urlbar,
   align-self: center;
 
   @media not -moz-pref("browser.urlbar.unifiedSearchButton.always") {
-    .urlbar:not([sap-name="searchbar"], [sap-name="newtab_searchbar"], [sap-name="private_newtab_searchbar"])[searchmode] & {
+    .urlbar:not([sap-name="searchbar"], [sap-name="newtab_searchbar"])[searchmode] & {
       display: revert;
     }
   }
@@ -1617,7 +1588,7 @@ toolbar[inactive="true"] .urlbar,
     transition: 300ms transform ease-in-out;
   }
 
-  .urlbar:not([sap-name="searchbar"], [sap-name="newtab_searchbar"], [sap-name="private_newtab_searchbar"])[searchmode] & {
+  .urlbar:not([sap-name="searchbar"], [sap-name="newtab_searchbar"])[searchmode] & {
     @media not -moz-pref("browser.urlbar.unifiedSearchButton.always") {
       display: none;
     }
@@ -1671,10 +1642,7 @@ toolbar[inactive="true"] .urlbar,
     content: "";
     position: absolute;
     display: flex;
-    background: url(chrome://browser/skin/search-indicator-badge-add.svg) no-repeat center / contain;
-    -moz-context-properties: fill, stroke;
-    fill: var(--search-add-engine-badge-fill);
-    stroke: var(--search-add-engine-badge-stroke);
+    background: url(chrome://browser/skin/search-indicator-badge-add.svg) no-repeat center;
     height: 11px;
     width: 11px;
     top: 4px;

@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import org.mozilla.fenix.home.pocket.interactor.PocketStoriesInteractor
 import org.mozilla.fenix.theme.FirefoxTheme
 
 /** Stories screen. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StoriesScreen(
     state: ContentRecommendationsState,
@@ -139,9 +141,9 @@ private fun Stories(
 
     val verticalPadding =
         if (windowSizeClass != AcornWindowSize.Small) {
-            FirefoxTheme.layout.space.static200
+            16.dp
         } else {
-            FirefoxTheme.layout.space.static150
+            12.dp
         }
 
     LazyVerticalGrid(
@@ -149,7 +151,7 @@ private fun Stories(
         verticalArrangement = Arrangement.spacedBy(verticalPadding),
         horizontalArrangement =
             Arrangement.spacedBy(
-                FirefoxTheme.layout.space.static200,
+                16.dp,
                 alignment = Alignment.CenterHorizontally,
             ),
     ) {

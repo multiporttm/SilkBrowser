@@ -36,7 +36,3 @@ else
   mkdir -p artifacts
 fi
 tar cvfjh artifacts/dist.tar.bz2 dist
-
-if [ "$NSS_CHECK_STATIC_LINK" = 1 ]; then
-  python3 nss/automation/taskcluster/scripts/check_static_link.py dist
-fi

@@ -76,13 +76,8 @@ class SyncPreferenceView(
         syncPreference.apply {
             isSwitchWidgetVisible = true
 
-            val syncEnginesStorage = SyncEnginesStorage(context)
-            val syncStatus =
-                if (accountManager.isPerDeviceSyncing()) {
-                    syncEnginesStorage.isEnabled(syncEngine)
-                } else {
-                    syncEnginesStorage.getStatus().getOrElse(syncEngine) { false }
-                }
+            val syncEnginesStatus = SyncEnginesStorage(context).getStatus()
+            val syncStatus = syncEnginesStatus.getOrElse(syncEngine) { false }
 
             title = loggedInTitle
             isChecked = syncStatus

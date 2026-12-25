@@ -12,17 +12,14 @@ if (typeof globalThis.InferenceSession?.isAvailable !== "function") {
 }
 globalThis.InferenceSession.isAvailable = () => true;
 
-/**
- * @param {any} _mlEngineWorker
- * @param {any} _wasm
- * @param {any} options
- */
-async function getBackend(_mlEngineWorker, _wasm, options) {
+_lazyForTestMocking.getBackend = async function (
+  _mlEngineWorker,
+  _wasm,
+  options
+) {
   if (options.backend === "onnx-native") {
     throw new Error("onnxruntime shared library could not be loaded");
   }
 
   return { run: () => ({}) };
-}
-
-/** @type {any} */ (_lazyForTestMocking).getBackend = getBackend;
+};

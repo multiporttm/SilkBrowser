@@ -4,10 +4,10 @@
 
 plugins {
     `kotlin-dsl`
-    alias(libs.plugins.android.lint.plugin)
 }
 
-val topobjdir = extra["topobjdir"] as String
+val mozconfig = gradle.extra["mozconfig"] as Map<*, *>
+val topobjdir = mozconfig["topobjdir"] as String
 
 layout.buildDirectory.set(
     file("$topobjdir/gradle/build/mobile/android/gradle/plugins/android-test-keep-rules"),
@@ -32,8 +32,6 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
-
-    lintChecks(libs.androidx.lint)
 }
 
 tasks.test {

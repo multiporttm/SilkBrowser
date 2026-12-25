@@ -100,15 +100,14 @@ async function check_blob_origin(pageURL, expectedSource, expectedListOrigin) {
       let listNode = doc.getElementById("downloadsListBox");
       await BrowserTestUtils.waitForMutationCondition(
         listNode,
-        { childList: true, subtree: true },
+        { childList: true, subtree: true, attributeFilter: ["value"] },
         () =>
-          listNode.firstElementChild?.querySelector(".downloadDetailsNormal")
-            ?.textContent
+          listNode.firstElementChild
+            ?.querySelector(".downloadDetailsNormal")
+            ?.getAttribute("value")
       );
       let download = listNode.firstElementChild;
-      let detailString = download.querySelector(
-        ".downloadDetailsNormal"
-      ).textContent;
+      let detailString = download.querySelector(".downloadDetailsNormal").value;
       Assert.stringContains(
         detailString,
         expectedListOrigin,

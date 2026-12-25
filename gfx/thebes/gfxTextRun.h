@@ -282,9 +282,6 @@ class gfxTextRun : public gfxShapedText {
     gfxContext* context;
     DrawMode drawMode = DrawMode::GLYPH_FILL;
     nscolor textStrokeColor = 0;
-    // The color that COLR glyph layers and SVG glyphs use for "currentColor".
-    // If unset, the context's current color is used.
-    mozilla::Maybe<mozilla::gfx::sRGBColor> foregroundColor;
     nsAtom* fontPalette = nullptr;
     mozilla::gfx::FontPaletteValueSet* paletteValueSet = nullptr;
     gfxPattern* textStrokePattern = nullptr;
@@ -1425,8 +1422,7 @@ class gfxFontGroup final : public gfxTextRunFactory {
   uint64_t mCurrGeneration = 0;  // track the current user font set generation,
                                  // rebuild font list if needed
 
-  // Font groups may outlive the presentation context that created them.
-  RefPtr<gfxTextPerfMetrics> mTextPerf;
+  gfxTextPerfMetrics* mTextPerf;
 
   // cache the most recent pref font to avoid general pref font lookup
   FontFamily mLastPrefFamily;

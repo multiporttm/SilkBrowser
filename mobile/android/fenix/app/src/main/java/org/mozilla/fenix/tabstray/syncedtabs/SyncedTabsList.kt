@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+@file:Suppress("TooManyFunctions")
+
 package org.mozilla.fenix.tabstray.syncedtabs
 
 import android.content.res.Configuration
@@ -33,12 +35,12 @@ import androidx.compose.ui.unit.sp
 import mozilla.components.browser.storage.sync.Tab as SyncTab
 import mozilla.components.browser.storage.sync.TabEntry
 import mozilla.components.compose.base.button.FilledButton
-import mozilla.components.compose.base.list.FaviconListItem
 import mozilla.components.compose.base.modifier.dashedBorder
 import mozilla.components.feature.syncedtabs.view.SyncedTabsView
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
 import org.mozilla.fenix.compose.list.ExpandableListHeader
+import org.mozilla.fenix.compose.list.FaviconListItem
 import org.mozilla.fenix.tabstray.TabsTrayTestTag
 import org.mozilla.fenix.theme.FirefoxTheme
 
@@ -177,7 +179,7 @@ fun SyncedTabsErrorItem(
     errorButton: SyncedTabsListItem.ErrorButton? = null,
 ) {
     Box(
-        Modifier.padding(all = FirefoxTheme.layout.space.static100)
+        Modifier.padding(all = 8.dp)
             .height(IntrinsicSize.Min)
             .dashedBorder(
                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -186,7 +188,7 @@ fun SyncedTabsErrorItem(
                 dashWidth = 4.dp,
             )
     ) {
-        Column(Modifier.padding(all = FirefoxTheme.layout.space.static200).fillMaxWidth()) {
+        Column(Modifier.padding(all = 16.dp).fillMaxWidth()) {
             Text(
                 text = errorText,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -195,7 +197,7 @@ fun SyncedTabsErrorItem(
             )
 
             errorButton?.let {
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static150))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 FilledButton(
                     text = it.buttonText,
@@ -214,12 +216,7 @@ fun SyncedTabsNoTabsItem() {
     Text(
         text = stringResource(R.string.synced_tabs_no_open_tabs),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier =
-            Modifier.padding(
-                    horizontal = FirefoxTheme.layout.space.static200,
-                    vertical = FirefoxTheme.layout.space.static100,
-                )
-                .fillMaxWidth(),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
         fontSize = 16.sp,
         maxLines = 1,
     )
@@ -232,7 +229,7 @@ private fun SyncedTabsListItemsPreview() {
         Surface {
             SyncedTabsSectionHeader(headerText = "Google Pixel Pro Max +Ultra 5000")
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.height(16.dp))
 
             SyncedTabsSectionHeader(
                 headerText = "Collapsible Google Pixel Pro Max +Ultra 5000",
@@ -241,7 +238,7 @@ private fun SyncedTabsListItemsPreview() {
                 println("Clicked section header")
             }
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.height(16.dp))
 
             FaviconListItem(
                 label = "Mozilla",
@@ -250,15 +247,15 @@ private fun SyncedTabsListItemsPreview() {
                 onClick = {},
             )
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.height(16.dp))
 
             SyncedTabsErrorItem(errorText = stringResource(R.string.synced_tabs_reauth))
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.height(16.dp))
 
             SyncedTabsNoTabsItem()
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

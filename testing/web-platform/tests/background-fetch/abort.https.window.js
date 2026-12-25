@@ -34,10 +34,9 @@ backgroundFetchTest(async (test, backgroundFetch) => {
       // Abort after the first file has been downloaded and check the results.
 
       aborted = true;
-      const messagePromise = getMessageFromServiceWorker(test);
       assert_true(await registration.abort());
 
-      const {type, eventRegistration, results} = await messagePromise;
+      const {type, eventRegistration, results} = await getMessageFromServiceWorker();
 
       assert_equals(eventRegistration.result, 'failure');
       assert_equals(eventRegistration.failureReason, 'aborted');
@@ -65,10 +64,9 @@ backgroundFetchTest(async (test, backgroundFetch) => {
 backgroundFetchTest(async (test, backgroundFetch) => {
   const registration = await backgroundFetch.fetch(
       uniqueId(), '/common/slow.py');
-  const messagePromise = getMessageFromServiceWorker(test);
   assert_true(await registration.abort());
 
-  const {results} = await messagePromise;
+  const {results} = await getMessageFromServiceWorker();
   assert_equals(results.length, 1);
   assert_false(results[0].response);
   assert_equals(results[0].name, 'AbortError');

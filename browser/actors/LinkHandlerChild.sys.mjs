@@ -23,64 +23,16 @@ export class LinkHandlerChild extends JSWindowActorChild {
     return this._iconLoader;
   }
 
-  /**
-   * @returns {nsIURI|null} The page URI to guess /favicon.ico from, or null
-   *   if favicon guessing is disabled or the page isn't http(s).
-   */
-  get #guessFaviconPageURI() {
-    if (!Services.prefs.getBoolPref("browser.chrome.guess_favicon", true)) {
-      return null;
-    }
-
-    // Use the document URI so about: error pages skip favicon guessing.
-    const pageURI = this.document.documentURIObject;
-    return ["http", "https"].includes(pageURI.scheme) ? pageURI : null;
-  }
-
-  /**
-   * Queues the PDF site's /favicon.ico as the tab icon, with the viewer's tab
-   * icon as fallback if that load fails. The favicon channel uses the site's
-   * principal, so the request is same-origin with the PDF, and has no loading
-   * node, because the viewer's CSP blocks HTTP(S) images.
-   *
-   * @param {HTMLLinkElement} link
-   * @returns {boolean} Whether the site favicon was queued.
-   */
-  #addPdfJsTabIcon(link) {
-    if (link.nodePrincipal.originNoSuffix !== "resource://pdf.js") {
-      return false;
-    }
-    const pageURI = this.#guessFaviconPageURI;
-    if (!pageURI) {
-      return false;
-    }
-    let iconURI;
-    try {
-      iconURI = Services.io.newURI(link.href);
-    } catch {
-      return false;
-    }
-    if (!iconURI.schemeIs("chrome")) {
-      return false;
-    }
-    this.iconLoader.addDefaultIcon(pageURI, {
-      fallbackIconURI: iconURI,
-      overrideLoadingPrincipal:
-        Services.scriptSecurityManager.createContentPrincipal(
-          pageURI,
-          link.nodePrincipal.originAttributes
-        ),
-    });
-    return true;
-  }
-
   addRootIcon() {
     if (
       !this.seenTabIcon &&
+      Services.prefs.getBoolPref("browser.chrome.guess_favicon", true) &&
       Services.prefs.getBoolPref("browser.chrome.site_icons", true)
     ) {
-      const pageURI = this.#guessFaviconPageURI;
-      if (pageURI) {
+      // Inject the default icon. Use documentURIObject so that we do the right
+      // thing with about:-style error pages. See bug 453442
+      let pageURI = this.document.documentURIObject;
+      if (["http", "https"].includes(pageURI.scheme)) {
         this.seenTabIcon = true;
         this.iconLoader.addDefaultIcon(pageURI);
       }
@@ -169,10 +121,7 @@ export class LinkHandlerChild extends JSWindowActorChild {
             return;
           }
 
-          if (
-            (!isRichIcon && this.#addPdfJsTabIcon(link)) ||
-            this.iconLoader.addIconFromLink(link, isRichIcon)
-          ) {
+          if (this.iconLoader.addIconFromLink(link, isRichIcon)) {
             iconAdded = true;
             if (!isRichIcon) {
               this.seenTabIcon = true;

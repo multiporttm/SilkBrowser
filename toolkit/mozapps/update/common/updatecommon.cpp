@@ -7,16 +7,13 @@
 #  include <windows.h>
 #  include <winioctl.h>  // for FSCTL_GET_REPARSE_POINT
 #  include <shlobj.h>
-#  include <pathcch.h>
 #  ifndef RRF_SUBKEY_WOW6464KEY
 #    define RRF_SUBKEY_WOW6464KEY 0x00010000
 #  endif
 #endif
 
 #if defined(XP_MACOSX)
-#  include <fcntl.h>
 #  include <os/log.h>
-#  include <sys/stat.h>
 #endif
 
 #include <stdio.h>
@@ -208,16 +205,16 @@ void UpdateLog::WarnPrintf(const char* fmt, ...) {
  *
  * @param filePath  The path of the log file.
  * @param binary  If the file should be opened as binary (ignored on
- * macOS).
+ * macOS/Linux).
  * @return a pointer to the FILE struct or nullptr on error.
  */
 FILE* CreateAndOpenFile(NS_tchar* filePath, [[maybe_unused]] bool binary) {
-#ifndef XP_MACOSX
+#ifdef XP_WIN
   return NS_tfopen(filePath, binary ? NS_T("wb+") : NS_T("w+"));
 #else
   LogToOS(NS_T("Opening logfile"));
-  NS_tchar* lastSeparator = NS_tstrrchr(filePath, '/');
-  if (lastSeparator == nullptr) {
+  NS_tchar* lastSeperator = NS_tstrrchr(filePath, '/');
+  if (lastSeperator == nullptr) {
     // No separator, disable logging.
     return nullptr;
   }
@@ -225,7 +222,7 @@ FILE* CreateAndOpenFile(NS_tchar* filePath, [[maybe_unused]] bool binary) {
   const NS_tchar templateSuffix[] = NS_T("/temp.XXXXXX");
   size_t templateLen = NS_tstrlen(templateSuffix);
 
-  long dirLength = lastSeparator - filePath;
+  long dirLength = lastSeperator - filePath;
   // +1 to account for the \0 terminator
   if (dirLength < 0 ||
       (unsigned long)dirLength >= MAXPATHLEN - (templateLen + 1)) {
@@ -237,56 +234,24 @@ FILE* CreateAndOpenFile(NS_tchar* filePath, [[maybe_unused]] bool binary) {
   // Use memcpy here to only copy the directory portion of filePath
   // and using strncpy triggered GCC's stringop-truncation error because
   // filePath's \0 terminator wasn't being carried over. This isn't a problem
-  // here because tmpFilePath is zero-initialized.
+  // here because the next strncpy adds it.
   memcpy(tmpFilePath, filePath, dirLength);
-  // The elevated updater runs as root but writes into the user's update
-  // directory, and mkstemp creates files that only their owner can access.
-  // Hand new files to the directory's owner so that Firefox can still read
-  // and write them. Everything below goes through dirFd so that the owner
-  // is read from the directory the file is created in, even if the path
-  // changes in the meantime.
-  int dirFd = open(dirLength ? tmpFilePath : NS_T("/"),
-                   O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-  if (dirFd == -1) {
-    LogToOS(NS_T("Failed to open directory"));
-    return nullptr;
-  }
+  NS_tstrncpy(tmpFilePath + dirLength, templateSuffix, MAXPATHLEN - dirLength);
 
-  NS_tchar tmpFileName[] = NS_T("temp.XXXXXX");
-  int fd = mkostempsat_np(dirFd, tmpFileName, 0, O_CLOEXEC);
+  int fd = mkstemp(tmpFilePath);
   if (fd == -1) {
     LogToOS(NS_T("Failed to open tmp"));
-    close(dirFd);
     return nullptr;
   }
 
-  if (geteuid() == 0) {
-    struct stat dirInfo;
-    if (fstat(dirFd, &dirInfo) == -1 ||
-        fchown(fd, dirInfo.st_uid, dirInfo.st_gid) == -1) {
-      LogToOS(NS_T("Failed to change owner of tmp"));
-      close(fd);
-      unlinkat(dirFd, tmpFileName, 0);
-      close(dirFd);
-      return nullptr;
-    }
-  }
-
-  if (renameat(dirFd, tmpFileName, dirFd, lastSeparator + 1) == -1) {
+  if (rename(tmpFilePath, filePath) == -1) {
     LogToOS(NS_T("Failed to rename"));
     close(fd);
-    unlinkat(dirFd, tmpFileName, 0);
-    close(dirFd);
     return nullptr;
   }
-  close(dirFd);
 
   LogToOS(NS_T("Opening file*"));
-  FILE* file = fdopen(fd, "w+");
-  if (!file) {
-    close(fd);
-  }
-  return file;
+  return fdopen(fd, "w+");
 #endif
 }
 
@@ -497,40 +462,6 @@ bool IsProgramFilesPath(NS_tchar* fullPath) {
 }
 #endif
 
-bool ParseWaitPidArg(const NS_tchar* aArg, WaitPidType* aType, int64_t* aPid) {
-  *aType = WaitPidType::Wait;
-  *aPid = 0;
-
-  if (NS_tstrcmp(aArg, NS_T("-1")) == 0) {
-    *aType = WaitPidType::Stage;
-    *aPid = -1;
-    return true;
-  }
-
-  const NS_tchar* cur = aArg;
-  if (*cur < NS_T('0') || *cur > NS_T('9')) {
-    return false;
-  }
-  int64_t pid = 0;
-  for (; *cur >= NS_T('0') && *cur <= NS_T('9'); ++cur) {
-    pid = pid * 10 + (*cur - NS_T('0'));
-    if (pid > INT32_MAX) {
-      return false;
-    }
-  }
-
-  if (*cur == NS_T('\0')) {
-    *aPid = pid;
-    return true;
-  }
-  if (NS_tstrcmp(cur, NS_T("/replace")) == 0) {
-    *aType = WaitPidType::Replace;
-    *aPid = pid;
-    return true;
-  }
-  return false;
-}
-
 /**
  * Performs checks of a full path for validity for this application.
  *
@@ -547,14 +478,14 @@ bool IsValidFullPath(NS_tchar* origFullPath) {
 
 #ifdef XP_WIN
   NS_tchar testPath[MAXPATHLEN] = {NS_T('\0')};
-  // GetFullPathNameW will replace / with \ which PathCchCanonicalize requires.
+  // GetFullPathNameW will replace / with \ which PathCanonicalizeW requires.
   if (GetFullPathNameW(origFullPath, MAXPATHLEN, testPath, nullptr) == 0) {
     // Unable to get the full name for the path (e.g. invalid path).
     return false;
   }
 
   NS_tchar canonicalPath[MAXPATHLEN] = {NS_T('\0')};
-  if (FAILED(PathCchCanonicalize(canonicalPath, MAXPATHLEN, testPath))) {
+  if (!PathCanonicalizeW(canonicalPath, testPath)) {
     // Path could not be canonicalized (e.g. invalid path).
     return false;
   }

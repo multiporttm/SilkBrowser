@@ -221,52 +221,6 @@ add_task(async function test_dedupe_visits_by_url() {
   await PlacesUtils.history.clear();
 });
 
-add_task(async function test_visits_split_by_container() {
-  placesQuery.close();
-  const now = Date.now();
-  await PlacesUtils.history.insert({
-    url: "https://www.example.com/",
-    visits: [
-      { date: new Date(now - 2000) },
-      { date: new Date(now - 1000), userContextId: 1 },
-    ],
-  });
-
-  let history = await placesQuery.getHistory({ sortBy: "lastvisited" });
-  Assert.deepEqual(
-    history.map(({ url, userContextId }) => [url, userContextId]),
-    [
-      ["https://www.example.com/", 1],
-      ["https://www.example.com/", 0],
-    ],
-    "Visits to the same URL in different containers are not deduped."
-  );
-
-  history = await waitForUpdateHistoryTask(() =>
-    PlacesUtils.history.insert({
-      url: "https://www.example.com/",
-      visits: [{ date: new Date(now), userContextId: 1 }],
-    })
-  );
-  Assert.deepEqual(
-    history.map(({ userContextId, date }) => [userContextId, date.getTime()]),
-    [
-      [1, now],
-      [0, now - 2000],
-    ],
-    "Visits inserted from `page-visited` events are deduped per container."
-  );
-
-  let results = await placesQuery.searchHistory("example");
-  Assert.deepEqual(
-    results.map(({ userContextId }) => userContextId).sort(),
-    [0, 1],
-    "Search results are split by container."
-  );
-
-  await PlacesUtils.history.clear();
-});
-
 add_task(async function test_search_visits() {
   const now = new Date();
   await PlacesUtils.history.insertMany([
@@ -295,41 +249,32 @@ add_task(async function test_search_visits() {
 });
 
 add_task(async function test_search_interrupt() {
-  const { promise, resolve } = Promise.withResolvers();
+  const { promise, reject } = Promise.withResolvers();
   const mockDatabase = {
     executeCached: async (_, { query }) => {
       if (query === "First Query") {
         // Simulate a slow-running query which runs long enough to be
-        // interrupted by the next one. Interrupted statements resolve with the
-        // rows read so far.
-        return promise;
+        // interrupted by the next one.
+        await promise;
       }
       return [];
     },
+    interrupt: () => reject("interrupt() was called."),
   };
   const stub = sinon
     .stub(PlacesUtils, "promiseLargeCacheDBConnection")
     .resolves(mockDatabase);
-  const interruptStub = sinon
-    .stub(PlacesUtils, "interruptLargeCacheDBConnection")
-    .callsFake(() => resolve([]));
-  registerCleanupFunction(() => interruptStub.restore());
 
   const promiseFirstQuery = placesQuery.searchHistory("First Query");
   const promiseSecondQuery = placesQuery.searchHistory("Second Query");
-  Assert.deepEqual(
-    await promiseFirstQuery,
-    [],
-    "The first query resolved with the rows read before the interrupt."
+  await Assert.rejects(
+    promiseFirstQuery,
+    /interrupt/,
+    "The first query was interrupted."
   );
-  Assert.ok(
-    interruptStub.calledOnce,
-    "The second query interrupted the first one."
-  );
-  Assert.ok(await promiseSecondQuery, "The second query resolved normally.");
+  ok(await promiseSecondQuery, "The second query resolved normally.");
 
   stub.restore();
-  interruptStub.restore();
 });
 
 add_task(async function test_sort_by_date_and_site() {

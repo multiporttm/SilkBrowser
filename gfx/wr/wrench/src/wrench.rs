@@ -295,7 +295,6 @@ impl Wrench {
         dump_shader_source: Option<String>,
         notifier: Option<Box<dyn RenderNotifier>>,
         layer_compositor: Option<Box<dyn Compositor>>,
-        sw_compositor: bool,
         compositor_clips_override: Option<bool>,
     ) -> Self {
         println!("Shader override path: {:?}", shader_override_path);
@@ -319,19 +318,6 @@ impl Wrench {
             Some(compositor) => CompositorConfig::Layer { compositor },
             None => CompositorConfig::default(),
         };
-        #[cfg(feature = "software")]
-        let compositor_config = match window.software_gl() {
-            Some(swgl) if sw_compositor => CompositorConfig::Native {
-                compositor: Box::new(webrender::sw_compositor::SwCompositor::new(
-                    *swgl,
-                    Box::new(crate::null_compositor::NullMappableCompositor { gl: *swgl }),
-                    false,
-                )),
-            },
-            _ => compositor_config,
-        };
-        #[cfg(not(feature = "software"))]
-        let _ = sw_compositor;
 
         let opts = webrender::WebRenderOptions {
             resource_override_path: shader_override_path,
@@ -352,7 +338,6 @@ impl Wrench {
             enable_shared_instance_buffer: !cfg!(target_os = "windows"),
             compositor_config,
             enable_debugger: true,
-            shader_warmup: std::env::var_os("WRENCH_SHADER_WARMUP").is_some(),
             ..Default::default()
         };
 
@@ -401,24 +386,12 @@ impl Wrench {
             Rc::new(RefCell::new(shaders))
         };
 
-        let (mut renderer, sender) = webrender::create_webrender_instance(
+        let (renderer, sender) = webrender::create_webrender_instance(
             webrender::GpuBackendConfig::Gl(webrender::GlBackendConfig::new(gl.clone())),
             notifier,
             opts,
             Some(&shaders),
         ).unwrap();
-
-        // Run all of the shader warmup before the first frame, to measure what it
-        // saves on the first frames.
-        if renderer.has_pending_shader_warmup() {
-            let start = std::time::Instant::now();
-            let mut steps = 0;
-            while renderer.has_pending_shader_warmup() {
-                renderer.run_shader_warmup_step();
-                steps += 1;
-            }
-            println!("Ran {} shader warmup steps in {:?}", steps, start.elapsed());
-        }
         // The renderer now holds the only reference, so its deinit releases them.
         drop(shaders);
 
@@ -849,6 +822,7 @@ impl Wrench {
             "I - Toggle showing texture caches",
             "B - Toggle showing alpha primitive rects",
             "V - Toggle showing overdraw",
+            "G - Toggle showing gpu cache updates",
             "S - Toggle compact profiler",
             "Q - Toggle GPU queries for time and samples",
             "M - Trigger memory pressure event",

@@ -42,7 +42,6 @@ import org.mozilla.fenix.theme.FirefoxTheme
  * @param expandActionContentDescription The content description for expanding the section.
  * @param collapseActionContentDescription The content description for collapsing the section.
  * @param onClick Optional lambda for handling header clicks.
- * @param headerTextWrapper Optional Composable wrapping the [headerText] content.
  * @param actions Optional Composable for adding UI to the end of the header.
  */
 @Composable
@@ -51,13 +50,11 @@ fun ExpandableListHeader(
     headerTextStyle: TextStyle = FirefoxTheme.typography.headline8,
     headerTextColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
     iconTint: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-    contentPadding: PaddingValues =
-        PaddingValues(horizontal = FirefoxTheme.layout.space.static200, vertical = FirefoxTheme.layout.space.static100),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     expanded: Boolean? = null,
     expandActionContentDescription: String? = null,
     collapseActionContentDescription: String? = null,
     onClick: (() -> Unit)? = null,
-    headerTextWrapper: @Composable (headerText: @Composable () -> Unit) -> Unit = { it() },
     actions: @Composable () -> Unit = {},
 ) {
     Row(
@@ -72,20 +69,17 @@ fun ExpandableListHeader(
             modifier = Modifier.weight(1f).padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                headerTextWrapper {
-                    Text(
-                        text = headerText,
-                        color = headerTextColor,
-                        style = headerTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            Text(
+                text = headerText,
+                color = headerTextColor,
+                style = headerTextStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
 
             expanded?.let {
-                Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static100))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Icon(
                     painter =
@@ -148,10 +142,7 @@ private fun HeaderWithClickableIconPreview() {
                 Box(
                     modifier =
                         Modifier.clickable(onClick = { println("delete clicked") })
-                            .padding(
-                                horizontal = FirefoxTheme.layout.space.static200,
-                                vertical = FirefoxTheme.layout.space.static100,
-                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         painter = painterResource(iconsR.drawable.mozac_ic_delete_24),
@@ -177,10 +168,7 @@ private fun CollapsibleHeaderWithClickableIconPreview() {
                 Box(
                     modifier =
                         Modifier.clickable(onClick = { println("delete clicked") })
-                            .padding(
-                                horizontal = FirefoxTheme.layout.space.static200,
-                                vertical = FirefoxTheme.layout.space.static100,
-                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         painter = painterResource(iconsR.drawable.mozac_ic_delete_24),

@@ -4,6 +4,7 @@
 
 package mozilla.components.support.locale
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
@@ -13,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 /** Base activity for apps that want to customized the system defined language by their own. */
 open class LocaleAwareAppCompatActivity : AppCompatActivity() {
+    @SuppressLint("AppBundleLocaleChanges")
     override fun attachBaseContext(base: Context) {
         val locale = LocaleManager.getCurrentLocale(base) ?: LocaleManager.getSystemDefault()
 

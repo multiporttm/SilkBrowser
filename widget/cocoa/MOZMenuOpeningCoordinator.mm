@@ -14,7 +14,6 @@
 
 #include "nsCocoaFeatures.h"
 #include "nsCocoaUtils.h"
-#include "nsCocoaWindow.h"
 #include "nsMenuX.h"
 #include "nsObjCExceptions.h"
 
@@ -105,18 +104,7 @@ static BOOL sNeedToUnwindForMenuClosing = NO;
 
   if (!mRunMenuIsOnTheStack) {
     // Call _runMenu from the event loop, so that it doesn't block this call.
-    // The run loop is in the event tracking mode while a direct touch is down,
-    // so a long press would otherwise only open the menu on touch end. Other
-    // tracking loops, such as the menu bar's, keep waiting for the default
-    // mode, because a menu opened inside them doesn't show.
-    NSArray<NSRunLoopMode>* modes =
-        nsCocoaWindow::IsDirectTouchActive()
-            ? @[ NSDefaultRunLoopMode, NSEventTrackingRunLoopMode ]
-            : @[ NSDefaultRunLoopMode ];
-    [self performSelector:@selector(_runMenu)
-               withObject:nil
-               afterDelay:0.0
-                  inModes:modes];
+    [self performSelector:@selector(_runMenu) withObject:nil afterDelay:0.0];
   }
 
   return handle;
@@ -128,13 +116,6 @@ static BOOL sNeedToUnwindForMenuClosing = NO;
   mRunMenuIsOnTheStack = YES;
 
   while (mPendingOpening) {
-    // Cancelling the touches dispatches events, whose handlers can cancel this
-    // opening.
-    nsCocoaWindow::CancelDirectTouches();
-    if (!mPendingOpening) {
-      break;
-    }
-
     MOZMenuOpeningInfo* info = mPendingOpening;
     mPendingOpening = nil;
 

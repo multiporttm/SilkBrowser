@@ -515,12 +515,7 @@ bool ScopeContext::init(FrontendContext* fc, CompilationInput& input,
 
 void ScopeContext::computeThisEnvironment(const InputScope& enclosingScope) {
   uint32_t envCount = 0;
-  bool sawClassBody = false;
   for (InputScopeIter si(enclosingScope); si; si++) {
-    if (si.kind() == ScopeKind::ClassBody) {
-      sawClassBody = true;
-    }
-
     if (si.kind() == ScopeKind::Function) {
       // Arrow function inherit the "this" environment of the enclosing script,
       // so continue ignore them.
@@ -546,7 +541,6 @@ void ScopeContext::computeThisEnvironment(const InputScope& enclosingScope) {
 
         if (si.scope().isDerivedClassConstructor()) {
           allowSuperCall = true;
-          superCallInNestedClassBody = sawClassBody;
         }
 
         // Found the effective "this" environment, so stop.
@@ -2620,7 +2614,6 @@ static void FunctionsFromExistingLazy(CompilationInput& input,
 void CompilationStencil::borrowFromExtensibleCompilationStencil(
     ExtensibleCompilationStencil& extensibleStencil) {
   canLazilyParse = extensibleStencil.canLazilyParse;
-  useCounters = extensibleStencil.useCounters;
   functionKey = extensibleStencil.functionKey;
 
   // Borrow the vector content as span.
@@ -2651,7 +2644,6 @@ void CompilationStencil::borrowFromExtensibleCompilationStencil(
 void CompilationStencil::assertBorrowingFromExtensibleCompilationStencil(
     const ExtensibleCompilationStencil& extensibleStencil) const {
   MOZ_ASSERT(canLazilyParse == extensibleStencil.canLazilyParse);
-  MOZ_ASSERT(useCounters == extensibleStencil.useCounters);
   MOZ_ASSERT(functionKey == extensibleStencil.functionKey);
 
   AssertBorrowingSpan(scriptData, extensibleStencil.scriptData);
@@ -2900,13 +2892,6 @@ bool CompilationStencil::instantiateStencilAfterPreparation(
 
     if (isInitialParse) {
       LinkEnclosingLazyScript(stencil, gcOutput);
-    }
-  }
-
-  // Phase 7: Report use counters.
-  if (isInitialParse) {
-    for (JSUseCounter counter : stencil.useCounters) {
-      cx->runtime()->setUseCounter(cx->global(), counter);
     }
   }
 
@@ -3616,7 +3601,6 @@ bool ExtensibleCompilationStencil::cloneFromImpl(FrontendContext* fc,
   MOZ_ASSERT(alloc.isEmpty());
 
   canLazilyParse = other.canLazilyParse;
-  useCounters = other.useCounters;
   functionKey = other.functionKey;
 
   if (!CopyToVector(fc, scriptData, other.scriptData)) {
@@ -3742,7 +3726,6 @@ bool ExtensibleCompilationStencil::steal(FrontendContext* fc,
     auto& otherExtensible = other->ownedBorrowStencil;
 
     canLazilyParse = otherExtensible->canLazilyParse;
-    useCounters = otherExtensible->useCounters;
     functionKey = otherExtensible->functionKey;
 
     alloc.steal(&otherExtensible->alloc);
@@ -3778,7 +3761,6 @@ bool ExtensibleCompilationStencil::steal(FrontendContext* fc,
   MOZ_ASSERT(storageType == StorageType::Owned);
 
   canLazilyParse = other->canLazilyParse;
-  useCounters = other->useCounters;
   functionKey = other->functionKey;
 
 #ifdef DEBUG

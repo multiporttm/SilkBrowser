@@ -194,7 +194,7 @@ void RtpReplayer::ReplayPackets(
     }
 
     RtpPacketReceived received_packet(&extensions, clock.CurrentTime());
-    if (!received_packet.Parse(packet.buffer)) {
+    if (!received_packet.Parse(packet.data, packet.length)) {
       RTC_LOG(LS_ERROR) << "Packet error, corrupt packets or incorrect setup?";
       break;
     }

@@ -7,8 +7,6 @@ package mozilla.components.feature.qr
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.Image
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.set
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.common.BitMatrix
@@ -94,7 +92,7 @@ class QrAnalyzerTest {
     @Test
     fun `GIVEN a bitmap with no QR code WHEN analyze is called THEN it returns null and leaves state untouched`() {
         val analyzer = QrAnalyzer()
-        val bitmap = createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
 
         val result = analyzer.analyze(bitmap)
 
@@ -131,10 +129,10 @@ class QrAnalyzerTest {
         background: Int = Color.WHITE,
     ): Bitmap {
         val matrix: BitMatrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, size, size)
-        val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         for (x in 0 until size) {
             for (y in 0 until size) {
-                bitmap[x, y] = if (matrix[x, y]) foreground else background
+                bitmap.setPixel(x, y, if (matrix[x, y]) foreground else background)
             }
         }
         return bitmap

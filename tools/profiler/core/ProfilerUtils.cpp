@@ -10,7 +10,7 @@
 #include "mozilla/ProfilerUtils.h"
 
 // --------------------------------------------- Windows process & thread ids
-#if defined(_WIN32)
+#if defined(XP_WIN)
 
 #  include <process.h>
 #  include <processthreadsapi.h>
@@ -38,8 +38,8 @@ ProfilerProcessId profiler_current_process_id() {
 }
 
 // --------------------------------------------- Non-Windows thread id
-// ------------------------------------------------------- macOS/iOS
-#  if defined(__APPLE__)
+// ------------------------------------------------------- macOS
+#  if defined(XP_MACOSX)
 
 #    include <pthread.h>
 
@@ -53,14 +53,14 @@ ProfilerThreadId profiler_current_thread_id() {
 
 // ------------------------------------------------------- Android
 // Test Android before Linux, because Linux includes Android.
-#  elif defined(__ANDROID__)
+#  elif defined(__ANDROID__) || defined(ANDROID)
 
 ProfilerThreadId profiler_current_thread_id() {
   return ProfilerThreadId::FromNativeId(gettid());
 }
 
 // ------------------------------------------------------- Linux
-#  elif defined(__linux__)
+#  elif defined(XP_LINUX)
 
 #    include <sys/syscall.h>
 
@@ -74,7 +74,7 @@ ProfilerThreadId profiler_current_thread_id() {
 }
 
 // ------------------------------------------------------- FreeBSD
-#  elif defined(__FreeBSD__)
+#  elif defined(XP_FREEBSD)
 
 #    include <sys/thr.h>
 
@@ -94,7 +94,7 @@ ProfilerThreadId profiler_current_thread_id() {
 }
 
 #  endif
-#endif  // End of non-_WIN32.
+#endif  // End of non-XP_WIN.
 
 // --------------------------------------------- Platform-agnostic definitions
 

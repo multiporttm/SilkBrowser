@@ -8,7 +8,6 @@
 
 #include "SpeechRecognitionModels.h"
 #include "mozilla/Preferences.h"
-#include "mozilla/intl/FormatBuffer.h"
 #include "mozilla/intl/Locale.h"
 #include "mozilla/intl/LocaleService.h"
 #include "nsFmtString.h"
@@ -22,12 +21,7 @@ nsCString SpeechModelIdentifier::ToString() const {
 
 Maybe<SpeechModelMatch> SpeechModelFor(const nsACString& aLanguage) {
   intl::Locale requested;
-  // Canonicalize so aliases such as Chrome's "cmn-Hans-CN" resolve to the
-  // "zh" the models list.
-  nsAutoCString canonical;
-  intl::nsTStringToBufferAdapter buffer(canonical);
-  if (intl::LocaleParser::TryParse(aLanguage, requested).isErr() ||
-      requested.Canonicalize().isErr() || requested.ToString(buffer).isErr()) {
+  if (intl::LocaleParser::TryParse(aLanguage, requested).isErr()) {
     return Nothing();
   }
 
@@ -39,7 +33,7 @@ Maybe<SpeechModelMatch> SpeechModelFor(const nsACString& aLanguage) {
   nsAutoCString prefModelId;
   Preferences::GetCString(prefKey.get(), prefModelId);
 
-  AutoTArray<nsCString, 1> requestedLocales{canonical};
+  AutoTArray<nsCString, 1> requestedLocales{nsCString(aLanguage)};
   for (const auto& m : kSpeechRecognitionModels) {
     if (!m.id) {
       break;

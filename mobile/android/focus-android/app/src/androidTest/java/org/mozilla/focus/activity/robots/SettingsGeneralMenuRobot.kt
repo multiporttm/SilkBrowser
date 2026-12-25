@@ -5,19 +5,28 @@
 package org.mozilla.focus.activity.robots
 
 import android.os.Build
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.ViewInteraction
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.intent.Intents.intended
 import androidx.test.espresso.intent.matcher.IntentMatchers
-import androidx.test.uiautomator.UiObject
-import androidx.test.uiautomator.UiObjectNotFoundException
+import androidx.test.espresso.matcher.ViewMatchers.hasSibling
+import androidx.test.espresso.matcher.ViewMatchers.isChecked
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.isNotChecked
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
 import junit.framework.TestCase.assertTrue
-import org.junit.Assert.assertEquals
+import org.hamcrest.Matchers.allOf
 import org.junit.Assert.assertFalse
+import org.mozilla.focus.R
+import org.mozilla.focus.helpers.EspressoHelper.hasCousin
 import org.mozilla.focus.helpers.TestHelper.appName
 import org.mozilla.focus.helpers.TestHelper.mDevice
 import org.mozilla.focus.helpers.TestHelper.waitingTime
-import org.mozilla.focus.settings.GeneralSettingsTestTags
 
 class SettingsGeneralMenuRobot {
     companion object {
@@ -26,14 +35,13 @@ class SettingsGeneralMenuRobot {
 
     fun verifyGeneralSettingsItems(defaultBrowserSwitchState: Boolean = false) {
         verifyThemesList()
-        assertExists(languageMenuButton())
-        assertExists(defaultBrowserSwitch())
+        languageMenuButton().check(matches(isDisplayed()))
+        defaultBrowserSwitch().check(matches(isDisplayed()))
         assertDefaultBrowserSwitchState(defaultBrowserSwitchState)
     }
 
     fun clickSetDefaultBrowser() {
-        assertExists(defaultBrowserSwitch())
-        defaultBrowserSwitch().click()
+        defaultBrowserSwitch().check(matches(isDisplayed())).perform(click())
     }
 
     fun verifyAndroidDefaultAppsMenuAppears() {
@@ -56,14 +64,20 @@ class SettingsGeneralMenuRobot {
     }
 
     fun verifySwitchIsToggled(checked: Boolean) {
-        assertDefaultBrowserSwitchState(checked)
+        onView(withId(R.id.switch_widget))
+            .check(
+                matches(
+                    if (checked) {
+                        isChecked()
+                    } else {
+                        isNotChecked()
+                    }
+                )
+            )
     }
 
-    fun openLanguageSelectionMenu(localizedText: String = "Language") {
-        val languageButton = languageMenuButton(localizedText)
-        assertExists(languageButton)
-        languageButton.click()
-    }
+    fun openLanguageSelectionMenu(localizedText: String = "Language"): ViewInteraction =
+        languageMenuButton(localizedText).perform(click())
 
     fun verifySystemLocaleSelected(localizedText: String = "System default") {
         assertTrue(
@@ -86,10 +100,9 @@ class SettingsGeneralMenuRobot {
     }
 
     fun verifyThemesList() {
-        assertExists(darkThemeToggle())
-        assertExists(lightThemeToggle())
-        assertExists(deviceThemeToggle())
-        assertTrue("Follow device theme is not selected", deviceThemeToggle().isChecked)
+        darkThemeToggle.check(matches(isDisplayed()))
+        lightThemeToggle.check(matches(isDisplayed()))
+        deviceThemeToggle.check(matches(isDisplayed())).check(matches(isChecked()))
     }
 
     fun verifyThemeApplied(isDarkTheme: Boolean = false, isLightTheme: Boolean = false, getThemeState: Boolean) {
@@ -101,75 +114,71 @@ class SettingsGeneralMenuRobot {
         }
     }
 
-    fun selectDarkTheme() = selectTheme(darkThemeToggle())
+    fun selectDarkTheme() = darkThemeToggle.perform(click())
 
-    fun selectLightTheme() = selectTheme(lightThemeToggle())
+    fun selectLightTheme() = lightThemeToggle.perform(click())
 
-    fun selectDeviceTheme() = selectTheme(deviceThemeToggle())
+    fun selectDeviceTheme() = deviceThemeToggle.perform(click())
 
     class Transition {
         // add here transitions to other robot classes
     }
 }
 
-private fun assertExists(uiObject: UiObject) {
-    assertTrue("$uiObject not found", uiObject.waitForExists(waitingTime))
-}
-
-private const val THEME_POLL_INTERVAL_MS = 100L
-
-/** Selecting a theme recreates the activity, so wait for the screen to settle before and after the click. */
-private fun selectTheme(themeToggle: UiObject) {
-    mDevice.waitForIdle()
-    assertExists(themeToggle)
-    themeToggle.click()
-    mDevice.waitForIdle()
-    assertTrue("$themeToggle was not selected", waitUntilChecked(themeToggle))
-}
-
-private fun waitUntilChecked(uiObject: UiObject): Boolean {
-    val deadline = System.currentTimeMillis() + waitingTime
-    while (System.currentTimeMillis() < deadline) {
-        try {
-            if (uiObject.isChecked) {
-                return true
-            }
-        } catch (_: UiObjectNotFoundException) {
-            // The screen is being recreated.
-        }
-        Thread.sleep(THEME_POLL_INTERVAL_MS)
-    }
-    return false
-}
-
-private fun defaultBrowserSwitch() =
-    composeRow(GeneralSettingsTestTags.DEFAULT_BROWSER, "Make $appName default browser")
+private fun defaultBrowserSwitch() = onView(withText("Make $appName default browser"))
 
 private fun assertDefaultBrowserSwitchState(enabled: Boolean) {
-    val defaultBrowserSwitch = defaultBrowserSwitch()
-    assertExists(defaultBrowserSwitch)
-    assertEquals("Default browser switch state", enabled, defaultBrowserSwitch.isChecked)
+    if (enabled) {
+        defaultBrowserSwitch()
+            .check(
+                matches(
+                    hasCousin(
+                        allOf(
+                            withId(R.id.switch_widget),
+                            isChecked(),
+                        )
+                    )
+                )
+            )
+    } else {
+        defaultBrowserSwitch()
+            .check(
+                matches(
+                    hasCousin(
+                        allOf(
+                            withId(R.id.switch_widget),
+                            isNotChecked(),
+                        )
+                    )
+                )
+            )
+    }
 }
 
-private fun languageMenuButton(localizedText: String = "Language") =
-    composeRow(GeneralSettingsTestTags.LANGUAGE, localizedText)
-
-/** Finds a Compose settings row by its test tag and checks that it shows [text]. */
-private fun composeRow(testTag: String, text: String): UiObject {
-    val row = mDevice.findObject(UiSelector().resourceId(testTag))
-    assertTrue("Row '$testTag' not found", row.waitForExists(waitingTime))
-    assertTrue(
-        "Row '$testTag' does not show '$text'",
-        row.getChild(UiSelector().textContains(text)).waitForExists(waitingTime),
-    )
-    return row
-}
+private fun languageMenuButton(localizedText: String = "Language") = onView(withText(localizedText))
 
 private val languageMenu = UiScrollable(UiSelector().scrollable(true))
 
-private fun darkThemeToggle() = mDevice.findObject(UiSelector().resourceId(GeneralSettingsTestTags.THEME_DARK))
+private val darkThemeToggle =
+    onView(
+        allOf(
+            withId(R.id.radio_button),
+            hasSibling(withText("Dark")),
+        )
+    )
 
-private fun lightThemeToggle() = mDevice.findObject(UiSelector().resourceId(GeneralSettingsTestTags.THEME_LIGHT))
+private val lightThemeToggle =
+    onView(
+        allOf(
+            withId(R.id.radio_button),
+            hasSibling(withText("Light")),
+        )
+    )
 
-private fun deviceThemeToggle() =
-    mDevice.findObject(UiSelector().resourceId(GeneralSettingsTestTags.THEME_FOLLOW_DEVICE))
+private val deviceThemeToggle =
+    onView(
+        allOf(
+            withId(R.id.radio_button),
+            hasSibling(withText("Follow device theme")),
+        )
+    )

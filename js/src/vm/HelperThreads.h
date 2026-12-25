@@ -211,19 +211,13 @@ struct ZonesInState {
   JS::shadow::Zone::GCState state;
 };
 
-using CompilationSelector = mozilla::Variant<JSScript*, JS::Zone*, JS::Realm*,
-                                             ZonesInState, JSRuntime*>;
-
-enum class WaitForRunningCompiles : bool { No, Yes };
+using CompilationSelector =
+    mozilla::Variant<JSScript*, JS::Zone*, ZonesInState, JSRuntime*>;
 
 /*
- * Cancel scheduled or in-progress Ion compilations. With
- * WaitForRunningCompiles::No, in-progress compilations are asked to stop but
- * we don't wait for them, so these tasks may still finish.
+ * Cancel scheduled or in progress Ion compilations.
  */
-void CancelOffThreadIonCompile(
-    const CompilationSelector& selector,
-    WaitForRunningCompiles waitForRunning = WaitForRunningCompiles::Yes);
+void CancelOffThreadIonCompile(const CompilationSelector& selector);
 
 inline void CancelOffThreadIonCompile(JSScript* script) {
   CancelOffThreadIonCompile(CompilationSelector(script));
@@ -231,11 +225,6 @@ inline void CancelOffThreadIonCompile(JSScript* script) {
 
 inline void CancelOffThreadIonCompile(JS::Zone* zone) {
   CancelOffThreadIonCompile(CompilationSelector(zone));
-}
-
-inline void CancelOffThreadIonCompile(JS::Realm* realm,
-                                      WaitForRunningCompiles waitForRunning) {
-  CancelOffThreadIonCompile(CompilationSelector(realm), waitForRunning);
 }
 
 inline void CancelOffThreadIonCompile(JSRuntime* runtime,

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,14 +64,14 @@ fun SelectProviderDialog(
                     letterSpacing = 0.15.sp,
                     fontWeight = FontWeight.Bold,
                 ),
-            modifier = Modifier.padding(AcornTheme.layout.space.static200),
+            modifier = Modifier.padding(16.dp),
         )
 
         providers.forEach { provider ->
             ProviderItem(provider = provider, onClick = onProviderClick, colors = colors)
         }
 
-        Spacer(modifier = Modifier.height(AcornTheme.layout.space.static200))
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
@@ -100,9 +101,9 @@ private fun ProviderItem(
                 bitmap = bitmap,
                 contentDescription = null,
                 contentScale = ContentScale.FillWidth,
-                modifier = Modifier.padding(horizontal = AcornTheme.layout.space.static200).size(iconDp),
+                modifier = Modifier.padding(horizontal = 16.dp).size(iconDp),
             )
-        } ?: Spacer(Modifier.padding(horizontal = AcornTheme.layout.space.static200).size(iconDp))
+        } ?: Spacer(Modifier.padding(horizontal = 16.dp).size(iconDp))
     }
 }
 

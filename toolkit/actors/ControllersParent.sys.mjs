@@ -62,7 +62,7 @@ export class ControllersParent extends JSWindowActorParent {
       cmd: aCommand,
       params: null,
     };
-    if (aCommand == "cmd_lookUpDictionaryAtPoint") {
+    if (aCommand == "cmd_lookUpDictionary") {
       cmd.params = {
         x: {
           type: "long",

@@ -18,7 +18,6 @@
 #  include "mozilla/StaticPrefs_dom.h"
 #  include "mozilla/StaticPrefs_layers.h"
 #  include "mozilla/StaticPrefs_media.h"
-#  include "mozilla/StaticPrefs_security.h"
 #endif
 #ifdef MOZ_WIDGET_COCOA
 #  include <bsm/libbsm.h>
@@ -123,21 +122,6 @@ static bool ShouldHaveDirectoryService() {
   return GeckoProcessType_Default == XRE_GetProcessType();
 }
 
-#ifdef XP_MACOSX
-extern "C" pid_t responsibility_get_pid_responsible_for_pid(pid_t pid);
-
-// Returns false when this process inherited its TCC responsibility from
-// another process, for example, when the browser is launched from a terminal
-// instead of through launchd.
-static bool CurrentProcessIsSelfResponsible() {
-  pid_t pid = getpid();
-  pid_t responsible = responsibility_get_pid_responsible_for_pid(pid);
-  // A failed lookup returns -1, which is treated as not self-responsible so
-  // that the child process is disclaimed.
-  return responsible == pid;
-}
-#endif
-
 #ifdef XP_IOS
 // Hack to ensure environment variables are copied into child processes on iOS.
 extern char** environ;
@@ -186,8 +170,7 @@ class BaseProcessLauncher {
         mAllowedFilesRead(aHost->mAllowedFilesRead),
         mSandboxLevel(aHost->mSandboxLevel),
         mIsFileContent(aHost->mIsFileContent),
-        mEnableSandboxLogging(aHost->mEnableSandboxLogging),
-        mAllowRemoteImageLoads(aHost->mAllowRemoteImageLoads)
+        mEnableSandboxLogging(aHost->mEnableSandboxLogging)
 #endif
 #if defined(XP_MACOSX) && defined(MOZ_SANDBOX)
         ,
@@ -256,7 +239,6 @@ class BaseProcessLauncher {
   int32_t mSandboxLevel;
   bool mIsFileContent;
   bool mEnableSandboxLogging;
-  bool mAllowRemoteImageLoads;
 #endif
 #if defined(XP_MACOSX) && defined(MOZ_SANDBOX)
   // Controls whether or not the process will be launched with
@@ -533,7 +515,7 @@ static MacOSChildProcessBundleType GetMacOSChildProcessBundleType(
       mozilla::StaticPrefs::layers_gpu_process_executable_enabled()) {
     return MacOSChildProcessBundleType::GPU;
   }
-#  if !defined(MOZ_NO_SMART_CARDS)
+#  if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
   if (processType == GeckoProcessType_Utility &&
       utilitySandbox == PKCS11_MODULE) {
     return MacOSChildProcessBundleType::PKCS11;
@@ -549,7 +531,7 @@ static nsLiteralCString GetBundleNameForType(
       return nsLiteralCString(MOZ_EME_PROCESS_BUNDLENAME);
     case MacOSChildProcessBundleType::GPU:
       return nsLiteralCString(MOZ_GPU_PROCESS_BUNDLENAME);
-#  if !defined(MOZ_NO_SMART_CARDS)
+#  if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
     case MacOSChildProcessBundleType::PKCS11:
       return nsLiteralCString(MOZ_PKCS11_PROCESS_BUNDLENAME);
 #  else
@@ -575,7 +557,7 @@ static const char* GetBundleExecutablePathForType(
       return BUNDLE_EXEC_PATH(EME);
     case MacOSChildProcessBundleType::GPU:
       return BUNDLE_EXEC_PATH(GPU);
-#  if !defined(MOZ_NO_SMART_CARDS)
+#  if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
     case MacOSChildProcessBundleType::PKCS11:
       return BUNDLE_EXEC_PATH(PKCS11);
 #  else
@@ -1471,17 +1453,6 @@ Result<Ok, LaunchError> PosixProcessLauncher::DoSetup() {
              "wrong number of FDs for the fork server");
 #  endif
 
-#  ifdef XP_MACOSX
-  bool disclaimTCC =
-      (mProcessType == GeckoProcessType_GPU &&
-       StaticPrefs::security_sandbox_gpu_disclaim_inherited_tcc()) ||
-      (mProcessType == GeckoProcessType_GMPlugin &&
-       StaticPrefs::security_sandbox_gmp_disclaim_inherited_tcc());
-  if (disclaimTCC && !CurrentProcessIsSelfResponsible()) {
-    mLaunchOptions->disclaim = true;
-  }
-#  endif
-
 #  if !defined(MOZ_WIDGET_ANDROID)
   // Add any files which need to be transferred to fds_to_remap.
   // NOTE: This doesn't transfer ownership of the files out of `mChildArgs`.
@@ -1841,10 +1812,6 @@ Result<Ok, LaunchError> WindowsProcessLauncher::DoSetup() {
     for (auto it = mAllowedFilesRead.begin(); it != mAllowedFilesRead.end();
          ++it) {
       mResults.mSandboxBroker->AllowReadFile(it->c_str());
-    }
-
-    if (mAllowRemoteImageLoads) {
-      mResults.mSandboxBroker->AllowRemoteImageLoads();
     }
 
     if (mResults.mSandboxBroker->IsWin32kLockedDown()) {

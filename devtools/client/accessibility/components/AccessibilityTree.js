@@ -208,11 +208,11 @@ class AccessibilityTree extends Component {
     const columns = [
       {
         id: "default",
-        title: L10N.getStr("accessibility-tree-header-role"),
+        title: L10N.getStr("accessibility.role"),
       },
       {
         id: "value",
-        title: L10N.getStr("accessibility-tree-header-name"),
+        title: L10N.getStr("accessibility.name"),
       },
     ];
 
@@ -257,7 +257,7 @@ class AccessibilityTree extends Component {
       className,
       renderValue: this.renderValue,
       renderRow,
-      label: L10N.getStr("accessibility-tree-label"),
+      label: L10N.getStr("accessibility.treeName"),
       header: true,
       expandedNodes: expanded,
       selected,

@@ -216,8 +216,7 @@ RefPtr<MediaDataEncoder::EncodePromise> GMPVideoEncoder::Encode(
   }
 
   RefPtr<EncodePromise::Private> promise = new EncodePromise::Private(__func__);
-  mPendingEncodes.InsertOrUpdate(timestamp,
-                                 PendingEncode{promise, sample->mDuration});
+  mPendingEncodes.InsertOrUpdate(timestamp, promise);
   return promise.forget();
 }
 
@@ -361,14 +360,13 @@ void GMPVideoEncoder::Encoded(GMPVideoEncodedFrame* aEncodedFrame,
 
   uint64_t timestamp = aEncodedFrame->TimeStamp();
 
-  Maybe<PendingEncode> pending = mPendingEncodes.Extract(timestamp);
-  if (!pending) {
+  RefPtr<EncodePromise::Private> promise;
+  if (!mPendingEncodes.Remove(timestamp, getter_AddRefs(promise))) {
     GMP_LOG_WARNING(
         "[{}] GMPVideoEncoder::Encoded -- no frame matching timestamp {}",
         fmt::ptr(this), timestamp);
     return;
   }
-  RefPtr<EncodePromise::Private> promise = std::move(pending->mPromise);
 
   uint8_t* encodedData = aEncodedFrame->Buffer();
   uint32_t encodedSize = aEncodedFrame->Size();
@@ -411,7 +409,6 @@ void GMPVideoEncoder::Encoded(GMPVideoEncodedFrame* aEncodedFrame,
 
   output->mTime =
       media::TimeUnit::FromMicroseconds(static_cast<int64_t>(timestamp));
-  output->mDuration = pending->mDuration;
   output->mKeyframe = aEncodedFrame->FrameType() == kGMPKeyFrame;
 
   int32_t maybeTemporalLayerId = aEncodedFrame->GetTemporalLayerId();
@@ -467,16 +464,15 @@ void GMPVideoEncoder::Encoded(GMPVideoEncodedFrame* aEncodedFrame,
 void GMPVideoEncoder::Dropped(uint64_t aTimestamp) {
   MOZ_ASSERT(IsOnGMPThread());
 
-  Maybe<PendingEncode> pending = mPendingEncodes.Extract(aTimestamp);
-  if (!pending) {
+  RefPtr<EncodePromise::Private> promise;
+  if (!mPendingEncodes.Remove(aTimestamp, getter_AddRefs(promise))) {
     GMP_LOG_WARNING(
         "[{}] GMPVideoEncoder::Dropped -- no frame matching timestamp {}",
         fmt::ptr(this), aTimestamp);
     return;
   }
 
-  pending->mPromise->Reject(NS_ERROR_DOM_MEDIA_DROPPED_BY_ENCODER_ERR,
-                            __func__);
+  promise->Reject(NS_ERROR_DOM_MEDIA_DROPPED_BY_ENCODER_ERR, __func__);
 }
 
 void GMPVideoEncoder::Teardown(const MediaResult& aResult,
@@ -490,9 +486,9 @@ void GMPVideoEncoder::Teardown(const MediaResult& aResult,
   mEncodeBatchPromise.RejectIfExists(aResult, aCallSite);
   mEncodeBatchRequest.DisconnectIfExists();
 
-  PendingEncodes pendingEncodes = std::move(mPendingEncodes);
+  PendingEncodePromises pendingEncodes = std::move(mPendingEncodes);
   for (auto i = pendingEncodes.Iter(); !i.Done(); i.Next()) {
-    i.Data().mPromise->Reject(aResult, aCallSite);
+    i.Data()->Reject(aResult, aCallSite);
   }
 
   mInitPromise.RejectIfExists(aResult, aCallSite);

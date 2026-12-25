@@ -14,7 +14,6 @@
 #include "secmodti.h"
 #include "pkcs11.h"
 #include "pk11func.h"
-#include "pk11priv.h"
 #include "cert.h"
 #include "certi.h"
 #include "secitem.h"
@@ -669,38 +668,36 @@ transfer_uri_certs_to_collection(nssList *certList, PK11URI *uri,
             for (tp = tokens; *tp; tp++) {
                 const char *value;
                 slot = (*tp)->pk11slot;
-                CK_TOKEN_INFO tokenInfo = { 0 };
-                pk11_CopyTokenInfo(slot, &tokenInfo);
 
                 value = PK11URI_GetPathAttribute(uri, PK11URI_PATTR_TOKEN);
                 if (value &&
                     !pk11_MatchString(value,
-                                      (char *)tokenInfo.label,
-                                      sizeof(tokenInfo.label))) {
+                                      (char *)slot->tokenInfo.label,
+                                      sizeof(slot->tokenInfo.label))) {
                     continue;
                 }
 
                 value = PK11URI_GetPathAttribute(uri, PK11URI_PATTR_MANUFACTURER);
                 if (value &&
                     !pk11_MatchString(value,
-                                      (char *)tokenInfo.manufacturerID,
-                                      sizeof(tokenInfo.manufacturerID))) {
+                                      (char *)slot->tokenInfo.manufacturerID,
+                                      sizeof(slot->tokenInfo.manufacturerID))) {
                     continue;
                 }
 
                 value = PK11URI_GetPathAttribute(uri, PK11URI_PATTR_MODEL);
                 if (value &&
                     !pk11_MatchString(value,
-                                      (char *)tokenInfo.model,
-                                      sizeof(tokenInfo.model))) {
+                                      (char *)slot->tokenInfo.model,
+                                      sizeof(slot->tokenInfo.model))) {
                     continue;
                 }
 
                 value = PK11URI_GetPathAttribute(uri, PK11URI_PATTR_SERIAL);
                 if (value &&
                     !pk11_MatchString(value,
-                                      (char *)tokenInfo.serialNumber,
-                                      sizeof(tokenInfo.serialNumber))) {
+                                      (char *)slot->tokenInfo.serialNumber,
+                                      sizeof(slot->tokenInfo.serialNumber))) {
                     continue;
                 }
 

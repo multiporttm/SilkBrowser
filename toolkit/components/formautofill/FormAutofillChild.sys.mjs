@@ -7,41 +7,30 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  AutofillDataTypes:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs",
+  AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
   AutofillFormFactory:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillFormFactory.sys.mjs",
-  AutofillTelemetry:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillTelemetry.sys.mjs",
+    "resource://gre/modules/shared/AutofillFormFactory.sys.mjs",
+  AutofillTelemetry: "resource://gre/modules/shared/AutofillTelemetry.sys.mjs",
   adaptExternalAutocompleteItem: "resource://gre/modules/FillHelpers.sys.mjs",
   ProfileAutoCompleteResult:
     "resource://autofill/ProfileAutoCompleteResult.sys.mjs",
   InsecurePasswordUtils: "resource://gre/modules/InsecurePasswordUtils.sys.mjs",
-  FieldDetail:
-    "moz-src:///toolkit/components/formautofill/shared/FieldScanner.sys.mjs",
+  FieldDetail: "resource://gre/modules/shared/FieldScanner.sys.mjs",
   FormAutofill: "resource://autofill/FormAutofill.sys.mjs",
   FormAutofillContent: "resource://autofill/FormAutofillContent.sys.mjs",
   FormAutofillHandler:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillHandler.sys.mjs",
+    "resource://gre/modules/shared/FormAutofillHandler.sys.mjs",
   FORM_CHANGE_REASON:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillHandler.sys.mjs",
-  FormAutofillUtils:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs",
+    "resource://gre/modules/shared/FormAutofillHandler.sys.mjs",
+  FormAutofillUtils: "resource://gre/modules/shared/FormAutofillUtils.sys.mjs",
   FormLikeFactory: "resource://gre/modules/FormLikeFactory.sys.mjs",
   FormScenarios: "resource://gre/modules/FormScenarios.sys.mjs",
-  FormStateManager:
-    "moz-src:///toolkit/components/formautofill/shared/FormStateManager.sys.mjs",
+  FormStateManager: "resource://gre/modules/shared/FormStateManager.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   FORM_SUBMISSION_REASON: "resource://gre/actors/FormHandlerChild.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
-
-ChromeUtils.defineLazyGetter(lazy, "formFillController", () =>
-  Cc["@mozilla.org/satchel/form-fill-controller;1"].getService(
-    Ci.nsIFormFillController
-  )
-);
 
 class FormFillFocusListener {
   handleFocus(element) {
@@ -92,12 +81,6 @@ export class FormAutofillChild extends JSWindowActorChild {
    * details while the form submission heuristics is trying to capture them.
    */
   #handlerWaitingForFormSubmissionComplete = new Set();
-
-  /**
-   * The field that last received focus, if that focus was caused by the user
-   * rather than by page script. Only this field may open the dropdown on focus.
-   */
-  #userFocusedElement = null;
 
   constructor() {
     super();
@@ -433,7 +416,8 @@ export class FormAutofillChild extends JSWindowActorChild {
       return;
     }
 
-    const isProgrammatic = this.#userFocusedElement != element;
+    const method = Services.focus.getLastFocusMethod(this.contentWindow);
+    const isProgrammatic = !!(method & Ci.nsIFocusManager.FLAG_BYJS);
     const skipCheck = Services.prefs.getBoolPref(
       "extensions.formautofill.skipProgrammaticCheckForTests",
       false
@@ -554,7 +538,10 @@ export class FormAutofillChild extends JSWindowActorChild {
 
         if (!gFormFillFocusListener) {
           gFormFillFocusListener = new FormFillFocusListener();
-          lazy.formFillController.addFocusListener(gFormFillFocusListener);
+          const formFillController = Cc[
+            "@mozilla.org/satchel/form-fill-controller;1"
+          ].getService(Ci.nsIFormFillController);
+          formFillController.addFocusListener(gFormFillFocusListener);
         }
         break;
       }
@@ -577,13 +564,6 @@ export class FormAutofillChild extends JSWindowActorChild {
   }
 
   handleFocus(element) {
-    this.#userFocusedElement = lazy.formFillController.isFocusedByUser(element)
-      ? element
-      : null;
-    return this.#handleFieldFocus(element);
-  }
-
-  #handleFieldFocus(element) {
     this.#dropdownSuppressedInputs.delete(element);
 
     const handler = this._fieldDetailsManager.getFormHandler(element);
@@ -605,8 +585,7 @@ export class FormAutofillChild extends JSWindowActorChild {
         this._hasDOMContentLoadedHandler = true;
         doc.addEventListener(
           "DOMContentLoaded",
-          () =>
-            this.#handleFieldFocus(lazy.FormAutofillContent.controlledElement),
+          () => this.handleFocus(lazy.FormAutofillContent.controlledElement),
           { once: true }
         );
       }

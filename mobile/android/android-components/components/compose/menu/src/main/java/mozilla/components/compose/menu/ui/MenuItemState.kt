@@ -10,9 +10,7 @@ package mozilla.components.compose.menu.ui
  * @see DEFAULT,
  * @see ACTIVE,
  * @see DISABLED,
- * @see WARNING,
- * @see CAUTION,
- * @see SUCCESS
+ * @see WARNING
  */
 enum class MenuItemState {
 
@@ -27,10 +25,4 @@ enum class MenuItemState {
 
     /** The current item has a warning that requires user's attention. */
     WARNING,
-
-    /** The current item is in a degraded state that is less severe than [WARNING]. */
-    CAUTION,
-
-    /** The current item is in a positive or healthy state. */
-    SUCCESS,
 }

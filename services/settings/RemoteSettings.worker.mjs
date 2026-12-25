@@ -23,13 +23,11 @@ const Agent = {
    * Return the canonical JSON serialization of the specified records.
    * It has to match what is done on the server (See Kinto/kinto-signer).
    *
-   * @param {string} bucket
-   * @param {string} collection
    * @param {Array<object>} records
    * @param {string} timestamp
    * @returns {string}
    */
-  async canonicalStringify(bucket, collection, records, timestamp) {
+  async canonicalStringify(records, timestamp) {
     // Sort list by record id.
     let allRecords = records.sort((a, b) => {
       if (a.id < b.id) {
@@ -49,7 +47,6 @@ const Agent = {
       }
     }
     const toSerialize = {
-      collection: `${bucket}/${collection}`,
       last_modified: "" + timestamp,
       data: allRecords,
     };

@@ -22,8 +22,7 @@ already_AddRefed<AndroidImageConsumer> AndroidImageConsumer::Create(
   MOZ_ASSERT(aImageReader);
   MOZ_ASSERT(aGL);
 
-  if ((!XRE_IsGPUProcess() && !XRE_IsParentProcess()) || !aImageReader ||
-      !aGL) {
+  if (!XRE_IsGPUProcess() || !aImageReader || !aGL) {
     MOZ_ASSERT_UNREACHABLE("unexpected to be called");
     return nullptr;
   }
@@ -39,7 +38,10 @@ already_AddRefed<AndroidImageConsumer> AndroidImageConsumer::Create(
 AndroidImageConsumer::AndroidImageConsumer(AndroidImageReader* aImageReader,
                                            gl::GLContext* aGL,
                                            const GLuint aTextureHandle)
-    : mGL(aGL), mTextureHandle(aTextureHandle), mImageReader(aImageReader) {
+    : mImageReaderId(aImageReader->mImageReaderId),
+      mGL(aGL),
+      mTextureHandle(aTextureHandle),
+      mImageReader(aImageReader) {
   MOZ_RELEASE_ASSERT(mImageReader);
   MOZ_RELEASE_ASSERT(mGL);
 }
@@ -47,25 +49,23 @@ AndroidImageConsumer::AndroidImageConsumer(AndroidImageReader* aImageReader,
 AndroidImageConsumer::~AndroidImageConsumer() {
   MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
 
-  // mImageReader is released after this body, so the reader is still alive.
-  mImageReader->ForgetImageConsumer(this);
+  auto* imageReaderMap = layers::GpuProcessAndroidImageReaderMap::Get();
+  if (imageReaderMap) {
+    imageReaderMap->UnregisterImageConsumer(mImageReaderId);
+  }
 
   mGL->fDeleteTextures(1, &mTextureHandle);
 }
 
-bool AndroidImageConsumer::PrepareTexture(AndroidMediaCodecFrameId aFrameId) {
+void AndroidImageConsumer::UpdateTexImage(
+    const AndroidMediaCodecFrameId aFrameId) {
   MOZ_ASSERT(wr::RenderThread::IsInRenderThread());
 
-  // Release the previous image before requesting another acquisition slot.
-  mCurrentImage = nullptr;
-  RefPtr<AndroidImageWrapper> image = mImageReader->AcquireImage(aFrameId);
-  if (!image || !mGL->MakeCurrent() ||
-      !image->BindToTexture(mGL, mTextureHandle)) {
-    return false;
+  if (!mImageReader->UpdateTexImage(aFrameId, mGL, mTextureHandle,
+                                    getter_AddRefs(mCurrentImage))) {
+    return;
   }
-
-  mCurrentImage = std::move(image);
-  return mCurrentImage->WaitForWriteFence(mGL);
+  MOZ_ASSERT(mCurrentImage);
 }
 
 gfx::SurfaceFormat AndroidImageConsumer::GetFormat() {
@@ -82,29 +82,18 @@ gfx::IntSize AndroidImageConsumer::GetSize() {
   return mCurrentImage->mSize;
 }
 
-gfx::IntRect AndroidImageConsumer::GetCropRect() {
+mozilla::UniqueFileHandle AndroidImageConsumer::CloneWriteFenceFd() {
   if (!mCurrentImage) {
-    return gfx::IntRect();
+    return nullptr;
   }
-  return mCurrentImage->mCropRect;
-}
-
-gfx::Matrix4x4 AndroidImageConsumer::GetCropTransform() {
-  if (!mCurrentImage) {
-    return gfx::Matrix4x4();
-  }
-  return mCurrentImage->GetCropTransform();
+  return mCurrentImage->CloneWriteFenceFd();
 }
 
 void AndroidImageConsumer::SetReadFenceFd(UniqueFileHandle&& aFenceFd) {
   if (!mCurrentImage) {
     return;
   }
-  if (!mCurrentImage->SetReadFenceFd(std::move(aFenceFd))) {
-    // A failed merge leaves the other contexts' fences intact. Complete this
-    // context's reads before the current acquired image can be replaced.
-    mGL->fFinish();
-  }
+  mCurrentImage->SetReadFenceFd(std::move(aFenceFd));
 }
 
 }  // namespace layers

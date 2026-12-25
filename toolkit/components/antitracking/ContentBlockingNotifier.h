@@ -29,6 +29,7 @@ class ContentBlockingNotifier final {
   enum StorageAccessPermissionGrantedReason {
     eStorageAccessAPI,
     eOpenerAfterUserInteraction,
+    eOpener,
     ePrivilegeStorageAccessForOriginAPI,
   };
 

@@ -51,7 +51,6 @@
 #include "nsIPrefBranch.h"
 #include "nsISupportsPrimitives.h"
 #include "nsIPrincipal.h"
-#include "nsISiteContainerService.h"
 #include "nsIURIMutator.h"
 #include "nsIWritablePropertyBag2.h"
 #include "nsReadLine.h"
@@ -118,10 +117,8 @@ bool HasDefaultPref(const nsACString& aType) {
   // A list of permissions that can have a fallback default permission
   // set under the permissions.default.* pref.
   static const nsLiteralCString kPermissionsWithDefaults[] = {
-      "camera"_ns,        "microphone"_ns,
-      "geo"_ns,           "desktop-notification"_ns,
-      "shortcuts"_ns,     "screen-wake-lock"_ns,
-      "clipboard-read"_ns};
+      "camera"_ns,    "microphone"_ns,      "geo"_ns, "desktop-notification"_ns,
+      "shortcuts"_ns, "screen-wake-lock"_ns};
 
   if (!aType.IsEmpty()) {
     for (const auto& perm : kPermissionsWithDefaults) {
@@ -169,9 +166,8 @@ bool IsPreloadPermission(const nsACString& aType) {
 // This is because perms are sent to the content process in bulk by perm key.
 // Non-preloaded, but OA stripped permissions would not be accessible by sites
 // in private browsing / non-default user context.
-static constexpr std::array<nsLiteralCString, 6> kStripOAPermissions = {
-    {"cookie"_ns, "https-only-load-insecure"_ns, "ipp-vpn"_ns, "install"_ns,
-     "persist-data-on-shutdown"_ns, "translations"_ns}};
+static constexpr std::array<nsLiteralCString, 3> kStripOAPermissions = {
+    {"cookie"_ns, "https-only-load-insecure"_ns, "ipp-vpn"_ns}};
 
 bool IsOAForceStripPermission(const nsACString& aType) {
   if (aType.IsEmpty()) {
@@ -275,9 +271,9 @@ static uint32_t GetOriginAttributesStripFlags(bool aForceStrip) {
 
 // Reset the pattern fields that permissions are not isolated by, so that the
 // pattern matches stored permission keys.
-static void MaybeStripOriginAttributesPattern(OriginAttributesPattern& aPattern,
-                                              bool aForceStrip) {
-  uint32_t flags = GetOriginAttributesStripFlags(aForceStrip);
+static void MaybeStripOriginAttributesPattern(
+    OriginAttributesPattern& aPattern) {
+  uint32_t flags = GetOriginAttributesStripFlags(false);
   if (flags & OriginAttributes::STRIP_PRIVATE_BROWSING_ID) {
     aPattern.mPrivateBrowsingId.Reset();
   }
@@ -301,16 +297,6 @@ static bool StripOriginString(const nsACString& aOrigin, bool aForceStripOA,
   attrs.CreateSuffix(oaSuffix);
   aStripped.Append(oaSuffix);
   return true;
-}
-
-// Returns whether a default permission for aDefaultOrigin applies to aOrigin
-// when attributes are stripped
-static bool DefaultOriginAppliesTo(const nsACString& aDefaultOrigin,
-                                   const nsACString& aOrigin) {
-  nsAutoCString origin, defaultOrigin;
-  return StripOriginString(aOrigin, true, origin) &&
-         StripOriginString(aDefaultOrigin, true, defaultOrigin) &&
-         origin == defaultOrigin;
 }
 
 void OriginAppendOASuffix(OriginAttributes aOriginAttributes,
@@ -685,7 +671,7 @@ bool IsExpandedPrincipal(nsIPrincipal* aPrincipal) {
 
 // We only want to persist permissions which don't have session or policy
 // expiration.
-bool IsPersistentExpire(uint32_t aExpire, const nsACString& /*aType*/) {
+bool IsPersistentExpire(uint32_t aExpire, const nsACString& aType) {
   bool res = (aExpire != nsIPermissionManager::EXPIRE_SESSION &&
               aExpire != nsIPermissionManager::EXPIRE_POLICY);
   return res;
@@ -884,16 +870,6 @@ nsresult PermissionManager::Init() {
                                  true);
     observerService->AddObserver(this, "last-pb-context-exited", true);
     observerService->AddObserver(this, "browsing-context-discarded", true);
-    observerService->AddObserver(
-        this, "contextual-identity-service-load-finished", true);
-    observerService->AddObserver(
-        this, "contextual-identity-service-sync-load-finished", true);
-    observerService->AddObserver(this, "contextual-identity-created", true);
-    observerService->AddObserver(this, "contextual-identity-policy-created",
-                                 true);
-    observerService->AddObserver(this, "contextual-identity-deleted", true);
-    observerService->AddObserver(this, "contextual-identity-policy-deleted",
-                                 true);
   }
 
   if (XRE_IsParentProcess()) {
@@ -1891,8 +1867,6 @@ PermissionManager::AddDefaultFromPrincipal(nsIPrincipal* aPrincipal,
                               origin);
   NS_ENSURE_SUCCESS(rv, rv);
 
-  nsTArray<uint32_t> userContextIds = GetAllUserContextIds();
-
   MonitorAutoLock lock(mMonitor);
 
   DefaultEntry entry;
@@ -1930,7 +1904,7 @@ PermissionManager::AddDefaultFromPrincipal(nsIPrincipal* aPrincipal,
 
   // So far, we have only updated mDefaultEntriesForImport for later recovery.
   // Now, we actually need to import this change into the permission manager.
-  return ImportDefaultEntry(entry, userContextIds);
+  return ImportDefaultEntry(entry);
 }
 
 NS_IMETHODIMP
@@ -2012,7 +1986,7 @@ nsresult PermissionManager::AddInternal(
     int64_t aID, uint32_t aExpireType, int64_t aExpireTime,
     int64_t aModificationTime, NotifyOperationType aNotifyOperation,
     DBOperationType aDBOperation, const nsACString* aOriginString,
-    const bool aAllowPersistInPrivateBrowsing, const bool aStoreUnknownAction) {
+    const bool aAllowPersistInPrivateBrowsing) {
   MOZ_ASSERT_IF(!IsChildProcess(), NS_IsMainThread());
 
   // If this is a default permission, no changes should not be written to disk.
@@ -2112,8 +2086,7 @@ nsresult PermissionManager::AddInternal(
   OperationType op;
   int32_t index = entry->GetPermissionIndex(typeIndex);
   if (index == -1) {
-    if (aPermission == nsIPermissionManager::UNKNOWN_ACTION &&
-        !aStoreUnknownAction) {
+    if (aPermission == nsIPermissionManager::UNKNOWN_ACTION) {
       op = eOperationNone;
     } else {
       op = eOperationAdding;
@@ -2236,11 +2209,10 @@ nsresult PermissionManager::AddInternal(
       // default entry in-memory
       if (oldPermissionEntry.mID != cIDPermissionIsDefault) {
         for (const DefaultEntry& defaultEntry : mDefaultEntriesForImport) {
-          if (defaultEntry.mType == aType &&
+          if (defaultEntry.mType == aType && defaultEntry.mOrigin == origin &&
               defaultEntry.mPermission !=
-                  nsIPermissionManager::UNKNOWN_ACTION &&
-              DefaultOriginAppliesTo(defaultEntry.mOrigin, origin)) {
-            rv = ImportDefaultEntryForPrincipal(aPrincipal, defaultEntry);
+                  nsIPermissionManager::UNKNOWN_ACTION) {
+            rv = ImportDefaultEntry(defaultEntry);
             NS_ENSURE_SUCCESS(rv, rv);
             break;
           }
@@ -2375,14 +2347,9 @@ nsresult PermissionManager::AddInternal(
   // page load) without ever interacting with the page itself. We record for
   // all permission types (not just currently expirable ones) so that if the
   // expirable types list is expanded later, existing permissions already have
-  // correct interaction timestamps. Only do this when actually writing the
-  // permission to the DB, not during startup load nor for session or policy
-  // permissions: they are never stored and never expire for inactivity, and
-  // their grant isn't a sign the site is still used (policy permissions are
-  // re-added at every startup), so it mustn't keep the origin's stored
-  // permissions alive either.
+  // correct interaction timestamps. Only do this when actually writing to the
+  // DB, not during startup load.
   if (!IsChildProcess() && aDBOperation == eWriteToDB &&
-      IsPersistentExpire(aExpireType, aType) &&
       !aPrincipal->GetIsInPrivateBrowsing() &&
       (op == eOperationAdding || op == eOperationChanging ||
        op == eOperationReplacingDefault)) {
@@ -2630,7 +2597,7 @@ nsresult PermissionManager::RemovePermissionEntries(
     const std::function<bool(const PermissionEntry& aPermEntry)>& aCondition) {
   return RemovePermissionEntries(
       [&](const PermissionEntry& aPermEntry,
-          const nsCOMPtr<nsIPrincipal>& /*aPrincipal*/) {
+          const nsCOMPtr<nsIPrincipal>& aPrincipal) {
         return aCondition(aPermEntry);
       },
       false);
@@ -2774,8 +2741,6 @@ nsresult PermissionManager::RemoveAllFromIPC() {
 nsresult PermissionManager::RemoveAllInternal(bool aNotifyObservers) {
   ENSURE_NOT_CHILD_PROCESS;
 
-  nsTArray<uint32_t> userContextIds = GetUserContextIdsUnlocked();
-
   EnsureReadCompleted();
 
   // Let's broadcast the removeAll() to any content process.
@@ -2791,7 +2756,7 @@ nsresult PermissionManager::RemoveAllInternal(bool aNotifyObservers) {
   RemoveAllFromMemory();
 
   // Re-import the defaults
-  ImportLatestDefaults(userContextIds);
+  ImportLatestDefaults();
 
   if (aNotifyObservers) {
     NotifyObservers(nullptr, u"cleared"_ns);
@@ -3015,7 +2980,7 @@ NS_IMETHODIMP PermissionManager::GetAll(
     nsTArray<RefPtr<nsIPermission>>& aResult) {
   MonitorAutoLock lock{mMonitor};
   return GetPermissionEntries(
-      [](const PermissionEntry& /*aPermEntry*/) { return true; }, aResult);
+      [](const PermissionEntry& aPermEntry) { return true; }, aResult);
 }
 
 NS_IMETHODIMP PermissionManager::GetAllByTypeSince(
@@ -3067,9 +3032,7 @@ NS_IMETHODIMP PermissionManager::GetAllForOriginAttributesPattern(
   if (!pattern.Init(aPattern)) {
     return NS_ERROR_INVALID_ARG;
   }
-  OriginAttributesPattern forceStrippedPattern = pattern;
-  MaybeStripOriginAttributesPattern(pattern, false);
-  MaybeStripOriginAttributesPattern(forceStrippedPattern, true);
+  MaybeStripOriginAttributesPattern(pattern);
 
   {
     MonitorAutoLock lock{mMonitor};
@@ -3087,13 +3050,7 @@ NS_IMETHODIMP PermissionManager::GetAllForOriginAttributesPattern(
     if (NS_FAILED(aPermission->GetPrincipal(getter_AddRefs(principal)))) {
       return true;
     }
-    nsAutoCString type;
-    if (NS_FAILED(aPermission->GetType(type))) {
-      return true;
-    }
-    const OriginAttributesPattern& typePattern =
-        IsOAForceStripPermission(type) ? forceStrippedPattern : pattern;
-    return !typePattern.Matches(principal->OriginAttributesRef());
+    return !pattern.Matches(principal->OriginAttributesRef());
   });
 
   return NS_OK;
@@ -3228,15 +3185,6 @@ NS_IMETHODIMP PermissionManager::Observe(nsISupports* aSubject,
                                          const char16_t* someData) {
   ENSURE_NOT_CHILD_PROCESS;
 
-  if (!nsCRT::strcmp(aTopic, "contextual-identity-service-load-finished") ||
-      !nsCRT::strcmp(aTopic,
-                     "contextual-identity-service-sync-load-finished")) {
-    mUserContextsLoaded = true;
-    nsTArray<uint32_t> userContextIds = GetAllUserContextIds();
-    MonitorAutoLock lock{mMonitor};
-    return ImportDefaultsForUserContexts(userContextIds);
-  }
-
   // browserId to clean up after releasing the monitor, if needed.
   uint64_t discardedBrowserId = 0;
 
@@ -3266,22 +3214,6 @@ NS_IMETHODIMP PermissionManager::Observe(nsISupports* aSubject,
       DebugOnly<nsresult> rv = RemoveAllForPrivateBrowsing();
       NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
                            "Failed to clear private browsing permissions");
-    } else if (!nsCRT::strcmp(aTopic, "contextual-identity-created") ||
-               !nsCRT::strcmp(aTopic, "contextual-identity-policy-created")) {
-      NS_ENSURE_ARG(someData);
-      nsresult rv;
-      const uint32_t userContextId =
-          nsDependentString(someData).ToUnsignedInteger(&rv);
-      NS_ENSURE_SUCCESS(rv, rv);
-      return ImportDefaultsForUserContexts({userContextId});
-    } else if (!nsCRT::strcmp(aTopic, "contextual-identity-deleted") ||
-               !nsCRT::strcmp(aTopic, "contextual-identity-policy-deleted")) {
-      NS_ENSURE_ARG(someData);
-      nsresult rv;
-      const uint32_t userContextId =
-          nsDependentString(someData).ToUnsignedInteger(&rv);
-      NS_ENSURE_SUCCESS(rv, rv);
-      RemoveDefaultsForUserContext(userContextId);
     } else if (!nsCRT::strcmp(aTopic, "browsing-context-discarded")) {
       // Only clean up on true discard, not BC replacement (where BrowserId
       // transfers to the new BC).
@@ -3294,11 +3226,7 @@ NS_IMETHODIMP PermissionManager::Observe(nsISupports* aSubject,
       nsCOMPtr<nsILoadContext> loadContext = do_QueryInterface(aSubject);
       if (loadContext) {
         auto* bc = static_cast<BrowsingContext*>(loadContext.get());
-        // Child browsing contexts share their top-level context's browser ID,
-        // so only a top-level discard ends the browser-scoped lifetime.
-        if (bc->IsTop()) {
-          discardedBrowserId = bc->BrowserId();
-        }
+        discardedBrowserId = bc->BrowserId();
       }
     }
   }
@@ -3322,7 +3250,7 @@ nsresult PermissionManager::RemoveAllModifiedSince(int64_t aModificationTime) {
 
 nsresult PermissionManager::RemoveAllForPrivateBrowsing() {
   ENSURE_NOT_CHILD_PROCESS;
-  return RemovePermissionEntries([](const PermissionEntry& /*aPermEntry*/,
+  return RemovePermissionEntries([](const PermissionEntry& aPermEntry,
                                     const nsCOMPtr<nsIPrincipal>& aPrincipal) {
     return aPrincipal->GetIsInPrivateBrowsing();
   });
@@ -3650,7 +3578,7 @@ void PermissionManager::NotifyObservers(
   }
 }
 
-nsresult PermissionManager::Read(const MonitorAutoLock& /*aProofOfLock*/) {
+nsresult PermissionManager::Read(const MonitorAutoLock& aProofOfLock) {
   ENSURE_NOT_CHILD_PROCESS;
 
   MOZ_ASSERT(!NS_IsMainThread());
@@ -3756,7 +3684,7 @@ void PermissionManager::CompleteRead() {
 
   nsresult rv;
 
-  auto entries = std::move(mReadEntries);
+  nsTArray<ReadEntry> entries = std::move(mReadEntries);
 
   for (const ReadEntry& entry : entries) {
     nsCOMPtr<nsIPrincipal> principal;
@@ -3769,12 +3697,9 @@ void PermissionManager::CompleteRead() {
 
     DBOperationType op = entry.mFromMigration ? eWriteToDB : eNoDBOperation;
 
-    // Removals of default permissions are stored as UNKNOWN_ACTION. Keep them
-    // so the defaults imported afterwards don't replace them.
     rv = AddInternal(principal, entry.mType, entry.mPermission, entry.mId,
                      entry.mExpireType, entry.mExpireTime,
-                     entry.mModificationTime, eDontNotify, op, &entry.mOrigin,
-                     false, true);
+                     entry.mModificationTime, eDontNotify, op, &entry.mOrigin);
     (void)NS_WARN_IF(NS_FAILED(rv));
   }
 }
@@ -4164,25 +4089,17 @@ void PermissionManager::EnsureReadCompleted() {
     case eInitializing:
       MOZ_CRASH("This state is impossible!");
 
-    case eDBInitialized: {
+    case eDBInitialized:
       // child processes transitions from eInitializing -> eReady
       ENSURE_NOT_CHILD_PROCESS_NORET;
-
-      nsTArray<uint32_t> userContextIds = GetUserContextIdsUnlocked();
-      if (mState != eDBInitialized) {
-        // The state changed while the monitor was released.
-        EnsureReadCompleted();
-        return;
-      }
 
       mState = eReady;
 
       CompleteMigrations();
+      ImportLatestDefaults();
       CompleteRead();
-      ImportLatestDefaults(userContextIds);
 
-      break;
-    }
+      [[fallthrough]];
 
     case eReady:
       [[fallthrough]];
@@ -4281,9 +4198,8 @@ void PermissionManager::ConsumeDefaultsInputStream(
           hostOrOrigin, type, permission, nsIPermissionManager::EXPIRE_NEVER, 0,
           0,
           [&](const nsACString& aOrigin, const nsCString& aType,
-              uint32_t aPermission, uint32_t /*aExpireType*/,
-              int64_t /*aExpireTime*/,
-              int64_t /*aModificationTime*/) MOZ_REQUIRES(mMonitor) {
+              uint32_t aPermission, uint32_t aExpireType, int64_t aExpireTime,
+              int64_t aModificationTime) MOZ_REQUIRES(mMonitor) {
             AddDefaultEntryForImport(aOrigin, aType, aPermission, aProofOfLock);
             return NS_OK;
           });
@@ -4298,7 +4214,7 @@ void PermissionManager::ConsumeDefaultsInputStream(
 
 void PermissionManager::AddDefaultEntryForImport(
     const nsACString& aOrigin, const nsCString& aType, uint32_t aPermission,
-    const MonitorAutoLock& /*aProofOfLock*/) {
+    const MonitorAutoLock& aProofOfLock) {
   DefaultEntry* entry = mDefaultEntriesForImport.AppendElement();
   MOZ_ASSERT(entry);
 
@@ -4307,111 +4223,8 @@ void PermissionManager::AddDefaultEntryForImport(
   entry->mType = aType;
 }
 
-nsresult PermissionManager::ImportDefaultEntryForPrincipal(
-    nsIPrincipal* aPrincipal, const DefaultEntry& aDefaultEntry) {
-  // the import file format doesn't handle modification times, so we use
-  // 0, which AddInternal will convert to now()
-  int64_t modificationTime = 0;
-
-  return AddInternal(aPrincipal, aDefaultEntry.mType, aDefaultEntry.mPermission,
-                     cIDPermissionIsDefault, nsIPermissionManager::EXPIRE_NEVER,
-                     0, modificationTime, eDontNotify, eNoDBOperation);
-}
-
-nsresult PermissionManager::ImportDefaultEntryForOriginAttributes(
-    nsIPrincipal* aPrincipal, const DefaultEntry& aDefaultEntry,
-    const OriginAttributes& aOriginAttributes) {
-  nsCOMPtr<nsIPrincipal> principal =
-      BasePrincipal::Cast(aPrincipal)
-          ->CloneForcingOriginAttributes(aOriginAttributes);
-  // May return nullptr if clone fails.
-  if (NS_WARN_IF(!principal)) {
-    return NS_ERROR_FAILURE;
-  }
-
-  return ImportDefaultEntryForPrincipal(principal, aDefaultEntry);
-}
-
-nsresult PermissionManager::ImportDefaultEntryForUserContexts(
-    const DefaultEntry& aDefaultEntry,
-    const nsTArray<uint32_t>& aUserContextIds) {
-  if (aUserContextIds.IsEmpty() ||
-      !StaticPrefs::permissions_isolateBy_userContext() ||
-      IsOAForceStripPermission(aDefaultEntry.mType)) {
-    return NS_OK;
-  }
-
-  nsCOMPtr<nsIPrincipal> principal;
-  nsresult rv = GetPrincipalFromOrigin(aDefaultEntry.mOrigin, false,
-                                       getter_AddRefs(principal));
-  if (NS_FAILED(rv)) {
-    NS_WARNING("Couldn't import an origin permission - malformed origin");
-    return rv;
-  }
-
-  for (const uint32_t userContextId : aUserContextIds) {
-    // The default user context is already handled by ImportDefaultEntry
-    if (userContextId == nsScriptSecurityManager::DEFAULT_USER_CONTEXT_ID) {
-      continue;
-    }
-
-    OriginAttributes attrs = OriginAttributes(principal->OriginAttributesRef());
-    attrs.mUserContextId = userContextId;
-
-    rv = ImportDefaultEntryForOriginAttributes(principal, aDefaultEntry, attrs);
-    if (NS_FAILED(rv)) {
-      NS_WARNING(
-          "There was a problem importing an origin permission for a container");
-      return rv;
-    }
-  }
-
-  return NS_OK;
-}
-
-nsTArray<uint32_t> PermissionManager::GetUserContextIdsUnlocked() {
-  if (!mUserContextsLoaded) {
-    return {};
-  }
-  MonitorAutoUnlock unlock{mMonitor};
-  return GetAllUserContextIds();
-}
-
-nsTArray<uint32_t> PermissionManager::GetAllUserContextIds() {
-  MOZ_ASSERT(NS_IsMainThread());
-  mMonitor.AssertNotCurrentThreadOwns();
-
-  nsTArray<uint32_t> userContextIds;
-
-  // Asking before ContextualIdentityService has loaded would load it
-  // synchronously from disk. The defaults are imported into the containers
-  // once it reports being loaded.
-  if (!mUserContextsLoaded) {
-    return userContextIds;
-  }
-
-  static constexpr const char* kSiteContainerServiceContractID =
-      "@mozilla.org/site-container-service;1";
-
-  nsCOMPtr<nsISiteContainerService> siteContainers =
-      do_GetService(kSiteContainerServiceContractID);
-  nsTArray<uint32_t> privateUserContextIds;
-  if (!siteContainers ||
-      NS_FAILED(siteContainers->GetPublicUserContextIds(userContextIds)) ||
-      NS_FAILED(
-          siteContainers->GetPrivateUserContextIds(privateUserContextIds))) {
-    NS_WARNING("Couldn't get the containers to duplicate the defaults into");
-    userContextIds.Clear();
-    return userContextIds;
-  }
-
-  userContextIds.AppendElements(std::move(privateUserContextIds));
-  return userContextIds;
-}
-
 nsresult PermissionManager::ImportDefaultEntry(
-    const DefaultEntry& aDefaultEntry,
-    const nsTArray<uint32_t>& aUserContextIds) {
+    const DefaultEntry& aDefaultEntry) {
   nsCOMPtr<nsIPrincipal> principal;
   nsresult rv = GetPrincipalFromOrigin(
       aDefaultEntry.mOrigin, IsOAForceStripPermission(aDefaultEntry.mType),
@@ -4421,7 +4234,13 @@ nsresult PermissionManager::ImportDefaultEntry(
     return rv;
   }
 
-  rv = ImportDefaultEntryForPrincipal(principal, aDefaultEntry);
+  // the import file format doesn't handle modification times, so we use
+  // 0, which AddInternal will convert to now()
+  int64_t modificationTime = 0;
+
+  rv = AddInternal(principal, aDefaultEntry.mType, aDefaultEntry.mPermission,
+                   cIDPermissionIsDefault, nsIPermissionManager::EXPIRE_NEVER,
+                   0, modificationTime, eDontNotify, eNoDBOperation);
   if (NS_FAILED(rv)) {
     NS_WARNING("There was a problem importing an origin permission");
     return rv;
@@ -4432,8 +4251,17 @@ nsresult PermissionManager::ImportDefaultEntry(
     // Also import the permission for private browsing.
     OriginAttributes attrs = OriginAttributes(principal->OriginAttributesRef());
     attrs.mPrivateBrowsingId = 1;
+    nsCOMPtr<nsIPrincipal> pbPrincipal =
+        BasePrincipal::Cast(principal)->CloneForcingOriginAttributes(attrs);
+    // May return nullptr if clone fails.
+    if (NS_WARN_IF(NS_FAILED(rv))) {
+      return rv;
+    }
 
-    rv = ImportDefaultEntryForOriginAttributes(principal, aDefaultEntry, attrs);
+    rv =
+        AddInternal(pbPrincipal, aDefaultEntry.mType, aDefaultEntry.mPermission,
+                    cIDPermissionIsDefault, nsIPermissionManager::EXPIRE_NEVER,
+                    0, modificationTime, eDontNotify, eNoDBOperation);
     if (NS_FAILED(rv)) {
       NS_WARNING(
           "There was a problem importing an origin permission for private "
@@ -4442,104 +4270,17 @@ nsresult PermissionManager::ImportDefaultEntry(
     }
   }
 
-  return ImportDefaultEntryForUserContexts(aDefaultEntry, aUserContextIds);
-}
-
-nsresult PermissionManager::ImportDefaultsForUserContexts(
-    const nsTArray<uint32_t>& aUserContextIds) {
-  // If the default permissions haven't been imported yet, ImportLatestDefaults
-  // will look the containers up itself, so there is nothing to do here.
-  if (mState != eReady) {
-    return NS_OK;
-  }
-
-  nsresult rv = NS_OK;
-
-  for (const DefaultEntry& entry : mDefaultEntriesForImport) {
-    const nsresult entryRv =
-        ImportDefaultEntryForUserContexts(entry, aUserContextIds);
-    if (NS_FAILED(entryRv)) {
-      rv = entryRv;
-    }
-  }
-
-  return rv;
-}
-
-void PermissionManager::RemoveDefaultsForUserContext(uint32_t aUserContextId) {
-  EnsureReadCompleted();
-
-  // The copies of the defaults to remove from the container as (principal,
-  // permission type, origin) tuples.
-  Vector<std::tuple<nsCOMPtr<nsIPrincipal>, nsCString, nsCString>, 10> defaults;
-  for (auto iter = mPermissionTable.Iter(); !iter.Done(); iter.Next()) {
-    PermissionHashKey* entry = iter.Get();
-
-    OriginAttributes attrs;
-    nsAutoCString originNoSuffix;
-    if (!attrs.PopulateFromOrigin(entry->GetKey()->mOrigin, originNoSuffix) ||
-        attrs.mUserContextId != aUserContextId) {
-      continue;
-    }
-
-    // A container holds three kinds of entries:
-    // - Copies of the defaults. They are removed through AddInternal below, so
-    //   that observers and content processes are notified.
-    // - Removals of defaults by the user, stored as UNKNOWN_ACTION. Passing
-    //   UNKNOWN_ACTION to AddInternal wouldn't change them, and removing them
-    //   there would restore the default, so they are removed directly, along
-    //   with their database rows.
-    // - Permissions set by the user. They are removed by the clear data
-    //   service.
-    for (const PermissionEntry& permEntry : entry->GetPermissions()) {
-      if (permEntry.mID != cIDPermissionIsDefault) {
-        if (permEntry.mPermission == nsIPermissionManager::UNKNOWN_ACTION) {
-          UpdateDB(eOperationRemoving, permEntry.mID, ""_ns, ""_ns, 0,
-                   nsIPermissionManager::EXPIRE_NEVER, 0, 0);
-        }
-        continue;
-      }
-      const nsCString& type = mTypeArray[permEntry.mType];
-      nsCOMPtr<nsIPrincipal> principal;
-      if (NS_SUCCEEDED(GetPrincipalFromOrigin(entry->GetKey()->mOrigin,
-                                              IsOAForceStripPermission(type),
-                                              getter_AddRefs(principal)))) {
-        (void)defaults.emplaceBack(principal, type, entry->GetKey()->mOrigin);
-      } else {
-        NS_WARNING("Couldn't remove a default permission from a container");
-      }
-    }
-
-    entry->GetPermissions().RemoveElementsBy(
-        [](const PermissionEntry& aPermEntry) {
-          return aPermEntry.mID != cIDPermissionIsDefault &&
-                 aPermEntry.mPermission == nsIPermissionManager::UNKNOWN_ACTION;
-        });
-
-    if (entry->GetPermissions().IsEmpty()) {
-      iter.Remove();
-    }
-  }
-
-  // Unlike removing them directly, this notifies observers and content
-  // processes.
-  for (auto& [principal, type, origin] : defaults) {
-    (void)AddInternal(principal, type, nsIPermissionManager::UNKNOWN_ACTION,
-                      cIDPermissionIsDefault,
-                      nsIPermissionManager::EXPIRE_NEVER, 0, 0, eNotify,
-                      eNoDBOperation, &origin);
-  }
+  return NS_OK;
 }
 
 // ImportLatestDefaults will import the latest default permissions read during
 // the last DB initialization.
-nsresult PermissionManager::ImportLatestDefaults(
-    const nsTArray<uint32_t>& aUserContextIds) {
+nsresult PermissionManager::ImportLatestDefaults() {
   MOZ_ASSERT(NS_IsMainThread());
   MOZ_ASSERT(mState == eReady);
 
   for (const DefaultEntry& entry : mDefaultEntriesForImport) {
-    (void)ImportDefaultEntry(entry, aUserContextIds);
+    (void)ImportDefaultEntry(entry);
   }
 
   return NS_OK;
@@ -4593,8 +4334,7 @@ PermissionManager::CommonPrepareToTestPermission(
     (void)mDefaultPrefBranch->GetIntPref(PromiseFlatCString(aType).get(),
                                          &defaultPermission);
     if (defaultPermission < 0 ||
-        defaultPermission >
-            static_cast<int32_t>(nsIPermissionManager::MAX_VALID_ACTION)) {
+        defaultPermission > nsIPermissionManager::MAX_VALID_ACTION) {
       defaultPermission = nsIPermissionManager::UNKNOWN_ACTION;
     }
   }
@@ -4727,7 +4467,7 @@ NS_IMETHODIMP PermissionManager::GetName(nsAString& aName) {
 }
 
 NS_IMETHODIMP PermissionManager::BlockShutdown(
-    nsIAsyncShutdownClient* /*aClient*/) {
+    nsIAsyncShutdownClient* aClient) {
   {
     // From now on we do not allow to capture new references to our singleton.
     StaticMutexAutoLock lock(sCreationMutex);
@@ -4782,11 +4522,6 @@ void PermissionManager::MaybeStripOriginAttributes(
   if (flags != 0) {
     aOriginAttributes.StripAttributes(flags);
   }
-}
-
-// static
-bool PermissionManager::IsOAForceStripPermission(const nsACString& aType) {
-  return mozilla::IsOAForceStripPermission(aType);
 }
 
 // static

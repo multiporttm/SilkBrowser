@@ -286,9 +286,9 @@ AbortReasonOr<Ok> WarpScriptOracle::snapshotGetImport(
 
   uint32_t numFixedSlots = targetEnv->numFixedSlots();
   uint32_t slot = prop->slot();
+  Value value = targetEnv->getSlot(slot);
 
-  if (!prop->writable() && !targetEnv->hasWasmMutableGlobalBinding(slot) &&
-      JS::Prefs::ion_environment_specialization()) {
+  if (!prop->writable() && JS::Prefs::ion_environment_specialization()) {
     bool addedConstant =
         MOZ_TRY(maybeAddConstantBinding(snapshots, loc, targetEnv, slot));
     if (addedConstant) {
@@ -299,13 +299,11 @@ AbortReasonOr<Ok> WarpScriptOracle::snapshotGetImport(
   // In the rare case where this import hasn't been initialized already (we have
   // an import cycle where modules reference each other's imports), we need a
   // check.
-  bool needsLexicalCheck = targetEnv->isBindingUninitialized(slot);
-  bool needsWasmMutableGlobalRead =
-      targetEnv->hasWasmMutableGlobalBinding(slot);
+  bool needsLexicalCheck = value.isMagic(JS_UNINITIALIZED_LEXICAL);
 
-  if (!AddOpSnapshot<WarpGetImport>(
-          alloc_, snapshots, loc.bytecodeToOffset(script_), targetEnv,
-          numFixedSlots, slot, needsLexicalCheck, needsWasmMutableGlobalRead)) {
+  if (!AddOpSnapshot<WarpGetImport>(alloc_, snapshots,
+                                    loc.bytecodeToOffset(script_), targetEnv,
+                                    numFixedSlots, slot, needsLexicalCheck)) {
     return abort(AbortReason::Alloc);
   }
   return Ok();
@@ -348,8 +346,6 @@ AbortReasonOr<bool> WarpScriptOracle::maybeAddConstantBinding(
     WarpOpSnapshotList& snapshots, BytecodeLocation loc, EnvironmentObject* env,
     uint32_t slot) {
   Value value = env->getSlot(slot);
-  MOZ_RELEASE_ASSERT(!value.isObject() ||
-                     !value.toObject().is<WasmMutableGlobalBindingObject>());
 
   // Uninitialized lexical bindings need a TDZ check.
   if (value.isMagic()) {
@@ -841,7 +837,6 @@ AbortReasonOr<WarpScriptSnapshot*> WarpScriptOracle::createScriptSnapshot() {
       case JSOp::TypeofEq:
       case JSOp::NewObject:
       case JSOp::NewInit:
-      case JSOp::CloneObject:
       case JSOp::JumpIfFalse:
       case JSOp::JumpIfTrue:
       case JSOp::And:
@@ -976,7 +971,6 @@ AbortReasonOr<WarpScriptSnapshot*> WarpScriptOracle::createScriptSnapshot() {
       case JSOp::RetRval:
       case JSOp::InitialYield:
       case JSOp::Yield:
-      case JSOp::AwaitThenYield:
       case JSOp::Resume:
       case JSOp::ResumeKind:
       case JSOp::ThrowMsg:
@@ -1422,8 +1416,8 @@ AbortReasonOr<Ok> WarpScriptOracle::maybeInlineIC(WarpOpSnapshotList& snapshots,
       // Unsupported CacheIR opcode.
       JitSpew(JitSpew_WarpTranspiler,
               "unsupported CacheIR opcode %s for JSOp::%s @ %s:%u:%u",
-              CacheIRCodeName(op), CodeName(loc.getOp()), script_->filename(),
-              line, column.oneOriginValue());
+              CacheIROpNames[size_t(op)], CodeName(loc.getOp()),
+              script_->filename(), line, column.oneOriginValue());
       return Ok();
     }
 
@@ -1721,7 +1715,7 @@ AbortReasonOr<bool> WarpScriptOracle::maybeInlineCall(
 
   // Read barrier for weak stub data copied into the snapshot.
   Zone* zone = jitCode->zone();
-  if (zone->needsIncrementalBarrier()) {
+  if (zone->needsMarkingBarrier()) {
     TraceWeakCacheIRStub(zone->barrierTracer(), stub, stub->stubInfo());
   }
 
@@ -1745,18 +1739,16 @@ AbortReasonOr<bool> WarpScriptOracle::maybeInlineCall(
         // If we monomorphically inline mutually recursive functions,
         // we can reach this point more than once for the same stub.
         // We should only unlink the stub once.
-        gc::AutoMarkingLock lock(cx_->zone(), icScript_->markingLock());
         ICEntry* entry = icScript_->icEntryForStub(fallbackStub);
         MOZ_ASSERT_IF(entry->firstStub() != stub,
                       entry->firstStub() == stub->next());
         if (entry->firstStub() == stub) {
-          fallbackStub->unlinkStub(cx_->zone(), entry, /*prev=*/nullptr, stub,
-                                   lock);
+          fallbackStub->unlinkStub(cx_->zone(), entry, /*prev=*/nullptr, stub);
         }
         targetScript->setUninlineable();
         info_->inlineScriptTree()->removeCallee(inlineScriptTree);
         if (isTrialInlined) {
-          icScript_->removeInlinedChild(loc.bytecodeToOffset(script_), lock);
+          icScript_->removeInlinedChild(loc.bytecodeToOffset(script_));
         }
         fallbackStub->setTrialInliningState(TrialInliningState::Failure);
         oracle_->ignoreFailedICHash();

@@ -46,19 +46,18 @@ static double GetAreaInDoublePixelsFromAppUnits(const nsRect& aRect) {
 }
 
 LargestContentfulPaint::LargestContentfulPaint(
-    PerformanceMainThread* aPerformance, PaintTimingInfo* aPaintTimingInfo,
+    PerformanceMainThread* aPerformance, const TimeStamp& aRenderTime,
     const Maybe<TimeStamp>& aLoadTime, const unsigned long aSize, nsIURI* aURI,
     Element* aElement, bool aShouldExposeRenderTime)
     : PerformanceEntry(aPerformance->GetParentObject(), u""_ns,
                        nsGkAtoms::largestContentfulPaint),
       mPerformance(aPerformance),
-      mPaintTimingInfo(aPaintTimingInfo),
+      mRenderTime(aRenderTime),
       mLoadTime(aLoadTime),
       mShouldExposeRenderTime(aShouldExposeRenderTime),
       mSize(aSize),
       mURI(aURI) {
   MOZ_ASSERT(mPerformance);
-  MOZ_ASSERT(mPaintTimingInfo);
   MOZ_ASSERT(aElement);
   // The element could be a pseudo-element
   if (aElement->ChromeOnlyAccess()) {
@@ -257,7 +256,7 @@ void LCPHelpers::FinalizeLCPEntryForImage(
       request->ShouldReportRenderTimeForLCP() || request->IsData();
 
   RefPtr<LargestContentfulPaint> entry = new LargestContentfulPaint(
-      performance, lcpTimings.mPaintTimingInfo, lcpTimings.mLoadTime, 0,
+      performance, lcpTimings.mRenderTime.ref(), lcpTimings.mLoadTime, 0,
       requestURI, aContainingBlock,
       taoPassed ||
           StaticPrefs::
@@ -286,28 +285,11 @@ void LCPHelpers::FinalizeLCPEntryForImage(
   performance->SetPendingLCPCandidate(entry);
 }
 
-// The renderTime attribute must return the default paint timestamp given this's
-// paint timing info.
 DOMHighResTimeStamp LargestContentfulPaint::RenderTime() const {
   if (!mShouldExposeRenderTime) {
     return 0;
   }
-  return mPaintTimingInfo->DefaultPaintTimestamp(mPerformance);
-}
-
-DOMHighResTimeStamp LargestContentfulPaint::PaintTime() const {
-  if (!mShouldExposeRenderTime) {
-    return 0;
-  }
-  return mPaintTimingInfo->PaintTime(mPerformance);
-}
-
-Nullable<DOMHighResTimeStamp> LargestContentfulPaint::GetPresentationTime()
-    const {
-  if (!mShouldExposeRenderTime) {
-    return nullptr;
-  }
-  return mPaintTimingInfo->GetPresentationTime(mPerformance);
+  return mPerformance->GetReducedTimePrecisionDOMHighRes(mRenderTime);
 }
 
 DOMHighResTimeStamp LargestContentfulPaint::LoadTime() const {
@@ -333,6 +315,8 @@ Element* LargestContentfulPaint::GetContainingBlockForTextFrame(
 void LargestContentfulPaint::QueueEntry() {
   LOG("QueueEntry entry=%p", this);
   mPerformance->QueueLargestContentfulPaintEntry(this);
+
+  ReportLCPToNavigationTimings();
 }
 
 void LargestContentfulPaint::GetUrl(nsAString& aUrl) {
@@ -460,8 +444,7 @@ void LCPTextFrameHelper::MaybeUnionTextFrame(
     return;
   }
 
-  nsIFrame* containingBlockFrame = containingBlock->GetPrimaryFrame();
-  MOZ_ASSERT(containingBlockFrame);
+  MOZ_ASSERT(containingBlock->GetPrimaryFrame());
 
   PerformanceMainThread* perf =
       aTextFrame->PresContext()->GetPerformanceMainThread();
@@ -469,15 +452,12 @@ void LCPTextFrameHelper::MaybeUnionTextFrame(
     return;
   }
 
-  const nsRect relativeToContainingBlockRect =
-      aRelativeToSelfRect + aTextFrame->GetOffsetTo(containingBlockFrame);
-
   auto& unionRect = perf->GetTextFrameUnions().LookupOrInsert(containingBlock);
-  unionRect = unionRect.Union(relativeToContainingBlockRect);
+  unionRect = unionRect.Union(aRelativeToSelfRect);
 }
 
 void LCPHelpers::FinalizeLCPEntryForText(
-    PerformanceMainThread* aPerformance, PaintTimingInfo* aPaintTimingInfo,
+    PerformanceMainThread* aPerformance, const TimeStamp& aRenderTime,
     Element* aContainingBlock, const nsRect& aTargetRectRelativeToSelf,
     const nsPresContext* aPresContext) {
   MOZ_ASSERT(aPerformance);
@@ -492,9 +472,8 @@ void LCPHelpers::FinalizeLCPEntryForText(
 
   aContainingBlock->SetFlags(ELEMENT_PROCESSED_BY_LCP_FOR_TEXT);
 
-  RefPtr<LargestContentfulPaint> entry =
-      new LargestContentfulPaint(aPerformance, aPaintTimingInfo, Nothing(), 0,
-                                 nullptr, aContainingBlock, true);
+  RefPtr<LargestContentfulPaint> entry = new LargestContentfulPaint(
+      aPerformance, aRenderTime, Nothing(), 0, nullptr, aContainingBlock, true);
 
   entry->UpdateSize(aContainingBlock, aTargetRectRelativeToSelf, aPerformance,
                     false);
@@ -558,8 +537,7 @@ void LargestContentfulPaint::ReportLCPToNavigationTimings() {
   }
 
   timing->NotifyLargestContentfulRenderForRootContentDocument(
-      mPerformance->GetReducedTimePrecisionDOMHighRes(
-          mPaintTimingInfo->RenderingUpdateEndTime()),
-      elementStr, imageURL);
+      mPerformance->GetReducedTimePrecisionDOMHighRes(mRenderTime), elementStr,
+      imageURL);
 }
 }  // namespace mozilla::dom

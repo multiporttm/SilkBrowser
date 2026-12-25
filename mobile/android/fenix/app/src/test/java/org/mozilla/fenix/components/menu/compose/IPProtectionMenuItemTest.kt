@@ -19,7 +19,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.feature.ipprotection.store.state.DataVolume
 import mozilla.components.feature.ipprotection.store.state.IPProtectionStatus
@@ -32,7 +31,6 @@ import org.mozilla.fenix.R
 import org.mozilla.fenix.components.menu.store.IPProtectionMenuState
 import org.mozilla.fenix.theme.FirefoxTheme
 
-@OptIn(ExperimentalAndroidComponentsApi::class) // IPProtectionMenuState
 @RunWith(AndroidJUnit4::class)
 class IPProtectionMenuItemTest {
     @get:Rule val composeTestRule = createComposeRule()
@@ -111,7 +109,7 @@ class IPProtectionMenuItemTest {
 
         composeTestRule
             .onNodeWithText(toggleLabel)
-            .assert(hasStateDescription(testContext.getString(R.string.ip_protection_menu_try_vpn_cta_2)))
+            .assert(hasStateDescription(testContext.getString(R.string.ip_protection_menu_try_vpn_cta)))
             .assert(hasRole(Role.Button))
     }
 

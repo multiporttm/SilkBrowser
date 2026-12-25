@@ -77,50 +77,28 @@ JitFrameIter& JitFrameIter::operator=(const JitFrameIter& another) {
   return *this;
 }
 
-JitFrameIter::JitFrameIter(jit::JitActivation* act, bool mustUnwindActivation,
-                           uintptr_t* shadowStackPointer) {
+JitFrameIter::JitFrameIter(jit::JitActivation* act, bool mustUnwindActivation) {
   act_ = act;
   mustUnwindActivation_ = mustUnwindActivation;
   MOZ_ASSERT(act->hasExitFP(),
              "packedExitFP is used to determine if JSJit or wasm");
-  // We track the shadow stack pointer only when unwinding.
-  MOZ_ASSERT_IF(shadowStackPointer, mustUnwindActivation);
   if (act->hasJSExitFP()) {
-    iter_.construct<jit::JSJitFrameIter>(act, shadowStackPointer);
+    iter_.construct<jit::JSJitFrameIter>(act);
   } else {
     MOZ_ASSERT(act->hasWasmExitFP());
-    iter_.construct<wasm::WasmFrameIter>(act, nullptr, shadowStackPointer);
+    iter_.construct<wasm::WasmFrameIter>(act);
   }
   settle();
 }
 
-void JitFrameIter::skipNonScriptedFrames() {
-  while (!done()) {
-    if (isJSJit()) {
-      // Stop at the first scripted frame.
-      jit::JSJitFrameIter& frames = asJSJit();
-      while (!frames.isScripted() && !frames.done()) {
-        ++frames;
-      }
-      // Stay on this iterator if we found a scripted frame.
-      if (!frames.done()) {
-        break;
-      }
-      // Otherwise go to the next iterator.
-      settle();
-    } else if (isWasm()) {
-      // Skip all return_call fallback frames.
-      wasm::WasmFrameIter& frames = asWasm();
-      while (!frames.done() && frames.currentFrameIsReturnCallFallback()) {
-        ++frames;
-      }
-      // Stay on this iterator if we found a normal frame.
-      if (!frames.done()) {
-        break;
-      }
-      // Otherwise go to the next iterator.
-      settle();
+void JitFrameIter::skipNonScriptedJSFrames() {
+  if (isJSJit()) {
+    // Stop at the first scripted frame.
+    jit::JSJitFrameIter& frames = asJSJit();
+    while (!frames.isScripted() && !frames.done()) {
+      ++frames;
     }
+    settle();
   }
 }
 
@@ -154,13 +132,6 @@ uint8_t* JitFrameIter::resumePCinCurrentFrame() const {
     return asWasm().resumePCinCurrentFrame();
   }
   return asJSJit().resumePCinCurrentFrame();
-}
-
-uintptr_t* JitFrameIter::shadowStackPointer() const {
-  if (isWasm()) {
-    return asWasm().shadowStackPointer();
-  }
-  return asJSJit().shadowStackPointer();
 }
 
 bool JitFrameIter::done() const {
@@ -199,13 +170,17 @@ void JitFrameIter::settle() {
     wasm::Frame* prevFP = (wasm::Frame*)jitFrame.prevFp();
 
     if (mustUnwindActivation_) {
+      // The JS-JIT exit frame doesn't support stack switching and will only be
+      // used if original wasm func was on the main stack.
+#ifdef ENABLE_WASM_JSPI
+      MOZ_ASSERT(!act_->cx()->wasm().findStackForAddress(
+          act_->cx(), reinterpret_cast<uintptr_t>(prevFP->wasmCaller())));
+#endif
       act_->setWasmExitFP(prevFP);
     }
 
-    uintptr_t* shadowStackPointer = jitFrame.shadowStackPointer();
     iter_.destroy();
-    iter_.construct<wasm::WasmFrameIter>(act_, prevFP, shadowStackPointer,
-                                         /* enteredFromJitExit = */ true);
+    iter_.construct<wasm::WasmFrameIter>(act_, prevFP);
     MOZ_ASSERT(!asWasm().done());
     return;
   }
@@ -232,12 +207,8 @@ void JitFrameIter::settle() {
       act_->setJSExitFP(prevFP);
     }
 
-    uintptr_t* shadowStackPointer = wasmFrame.shadowStackPointer();
-    // We should be on the main stack when switching to JS JIT frames.
-    MOZ_ASSERT(!wasmFrame.shadowStackSwitchPointer());
     iter_.destroy();
-    iter_.construct<jit::JSJitFrameIter>(act_, prevFP, mustUnwindActivation_,
-                                         shadowStackPointer);
+    iter_.construct<jit::JSJitFrameIter>(act_, prevFP, mustUnwindActivation_);
     MOZ_ASSERT(!asJSJit().done());
     return;
   }
@@ -331,7 +302,7 @@ void FrameIter::settleOnActivation() {
 
     if (activation->isJit()) {
       data_.jitFrames_ = JitFrameIter(activation->asJit());
-      data_.jitFrames_.skipNonScriptedFrames();
+      data_.jitFrames_.skipNonScriptedJSFrames();
       if (data_.jitFrames_.done()) {
         // It's possible to have an JitActivation with no scripted
         // frames, for instance if we hit an over-recursion during
@@ -442,7 +413,7 @@ void FrameIter::popJitFrame() {
   }
 
   ++data_.jitFrames_;
-  data_.jitFrames_.skipNonScriptedFrames();
+  data_.jitFrames_.skipNonScriptedJSFrames();
 
   if (!data_.jitFrames_.done()) {
     nextJitFrame();

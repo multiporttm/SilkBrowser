@@ -35,7 +35,8 @@ void nsHtml5StreamListener::DropDelegateImpl() {
   mozilla::ReentrantMonitorAutoEnter autoEnter(mDelegateMonitor);
   if (mDelegate) {
     nsCOMPtr<nsIRunnable> releaser = new nsHtml5StreamParserReleaser(mDelegate);
-    if (NS_FAILED(mDelegate.load()->DispatchToMain(releaser.forget()))) {
+    if (NS_FAILED(((nsHtml5StreamParser*)mDelegate)
+                      ->DispatchToMain(releaser.forget()))) {
       NS_WARNING("Failed to dispatch releaser event.");
     }
     mDelegate = nullptr;
@@ -65,7 +66,7 @@ nsHtml5StreamListener::OnStartRequest(nsIRequest* aRequest) {
   if (MOZ_UNLIKELY(!mDelegate)) {
     return NS_ERROR_NOT_AVAILABLE;
   }
-  return mDelegate.load()->OnStartRequest(aRequest);
+  return ((nsHtml5StreamParser*)mDelegate)->OnStartRequest(aRequest);
 }
 
 NS_IMETHODIMP
@@ -74,7 +75,8 @@ nsHtml5StreamListener::OnStopRequest(nsIRequest* aRequest, nsresult aStatus) {
   if (MOZ_UNLIKELY(!mDelegate)) {
     return NS_ERROR_NOT_AVAILABLE;
   }
-  return mDelegate.load()->OnStopRequest(aRequest, aStatus, autoEnter);
+  return ((nsHtml5StreamParser*)mDelegate)
+      ->OnStopRequest(aRequest, aStatus, autoEnter);
 }
 
 NS_IMETHODIMP
@@ -86,8 +88,8 @@ nsHtml5StreamListener::OnDataAvailable(nsIRequest* aRequest,
   if (MOZ_UNLIKELY(!mDelegate)) {
     return NS_ERROR_NOT_AVAILABLE;
   }
-  return mDelegate.load()->OnDataAvailable(aRequest, aInStream, aSourceOffset,
-                                           aLength);
+  return ((nsHtml5StreamParser*)mDelegate)
+      ->OnDataAvailable(aRequest, aInStream, aSourceOffset, aLength);
 }
 
 NS_IMETHODIMP
@@ -98,5 +100,6 @@ nsHtml5StreamListener::OnDataFinished(nsresult aStatus) {
     return NS_ERROR_NOT_AVAILABLE;
   }
 
-  return mDelegate.load()->OnStopRequest(nullptr, aStatus, autoEnter);
+  return ((nsHtml5StreamParser*)mDelegate)
+      ->OnStopRequest(nullptr, aStatus, autoEnter);
 }

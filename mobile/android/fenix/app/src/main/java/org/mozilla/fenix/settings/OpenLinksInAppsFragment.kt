@@ -6,11 +6,9 @@ package org.mozilla.fenix.settings
 
 import android.os.Bundle
 import androidx.navigation.fragment.navArgs
-import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import org.mozilla.fenix.R
-import org.mozilla.fenix.browser.applinks.DefaultBrowserFirstFeatureHelper
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
 import org.mozilla.fenix.e2e.SystemInsetsPaddedFragment
 import org.mozilla.fenix.ext.requireComponents
@@ -23,9 +21,9 @@ class OpenLinksInAppsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
     private lateinit var radioAskBeforeOpening: RadioButtonPreference
     private lateinit var radioNever: RadioButtonPreference
     private lateinit var mediaCategory: PreferenceCategory
-    private lateinit var radioVideoSharingAlways: RadioButtonPreference
-    private lateinit var radioVideoSharingAsk: RadioButtonPreference
-    private lateinit var radioVideoSharingNever: RadioButtonPreference
+    private lateinit var radioYoutubeAlways: RadioButtonPreference
+    private lateinit var radioYoutubeAsk: RadioButtonPreference
+    private lateinit var radioYoutubeNever: RadioButtonPreference
     private val args by navArgs<OpenLinksInAppsFragmentArgs>()
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -36,17 +34,14 @@ class OpenLinksInAppsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
         radioNever = requirePreference(R.string.pref_key_open_links_in_apps_never)
 
         mediaCategory = requirePreference(R.string.pref_key_media_category)
-        requirePreference<Preference>(R.string.pref_key_open_links_in_video_sharing_title).title =
-            getString(R.string.preferences_open_links_in_video_sharing)
-        radioVideoSharingAlways = requirePreference(R.string.pref_key_open_links_in_video_sharing_always)
-        radioVideoSharingAsk = requirePreference(R.string.pref_key_open_links_in_video_sharing_ask)
-        radioVideoSharingNever = requirePreference(R.string.pref_key_open_links_in_video_sharing_never)
+        radioYoutubeAlways = requirePreference(R.string.pref_key_open_links_in_youtube_always)
+        radioYoutubeAsk = requirePreference(R.string.pref_key_open_links_in_youtube_ask)
+        radioYoutubeNever = requirePreference(R.string.pref_key_open_links_in_youtube_never)
 
         // only show the Always option in normal browsing mode
         radioAlways.isVisible = requireComponents.settings.lastKnownMode == BrowsingMode.Normal
-        radioVideoSharingAlways.isVisible = requireComponents.settings.lastKnownMode == BrowsingMode.Normal
-        mediaCategory.isVisible =
-            DefaultBrowserFirstFeatureHelper.enabled || requireComponents.settings.openLinksInVideoSharingFeatureEnabled
+        radioYoutubeAlways.isVisible = requireComponents.settings.lastKnownMode == BrowsingMode.Normal
+        mediaCategory.isVisible = requireComponents.settings.openLinksInYoutubeFeatureEnabled
     }
 
     override fun onResume() {
@@ -78,18 +73,18 @@ class OpenLinksInAppsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
         radioAskBeforeOpening.onClickListener(::onClickAskOption)
         radioNever.onClickListener(::onClickNeverOption)
 
-        when (requireComponents.settings.openLinksInVideoSharing) {
-            getString(R.string.pref_key_open_links_in_video_sharing_always) ->
-                radioVideoSharingAlways.setCheckedWithoutClickListener(true)
-            getString(R.string.pref_key_open_links_in_video_sharing_ask) ->
-                radioVideoSharingAsk.setCheckedWithoutClickListener(true)
-            getString(R.string.pref_key_open_links_in_video_sharing_never) ->
-                radioVideoSharingNever.setCheckedWithoutClickListener(true)
+        when (requireComponents.settings.openLinksInYoutube) {
+            getString(R.string.pref_key_open_links_in_youtube_always) ->
+                radioYoutubeAlways.setCheckedWithoutClickListener(true)
+            getString(R.string.pref_key_open_links_in_youtube_ask) ->
+                radioYoutubeAsk.setCheckedWithoutClickListener(true)
+            getString(R.string.pref_key_open_links_in_youtube_never) ->
+                radioYoutubeNever.setCheckedWithoutClickListener(true)
         }
 
-        radioVideoSharingAlways.onClickListener(::onClickVideoSharingAlwaysOption)
-        radioVideoSharingAsk.onClickListener(::onClickVideoSharingAskOption)
-        radioVideoSharingNever.onClickListener(::onClickVideoSharingNeverOption)
+        radioYoutubeAlways.onClickListener(::onClickYoutubeAlwaysOption)
+        radioYoutubeAsk.onClickListener(::onClickYoutubeAskOption)
+        radioYoutubeNever.onClickListener(::onClickYoutubeNeverOption)
 
         setupRadioGroups()
     }
@@ -99,9 +94,9 @@ class OpenLinksInAppsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
                 radioAlways,
                 radioAskBeforeOpening,
                 radioNever,
-                radioVideoSharingAlways,
-                radioVideoSharingAsk,
-                radioVideoSharingNever,
+                radioYoutubeAlways,
+                radioYoutubeAsk,
+                radioYoutubeNever,
             )
             .forEach { it.setCheckedWithoutClickListener(false) }
     }
@@ -113,17 +108,16 @@ class OpenLinksInAppsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
             radioNever,
         )
         addToRadioGroup(
-            radioVideoSharingAlways,
-            radioVideoSharingAsk,
-            radioVideoSharingNever,
+            radioYoutubeAlways,
+            radioYoutubeAsk,
+            radioYoutubeNever,
         )
     }
 
     private fun onClickAlwaysOption() {
         requireComponents.settings.openLinksInExternalApp = getString(R.string.pref_key_open_links_in_apps_always)
-        requireComponents.settings.openLinksInVideoSharing =
-            getString(R.string.pref_key_open_links_in_video_sharing_always)
-        radioVideoSharingAlways.setCheckedWithoutClickListener(true)
+        requireComponents.settings.openLinksInYoutube = getString(R.string.pref_key_open_links_in_youtube_always)
+        radioYoutubeAlways.setCheckedWithoutClickListener(true)
     }
 
     private fun onClickAskOption() {
@@ -134,18 +128,15 @@ class OpenLinksInAppsFragment : PreferenceFragmentCompat(), SystemInsetsPaddedFr
         requireComponents.settings.openLinksInExternalApp = getString(R.string.pref_key_open_links_in_apps_never)
     }
 
-    private fun onClickVideoSharingAlwaysOption() {
-        requireComponents.settings.openLinksInVideoSharing =
-            getString(R.string.pref_key_open_links_in_video_sharing_always)
+    private fun onClickYoutubeAlwaysOption() {
+        requireComponents.settings.openLinksInYoutube = getString(R.string.pref_key_open_links_in_youtube_always)
     }
 
-    private fun onClickVideoSharingAskOption() {
-        requireComponents.settings.openLinksInVideoSharing =
-            getString(R.string.pref_key_open_links_in_video_sharing_ask)
+    private fun onClickYoutubeAskOption() {
+        requireComponents.settings.openLinksInYoutube = getString(R.string.pref_key_open_links_in_youtube_ask)
     }
 
-    private fun onClickVideoSharingNeverOption() {
-        requireComponents.settings.openLinksInVideoSharing =
-            getString(R.string.pref_key_open_links_in_video_sharing_never)
+    private fun onClickYoutubeNeverOption() {
+        requireComponents.settings.openLinksInYoutube = getString(R.string.pref_key_open_links_in_youtube_never)
     }
 }

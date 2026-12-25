@@ -4,7 +4,6 @@
 
 import json
 import os
-import pickle
 import shutil
 import sys
 import tempfile
@@ -21,7 +20,6 @@ from mozunit import main
 from mozbuild.backend.configenvironment import ConfigEnvironment
 from mozbuild.base import (
     BadEnvironmentException,
-    ExecutionSummary,
     MachCommandBase,
     MozbuildObject,
     PathArgument,
@@ -457,35 +455,6 @@ class FakeMozbuildObject(MozbuildObject):
         return {}
 
 
-class TestRunMake(unittest.TestCase):
-    def _args(self, append_env, makeflags=""):
-        base = FakeMozbuildObject()
-        with mock.patch.object(
-            FakeMozbuildObject,
-            "substs",
-            new_callable=mock.PropertyMock,
-            return_value={"GMAKE": "make"},
-        ), mock.patch.object(base, "_ensure_objdir_exists"), mock.patch.object(
-            base, "_run_command_in_objdir"
-        ) as run, mock.patch.dict(os.environ, {"MAKEFLAGS": makeflags}):
-            base._run_make(target="export", num_jobs=8, append_env=append_env)
-        return run.call_args.kwargs["args"]
-
-    def test_run_make_jobs(self):
-        self.assertEqual(self._args(None), ["make", "-j8", "-s", "-w", "export"])
-
-    def test_run_make_makeflags(self):
-        self.assertEqual(
-            self._args({"MAKEFLAGS": "-j4"}), ["make", "-s", "-w", "export"]
-        )
-
-    def test_run_make_inherited_makeflags(self):
-        self.assertEqual(
-            self._args(None, "-j4 --jobserver-auth=3,4"),
-            ["make", "-j8", "-s", "-w", "export"],
-        )
-
-
 class TestSplitJobFlags(unittest.TestCase):
     def test_split_job_flags(self):
         for make_flags, expected in (
@@ -501,9 +470,6 @@ class TestSplitJobFlags(unittest.TestCase):
             (["-j4", "-j8"], (8, [])),
             (["-j8", "-j"], (0, [])),
             (["-j8", "-j", "-s"], (0, ["-s"])),
-            (["--jobs=8", "-s"], (8, ["-s"])),
-            (["--jobs", "8", "-s"], (8, ["-s"])),
-            (["--jobs", "-s"], (0, ["-s"])),
         ):
             with self.subTest(make_flags=make_flags):
                 self.assertEqual(split_job_flags(make_flags), expected)
@@ -530,17 +496,6 @@ class TestResolveNumJobs(unittest.TestCase):
         base = FakeMozbuildObject()
         with mock.patch("mozbuild.base.psutil", None):
             self.assertEqual(base.resolve_num_jobs(), cpu_count())
-
-
-class TestExecutionSummary(unittest.TestCase):
-    def test_execution_summary_pickle(self):
-        summary = ExecutionSummary(
-            "{count:d} in {execution_time:.1f}s", execution_time=1.5, count=3
-        )
-        summary.extend("; {more}", more="x")
-        copy = pickle.loads(pickle.dumps(summary))
-        self.assertEqual(str(copy), "3 in 1.5s; x")
-        self.assertEqual(copy.execution_time, 1.5)
 
 
 class TestPathArgument(unittest.TestCase):

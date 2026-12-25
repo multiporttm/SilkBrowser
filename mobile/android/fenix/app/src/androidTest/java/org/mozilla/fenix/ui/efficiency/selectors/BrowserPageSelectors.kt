@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.ui.efficiency.selectors
 
-import mozilla.components.browser.errorpages.R as errorpagesR
 import mozilla.components.feature.app.links.R as applinksR
 import mozilla.components.feature.prompts.R as promptsR
 import mozilla.components.feature.summarize.R as summarizeR
@@ -31,8 +30,6 @@ object BrowserPageSelectors : SelectorContainer {
         SIGN_IN_TO_SUMMARIZE_BOTTOM_SHEET,
         TRANSLATION_BANNER,
         OPEN_IN_APP_CFR,
-        ERROR_PAGE,
-        ARCHIVE_ERROR_PAGE,
     }
 
     val ENGINE_VIEW =
@@ -48,75 +45,6 @@ object BrowserPageSelectors : SelectorContainer {
             strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT,
             value = "mozilla",
             description = "Page content",
-        )
-
-    // --- GeckoView error pages (about:neterror) ---
-
-    // The "no internet connection" error page title, matched by substring like the legacy
-    // BrowserRobot.verifyNoInternetConnectionErrorMessage (itemContainingText).
-    val NO_INTERNET_CONNECTION_ERROR_TITLE =
-        Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT_CONTAINS,
-            value = getStringResource(errorpagesR.string.mozac_browser_errorpages_no_internet_title_2),
-            description = "No internet connection error page title",
-        )
-
-    // The "Try Again" button on a GeckoView error page. A raw (unprefixed) DOM id, exactly as the
-    // legacy itemWithResId("errorTryAgain") matched it.
-    val ERROR_TRY_AGAIN_BUTTON =
-        Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RAW_RES_ID,
-            value = "errorTryAgain",
-            description = "Error page 'Try Again' button",
-            groups = setOf(Group.ERROR_PAGE, Group.ARCHIVE_ERROR_PAGE),
-        )
-
-    // The same errorTryAgain button addressed as a UiObject2, for clicking. The UiObject strategy above clicks via
-    // clickAndSync, which on this web-content button intermittently reports a landed tap as a failure (~1/50);
-    // UiObject2.click() does not. Used only to tap, not for group presence.
-    val ERROR_TRY_AGAIN_BUTTON_FOR_CLICK =
-        Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR2_BY_RAW_RES,
-            value = "errorTryAgain",
-            description = "Error page 'Try Again' button (for clicking)",
-        )
-
-    // Reloading an already-loaded page while offline yields either this page or the "no internet" one. If Gecko
-    // still has the host cached, the connect fails with NS_ERROR_CONNECTION_REFUSED and this page shows; if it
-    // has flushed it, the lookup fails with NS_ERROR_UNKNOWN_HOST, which AppRequestInterceptor.improveErrorType()
-    // rewrites to the "no internet" page.
-    val CONNECTION_FAILURE_ERROR_TITLE =
-        Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT_CONTAINS,
-            value = getStringResource(errorpagesR.string.mozac_browser_errorpages_connection_failure_title),
-            description = "Connection failure error page title",
-        )
-
-    // "Address Not Found" (ERROR_UNKNOWN_HOST) title, matched by text like the other error titles above: the injected
-    // page title is not reliably exposed by its errorTitleText DOM id.
-    val ADDRESS_NOT_FOUND_ERROR_TITLE =
-        Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_TEXT_CONTAINS,
-            value = getStringResource(errorpagesR.string.mozac_browser_errorpages_unknown_host_title),
-            description = "Address Not Found error page title",
-        )
-
-    // The "Check Archived Version" button, shown below "Try Again" on an eligible error page. Raw web DOM id.
-    val ERROR_CHECK_ARCHIVED_VERSION_BUTTON =
-        Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RAW_RES_ID,
-            value = "viewArchivedButton",
-            description = "Error page 'Check Archived Version' button",
-            groups = setOf(Group.ARCHIVE_ERROR_PAGE),
-        )
-
-    // Explanatory text under the "Check Archived Version" button. Raw web DOM id.
-    val ERROR_ARCHIVE_DESCRIPTION =
-        Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RAW_RES_ID,
-            value = "archiveDescription",
-            description = "Error page archived-version description text",
-            groups = setOf(Group.ARCHIVE_ERROR_PAGE),
         )
 
     // The Play control on the media test pages (video's custom <button>Play</button> and audio's native
@@ -229,26 +157,14 @@ object BrowserPageSelectors : SelectorContainer {
             description = "Page content '$text' long-press target",
         )
 
-    // PAGE_CONTENT for a tap. A GeckoView tap can report UiObject.click() == false while the page's handlers are still
-    // being wired (the "Failed to click UiObject" flake), even though the tap lands. UiObject2.click() just injects the
-    // gesture. Same reasoning as PAGE_CONTENT_LONG_PRESS_TARGET.
-    @Suppress("FunctionName")
-    fun PAGE_CONTENT_TAP_TARGET(text: String = "") =
-        Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR2_BY_TEXT_CONTAINS,
-            value = text,
-            description = "Page content '$text' tap target",
-        )
-
     // Exact-text long-press target. A CONTAINS match on a bare word can also resolve to a linked image whose
     // accessible name contains that word -- in pdfForm.pdf the painting is a Wikipedia hyperlink -- and long-pressing
     // the image raises the link context menu instead of the text-selection bar. Matching the full text run exactly
-    // selects only the selectable caption node, not the image. Surrounding whitespace is ignored since the PDF.js text
-    // layer ends the last run of each line with a newline.
+    // selects only the selectable caption node, not the image.
     @Suppress("FunctionName")
     fun PAGE_CONTENT_EXACT_LONG_PRESS_TARGET(text: String = "") =
         Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR2_BY_TRIMMED_TEXT,
+            strategy = SelectorStrategy.UIAUTOMATOR2_BY_TEXT,
             value = text,
             description = "Page content '$text' exact long-press target",
         )
@@ -390,7 +306,7 @@ object BrowserPageSelectors : SelectorContainer {
     val TRANSLATED_SHEET_TRANSLATION_OPTIONS_BUTTON =
         Selector(
             strategy = SelectorStrategy.COMPOSE_BY_CONTENT_DESCRIPTION,
-            value = getStringResource(R.string.translation_option_bottom_sheet_title_heading2),
+            value = getStringResource(R.string.translation_option_bottom_sheet_title_heading),
             description = "Translated bottom sheet translation options button",
             groups = setOf(Group.NOT_TRANSLATED_PAGE_TRANSLATION_SHEET, Group.TRANSLATED_PAGE_TRANSLATION_SHEET),
         )

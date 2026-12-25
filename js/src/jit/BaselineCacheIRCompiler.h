@@ -60,13 +60,14 @@ ICAttachResult AttachBaselineCacheIRStubLocked(
 // BaselineCacheIRCompiler compiles CacheIR to BaselineIC native code.
 class MOZ_RAII BaselineCacheIRCompiler : public CacheIRCompiler {
   struct CreateThisData {
+    uint32_t numFixedSlots;
+    uint32_t numDynamicSlots;
     gc::AllocKind allocKind;
     uint32_t thisShapeOffset;
     uint32_t allocSiteOffset;
   };
 
   bool makesGCCalls_;
-  bool recordProfilerCallSites_ = false;
   uint8_t localTracingSlots_ = 0;
   Register baselineFrameReg_ = FramePointer;
 
@@ -81,10 +82,6 @@ class MOZ_RAII BaselineCacheIRCompiler : public CacheIRCompiler {
     return baselineFrameReg_;
   }
 
-  [[nodiscard]] bool emitCloneObjectShared(
-      ObjOperandId objId, uint32_t numFixedSlots, uint32_t numDynamicSlots,
-      gc::AllocKind allocKind, uint32_t shapeOffset, uint32_t numSlots,
-      uint32_t siteOffset, bool copySlots);
   [[nodiscard]] bool emitStoreSlotShared(bool isFixed, ObjOperandId objId,
                                          uint32_t offsetOffset,
                                          ValOperandId rhsId);
@@ -179,10 +176,6 @@ class MOZ_RAII BaselineCacheIRCompiler : public CacheIRCompiler {
                           const CacheIRWriter& writer, uint32_t stubDataOffset);
 
   [[nodiscard]] bool init(CacheKind kind);
-
-  // Record the IC's return address as the profiler call site when entering a
-  // stub frame. Only set while the Gecko profiler is enabled.
-  void setRecordProfilerCallSites() { recordProfilerCallSites_ = true; }
 
   template <typename Fn, Fn fn>
   void callVM(MacroAssembler& masm);

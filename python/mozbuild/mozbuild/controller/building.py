@@ -31,8 +31,7 @@ except Exception:
 import mozfile
 import mozpack.path as mozpath
 from mach.mixin.logging import LoggingMixin
-from mach.resource_usage import record_resource_usage, set_profile_path
-from mach.util import get_state_dir, get_virtualenv_base_dir, resource_marker
+from mach.util import get_state_dir, get_virtualenv_base_dir
 from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
 from mozversioncontrol import (
     InvalidRepoPath,
@@ -46,7 +45,7 @@ from rich.live import Live
 from rich.text import Text
 
 from ..backend import get_backend_class
-from ..base import MozbuildObject, split_job_flags
+from ..base import MozbuildObject
 from ..compilation.warnings import (
     RE_STRIP_COLORS,
     WarningsCollector,
@@ -54,6 +53,7 @@ from ..compilation.warnings import (
 )
 from ..dirutils import mkdir
 from ..serialized_logging import read_serialized_record
+from ..telemetry import get_cpu_brand
 from ..testing import install_test_files
 from ..util import (
     FileAvoidWrite,
@@ -63,7 +63,6 @@ from ..util import (
     resolve_target_to_make,
 )
 from .clobber import Clobberer
-from .jobserver import jobserver
 
 RE_BUILD_OUTPUT = re.compile(
     r"""
@@ -137,32 +136,6 @@ BuildOutputResult = namedtuple(
 )
 
 
-class LineWriter(io.TextIOBase):
-    """Text stream passing each line written to it, without its trailing
-    whitespace, to ``callback`` as soon as it is complete. A last incomplete
-    line is passed when the stream is closed."""
-
-    def __init__(self, callback):
-        super().__init__()
-        self._callback = callback
-        self._pending = ""
-
-    def writable(self):
-        return True
-
-    def write(self, s):
-        *lines, self._pending = (self._pending + s).split("\n")
-        for line in lines:
-            self._callback(line.rstrip())
-        return len(s)
-
-    def close(self):
-        if not self.closed and self._pending:
-            self._callback(self._pending.rstrip())
-            self._pending = ""
-        super().close()
-
-
 class TierStatus:
     """Represents the state and progress of tier traversal.
 
@@ -176,19 +149,6 @@ class TierStatus:
         self.tier_status = {}
         self.resources = resources
         self.metrics = metrics
-        self._setup_active = False
-
-    def begin_setup(self):
-        """Record that the steps preceding the first tier have begun."""
-        self.resources.begin_phase("setup")
-        self._setup_active = True
-
-    def finish_setup(self):
-        """Record that the steps preceding the first tier have finished, if
-        that wasn't already recorded."""
-        if self._setup_active:
-            self._setup_active = False
-            self.resources.finish_phase("setup")
 
     def set_tiers(self, tiers):
         """Record the set of known tiers."""
@@ -202,7 +162,6 @@ class TierStatus:
 
     def begin_tier(self, tier):
         """Record that execution of a tier has begun."""
-        self.finish_setup()
         self.tier_status[tier] = "active"
         t = self.tiers[tier]
         t["begin_time"] = time.monotonic()
@@ -278,11 +237,11 @@ class BuildMonitor(MozbuildObject):
         warnings_path is a path of a warnings database to use.
         """
         self._warnings_path = warnings_path
-        # The monitor mach runs for the whole command, or, when there is none,
-        # one that isn't running, which records phases but no resource usage.
-        self.resources = SystemResourceMonitor.instance or SystemResourceMonitor()
-        self.start_time = None
-        self.end_time = None
+        self.resources = SystemResourceMonitor(
+            poll_interval=0.1,
+            metadata={"CPUName": get_cpu_brand()},
+        )
+        self._resources_started = False
 
         self.tiers = TierStatus(self.resources, metrics)
 
@@ -321,8 +280,29 @@ class BuildMonitor(MozbuildObject):
     def start(self):
         """Record the start of the build."""
         self.start_time = time.monotonic()
-        self._phases_before_start = set(self.resources.phases)
         self._finder_start_cpu = self._get_finder_cpu_usage()
+
+    def start_resource_recording(self):
+        # This should be merged into start() once bug 892342 lands.
+        self.resources.start()
+        self._resources_started = True
+
+        if self.resources.forwarding:
+            return
+
+        if "MOZ_AUTOMATION" in os.environ and "UPLOAD_PATH" in os.environ:
+            self._build_resources_profile_path = mozpath.join(
+                os.environ["UPLOAD_PATH"], "profile_build_resources.json"
+            )
+        else:
+            self._ensure_build_log_dir_exists()
+            self._build_resources_profile_path = self._get_build_log_filename(
+                construct_log_filename("profile")
+            )
+        self.resources.start_streaming(self._build_resources_profile_path)
+        print(
+            f"Streaming resource usage profile to: {self._build_resources_profile_path}"
+        )
 
     def on_line(self, line):
         """Consume a line of output from the build system.
@@ -413,8 +393,15 @@ class BuildMonitor(MozbuildObject):
 
         return BuildOutputResult(warning, False, message)
 
+    def stop_resource_recording(self):
+        if self._resources_started:
+            self.resources.stop()
+
+        self._resources_started = False
+
     def finish(self):
         """Record the end of the build."""
+        self.stop_resource_recording()
         self.end_time = time.monotonic()
         self._finder_end_cpu = self._get_finder_cpu_usage()
         self.elapsed = self.end_time - self.start_time
@@ -427,19 +414,20 @@ class BuildMonitor(MozbuildObject):
         return mozpath.join(self.topobjdir, ".mozbuild", "build_times.json")
 
     def _write_build_times(self):
-        if "MOZ_AUTOMATION" not in os.environ or self.end_time is None:
+        resources = self.resources
+        if "MOZ_AUTOMATION" not in os.environ or resources.end_time is None:
             return
         try:
             now = time.monotonic()
             phases = {
-                name: end - start
-                for name, (start, end) in self.resources.phases.items()
-                if name not in self._phases_before_start and start >= self.start_time
+                name: end - start for name, (start, end) in resources.phases.items()
             }
-            phases["teardown"] = now - self.end_time
+            phases["teardown"] = now - resources.stop_time
             os.makedirs(os.path.dirname(self.build_times_path), exist_ok=True)
             with open(self.build_times_path, "w", encoding="utf-8", newline="\n") as fh:
-                json.dump({"duration": now - self.start_time, "phases": phases}, fh)
+                json.dump(
+                    {"duration": now - resources.start_time, "phases": phases}, fh
+                )
         except Exception as e:
             self.log(
                 logging.WARNING,
@@ -449,7 +437,24 @@ class BuildMonitor(MozbuildObject):
             )
 
     def record_usage(self):
-        self._write_build_times()
+        if self.resources.forwarding:
+            self._write_build_times()
+            return
+        try:
+            with open(
+                self._build_resources_profile_path, "w", encoding="utf-8", newline="\n"
+            ) as fh:
+                to_write = json.dumps(
+                    self.resources.as_profile(), separators=(",", ":")
+                )
+                fh.write(to_write)
+        except Exception as e:
+            self.log(
+                logging.WARNING,
+                "build_resources_error",
+                {"msg": str(e)},
+                "Exception when writing resource usage file: {msg}",
+            )
 
     def _get_finder_cpu_usage(self):
         """Obtain the CPU usage of the Finder app on OS X.
@@ -517,9 +522,8 @@ class BuildMonitor(MozbuildObject):
         if not self.have_resource_usage:
             return None, None, None
 
-        measurements = list(self.resources.range_usage(self.start_time, self.end_time))
-        swap_in = sum(m.swap.sin for m in measurements)
-        swap_out = sum(m.swap.sout for m in measurements)
+        swap_in = sum(m.swap.sin for m in self.resources.measurements)
+        swap_out = sum(m.swap.sout for m in self.resources.measurements)
 
         # The threshold of 1024 MB has been arbitrarily chosen.
         #
@@ -534,12 +538,7 @@ class BuildMonitor(MozbuildObject):
     @property
     def have_resource_usage(self):
         """Whether resource usage is available."""
-        return (
-            self.resources is SystemResourceMonitor.instance
-            and not self.resources.forwarding
-            and self.start_time is not None
-            and self.end_time is not None
-        )
+        return self.resources.start_time is not None and not self.resources.forwarding
 
     def get_resource_usage(self):
         """Produce a data structure containing the low-level resource usage information.
@@ -552,10 +551,8 @@ class BuildMonitor(MozbuildObject):
         if not self.have_resource_usage:
             return None
 
-        cpu_percent = self.resources.aggregate_cpu_percent(
-            start=self.start_time, end=self.end_time, per_cpu=False
-        )
-        io = self.resources.aggregate_io(start=self.start_time, end=self.end_time)
+        cpu_percent = self.resources.aggregate_cpu_percent(phase=None, per_cpu=False)
+        io = self.resources.aggregate_io(phase=None)
 
         return dict(
             cpu_percent=cpu_percent,
@@ -796,6 +793,14 @@ class BuildOutputManager(OutputManager):
         path = path[len(self.monitor.topsrcdir) + 1 :]
         return path.startswith(self._third_party_dirs)
 
+    def __exit__(self, exc_type, exc_value, traceback):
+        OutputManager.__exit__(self, exc_type, exc_value, traceback)
+
+        # Ensure the resource monitor is stopped because leaving it running
+        # could result in the process hanging on exit because the resource
+        # collection child process hasn't been told to stop.
+        self.monitor.stop_resource_recording()
+
     def _refresh_with_lock(self):
         self.refresh()
 
@@ -828,7 +833,7 @@ class BuildOutputManager(OutputManager):
         elif state_changed:
             self._refresh_with_lock()
 
-    def on_stderr_line(self, line):  # noqa: PLR0912
+    def on_stderr_line(self, line):
         """Handle stderr output - parse for warnings/errors."""
         warning, state_changed, message = self.monitor.on_line(line)
         if message:
@@ -1359,7 +1364,7 @@ class BuildDriver(MozbuildObject):
         self.metrics = None
         self.mach_context = None
 
-    def build(  # noqa: PLR0913
+    def build(
         self,
         metrics,
         what=None,
@@ -1375,48 +1380,35 @@ class BuildDriver(MozbuildObject):
     ):
         self._ensure_build_log_dir_exists()
         warnings_path = self._get_build_log_filename(construct_log_filename("warnings"))
-        with record_resource_usage(self, "build"):
-            # On automation, only keep the profile of a plain `mach build` next to
-            # the build artifacts.
-            if (
-                "MOZ_AUTOMATION" in os.environ
-                and "UPLOAD_PATH" in os.environ
-                and not what
-            ):
-                set_profile_path(
-                    mozpath.join(
-                        os.environ["UPLOAD_PATH"], "profile_build_resources.json"
-                    )
-                )
-            monitor = self._spawn(BuildMonitor)
-            monitor.init(warnings_path, self.log_manager.terminal, metrics)
-            status = self._build(
-                monitor,
-                metrics,
-                what,
-                jobs,
-                job_size,
-                directory,
-                verbose,
-                keep_going,
-                mach_context,
-                append_env,
-                allow_subdirectory_build,
-                no_completion_messages,
-            )
+        monitor = self._spawn(BuildMonitor)
+        monitor.init(warnings_path, self.log_manager.terminal, metrics)
+        status = self._build(
+            monitor,
+            metrics,
+            what,
+            jobs,
+            job_size,
+            directory,
+            verbose,
+            keep_going,
+            mach_context,
+            append_env,
+            allow_subdirectory_build,
+            no_completion_messages,
+        )
 
-            record_usage = True
+        record_usage = True
 
-            # On automation, only record usage for plain `mach build`
-            if "MOZ_AUTOMATION" in os.environ and what:
-                record_usage = False
+        # On automation, only record usage for plain `mach build`
+        if "MOZ_AUTOMATION" in os.environ and what:
+            record_usage = False
 
-            if record_usage:
-                monitor.record_usage()
+        if record_usage:
+            monitor.record_usage()
 
         return status
 
-    def _build(  # noqa: PLR0912, PLR0913, PLR0915
+    def _build(
         self,
         monitor,
         metrics,
@@ -1441,8 +1433,8 @@ class BuildDriver(MozbuildObject):
         footer = BuildProgressFooter(monitor)
 
         # Disable indexing in objdir because it is not necessary and can slow
-        # down builds. The objdir is also excluded from Time Machine backups.
-        mkdir(self.topobjdir, not_indexed=True, exclude_from_backup=True)
+        # down builds.
+        mkdir(self.topobjdir, not_indexed=True)
 
         with BuildOutputManager(self.log_manager, monitor, footer) as output:
             monitor.start()
@@ -1461,133 +1453,121 @@ class BuildDriver(MozbuildObject):
                 if directory.startswith("/"):
                     directory = directory[1:]
 
-            monitor.tiers.begin_setup()
+            monitor.start_resource_recording()
 
+            if self._check_clobber(self.mozconfig, os.environ):
+                return 1
+
+            self.mach_context.command_attrs["clobber"] = False
+            self.metrics.mozbuild.clobber.set(False)
+            config = None
             try:
-                with resource_marker("BuildSetup", "check clobber"):
-                    clobber_failed = self._check_clobber(self.mozconfig, os.environ)
-                if clobber_failed:
-                    return 1
+                config = self.config_environment
+            except Exception:
+                # If we don't already have a config environment this is either
+                # a fresh objdir or $OBJDIR/config.status has been removed for
+                # some reason, which indicates a clobber of sorts.
+                self.mach_context.command_attrs["clobber"] = True
+                self.metrics.mozbuild.clobber.set(True)
 
-                self.mach_context.command_attrs["clobber"] = False
-                self.metrics.mozbuild.clobber.set(False)
-                config = None
-                try:
-                    with resource_marker("BuildSetup", "load config environment"):
-                        config = self.config_environment
-                except Exception:
-                    # If we don't already have a config environment this is either
-                    # a fresh objdir or $OBJDIR/config.status has been removed for
-                    # some reason, which indicates a clobber of sorts.
-                    self.mach_context.command_attrs["clobber"] = True
-                    self.metrics.mozbuild.clobber.set(True)
+            # Record whether a clobber was requested so we can print
+            # a special message later if the build fails.
+            clobber_requested = False
 
-                # Record whether a clobber was requested so we can print
-                # a special message later if the build fails.
-                clobber_requested = False
+            # Write out any changes to the current mozconfig in case
+            # they should invalidate configure.
+            self._write_mozconfig_json()
 
-                # Write out any changes to the current mozconfig in case
-                # they should invalidate configure.
-                self._write_mozconfig_json()
+            previous_backend = None
+            if config is not None:
+                previous_backend = config.substs.get("BUILD_BACKENDS", [None])[0]
 
-                previous_backend = None
-                if config is not None:
-                    previous_backend = config.substs.get("BUILD_BACKENDS", [None])[0]
+            config_rc = None
+            # Even if we have a config object, it may be out of date
+            # if something that influences its result has changed.
+            if config is None or self.build_out_of_date(
+                mozpath.join(self.topobjdir, "config.status"),
+                mozpath.join(self.topobjdir, "config_status_deps.in"),
+            ):
+                if previous_backend and "Make" not in previous_backend:
+                    clobber_requested = self._clobber_configure()
 
-                config_rc = None
-                # Even if we have a config object, it may be out of date
-                # if something that influences its result has changed.
-                needs_configure = config is None
-                if not needs_configure:
-                    with resource_marker("BuildSetup", "check config.status deps"):
-                        needs_configure = self.build_out_of_date(
-                            mozpath.join(self.topobjdir, "config.status"),
-                            mozpath.join(self.topobjdir, "config_status_deps.in"),
-                        )
-                if needs_configure:
-                    if previous_backend and "Make" not in previous_backend:
-                        with resource_marker("BuildSetup", "clobber configure"):
-                            clobber_requested = self._clobber_configure()
-
-                    if config is None:
-                        self.log(
-                            logging.INFO,
-                            "build_output",
-                            {},
-                            "Config object not found by mach.",
-                        )
-
-                    config_rc = self.configure(
-                        metrics,
-                        buildstatus_messages=True,
-                        line_handler=output.on_stdout_line,
-                        append_env=append_env,
+                if config is None:
+                    self.log(
+                        logging.INFO,
+                        "build_output",
+                        {},
+                        "Config object not found by mach.",
                     )
 
-                    if config_rc != 0:
-                        return config_rc
+                config_rc = self.configure(
+                    metrics,
+                    buildstatus_messages=True,
+                    line_handler=output.on_stdout_line,
+                    append_env=append_env,
+                )
 
-                    config = self.reload_config_environment()
+                if config_rc != 0:
+                    return config_rc
 
-                if config.substs.get("MOZ_USING_CCACHE"):
-                    ccache = config.substs.get("CCACHE")
-                    ccache_start = monitor.ccache_stats(
-                        ccache, config.substs.get("CCACHE_DIR")
-                    )
-                else:
-                    ccache_start = None
+                config = self.reload_config_environment()
 
-                # Collect glean metrics
-                substs = config.substs
-                mozbuild_metrics = metrics.mozbuild
-                mozbuild_metrics.compiler.set(substs.get("CC_TYPE", None))
+            if config.substs.get("MOZ_USING_CCACHE"):
+                ccache = config.substs.get("CCACHE")
+                ccache_start = monitor.ccache_stats(
+                    ccache, config.substs.get("CCACHE_DIR")
+                )
+            else:
+                ccache_start = None
 
-                def get_substs_flag(name):
-                    return bool(substs.get(name, None))
+            # Collect glean metrics
+            substs = config.substs
+            mozbuild_metrics = metrics.mozbuild
+            mozbuild_metrics.compiler.set(substs.get("CC_TYPE", None))
 
-                host = substs.get("host")
-                monitor.resources.metadata["oscpu"] = host
-                target = substs.get("target")
-                if host != target:
-                    monitor.resources.metadata["abi"] = target
+            def get_substs_flag(name):
+                return bool(substs.get(name, None))
 
-                product_name = substs.get("MOZ_BUILD_APP")
-                app_displayname = substs.get("MOZ_APP_DISPLAYNAME")
-                if app_displayname:
-                    product_name = app_displayname
-                    app_version = substs.get("MOZ_APP_VERSION")
-                    if app_version:
-                        product_name += " " + app_version
-                monitor.resources.metadata["product"] = product_name
+            host = substs.get("host")
+            monitor.resources.metadata["oscpu"] = host
+            target = substs.get("target")
+            if host != target:
+                monitor.resources.metadata["abi"] = target
 
-                mozbuild_metrics.artifact.set(get_substs_flag("MOZ_ARTIFACT_BUILDS"))
-                mozbuild_metrics.debug.set(get_substs_flag("MOZ_DEBUG"))
-                mozbuild_metrics.opt.set(get_substs_flag("MOZ_OPTIMIZE"))
-                mozbuild_metrics.ccache.set(get_substs_flag("CCACHE"))
-                using_sccache = get_substs_flag("MOZ_USING_SCCACHE")
-                mozbuild_metrics.sccache.set(using_sccache)
-                mozbuild_metrics.project.set(substs.get("MOZ_BUILD_APP", ""))
-                mozbuild_metrics.target.set(target)
+            product_name = substs.get("MOZ_BUILD_APP")
+            app_displayname = substs.get("MOZ_APP_DISPLAYNAME")
+            if app_displayname:
+                product_name = app_displayname
+                app_version = substs.get("MOZ_APP_VERSION")
+                if app_version:
+                    product_name += " " + app_version
+            monitor.resources.metadata["product"] = product_name
 
-                all_backends = config.substs.get("BUILD_BACKENDS", [None])
-                active_backend = all_backends[0]
+            mozbuild_metrics.artifact.set(get_substs_flag("MOZ_ARTIFACT_BUILDS"))
+            mozbuild_metrics.debug.set(get_substs_flag("MOZ_DEBUG"))
+            mozbuild_metrics.opt.set(get_substs_flag("MOZ_OPTIMIZE"))
+            mozbuild_metrics.ccache.set(get_substs_flag("CCACHE"))
+            using_sccache = get_substs_flag("MOZ_USING_SCCACHE")
+            mozbuild_metrics.sccache.set(using_sccache)
+            mozbuild_metrics.project.set(substs.get("MOZ_BUILD_APP", ""))
+            mozbuild_metrics.target.set(target)
 
-                status = None
+            all_backends = config.substs.get("BUILD_BACKENDS", [None])
+            active_backend = all_backends[0]
 
-                if not config_rc:
-                    with resource_marker("BuildSetup", "ensure backend current"):
-                        self.ensure_backend_current(append_env=append_env)
+            status = None
 
-                write_buildid(self.topobjdir, substs, os.environ, what)
-                write_source_repo(self.topobjdir, self.topsrcdir, substs)
+            if not config_rc:
+                self.ensure_backend_current()
 
-                jobs = self.resolve_num_jobs(jobs, job_size)
+            write_buildid(self.topobjdir, substs, os.environ, what)
+            write_source_repo(self.topobjdir, self.topsrcdir, substs)
 
-                backend_cls = get_backend_class(active_backend)
-                if what:
-                    what = backend_cls.resolve_targets(what)
-            finally:
-                monitor.tiers.finish_setup()
+            jobs = self.resolve_num_jobs(jobs, job_size)
+
+            backend_cls = get_backend_class(active_backend)
+            if what:
+                what = backend_cls.resolve_targets(what)
 
             if "Make" not in active_backend:
                 status = backend_cls(config).build(
@@ -1691,16 +1671,15 @@ class BuildDriver(MozbuildObject):
                 # config.mk covers the sub-makes.
                 client_mk_env = dict(append_env or {})
                 client_mk_env.update(compiler_cache_env(config.substs))
-                with jobserver(jobs, substs["GMAKE"]) as makeflags:
-                    status = self._run_client_mk(
-                        line_handler=output.on_stdout_line,
-                        stderr_line_handler=output.on_stderr_line,
-                        jobs=jobs,
-                        job_size=job_size,
-                        verbose=verbose,
-                        keep_going=keep_going,
-                        append_env={**client_mk_env, "MAKEFLAGS": makeflags},
-                    )
+                status = self._run_client_mk(
+                    line_handler=output.on_stdout_line,
+                    stderr_line_handler=output.on_stderr_line,
+                    jobs=jobs,
+                    job_size=job_size,
+                    verbose=verbose,
+                    keep_going=keep_going,
+                    append_env=client_mk_env,
+                )
 
             self.log(
                 logging.WARNING,
@@ -1914,7 +1893,7 @@ class BuildDriver(MozbuildObject):
                     {},
                     "If you are building Firefox often, SCCache can save you a lot "
                     "of time. You can learn more here: "
-                    "https://source.firefox.dev/docs/setup/"
+                    "https://firefox-source-docs.mozilla.org/setup/"
                     "configuring_build_options.html#sccache",
                 )
         else:
@@ -1940,7 +1919,7 @@ class BuildDriver(MozbuildObject):
                         "build_output",
                         {},
                         "For more information on what to do now, see "
-                        "https://source.firefox.dev/docs/setup/contributing_code.html",
+                        "https://firefox-source-docs.mozilla.org/setup/contributing_code.html",
                     )
             except Exception:
                 # Ignore Exceptions in case we can't find config.status (such
@@ -1956,9 +1935,9 @@ class BuildDriver(MozbuildObject):
         append_env=None,
     ):
         # Disable indexing in objdir because it is not necessary and can slow
-        # down builds. The objdir is also excluded from Time Machine backups.
+        # down builds.
         self.metrics = metrics
-        mkdir(self.topobjdir, not_indexed=True, exclude_from_backup=True)
+        mkdir(self.topobjdir, not_indexed=True)
         self._write_mozconfig_json()
 
         def on_line(line):
@@ -1986,14 +1965,14 @@ class BuildDriver(MozbuildObject):
             "build",
             get_virtualenv_base_dir(self.topsrcdir),
         )
-        with resource_marker("BuildSetup", "ensure build site"):
-            build_site.ensure()
+        build_site.ensure()
 
         command = [build_site.python_path, mozpath.join(self.topsrcdir, "configure.py")]
         if options:
             command.extend(options)
 
         if buildstatus_messages:
+            append_env["MOZ_CONFIGURE_BUILDSTATUS"] = "1"
             line_handler("BUILDSTATUS TIERS configure")
             line_handler("BUILDSTATUS TIER_START configure")
 
@@ -2100,8 +2079,9 @@ class BuildDriver(MozbuildObject):
         # This is an optimistic treatment of the CLOBBER file for when we have
         # some trust in the build system: an update to the CLOBBER file is
         # interpreted to mean that configure will fail during an incremental
-        # build, which is handled by removing subsections of the objdir related
-        # to python and testing before proceeding.
+        # build, which is handled by removing intermediate configure artifacts
+        # and subsections of the objdir related to python and testing before
+        # proceeding.
         clobberer = Clobberer(self.topsrcdir, self.topobjdir)
         clobber_output = io.StringIO()
         res = clobberer.maybe_do_clobber(os.getcwd(), False, clobber_output)
@@ -2121,7 +2101,9 @@ class BuildDriver(MozbuildObject):
             mozfile.remove(path)
 
         # Remove files we think could cause "configure" clobber bugs.
-        remove_objdir_path("config.cache")
+        for f in ("old-configure.vars", "config.cache", "configure.pkl"):
+            remove_objdir_path(f)
+            remove_objdir_path(mozpath.join("js", "src", f))
 
         rm_dirs = [
             # Stale paths in our virtualenv may cause build-backend
@@ -2180,9 +2162,10 @@ class BuildDriver(MozbuildObject):
         for arg in mozconfig["make_extra"] or []:
             mozconfig_make_lines.append(arg)
 
-        _, make_flags = split_job_flags(mozconfig["make_flags"])
-        if make_flags:
-            mozconfig_make_lines.append(f"MOZ_MAKE_FLAGS={' '.join(make_flags)}")
+        if mozconfig["make_flags"]:
+            mozconfig_make_lines.append(
+                "MOZ_MAKE_FLAGS=%s" % " ".join(mozconfig["make_flags"])
+            )
         objdir = mozpath.normsep(self.topobjdir)
         mozconfig_make_lines.append("MOZ_OBJDIR=%s" % objdir)
         mozconfig_make_lines.append("OBJDIR=%s" % objdir)
@@ -2277,14 +2260,14 @@ class BuildDriver(MozbuildObject):
             # We'll just use an empty substs if there is no config.
             pass
         clobberer = Clobberer(self.topsrcdir, self.topobjdir, substs)
-
-        def log_clobber_line(msg):
+        clobber_output = io.StringIO()
+        res = clobberer.maybe_do_clobber(os.getcwd(), auto_clobber, clobber_output)
+        clobber_output.seek(0)
+        for line in clobber_output.readlines():
+            msg = line.rstrip()
             # Log "Clobber not needed" at INFO level, actual clobber actions at WARNING
             level = logging.INFO if msg == "Clobber not needed." else logging.WARNING
             self.log(level, "clobber", {"msg": msg}, "{msg}")
-
-        with LineWriter(log_clobber_line) as clobber_output:
-            res = clobberer.maybe_do_clobber(os.getcwd(), auto_clobber, clobber_output)
 
         clobber_required, clobber_performed, clobber_message = res
         if clobber_required and not clobber_performed:

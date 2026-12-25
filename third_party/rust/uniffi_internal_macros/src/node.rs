@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-use indexmap::IndexSet;
+use std::collections::HashSet;
+
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{Data, DataEnum, DataStruct, DeriveInput, Ident, Result};
@@ -18,13 +19,11 @@ pub fn expand_derive(input: DeriveInput) -> Result<TokenStream> {
 fn render_struct(ident: Ident, st: DataStruct) -> Result<TokenStream> {
     let type_name = ident.to_string();
     let members = st.fields.members();
-    // Deduplicate in declaration order: iterating a HashSet would emit the checks in an
-    // order seeded per process, so each build would expand the derive differently.
     let unique_field_types = st
         .fields
         .iter()
         .map(|f| &f.ty)
-        .collect::<IndexSet<_>>()
+        .collect::<HashSet<_>>()
         .into_iter();
 
     Ok(quote! {
@@ -89,7 +88,7 @@ fn render_enum(ident: Ident, en: DataEnum) -> Result<TokenStream> {
         .variants
         .iter()
         .flat_map(|v| v.fields.iter().map(|f| &f.ty))
-        .collect::<IndexSet<_>>()
+        .collect::<HashSet<_>>()
         .into_iter();
 
     Ok(quote! {

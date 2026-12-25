@@ -20,9 +20,8 @@ use crate::invalidation::element::invalidator::{
 use crate::invalidation::element::restyle_hints::RestyleHint;
 use crate::invalidation::element::state_and_attributes::{
     check_dependency, dependency_may_be_relevant, invalidated_descendants, invalidated_self,
-    invalidated_sibling_subtree, push_invalidation, should_process_descendants,
+    invalidated_sibling, push_invalidation, should_process_descendants,
 };
-use crate::selector_parser::SelectorImpl;
 use crate::stylist::{CascadeData, Stylist};
 use crate::{FxHashMap, FxHashSet};
 use dom::ElementState;
@@ -31,13 +30,9 @@ use selectors::kleene_value::KleeneValue;
 use selectors::matching::{
     ElementSelectorFlags, MatchingContext, MatchingForInvalidation, MatchingMode,
     NeedsSelectorFlags, QuirksMode, SelectorCaches, SubjectOrPseudoElement, VisitedHandlingMode,
-    compound_matches_featureless_host, early_reject_by_local_name, matches_compound_selector,
-    matches_selector,
+    early_reject_by_local_name, matches_compound_selector, matches_selector,
 };
-use selectors::parser::{
-    MatchesFeaturelessHost, RelativeSelectorAnchorMatchesFeaturelessHost,
-    ScopeMatchesFeaturelessHost, SelectorKey,
-};
+use selectors::parser::SelectorKey;
 use smallvec::{SmallVec, smallvec};
 use std::ops::DerefMut;
 
@@ -89,76 +84,6 @@ struct OptimizationContext<'a, E: TElement> {
     operation: DomMutationOperation,
 }
 
-fn can_be_ignored_via_matching<E: TElement>(
-    element: E,
-    sibling: E,
-    host: Option<OpaqueElement>,
-    dependency: &Dependency,
-    matching_context: &mut MatchingContext<SelectorImpl>,
-) -> bool {
-    matching_context.current_host = host;
-    let sibling_matches = matches_selector(
-        &dependency.selector,
-        dependency.selector_offset,
-        None,
-        sibling,
-        matching_context,
-    );
-    if sibling_matches {
-        // Remember that at this point, we know that the combinator to the right of this
-        // compound is a sibling combinator. Effectively, we've found a standin for the
-        // element we're mutating.
-        // e.g. Given `:has(... .a ~ .b ...)`, we're the mutating element matching `... .a`,
-        // if we find a sibling that matches the `... .a`, it can stand in for us.
-        debug_assert!(
-            dependency.next.is_some(),
-            "No relative selector outer dependency?"
-        );
-        return dependency.next.as_ref().is_some_and(|deps| {
-            // ... However, if the standin sibling can be the anchor, we can't skip it, since
-            // that sibling should be invlidated to become the anchor.
-            let next = &deps.as_ref().slice()[0];
-            !matches_selector(
-                &next.selector,
-                next.selector_offset,
-                None,
-                sibling,
-                matching_context,
-            )
-        });
-    }
-    // Ok, there's no standin element - but would this element have matched the upstream
-    // selector anyway? If we don't, either the match exists somewhere far from us
-    // (In which case our mutation doesn't really matter), or it doesn't exist at all,
-    // so we can just skip the invalidation.
-    let (combinator, prev_offset) = {
-        let mut iter = dependency.selector.iter_from(dependency.selector_offset);
-        let mut o = dependency.selector_offset;
-        while iter.next().is_some() {
-            o += 1;
-        }
-        let combinator = iter.next_sequence();
-        o += 1;
-        debug_assert!(
-            combinator.is_some(),
-            "Should at least see a relative combinator"
-        );
-        (combinator.unwrap(), o)
-    };
-    if combinator.is_sibling() && prev_offset >= dependency.selector.len() - 1 {
-        // Hit the relative combinator - we don't have enough information to
-        // see if there's going to be a downstream match.
-        return false;
-    }
-    !matches_selector(
-        &dependency.selector,
-        dependency.selector_offset,
-        None,
-        element,
-        matching_context,
-    )
-}
-
 impl<'a, E: TElement> OptimizationContext<'a, E> {
     fn can_be_ignored(
         &self,
@@ -168,7 +93,6 @@ impl<'a, E: TElement> OptimizationContext<'a, E> {
         host: Option<OpaqueElement>,
         dependency: &Dependency,
         leftmost_collapse_offset: usize,
-        featureless: MatchesFeaturelessHost,
     ) -> bool {
         if is_subtree {
             // Subtree elements don't have unaffected sibling to look at.
@@ -250,26 +174,67 @@ impl<'a, E: TElement> OptimizationContext<'a, E> {
             NeedsSelectorFlags::No,
             MatchingForInvalidation::Yes,
         );
-        let anchor_is_featureless = match featureless {
-            MatchesFeaturelessHost::Never => RelativeSelectorAnchorMatchesFeaturelessHost::No,
-            MatchesFeaturelessHost::Only => RelativeSelectorAnchorMatchesFeaturelessHost::Yes,
-            MatchesFeaturelessHost::Yes => {
-                return matching_context.for_relative_selector_unknown_anchor(
-                    RelativeSelectorAnchorMatchesFeaturelessHost::No,
-                    |context| {
-                        can_be_ignored_via_matching(element, sibling, host, dependency, context)
-                    },
-                ) && matching_context.for_relative_selector_unknown_anchor(
-                    RelativeSelectorAnchorMatchesFeaturelessHost::Yes,
-                    |context| {
-                        can_be_ignored_via_matching(element, sibling, host, dependency, context)
-                    },
-                );
-            },
+        matching_context.current_host = host;
+        let sibling_matches = matches_selector(
+            &dependency.selector,
+            dependency.selector_offset,
+            None,
+            sibling,
+            &mut matching_context,
+        );
+        if sibling_matches {
+            // Remember that at this point, we know that the combinator to the right of this
+            // compound is a sibling combinator. Effectively, we've found a standin for the
+            // element we're mutating.
+            // e.g. Given `:has(... .a ~ .b ...)`, we're the mutating element matching `... .a`,
+            // if we find a sibling that matches the `... .a`, it can stand in for us.
+            debug_assert!(
+                dependency.next.is_some(),
+                "No relative selector outer dependency?"
+            );
+            return dependency.next.as_ref().is_some_and(|deps| {
+                // ... However, if the standin sibling can be the anchor, we can't skip it, since
+                // that sibling should be invlidated to become the anchor.
+                let next = &deps.as_ref().slice()[0];
+                !matches_selector(
+                    &next.selector,
+                    next.selector_offset,
+                    None,
+                    sibling,
+                    &mut matching_context,
+                )
+            });
+        }
+        // Ok, there's no standin element - but would this element have matched the upstream
+        // selector anyway? If we don't, either the match exists somewhere far from us
+        // (In which case our mutation doesn't really matter), or it doesn't exist at all,
+        // so we can just skip the invalidation.
+        let (combinator, prev_offset) = {
+            let mut iter = dependency.selector.iter_from(dependency.selector_offset);
+            let mut o = dependency.selector_offset;
+            while iter.next().is_some() {
+                o += 1;
+            }
+            let combinator = iter.next_sequence();
+            o += 1;
+            debug_assert!(
+                combinator.is_some(),
+                "Should at least see a relative combinator"
+            );
+            (combinator.unwrap(), o)
         };
-        matching_context.for_relative_selector_unknown_anchor(anchor_is_featureless, |context| {
-            can_be_ignored_via_matching(element, sibling, host, dependency, context)
-        })
+        if combinator.is_sibling() && prev_offset >= dependency.selector.len() - 1 {
+            // Hit the relative combinator - we don't have enough information to
+            // see if there's going to be a downstream match.
+            return false;
+        }
+        !matches_selector(
+            &dependency.selector,
+            dependency.selector_offset,
+            None,
+            element,
+            &mut matching_context,
+        )
     }
 }
 
@@ -294,7 +259,6 @@ where
 struct RelativeSelectorInvalidation<'a> {
     host: Option<OpaqueElement>,
     kind: RelativeDependencyInvalidationKind,
-    featureless: MatchesFeaturelessHost,
     dependency: &'a Dependency,
 }
 
@@ -629,8 +593,6 @@ where
                     unreachable!("Inner selector in invalidation?")
                 },
                 DependencyInvalidationKind::Relative(kind) => {
-                    let dependency = &invalidation.dependency.next.as_ref().unwrap().slice()[0];
-                    let featureless = in_featureless_compound(dependency);
                     if let Some(context) = self.optimization_context.as_ref()
                         && context.can_be_ignored(
                             self.quirks_mode,
@@ -639,15 +601,14 @@ where
                             invalidation.host,
                             invalidation.dependency,
                             invalidation.leftmost_collapse_offset,
-                            featureless,
                         )
                     {
                         continue;
                     }
+                    let dependency = &invalidation.dependency.next.as_ref().unwrap().slice()[0];
                     result.invalidations.push(RelativeSelectorInvalidation {
                         kind,
                         host: invalidation.host,
-                        featureless,
                         dependency,
                     });
                     // We move the invalidation up to the top of the subtree to avoid unnecessary traveral, but
@@ -670,7 +631,6 @@ where
                                 RelativeDependencyInvalidationKind::EarlierSibling
                             },
                             host: invalidation.host,
-                            featureless,
                             dependency,
                         });
                     }
@@ -832,16 +792,6 @@ where
     }
 }
 
-fn in_featureless_compound(dependency: &Dependency) -> MatchesFeaturelessHost {
-    compound_matches_featureless_host(
-        &mut dependency.selector.iter_from(dependency.selector_offset),
-        // Need to err on the side of over-invalidating.
-        ScopeMatchesFeaturelessHost::Maybe,
-        // Looking at outer dependency, so this shouldn't matter.
-        RelativeSelectorAnchorMatchesFeaturelessHost::No,
-    )
-}
-
 impl<'a, 'b, E> RelativeSelectorInvalidator<'a, 'b, E>
 where
     E: TElement + 'a,
@@ -985,35 +935,6 @@ where
         invalidation: &RelativeSelectorInvalidation<'a>,
         handled: &mut HandledAnchors<E>,
     ) {
-        if invalidation.featureless != MatchesFeaturelessHost::Never {
-            if !matches!(
-                invalidation.kind,
-                RelativeDependencyInvalidationKind::Ancestors
-                    | RelativeDependencyInvalidationKind::Parent
-            ) {
-                return;
-            }
-            if matches!(
-                invalidation.kind,
-                RelativeDependencyInvalidationKind::Parent
-            ) && !element.parent_node_is_shadow_root()
-            {
-                return;
-            }
-
-            let Some(host) = element.containing_shadow_host() else {
-                return;
-            };
-            self.handle_anchor(
-                host,
-                RelativeSelectorAnchorMatchesFeaturelessHost::Yes,
-                invalidation,
-                handled,
-            );
-            if invalidation.featureless == MatchesFeaturelessHost::Only {
-                return;
-            }
-        }
         // This contains the main reason for why relative selector invalidation is handled
         // separately - It travels ancestor and/or earlier sibling direction.
         match invalidation.kind {
@@ -1025,12 +946,7 @@ where
                     ) {
                         return;
                     }
-                    self.handle_anchor(
-                        e,
-                        RelativeSelectorAnchorMatchesFeaturelessHost::No,
-                        invalidation,
-                        handled,
-                    );
+                    self.handle_anchor(e, invalidation, handled);
                 });
             },
             RelativeDependencyInvalidationKind::Ancestors => {
@@ -1042,12 +958,7 @@ where
                     ) {
                         return;
                     }
-                    if !self.handle_anchor(
-                        par,
-                        RelativeSelectorAnchorMatchesFeaturelessHost::No,
-                        invalidation,
-                        handled,
-                    ) {
+                    if !self.handle_anchor(par, invalidation, handled) {
                         // Everything above has been handled already for this dependency.
                         return;
                     }
@@ -1064,12 +975,7 @@ where
                         ) {
                             return;
                         }
-                        self.handle_anchor(
-                            e,
-                            RelativeSelectorAnchorMatchesFeaturelessHost::No,
-                            invalidation,
-                            handled,
-                        );
+                        self.handle_anchor(e, invalidation, handled);
                     });
             },
             RelativeDependencyInvalidationKind::AncestorPrevSibling => {
@@ -1088,12 +994,7 @@ where
                         ) {
                             return;
                         }
-                        self.handle_anchor(
-                            e,
-                            RelativeSelectorAnchorMatchesFeaturelessHost::No,
-                            invalidation,
-                            handled,
-                        );
+                        self.handle_anchor(e, invalidation, handled);
                     });
                     parent = par.parent_element();
                 }
@@ -1107,12 +1008,7 @@ where
                     ) {
                         return;
                     }
-                    self.handle_anchor(
-                        sib,
-                        RelativeSelectorAnchorMatchesFeaturelessHost::No,
-                        invalidation,
-                        handled,
-                    );
+                    self.handle_anchor(sib, invalidation, handled);
                     sibling = sib.prev_sibling_element();
                 }
             },
@@ -1131,15 +1027,9 @@ where
                             &sib,
                             ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_SIBLING,
                         ) {
-                            // Break this loop, but continue up the ancestor chain.
-                            break;
+                            return;
                         }
-                        self.handle_anchor(
-                            sib,
-                            RelativeSelectorAnchorMatchesFeaturelessHost::No,
-                            invalidation,
-                            handled,
-                        );
+                        self.handle_anchor(sib, invalidation, handled);
                         sibling = sib.prev_sibling_element();
                     }
                     parent = par.parent_element();
@@ -1160,7 +1050,6 @@ where
     fn handle_anchor(
         &self,
         element: E,
-        featureless: RelativeSelectorAnchorMatchesFeaturelessHost,
         invalidation: &RelativeSelectorInvalidation<'a>,
         handled: &mut HandledAnchors<E>,
     ) -> bool {
@@ -1186,7 +1075,7 @@ where
             return true;
         }
         let mut selector_caches = SelectorCaches::default();
-        let mut matching_context = MatchingContext::<'_, E::Impl>::new_for_visited(
+        let matching_context = MatchingContext::<'_, E::Impl>::new_for_visited(
             MatchingMode::Normal,
             None,
             &mut selector_caches,
@@ -1195,9 +1084,6 @@ where
             NeedsSelectorFlags::No,
             MatchingForInvalidation::Yes,
         );
-        if featureless == RelativeSelectorAnchorMatchesFeaturelessHost::Yes {
-            matching_context.current_host = Some(element.opaque());
-        }
         let mut data = match element.mutate_data() {
             Some(data) => data,
             None => return true,
@@ -1412,9 +1298,9 @@ where
         invalidated_self(element);
     }
 
-    fn invalidated_sibling_subtree(&mut self, element: E, of: E, invalidated_sibling: bool) {
+    fn invalidated_sibling(&mut self, element: E, of: E) {
         debug_assert_ne!(element, self.element);
-        invalidated_sibling_subtree(element, of, invalidated_sibling);
+        invalidated_sibling(element, of);
     }
 }
 
@@ -1579,7 +1465,7 @@ where
 
     // Don't do anything for normal invalidations.
     fn invalidated_self(&mut self, _element: E) {}
-    fn invalidated_sibling_subtree(&mut self, _sibling: E, _of: E, _: bool) {}
+    fn invalidated_sibling(&mut self, _sibling: E, _of: E) {}
     fn invalidated_descendants(&mut self, _element: E, _child: E) {}
 
     fn found_relative_selector_invalidation(
@@ -1592,14 +1478,12 @@ where
         if element.relative_selector_search_direction().is_empty() {
             return;
         }
-        let dependency = &dep.next.as_ref().unwrap().as_ref().slice()[0];
         self.invalidations.push((
             element,
             RelativeSelectorInvalidation {
                 host: self.matching_context.current_host,
                 kind,
-                featureless: in_featureless_compound(dependency).into(),
-                dependency,
+                dependency: &dep.next.as_ref().unwrap().as_ref().slice()[0],
             },
         ));
     }

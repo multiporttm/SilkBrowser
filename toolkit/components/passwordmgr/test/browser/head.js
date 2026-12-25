@@ -39,7 +39,7 @@ registerCleanupFunction(
   async function cleanup_removeAllLoginsAndResetRecipes() {
     await SpecialPowers.popPrefEnv();
 
-    await LoginTestUtils.clearData();
+    LoginTestUtils.clearData();
     LoginTestUtils.resetGeneratedPasswordsCache();
     clearHttpAuths();
 

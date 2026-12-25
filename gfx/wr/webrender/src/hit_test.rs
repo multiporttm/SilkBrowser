@@ -11,7 +11,6 @@ use crate::clip::{ClipItemKey, ClipItemKeyKind};
 use crate::prim_store::PolygonKey;
 use crate::scene_builder_thread::SceneDlStores;
 use crate::spatial_tree::{SpatialNodeIndex, SpatialTree};
-use crate::stroke::{stroke_path_to_fill, StrokeToFillOptions};
 use crate::internal_types::{FastHashMap, LayoutPrimitiveInfo};
 use std::sync::{Arc, Mutex};
 use crate::util::{FastTransform, LayoutToWorldFastTransform};
@@ -103,22 +102,11 @@ impl HitTestClipNode {
                     HitTestRegion::Rectangle(clip_rect, ClipMode::Clip)
                 }
             }
-            ClipItemKeyKind::Path(path, fill_rule, origin) => {
+            ClipItemKeyKind::Path(path, fill_rule, _) => {
                 // A path the scene builder could not find has an empty clip
                 // rect, so it hits nothing either way.
                 match stores.path.get(handle.sibling(path.slot())) {
-                    Some(path) => HitTestRegion::Path(clip_rect, origin.into(), path.clone(), fill_rule),
-                    None => HitTestRegion::Rectangle(clip_rect, ClipMode::Clip),
-                }
-            }
-            ClipItemKeyKind::Stroke(path, ref style, origin) => {
-                match stores.path.get(handle.sibling(path.slot())) {
-                    Some(path) => HitTestRegion::Path(
-                        clip_rect,
-                        origin.into(),
-                        stroke_path_to_fill(path, style, StrokeToFillOptions::DEFAULT_TOLERANCE),
-                        FillRule::Nonzero,
-                    ),
+                    Some(path) => HitTestRegion::Path(clip_rect, path.clone(), fill_rule),
                     None => HitTestRegion::Rectangle(clip_rect, ClipMode::Clip),
                 }
             }
@@ -164,12 +152,14 @@ impl HitTestingItem {
 /// Statistics about allocation sizes of current hit tester,
 /// used to pre-allocate size of the next hit tester.
 pub struct HitTestingSceneStats {
+    pub clip_nodes_count: usize,
     pub items_count: usize,
 }
 
 impl HitTestingSceneStats {
     pub fn empty() -> Self {
         HitTestingSceneStats {
+            clip_nodes_count: 0,
             items_count: 0,
         }
     }
@@ -207,6 +197,7 @@ impl HitTestingScene {
     /// Get stats about the current scene allocation sizes.
     pub fn get_stats(&self) -> HitTestingSceneStats {
         HitTestingSceneStats {
+            clip_nodes_count: 0,
             items_count: self.items.len(),
         }
     }
@@ -283,8 +274,7 @@ enum HitTestRegion {
     Rectangle(LayoutRect, ClipMode),
     RoundedRectangle(LayoutRect, BorderRadius, ClipMode),
     Polygon(LayoutRect, PolygonKey),
-    /// The clip rect, the origin of the path's coordinates, and the path.
-    Path(LayoutRect, LayoutPoint, Path, FillRule),
+    Path(LayoutRect, Path, FillRule),
 }
 
 impl HitTestRegion {
@@ -301,9 +291,9 @@ impl HitTestRegion {
                 !rounded_rectangle_contains_point(point, &rect, &radii),
             HitTestRegion::Polygon(rect, polygon) =>
                 polygon_contains_point(point, &rect, &polygon),
-            HitTestRegion::Path(ref rect, origin, ref path, fill_rule) => {
+            HitTestRegion::Path(ref rect, ref path, fill_rule) => {
                 let tolerance = flattening_tolerance_for_transform(transform);
-                path_contains_point(*point, rect, origin, path, fill_rule, tolerance)
+                path_contains_point(*point, rect, path, fill_rule, tolerance)
             }
         }
     }
@@ -530,7 +520,6 @@ fn flattening_tolerance_for_transform(transform: &LayoutToWorldFastTransform) ->
 fn path_contains_point(
     point: LayoutPoint,
     rect: &LayoutRect,
-    origin: LayoutPoint,
     path: &Path,
     fill_rule: FillRule,
     tolerance: f32,
@@ -539,7 +528,8 @@ fn path_contains_point(
         return false;
     }
 
-    let winding = path_winding_number_at_position(point - origin.to_vector(), path, tolerance);
+    // Path coordinates are relative to the clip rect's origin.
+    let winding = path_winding_number_at_position(point - rect.min.to_vector(), path, tolerance);
 
     match fill_rule {
         FillRule::Nonzero => winding != 0,

@@ -89,6 +89,7 @@ tags = "openwindow"
 
 ["test_notification_serviceworker_openWindow_nested.html"]
 skip-if = [
+  "condprof", # timed out
   "http2",
   "http3",
   "xorigin", # Bug 1792790

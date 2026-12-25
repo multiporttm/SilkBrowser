@@ -18,7 +18,7 @@ add_task(async function thumbnails_bg_bug818225() {
       url: URL,
     },
     async () => {
-      BrowserThumbnails.clearTopSiteURLCache(window);
+      gBrowserThumbnails.clearTopSiteURLCache();
       await whenFileExists(URL);
     }
   );

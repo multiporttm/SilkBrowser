@@ -4,7 +4,6 @@
 
 package mozilla.components.feature.accounts
 
-import android.annotation.SuppressLint
 import android.os.Looper.getMainLooper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
@@ -17,13 +16,13 @@ import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.webextension.MessageHandler
 import mozilla.components.concept.engine.webextension.Port
 import mozilla.components.concept.engine.webextension.WebExtension
-import mozilla.components.concept.fxa.FxaService
 import mozilla.components.concept.sync.AuthType
 import mozilla.components.concept.sync.FxAEntryPoint
 import mozilla.components.concept.sync.OAuthAccount
 import mozilla.components.concept.sync.Profile
 import mozilla.components.concept.sync.SyncEngine
 import mozilla.components.service.fxa.FxaAuthData
+import mozilla.components.service.fxa.FxaService
 import mozilla.components.service.fxa.ServerConfig
 import mozilla.components.service.fxa.manager.FxaAccountManager
 import mozilla.components.support.test.any
@@ -1002,11 +1001,11 @@ class FxaWebChannelFeatureTest {
             messageHandler.value.onPortConnected(port)
 
             // Action: signin
-            verifyOauthLogin("signin", AuthType.Signin(), "fffs", "fsdf32", null, messageHandler.value, accountManager)
+            verifyOauthLogin("signin", AuthType.Signin, "fffs", "fsdf32", null, messageHandler.value, accountManager)
             // Signup.
             verifyOauthLogin(
                 "signup",
-                AuthType.Signup(),
+                AuthType.Signup,
                 "anotherCode1",
                 "anotherState2",
                 setOf(SyncEngine.Passwords),
@@ -1016,7 +1015,7 @@ class FxaWebChannelFeatureTest {
             // Pairing.
             verifyOauthLogin(
                 "pairing",
-                AuthType.Pairing(),
+                AuthType.Pairing,
                 "anotherCode2",
                 "anotherState3",
                 null,
@@ -1034,110 +1033,6 @@ class FxaWebChannelFeatureTest {
                 accountManager,
             )
         }
-
-    @Test
-    fun `COMMAND_OAUTH_LOGIN web-channel extracts all recognized services`() = runTest {
-        val accountManager: FxaAccountManager = mock()
-        val engineSession: EngineSession = mock()
-        val ext: WebExtension = mock()
-        val port: Port = mock()
-        val messageHandler = argumentCaptor<MessageHandler>()
-
-        BuiltInWebExtensionController.installedBuiltInExtensions[FxaWebChannelFeature.WEB_CHANNEL_EXTENSION_ID] = ext
-
-        val webchannelFeature = prepareFeatureForTest(ext, port, engineSession, null, emptySet(), accountManager)
-        webchannelFeature.start()
-        shadowOf(getMainLooper()).idle()
-
-        verify(ext)
-            .registerContentMessageHandler(
-                eq(engineSession),
-                eq(FxaWebChannelFeature.WEB_CHANNEL_MESSAGING_ID),
-                messageHandler.capture(),
-            )
-        messageHandler.value.onPortConnected(port)
-
-        // Action: signin
-        verifyOauthLogin(
-            action = "signin",
-            expectedAuthType = AuthType.Signin(setOf(FxaService.IpProtection, FxaService.Sync)),
-            code = "fffs",
-            state = "fsdf32",
-            declined = setOf(SyncEngine.Passwords, SyncEngine.Bookmarks),
-            messageHandler = messageHandler.value,
-            accountManager = accountManager,
-            services = setOf(FxaService.IpProtection.identifier, "new-service", FxaService.Sync.identifier),
-        )
-
-        // Action: signup
-        verifyOauthLogin(
-            action = "signup",
-            expectedAuthType = AuthType.Signup(setOf(FxaService.Relay)),
-            code = "fffs",
-            state = "fsdf32",
-            declined = setOf(SyncEngine.Passwords, SyncEngine.Bookmarks),
-            messageHandler = messageHandler.value,
-            accountManager = accountManager,
-            services = setOf(FxaService.Relay.identifier),
-        )
-
-        // Action: pairing
-        verifyOauthLogin(
-            action = "pairing",
-            expectedAuthType = AuthType.Pairing(setOf(FxaService.Sync)),
-            code = "fffs",
-            state = "fsdf32",
-            declined = setOf(SyncEngine.Passwords, SyncEngine.Bookmarks),
-            messageHandler = messageHandler.value,
-            accountManager = accountManager,
-            services = setOf(FxaService.Sync.identifier),
-        )
-        // Some other action.
-        verifyOauthLogin(
-            action = "newAction",
-            expectedAuthType = AuthType.OtherExternal("newAction", setOf(FxaService.IpProtection)),
-            code = "anotherCode3",
-            state = "anotherState4",
-            declined = null,
-            messageHandler = messageHandler.value,
-            accountManager = accountManager,
-            services = setOf(FxaService.IpProtection.identifier),
-        )
-    }
-
-    @Test
-    fun `COMMAND_OAUTH_LOGIN web-channel with only unknown services produces an empty set`() = runTest {
-        val accountManager: FxaAccountManager = mock()
-        val engineSession: EngineSession = mock()
-        val ext: WebExtension = mock()
-        val port: Port = mock()
-        val messageHandler = argumentCaptor<MessageHandler>()
-
-        BuiltInWebExtensionController.installedBuiltInExtensions[FxaWebChannelFeature.WEB_CHANNEL_EXTENSION_ID] = ext
-
-        val webchannelFeature = prepareFeatureForTest(ext, port, engineSession, null, emptySet(), accountManager)
-        webchannelFeature.start()
-        shadowOf(getMainLooper()).idle()
-
-        verify(ext)
-            .registerContentMessageHandler(
-                eq(engineSession),
-                eq(FxaWebChannelFeature.WEB_CHANNEL_MESSAGING_ID),
-                messageHandler.capture(),
-            )
-        messageHandler.value.onPortConnected(port)
-
-        verifyOauthLogin(
-            action = "signin",
-            expectedAuthType = AuthType.Signin(),
-            code = "fffs",
-            state = "fsdf32",
-            declined = setOf(SyncEngine.Passwords, SyncEngine.Bookmarks),
-            messageHandler = messageHandler.value,
-            accountManager = accountManager,
-            services = setOf("new-service"),
-        )
-    }
 
     // Receiving an oauth-login message account manager refuses the request
     @Test
@@ -1165,7 +1060,7 @@ class FxaWebChannelFeatureTest {
         // Action: signin
         verifyOauthLogin(
             "signin",
-            AuthType.Signin(),
+            AuthType.Signin,
             "fffs",
             "fsdf32",
             setOf(SyncEngine.Passwords, SyncEngine.Bookmarks),
@@ -1175,7 +1070,7 @@ class FxaWebChannelFeatureTest {
         // Signup.
         verifyOauthLogin(
             "signup",
-            AuthType.Signup(),
+            AuthType.Signup,
             "anotherCode1",
             "anotherState2",
             null,
@@ -1185,7 +1080,7 @@ class FxaWebChannelFeatureTest {
         // Pairing.
         verifyOauthLogin(
             "pairing",
-            AuthType.Pairing(),
+            AuthType.Pairing,
             "anotherCode2",
             "anotherState3",
             null,
@@ -1251,8 +1146,6 @@ class FxaWebChannelFeatureTest {
     }
 
     @Test
-    // Fake credentials in an origin the test must reject.
-    @SuppressLint("AuthLeak")
     fun `isCommunicationAllowed extensive testing`() {
         // Unsafe URL: not https.
         assertFalse(FxaWebChannelFeature.isCommunicationAllowed("http://foo.bar", "http://foo.bar"))
@@ -1639,9 +1532,8 @@ class FxaWebChannelFeatureTest {
         declined: Set<SyncEngine>?,
         messageHandler: MessageHandler,
         accountManager: FxaAccountManager,
-        services: Set<String> = emptySet(),
     ) {
-        val jsonToWebChannel = jsonOauthLogin(action, code, state, declined ?: emptySet(), services)
+        val jsonToWebChannel = jsonOauthLogin(action, code, state, declined ?: emptySet())
         val port = mock<Port>()
         whenever(port.senderUrl()).thenReturn("https://foo.bar/email")
         messageHandler.onPortMessage(jsonToWebChannel, port)
@@ -1658,15 +1550,9 @@ class FxaWebChannelFeatureTest {
         verify(accountManager).finishAuthentication(expectedAuthData)
     }
 
-    private fun jsonOauthLogin(
-        action: String,
-        code: String,
-        state: String,
-        declined: Set<SyncEngine>,
-        services: Set<String> = emptySet(),
-    ): JSONObject {
+    private fun jsonOauthLogin(action: String, code: String, state: String, declined: Set<SyncEngine>): JSONObject {
         return JSONObject(
-                """{
+            """{
              "message":{
                 "command": "fxaccounts:oauth_login",
                 "messageId":123,
@@ -1680,17 +1566,8 @@ class FxaWebChannelFeatureTest {
              }
             }
             """
-                    .trimIndent()
-            )
-            .apply {
-                if (services.isNotEmpty()) {
-                    val servicesJson =
-                        JSONObject().apply {
-                            services.forEach { put(it, JSONObject()) }
-                        }
-                    getJSONObject("message").getJSONObject("data").put("services", servicesJson)
-                }
-            }
+                .trimIndent()
+        )
     }
 
     private suspend fun verifyLogin(

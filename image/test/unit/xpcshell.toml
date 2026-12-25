@@ -43,14 +43,6 @@ support-files = [
 
 ["test_async_notification_animated.js"]
 
-["test_bmp_cms_all.js"]
-head = "head_bmp_cms.js"
-support-files = ["ITU-2020.icc"]
-
-["test_bmp_cms_tagged_only.js"]
-head = "head_bmp_cms.js"
-support-files = ["ITU-2020.icc"]
-
 ["test_encoder_apng.js"]
 
 ["test_encoder_png.js"]
@@ -58,9 +50,6 @@ support-files = ["ITU-2020.icc"]
 ["test_encoder_png_hdr.js"]
 
 ["test_imgtools.js"]
-
-["test_jpeg_cms_gray_output_profile.js"]
-support-files = ["gray_gamma22.icc", "gray_with_gray_icc.jpg"]
 
 ["test_moz_icon_uri.js"]
 

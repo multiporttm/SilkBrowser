@@ -380,7 +380,7 @@ void gc::GCRuntime::endVerifyPreBarriers() {
     }
 
     MOZ_ASSERT(!zone->wasGCStarted());
-    MOZ_ASSERT(!zone->needsIncrementalBarrier());
+    MOZ_ASSERT(!zone->needsMarkingBarrier());
   }
 
   verifyPreData = nullptr;
@@ -422,12 +422,11 @@ void gc::GCRuntime::endVerifyPreBarriers() {
         "when snapshot was taken (see above)");
   }
 
-  resetMarkingWork();
+  marker().reset();
+  resetDelayedMarking();
+  resetDeferredWeakMaps();
 
   for (AllZonesIter zone(this); !zone.done(); zone.next()) {
-#  ifdef JS_GC_CONCURRENT_MARKING
-    MOZ_ASSERT(zone->objectsToShrinkSlots().empty());
-#  endif
     zone->bufferAllocator.clearMarkStateAfterBarrierVerification();
   }
 
@@ -1349,14 +1348,8 @@ void GCRuntime::checkHeapBeforeMinorGC(AutoHeapSession& session) {
   }
 }
 
-void js::gc::MaybeSleepForConcurrentMarkingMutatorDelays(JSContext* cx) {
-  if (cx->runtime()->hasZealMode(ZealMode::ConcurrentMarkingMutatorDelays)) {
-    ThisThread::SleepMilliseconds(1);
-  }
-}
-
-void js::gc::MaybeSleepForConcurrentMarkingMarkerDelays(JSRuntime* rt) {
-  if (rt->hasZealMode(ZealMode::ConcurrentMarkingMarkerDelays)) {
+void js::gc::MaybeSleepForConcurrentMarkingDelays(JSContext* cx) {
+  if (cx->runtime()->hasZealMode(ZealMode::ConcurrentMarkingDelays)) {
     ThisThread::SleepMilliseconds(1);
   }
 }

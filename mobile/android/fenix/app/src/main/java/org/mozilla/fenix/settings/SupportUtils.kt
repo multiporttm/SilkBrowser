@@ -49,7 +49,6 @@ object SupportUtils {
         SEARCH_SUGGESTION("how-search-firefox-preview"),
         CUSTOM_SEARCH_ENGINES("custom-search-engines"),
         SYNC_SETUP("how-set-firefox-sync-firefox-android"),
-        SYNC_CHOICES_ACROSS_DEVICES("how-sync-choices-work-across-your-devices"),
         CONNECT_ADDITIONAL_DEVICES_TO_SYNC(
             topicStr = "how-do-i-set-sync-my-computer",
             fragmentStr = "w_connect-additional-devices-to-sync",
@@ -82,7 +81,6 @@ object SupportUtils {
         LOCAL_NETWORK_AND_DEVICE_ACCESS("control-personal-device-local-network-permissions-firefox-android"),
         PAGE_SUMMARIZATION("summarize-pages-android"),
         CLOUD_SUPPORTED_FEATURES("accessing-cloud-supported-features-firefox"),
-        LISTEN_TO_PAGE("listen-webpages-firefox-android"),
     }
 
     enum class MozillaPage(internal val path: String) {

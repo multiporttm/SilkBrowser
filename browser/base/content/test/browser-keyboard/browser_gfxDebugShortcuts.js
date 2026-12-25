@@ -3,10 +3,6 @@
 
 "use strict";
 
-const { GfxUtils } = ChromeUtils.importESModule(
-  "moz-src:///browser/modules/GfxUtils.sys.mjs"
-);
-
 const IS_MAC = AppConstants.platform == "macosx";
 
 // The shortcut strings WebExtension commands use for Ctrl+Shift+3 and
@@ -41,7 +37,7 @@ add_task(async function test_capture_shortcuts_are_pref_gated() {
   registerCleanupFunction(() =>
     document.getElementById("gfxDebugKeyset")?.remove()
   );
-  GfxUtils.forWindow(window).registerCaptureShortcuts();
+  gGfxUtils.registerCaptureShortcuts();
 
   ok(
     document.getElementById("key_wrCaptureCmd"),
@@ -67,13 +63,12 @@ add_task(async function test_capture_shortcuts_are_pref_gated() {
 // Runs after the task above, which makes sure the shortcuts are registered.
 add_task(async function test_capture_shortcut_triggers_a_capture() {
   let captured = false;
-  let gfxUtils = GfxUtils.forWindow(window);
-  let webrenderCapture = gfxUtils.webrenderCapture;
-  gfxUtils.webrenderCapture = () => {
+  let webrenderCapture = gGfxUtils.webrenderCapture;
+  gGfxUtils.webrenderCapture = () => {
     captured = true;
   };
   registerCleanupFunction(() => {
-    gfxUtils.webrenderCapture = webrenderCapture;
+    gGfxUtils.webrenderCapture = webrenderCapture;
   });
 
   // Blur the browser so that the key event is handled by the chrome window

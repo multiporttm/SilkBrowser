@@ -5,11 +5,10 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AutofillFormFactory:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillFormFactory.sys.mjs",
+    "resource://gre/modules/shared/AutofillFormFactory.sys.mjs",
   FormAutofillHandler:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillHandler.sys.mjs",
-  FormAutofillUtils:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs",
+    "resource://gre/modules/shared/FormAutofillHandler.sys.mjs",
+  FormAutofillUtils: "resource://gre/modules/shared/FormAutofillUtils.sys.mjs",
 });
 
 export class FormStateManager {

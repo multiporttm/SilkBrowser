@@ -27,7 +27,7 @@ function run_test() {
     let body = "Refusing to return a response";
     response.bodyOutputStream.write(body, body.length);
   });
-  startHttpServerOnOCSPPort(ocspResponder);
+  ocspResponder.start(8888);
 
   add_tls_server_setup("OCSPStaplingServer", "ocsp_certs");
 

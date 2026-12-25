@@ -19,10 +19,6 @@ internal object AccountReducer {
         action: IPProtectionAction.AccountAction,
     ): IPProtectionState =
         when (action) {
-            is IPProtectionAction.AccountAction.RequestAuthentication -> {
-                handleRequestAuthenticationAction(action, state)
-            }
-
             is IPProtectionAction.AccountAction.AccountStateChanged -> {
                 state.copy(accountState = state.accountState.copy(status = action.state))
             }
@@ -85,13 +81,7 @@ internal object AccountReducer {
 
             // Do nothing while we wait for our pending authentication to change.
             is IPProtectionAction.AccountAction.AwaitingAuth ->
-                state.copy(
-                    accountState =
-                        state.accountState.copy(
-                            status = action.status,
-                            authEntrypoint = null,
-                        )
-                )
+                state.copy(accountState = state.accountState.copy(status = action.status))
 
             // The auth UI flow has finished; if the status is still "awaiting", we roll back into
             // the "requires auth" states. Otherwise, the status moved into enrollment phase, which
@@ -117,33 +107,6 @@ internal object AccountReducer {
 
             is IPProtectionAction.AccountAction.FinishingEnrollment -> state.handleFinishingEnrollment(action)
         }
-}
-
-private fun handleRequestAuthenticationAction(
-    action: IPProtectionAction.AccountAction.RequestAuthentication,
-    state: IPProtectionState,
-): IPProtectionState {
-    val status =
-        when (state.accountState.status) {
-            AccountStatus.NeedsAuthorization,
-            AccountStatus.TryAgain,
-            AccountStatus.Authenticated -> AccountStatus.RequestingAuthorization
-
-            AccountStatus.NeedsAuthentication,
-            AccountStatus.Uninitialized,
-            AccountStatus.WarmingUp,
-            AccountStatus.NoAccount -> AccountStatus.RequestingAuthentication
-
-            else -> return state
-        }
-
-    return state.copy(
-        accountState =
-            state.accountState.copy(
-                status = status,
-                authEntrypoint = action.entrypoint,
-            )
-    )
 }
 
 private fun IPProtectionState.clearProfileData(

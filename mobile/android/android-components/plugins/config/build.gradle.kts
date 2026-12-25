@@ -3,12 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 plugins {
-    `kotlin-dsl`
-    alias(libs.plugins.android.lint.plugin)
     alias(libs.plugins.dependency.analysis)
+    `kotlin-dsl`
 }
 
-val topobjdir = extra["topobjdir"] as String
+val mozconfig = gradle.extra["mozconfig"] as Map<*, *>
+val topobjdir = mozconfig["topobjdir"] as String
 
 layout.buildDirectory.set(file("$topobjdir/gradle/build/mobile/android/android-components/plugins/config"))
 
@@ -23,8 +23,4 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     compilerOptions {
         allWarningsAsErrors.set(true)
     }
-}
-
-dependencies {
-    lintChecks(libs.androidx.lint)
 }

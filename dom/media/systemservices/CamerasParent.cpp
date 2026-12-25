@@ -27,6 +27,7 @@
 #include "mozilla/ipc/PBackgroundParent.h"
 #include "mozilla/media/DesktopCaptureInterface.h"
 #include "mozilla/media/MediaUtils.h"
+#include "nsAppRunner.h"
 #include "nsIPermissionManager.h"
 #include "nsIThread.h"
 #include "nsNetUtil.h"
@@ -1299,16 +1300,22 @@ ipc::IPCResult CamerasParent::RecvAllocateCapture(
 
   LOG("CamerasParent({})::{}: Verifying permissions", fmt::ptr(this), __func__);
 
+  PBackgroundParent* manager = Manager();
+  MOZ_ASSERT_IF(!manager, RunningGTest());
+  RefPtr<dom::ThreadsafeContentParentHandle> contentParent =
+      manager ? ipc::BackgroundParent::GetContentParentHandle(manager)
+              : nullptr;
+
   enum class CapturePermission { Invalid, Allowed, NotAllowed };
   using Promise1 = MozPromise<CapturePermission, bool, true>;
   using Promise2 = MozPromise<Maybe<int>, bool, true>;
   InvokeAsync(
       GetMainThreadSerialEventTarget(), __func__,
-      [aWindowID, senderChildId = mSenderChildId] {
-        if (senderChildId) {
+      [aWindowID, contentParent] {
+        if (contentParent) {
           RefPtr<dom::WindowGlobalParent> wgp =
               dom::WindowGlobalParent::GetByInnerWindowId(aWindowID);
-          if (!wgp || wgp->ContentParentId() != *senderChildId) {
+          if (!wgp || wgp->ContentParentId() != contentParent->ChildID()) {
             LOG("Window does not belong to sending process");
             return Promise1::CreateAndResolve(
                 CapturePermission::Invalid,
@@ -1703,9 +1710,8 @@ void CamerasParent::OnShutdown() {
   (void)Send__delete__(this);
 }
 
-CamerasParent::CamerasParent(const Maybe<dom::ContentParentId>& aSenderChildId)
-    : mSenderChildId(aSenderChildId),
-      mShutdownBlocker(ShutdownBlockingTicket::Create(
+CamerasParent::CamerasParent()
+    : mShutdownBlocker(ShutdownBlockingTicket::Create(
           u"CamerasParent"_ns, NS_LITERAL_STRING_FROM_CSTRING(__FILE__),
           __LINE__)),
       mVideoCaptureThread(
@@ -1865,10 +1871,9 @@ CamerasParent::~CamerasParent() {
   ReleaseVideoCaptureThreadAndSingletons();
 }
 
-already_AddRefed<CamerasParent> CamerasParent::Create(
-    const Maybe<dom::ContentParentId>& aSenderChildId) {
+already_AddRefed<CamerasParent> CamerasParent::Create() {
   ipc::AssertIsOnBackgroundThread();
-  return MakeAndAddRef<CamerasParent>(aSenderChildId);
+  return MakeAndAddRef<CamerasParent>();
 }
 
 }  // namespace camera

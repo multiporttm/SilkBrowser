@@ -5,9 +5,6 @@
 menu-view-genai-chat =
   .label = AI Chatbot
 
-menu-view-custom-widgets =
-  .label = Custom Widgets
-
 menu-view-contextual-password-manager =
   .label = Passwords
 
@@ -26,11 +23,6 @@ sidebar-options-menu-button =
 # Accessible label for the splitter used to resize the sidebar.
 sidebar-resize-splitter =
   .aria-label = Resize sidebar
-
-# Label for a tab group that has no name, in the open tabs and synced tabs
-# panels.
-sidebar-tab-group-unnamed =
-  .label = Unnamed group
 
 ## Labels for sidebar history panel
 
@@ -119,27 +111,20 @@ sidebar-context-menu-manage-extension =
   .label = Manage extension
 sidebar-context-menu-report-extension =
   .label = Report extension
-sidebar-context-menu-open-in-tab2 =
+sidebar-context-menu-open-in-tab =
   .label = Open in New Tab
-  .accesskey = w
-sidebar-context-menu-open-in-container-tab2 =
+sidebar-context-menu-open-in-container-tab =
   .label = Open in New Container Tab
-  .accesskey = i
-sidebar-context-menu-open-in-window2 =
+sidebar-context-menu-open-in-window =
   .label = Open in New Window
-  .accesskey = N
-sidebar-context-menu-open-in-private-window2 =
+sidebar-context-menu-open-in-private-window =
   .label = Open in New Private Window
-  .accesskey = P
-sidebar-context-menu-forget-site2 =
+sidebar-context-menu-forget-site =
   .label = Clear All Data for Website…
-  .accesskey = f
-sidebar-context-menu-bookmark-tab2 =
+sidebar-context-menu-bookmark-tab =
   .label = Bookmark Tab…
-  .accesskey = B
-sidebar-context-menu-copy-link2 =
+sidebar-context-menu-copy-link =
   .label = Copy Link
-  .accesskey = L
 sidebar-context-menu-hide-sidebar =
   .label = Hide Sidebar
 sidebar-context-menu-enable-vertical-tabs =
@@ -148,9 +133,8 @@ sidebar-context-menu-customize-sidebar =
   .label = Customize Sidebar
 # Variables:
 #   $deviceName (String) - The name of the device the user is closing a tab for
-sidebar-context-menu-close-remote-tab2 =
+sidebar-context-menu-close-remote-tab =
   .label = Close tab on { $deviceName }
-  .accesskey = C
 sidebar-context-menu-remove-extension2 =
   .label = Remove from { -brand-short-name }
 sidebar-context-menu-unpin-extension =
@@ -158,39 +142,31 @@ sidebar-context-menu-unpin-extension =
 
 ## Labels for sidebar history context menu items
 
-sidebar-history-context-menu-delete-page-3 =
+sidebar-history-context-menu-delete-page-2 =
   .label = Delete Page from History
-  .accesskey = D
-sidebar-history-context-menu-bookmark-page2 =
+sidebar-history-context-menu-bookmark-page =
   .label = Bookmark Page…
-  .accesskey = B
-sidebar-history-context-menu-delete-pages2 =
+sidebar-history-context-menu-delete-pages =
   .label = Delete Pages from History
-  .accesskey = D
 # Deletes every page listed under a date or site heading in the history sidebar.
-sidebar-history-context-menu-delete2 =
+sidebar-history-context-menu-delete =
   .label = Delete
-  .accesskey = D
 
 ## Labels for sidebar bookmarks context menu items
 
-sidebar-bookmarks-context-menu-edit-bookmark2 =
+sidebar-bookmarks-context-menu-edit-bookmark =
   .label = Edit Bookmark…
-  .accesskey = E
-sidebar-bookmarks-context-menu-delete-bookmark2 =
+sidebar-bookmarks-context-menu-delete-bookmark =
   .label = Delete Bookmark
-  .accesskey = D
-sidebar-bookmarks-context-menu-delete-separator2 =
+sidebar-bookmarks-context-menu-delete-separator =
   .label = Delete
-  .accesskey = D
 
 ## Labels for sidebar open tabs context menu items
 
 # Label for the context menu item that closes the tab the user
 # right-clicked in the Open Tabs sidebar panel.
-sidebar-opentabs-context-close-tab2 =
+sidebar-opentabs-context-close-tab =
   .label = Close Tab
-  .accesskey = C
 
 ## Labels for the open tabs panel options menu
 
@@ -200,14 +176,12 @@ sidebar-opentabs-sort-by-heading =
   .label = Sort by
 
 # Sort option that lists tabs in the order they appear on the tab strip.
-sidebar-opentabs-sort-option-order2 =
+sidebar-opentabs-sort-option-order =
   .label = Tab order
-  .accesskey = T
 
 # Sort option that lists tabs by most recent activity, newest first.
-sidebar-opentabs-sort-option-recency2 =
+sidebar-opentabs-sort-option-recency =
   .label = Recently active
-  .accesskey = R
 
 ## Labels for the open tabs hover preview
 
@@ -234,8 +208,6 @@ sidebar-opentabs-preview-unmute-tab =
 
 sidebar-menu-genai-chat-label =
   .label = AI chatbot
-sidebar-menu-custom-widgets-label =
-  .label = Custom widgets
 sidebar-menu-history-label =
   .label = History
 sidebar-menu-synced-tabs-label =
@@ -324,9 +296,6 @@ sidebar-syncedtabs-title = Tabs from other devices
 # Title of the Open Tabs sidebar panel. "Open tabs" refers to the tabs
 # currently open in the browser.
 sidebar-opentabs-title = Open tabs
-# Title of the Custom Widgets sidebar panel, where people create widgets by
-# describing them.
-custom-widgets-title = Custom widgets
 
 # Title attribute for the pinned tabs section in the Open Tabs sidebar
 # panel.
@@ -346,37 +315,6 @@ sidebar-opentabs-current-window-header =
 #   $winID (Number) - The position of the window in the open windows list.
 sidebar-opentabs-window-header =
   .heading = Window { $winID }
-
-## Menu in the header of the Custom Widgets sidebar.
-
-# Opens Mozilla Connect to share feedback about custom widgets.
-widget-studio-menu-share-feedback = Share Feedback
-
-# Opens the support page about custom widgets.
-widget-studio-menu-about = About Custom Widgets
-
-## Labels for the synced tabs panel
-
-# Context menu item that opens a copy of a tab group from another device in
-# this window, as a new tab group.
-sidebar-syncedtabs-context-duplicate-tab-group =
-  .label = Duplicate on this device
-
-# Variables:
-#   $linkCount (Number) - The number of links in the tab group.
-sidebar-syncedtabs-context-copy-tab-group-links =
-  .label =
-      { $linkCount ->
-          [1] Copy link in group
-         *[other] Copy { $linkCount } links in group
-      }
-
-# The name of a tab group duplicated from another device. A number is added
-# to tell the copies apart, starting at 1.
-# Variables:
-#   $groupName (String) - The name of the original tab group.
-#   $copyNumber (Number) - The number of this copy.
-sidebar-syncedtabs-duplicate-tab-group-name = { $groupName } ({ $copyNumber })
 
 ## Context for closing synced tabs when hovering over the items
 
@@ -417,24 +355,9 @@ sidebar-widget-hide-sidebar2 =
   .tooltiptext = Hide sidebar ({ $shortcut })
   .label = Sidebars
 
-# Used instead of the four sidebar-widget messages above while toggling the
-# sidebar has no keyboard shortcut, for example after it was removed in
-# about:keyboard.
-sidebar-widget-expand-sidebar-without-shortcut =
-  .tooltiptext = Expand sidebar
-  .label = Sidebars
-sidebar-widget-collapse-sidebar-without-shortcut =
-  .tooltiptext = Collapse sidebar
-  .label = Sidebars
-sidebar-widget-show-sidebar-without-shortcut =
-  .tooltiptext = Show sidebar
-  .label = Sidebars
-sidebar-widget-hide-sidebar-without-shortcut =
-  .tooltiptext = Hide sidebar
-  .label = Sidebars
-
 # Promotional message displayed in the expanded sidebar state for Vertical Tabs
 # users who do not have any pinned tabs. Indicates that they can drop tabs in
 # this area to pin them.
+sidebar-pins-promo-text = Drag important tabs here to keep them within reach
 sidebar-pins-promo-text-2 =
   .heading = Drag important tabs here to keep them within reach

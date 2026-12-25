@@ -72,6 +72,9 @@ class DefaultTemporalLayers final : public Vp8FrameBufferController {
 
   void OnRttUpdate(int64_t rtt_ms) override;
 
+  void OnLossNotification(
+      const VideoEncoder::LossNotification& loss_notification) override;
+
  private:
   static constexpr size_t kNumReferenceBuffers = 3;  // Last, golden, altref.
   struct DependencyInfo {

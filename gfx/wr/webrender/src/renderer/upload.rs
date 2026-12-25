@@ -589,7 +589,6 @@ fn copy_from_staging_to_cache_using_draw_calls(
                 depth_load: LoadOp::DontCare,
             });
 
-            renderer.device.set_default_render_state();
             renderer.shaders
                 .borrow_mut()
                 .ps_copy()

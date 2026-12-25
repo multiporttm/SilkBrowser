@@ -1965,52 +1965,25 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
     return state.mActiveLinkResult.get();
   }
 
-  // Returns the location id to upload to, or Nothing() after reporting an
-  // error. This may GC (it can resolve a pending link result), so it must be
-  // called before acquiring any GC-controlled data to upload.
-  Maybe<uint32_t> ValidateUniformTarget(
-      GLenum funcElemType, const WebGLUniformLocationJS* const loc) const;
-
-  // `nogc` ensures that no GC will happen while `bytes` is alive. Internally,
-  // the nogc range will be ended after `bytes` is used (either successfully
-  // but where the data are possibly sent over IPC which has a tendency to GC,
-  // or unsuccesfully in which case error handling can GC.)
-  void UniformBytes(GLenum funcElemType, uint32_t locId, bool transpose,
-                    const mozilla::Range<const uint8_t>& bytes,
-                    JS::AutoCheckCannotGC&& nogc, GLuint elemOffset,
-                    GLuint elemCountOverride) const;
+  // Used by callers that have a `nogc` token that ensures that no GC will
+  // happen while `bytes` is alive. Internally, the nogc range will be ended
+  // after `bytes` is used (either successfully but where the data are possibly
+  // sent over IPC which has a tendency to GC, or unsuccesfully in which case
+  // error handling can GC.)
+  void UniformData(GLenum funcElemType, const WebGLUniformLocationJS* const loc,
+                   bool transpose, const mozilla::Range<const uint8_t>& bytes,
+                   JS::AutoCheckCannotGC&& nogc, GLuint elemOffset = 0,
+                   GLuint elemCountOverride = 0) const;
 
   // Used by callers that are not passing `bytes` that might be GC-controlled.
   // This will create an artificial and unnecessary nogc region that should
   // get optimized away to nothing.
   void UniformData(GLenum funcElemType, const WebGLUniformLocationJS* const loc,
-                   bool transpose,
-                   const mozilla::Range<const uint8_t>& bytes) const {
-    const FuncScope funcScope(*this, "uniform setter");
-    const auto locId = ValidateUniformTarget(funcElemType, loc);
-    if (!locId) {
-      return;
-    }
+                   bool transpose, const mozilla::Range<const uint8_t>& bytes,
+                   GLuint elemOffset = 0, GLuint elemCountOverride = 0) const {
     JS::AutoCheckCannotGC nogc;
-    UniformBytes(funcElemType, *locId, transpose, bytes, std::move(nogc), 0, 0);
-  }
-
-  // The typed array (if any) in `list` is rooted, but its data may move, so
-  // the data are only accessed after the validation that may GC.
-  template <typename ListU>
-  void UniformList(GLenum funcElemType, const WebGLUniformLocationJS* const loc,
-                   bool transpose, const ListU& list, GLuint elemOffset,
-                   GLuint elemCountOverride) const {
-    const FuncScope funcScope(*this, "uniform setter");
-    const auto locId = ValidateUniformTarget(funcElemType, loc);
-    if (!locId) {
-      return;
-    }
-    Convert(list, [&](const auto& aData, JS::AutoCheckCannotGC&& nogc) {
-      UniformBytes(funcElemType, *locId, transpose, MakeByteRange(aData),
-                   std::move(nogc), elemOffset, elemCountOverride);
-      return true;
-    });
+    UniformData(funcElemType, loc, transpose, bytes, std::move(nogc),
+                elemOffset, elemCountOverride);
   }
 
   // -
@@ -2068,11 +2041,15 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
 
   // -
 
-#define _(NT, TypeListU, TYPE)                                          \
-  void Uniform##NT##v(const WebGLUniformLocationJS* const loc,          \
-                      const TypeListU& list, GLuint elemOffset = 0,     \
-                      GLuint elemCountOverride = 0) const {             \
-    UniformList(TYPE, loc, false, list, elemOffset, elemCountOverride); \
+#define _(NT, TypeListU, TYPE)                                             \
+  void Uniform##NT##v(const WebGLUniformLocationJS* const loc,             \
+                      const TypeListU& list, GLuint elemOffset = 0,        \
+                      GLuint elemCountOverride = 0) const {                \
+    Convert(list, [&](const auto& aData, JS::AutoCheckCannotGC&& nogc) {   \
+      UniformData(TYPE, loc, false, MakeByteRange(aData), std::move(nogc), \
+                  elemOffset, elemCountOverride);                          \
+      return true;                                                         \
+    });                                                                    \
   }
 
   _(1f, Float32ListU, LOCAL_GL_FLOAT)
@@ -2096,8 +2073,12 @@ class ClientWebGLContext final : public nsICanvasRenderingContextInternal,
   void UniformMatrix##X##fv(const WebGLUniformLocationJS* loc, bool transpose, \
                             const Float32ListU& list, GLuint elemOffset = 0,   \
                             GLuint elemCountOverride = 0) const {              \
-    UniformList(LOCAL_GL_FLOAT_MAT##X, loc, transpose, list, elemOffset,       \
-                elemCountOverride);                                            \
+    Convert(list, [&](const Span<const float>& aData,                          \
+                      JS::AutoCheckCannotGC&& nogc) {                          \
+      UniformData(LOCAL_GL_FLOAT_MAT##X, loc, transpose, MakeByteRange(aData), \
+                  std::move(nogc), elemOffset, elemCountOverride);             \
+      return true;                                                             \
+    });                                                                        \
   }
 
   _(2)

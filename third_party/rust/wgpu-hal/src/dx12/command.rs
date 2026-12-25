@@ -13,8 +13,9 @@ use super::conv;
 use crate::{
     auxil::{
         self,
-        dxgi::{borrow_interface_temporarily, name::ObjectExt as _, result::HResult as _},
+        dxgi::{name::ObjectExt as _, result::HResult as _},
     },
+    dx12::borrow_interface_temporarily,
     AccelerationStructureEntries, CommandEncoder as _,
 };
 
@@ -75,7 +76,6 @@ impl Drop for super::CommandEncoder {
     fn drop(&mut self) {
         use crate::CommandEncoder;
         unsafe { self.discard_encoding() }
-        self.free_intermediate_copy_bufs();
 
         let mut rtv_pool = self.rtv_pool.lock();
         for handle in self.temp_rtv_handles.drain(..) {
@@ -168,19 +168,6 @@ impl super::CommandEncoder {
                 },
             };
             self.temp.barriers.push(raw);
-        }
-    }
-
-    /// Frees the intermediate buffers made for unaligned buffer/texture copies.
-    ///
-    /// Dropping them would release the D3D12 resources but never return their
-    /// allocations to the memory allocator, so the heap space would stay in use
-    /// until the device is destroyed.
-    fn free_intermediate_copy_bufs(&mut self) {
-        let bufs = mem::take(&mut self.intermediate_copy_bufs);
-        let ctx = super::suballocation::DeviceAllocationContext::from(&*self);
-        for buf in bufs {
-            ctx.free_resource(buf.resource, buf.allocation);
         }
     }
 
@@ -390,9 +377,6 @@ impl super::CommandEncoder {
             self.pass.root_elements[root_index as usize] =
                 super::RootElement::SamplerHeapDescriptorTable;
         }
-        if let Some(info) = layout.immediates_info.as_ref() {
-            self.pass.root_elements[info.root_index as usize] = super::RootElement::Immediates;
-        }
         self.pass.layout = layout.clone();
         self.pass.dirty_root_elements = (1 << layout.total_root_elements) - 1;
     }
@@ -592,7 +576,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         Ok(super::CommandBuffer { raw })
     }
     unsafe fn reset_all<I: Iterator<Item = super::CommandBuffer>>(&mut self, command_buffers: I) {
-        self.free_intermediate_copy_bufs();
+        self.intermediate_copy_bufs.clear();
         for cmd_buf in command_buffers {
             self.free_lists.push(cmd_buf.raw);
         }
@@ -2041,17 +2025,6 @@ impl crate::CommandEncoder for super::CommandEncoder {
     unsafe fn trace_rays(
         &mut self,
         _count: [u32; 3],
-        _ray_generation_group_data: crate::PipelineGroupData<super::Buffer>,
-        _miss_group_data: crate::PipelineGroupData<super::Buffer>,
-        _intersection_group_data: crate::PipelineGroupData<super::Buffer>,
-    ) {
-        unreachable!("Ray tracing pipelines not supported")
-    }
-
-    unsafe fn trace_rays_indirect(
-        &mut self,
-        _buffer: &super::Buffer,
-        _offset: wgt::BufferAddress,
         _ray_generation_group_data: crate::PipelineGroupData<super::Buffer>,
         _miss_group_data: crate::PipelineGroupData<super::Buffer>,
         _intersection_group_data: crate::PipelineGroupData<super::Buffer>,

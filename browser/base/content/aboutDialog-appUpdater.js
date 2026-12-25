@@ -282,7 +282,17 @@ appUpdater.prototype = {
     gAppUpdater.selectPanel("restarting");
 
     // Notify all windows that an application quit has been requested.
-    if (!Services.startup.canQuit("restart")) {
+    let cancelQuit = Cc["@mozilla.org/supports-PRBool;1"].createInstance(
+      Ci.nsISupportsPRBool
+    );
+    Services.obs.notifyObservers(
+      cancelQuit,
+      "quit-application-requested",
+      "restart"
+    );
+
+    // Something aborted the quit process.
+    if (cancelQuit.data) {
       gAppUpdater.selectPanel("apply");
       return;
     }

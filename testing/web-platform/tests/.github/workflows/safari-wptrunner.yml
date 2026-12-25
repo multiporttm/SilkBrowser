@@ -157,7 +157,7 @@ jobs:
 
   merge-results:
     name: Merge results artifacts
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04
     needs: results
     if: inputs.merged-artifact-name
     steps:

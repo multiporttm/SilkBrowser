@@ -15,11 +15,11 @@
 #include "mozilla/dom/BindingDeclarations.h"
 #include "mozilla/dom/DOMRect.h"
 #include "mozilla/dom/Document.h"
-#include "mozilla/dom/ECMACollections.h"
 #include "mozilla/dom/NodeOwnedObjectList.h"
 #include "mozilla/dom/ResizeObserverBinding.h"
 #include "nsCoord.h"
 #include "nsCycleCollectionParticipant.h"
+#include "nsRefPtrHashtable.h"
 #include "nsTArray.h"
 #include "nsWrapperCache.h"
 
@@ -32,7 +32,6 @@ class ErrorResult;
 namespace dom {
 
 class Element;
-class ResizeObservation;
 
 // The logical size in pixels.
 // Note: if LogicalPixelSize have usages other than ResizeObserver in the
@@ -75,6 +74,49 @@ class LogicalPixelSize {
   gfx::Size mSize;
 };
 
+// For the internal implementation in ResizeObserver. Normally, this is owned by
+// ResizeObserver.
+class ResizeObservation final : public LinkedListElement<ResizeObservation> {
+ public:
+  NS_INLINE_DECL_CYCLE_COLLECTING_NATIVE_REFCOUNTING(ResizeObservation)
+  NS_DECL_CYCLE_COLLECTION_NATIVE_CLASS(ResizeObservation)
+
+  ResizeObservation(Element&, ResizeObserver&, ResizeObserverBoxOptions);
+
+  Element* Target() const { return mTarget; }
+
+  ResizeObserverBoxOptions BoxOptions() const { return mObservedBox; }
+
+  /**
+   * Returns whether the observed target element size differs from the saved
+   * mLastReportedSize.
+   */
+  bool IsActive() const;
+
+  /**
+   * Update current mLastReportedSize to aSize.
+   */
+  void UpdateLastReportedSize(const nsTArray<LogicalPixelSize>& aSize);
+
+  enum class RemoveFromObserver : bool { No, Yes };
+  void Unlink(RemoveFromObserver);
+
+ protected:
+  ~ResizeObservation() { Unlink(RemoveFromObserver::No); };
+
+  nsCOMPtr<Element> mTarget;
+
+  // Weak, observer always outlives us.
+  ResizeObserver* mObserver;
+
+  const ResizeObserverBoxOptions mObservedBox;
+
+  // The latest recorded of observed target.
+  // This will be CSS pixels for border-box/content-box, or device pixels for
+  // device-pixel-content-box.
+  AutoTArray<LogicalPixelSize, 1> mLastReportedSize;
+};
+
 /**
  * ResizeObserver interfaces and algorithms are based on
  * https://drafts.csswg.org/resize-observer/#api
@@ -88,12 +130,25 @@ class ResizeObserver final : public nsISupports,
   NS_DECL_CYCLE_COLLECTION_WRAPPERCACHE_CLASS(ResizeObserver)
 
   ResizeObserver(nsCOMPtr<nsPIDOMWindowInner>&& aOwner, Document* aDocument,
-                 ResizeObserverCallback& aCb);
+                 ResizeObserverCallback& aCb)
+      : mOwner(std::move(aOwner)),
+        mDocument(aDocument),
+        mCallback(RefPtr(&aCb)) {
+    MOZ_ASSERT(mOwner, "Need a non-null owner window");
+    MOZ_ASSERT(mDocument, "Need a non-null doc");
+    MOZ_ASSERT(mDocument == mOwner->GetExtantDoc());
+    NodeOwnedObjectList<ResizeObserver>::Add(this);
+  }
 
   using NativeCallback =
       void (*)(const Sequence<OwningNonNull<ResizeObserverEntry>>& aCb);
   ResizeObserver(nsCOMPtr<nsPIDOMWindowInner>&& aOwner, Document* aDocument,
-                 NativeCallback aCb);
+                 NativeCallback aCb)
+      : mOwner(std::move(aOwner)), mDocument(aDocument), mCallback(aCb) {
+    MOZ_ASSERT(mOwner, "Need a non-null owner window");
+    MOZ_ASSERT(mDocument, "Need a non-null doc");
+    MOZ_ASSERT(mDocument == mOwner->GetExtantDoc());
+  }
 
   nsISupports* GetParentObject() const { return mOwner; }
 
@@ -162,17 +217,17 @@ class ResizeObserver final : public nsISupports,
    * Returns whether this ResizeObserver is currently observing |aElement|.
    */
   bool Observes(Element& aElement) const {
-    return mObservationTargets.Has(&aElement);
+    return mObservationMap.Contains(&aElement);
   }
 
   bool HasOwnerInCCGenerationDocument() const;
   void MarkForCC();
 
  protected:
-  ~ResizeObserver();
-
-  friend class ResizeObservation;
-  void ForgetObservation(ResizeObservation&);
+  ~ResizeObserver() {
+    NodeOwnedObjectList<ResizeObserver>::Remove(this);
+    Disconnect();
+  }
 
   nsCOMPtr<nsPIDOMWindowInner> mOwner;
   // The window's document at the time of ResizeObserver creation.
@@ -185,9 +240,14 @@ class ResizeObserver final : public nsISupports,
   // targets.
   bool mHasSkippedTargets = false;
 
-  // Both the targets and the observations are kept alive by the target, and
-  // removed from here by ResizeObservation::Detach().
-  ECMAMap<Element*, ResizeObservation*> mObservationTargets;
+  // Combination of HashTable and LinkedList so we can iterate through
+  // the elements of HashTable in order of insertion time, so we can deliver
+  // observations in the correct order
+  // FIXME: it will be nice if we have our own data structure for this in the
+  // future, and mObservationMap should be considered the "owning" storage for
+  // the observations, so it'd be better to drop mObservationList later.
+  nsRefPtrHashtable<nsPtrHashKey<Element>, ResizeObservation> mObservationMap;
+  LinkedList<ResizeObservation> mObservationList;
 };
 
 /**

@@ -46,13 +46,12 @@ export class AuthProviderImpl extends EventTarget {
   }
 
   /**
-   * Reacts to the server rejecting a token.
+   * Drops a token the server rejected, so the next getToken call fetches a
+   * fresh one.
    *
-   * @param {string|null} _token
-   * @param {object} _options See AuthProvider.handleTokenRejection
-   * @returns {Promise<boolean>} See AuthProvider.handleTokenRejection
+   * @param {string} _token
    */
-  async handleTokenRejection(_token, _options) {
+  async invalidateToken(_token) {
     throw new Error("Not implemented");
   }
 
@@ -61,16 +60,6 @@ export class AuthProviderImpl extends EventTarget {
    */
   async isSignedIn() {
     throw new Error("Not implemented");
-  }
-
-  /**
-   * Whether the user is signed in, from state known without waiting, for
-   * callers that cannot await isSignedIn.
-   *
-   * @type {boolean}
-   */
-  get signedIn() {
-    return false;
   }
 
   /**

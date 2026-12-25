@@ -22,8 +22,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
   LoginManagerContextMenu:
     "resource://gre/modules/LoginManagerContextMenu.sys.mjs",
-  MiniWindowManager:
-    "moz-src:///browser/components/miniwindow/MiniWindowManager.sys.mjs",
   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
@@ -34,7 +32,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
-  SelectionUtils: "resource://gre/modules/SelectionUtils.sys.mjs",
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
   TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
   TranslationsUtils:
@@ -136,14 +133,6 @@ export class nsContextMenu {
    * @type {Promise<{sourceLanguage: string, targetLanguage: string}>}
    */
   #translationsLangPairPromise;
-
-  /**
-   * The language pair to translate the page with when the translate-page
-   * menuitem is activated, or null if no target language was resolved.
-   *
-   * @type {{sourceLanguage: string, targetLanguage: string} | null}
-   */
-  #translatePageLangPair = null;
 
   /**
    * Cancels the login lookup for this menu once the menu is gone, so that a
@@ -270,8 +259,6 @@ export class nsContextMenu {
     this.linkTextStr = context.linkTextStr;
     this.linkURL = context.linkURL;
     this.linkURI = this.getLinkURI(); // can't send; regenerate
-
-    this.userSelectionIncludesLink = context.userSelectionIncludesLink;
 
     this.onAudio = context.onAudio;
     this.onCanvas = context.onCanvas;
@@ -445,8 +432,7 @@ export class nsContextMenu {
         this.onEditable ||
         this.browser.currentURI.schemeIs("view-source")
       ) &&
-      (this.hasTextFragments || this.isContentSelected) &&
-      !this.onLink;
+      (this.hasTextFragments || this.isContentSelected);
     this.showItem("context-copy-link-to-highlight", shouldShow);
     this.showItem(
       "context-copy-clean-link-to-highlight",
@@ -535,7 +521,7 @@ export class nsContextMenu {
 
       document.l10n.setAttributes(
         item,
-        "main-context-menu-open-link-in-container-tab-2",
+        "main-context-menu-open-link-in-container-tab",
         {
           containerName: label,
         }
@@ -551,25 +537,9 @@ export class nsContextMenu {
     let showSplitViews = Services.prefs.getBoolPref(
       "browser.tabs.splitView.enabled"
     );
-
-    // TODO: Bug 2094287 - Support opening links in a mini window from popups and Document
-    // Picture-in-Picture windows.
-    let showMiniWindow =
-      Services.prefs.getBoolPref("browser.mini-window.enabled", false) &&
-      this.window.toolbar.visible &&
-      !this.window.browsingContext.isDocumentPiP;
     let currentTabInSplitView = !!window.gBrowser?.selectedTab?.splitview;
     let showSmartWindow = lazy.AIWindow.isAIWindowEnabled();
     this.showItem("context-openlink", shouldShow && !isWindowPrivate);
-    let miniWindowItem = this.document.getElementById(
-      "context-openlinkminiwindow"
-    );
-    this.showItem(miniWindowItem, shouldShow && showMiniWindow);
-    this.#setFeatureBadge(
-      miniWindowItem,
-      shouldShow && showMiniWindow,
-      BADGE_TYPE.BETA
-    );
     this.showItem(
       "context-openlinkprivate",
       shouldShow && lazy.PrivateBrowsingUtils.enabled
@@ -640,41 +610,35 @@ export class nsContextMenu {
     this.showItem("context-stop", stopReloadItem == "stop");
 
     let { document } = this;
-    let initBackForwardMenuItemTooltip = (
-      menuItemId,
-      l10nId,
-      shortcutId,
-      l10nIdWithoutShortcut
-    ) => {
+    let initBackForwardMenuItemTooltip = (menuItemId, l10nId, shortcutId) => {
       // On macOS regular menuitems are used and the shortcut isn't added
       if (AppConstants.platform == "macosx") {
         return;
       }
 
-      // The sidebar has no navigation shortcuts.
-      let key = document.getElementById(shortcutId);
-      let menuItem = document.getElementById(menuItemId);
-      if (key && lazy.ShortcutUtils.hasShortcut(key)) {
-        document.l10n.setAttributes(menuItem, l10nId, {
-          shortcut: lazy.ShortcutUtils.prettifyShortcut(key),
-        });
+      let shortcut = document.getElementById(shortcutId);
+      if (shortcut) {
+        shortcut = lazy.ShortcutUtils.prettifyShortcut(shortcut);
       } else {
-        document.l10n.setAttributes(menuItem, l10nIdWithoutShortcut);
+        // Sidebar doesn't have navigation buttons or shortcuts, but we still
+        // want to format the menu item tooltip to remove "$shortcut" string.
+        shortcut = "";
       }
+
+      let menuItem = document.getElementById(menuItemId);
+      document.l10n.setAttributes(menuItem, l10nId, { shortcut });
     };
 
     initBackForwardMenuItemTooltip(
       "context-back",
       "main-context-menu-back-3",
-      "goBackKb",
-      "main-context-menu-back-without-shortcut"
+      "goBackKb"
     );
 
     initBackForwardMenuItemTooltip(
       "context-forward",
       "main-context-menu-forward-3",
-      "goForwardKb",
-      "main-context-menu-forward-without-shortcut"
+      "goForwardKb"
     );
   }
 
@@ -889,8 +853,7 @@ export class nsContextMenu {
       !this.inAboutDevtoolsToolbox &&
         this.isContentSelected &&
         this.selectionInfo.isDocumentLevelSelection &&
-        lazy.gPrintEnabled &&
-        !this.onLink
+        lazy.gPrintEnabled
     );
 
     var showViewSource = !(
@@ -978,27 +941,20 @@ export class nsContextMenu {
       this.setItemAttr("context-frameOsPid", "label", "PID: " + frameOsPid);
     }
 
-    this.showLookUpItem();
     this.showAndFormatSearchContextItem();
     this.showTranslateSelectionItem();
-    this.showTranslatePageItem();
     this.showItem(
       "context-turn-on-highlight-menu",
-      !(this.onLink || this.onPlainTextLink) &&
-        this.isTextSelected &&
+      this.isTextSelected &&
         !this.onTextInput &&
         lazy.GenAI.canTurnOnSelectionMenu(this.window)
     );
-    if (this.onLink || this.onPlainTextLink) {
-      this.showItem("context-ask-chat", false);
-    } else {
-      lazy.GenAI.buildAskChatMenu(document.getElementById("context-ask-chat"), {
-        browser: this.browser,
-        selectionInfo: this.selectionInfo,
-        showItem: this.showItem.bind(this),
-        source: "page",
-      });
-    }
+    lazy.GenAI.buildAskChatMenu(document.getElementById("context-ask-chat"), {
+      browser: this.browser,
+      selectionInfo: this.selectionInfo,
+      showItem: this.showItem.bind(this),
+      source: "page",
+    });
     this.showItem(
       "context-create-aitab",
       lazy.AIWindowMenu.canShowAITabMenu(this.window, [this.browser.currentURI])
@@ -1095,36 +1051,7 @@ export class nsContextMenu {
     this.showItem("context-undo", this.onTextInput);
     this.showItem("context-redo", this.onTextInput);
     this.showItem("context-cut", this.onTextInput);
-
-    // On a link, only show Copy if the user made a selection,
-    // and the selection includes the link.
-    const canShowCopy =
-      this.onTextInput ||
-      (this.isContentSelected &&
-        (!this.onLink || this.userSelectionIncludesLink));
-    if (canShowCopy) {
-      let copyItem = this.document.getElementById("context-copy");
-      // For selected links and plain text links outside of inputs, move Copy
-      // below "Copy Link" and "Copy Clean Link", labelled "Copy Selection".
-      // Otherwise, keep it with other items.
-      const isLinkSelection =
-        this.isContentSelected &&
-        (this.onLink || this.onPlainTextLink) &&
-        !this.onTextInput;
-      if (isLinkSelection) {
-        this.document.getElementById("context-sep-copylink").before(copyItem);
-      } else {
-        this.document.getElementById("context-paste").before(copyItem);
-      }
-      this.document.l10n.setAttributes(
-        copyItem,
-        isLinkSelection
-          ? "main-context-menu-copy-selection"
-          : "text-action-copy"
-      );
-    }
-    this.showItem("context-copy", canShowCopy);
-
+    this.showItem("context-copy", this.isContentSelected || this.onTextInput);
     this.showItem("context-paste", this.onTextInput);
     this.showItem("context-paste-no-formatting", this.isDesignMode);
     this.showItem("context-delete", this.onTextInput);
@@ -1170,6 +1097,11 @@ export class nsContextMenu {
 
     let disabledAttr = this.#canStripParams() ? null : true;
     this.setItemAttr("context-stripOnShareLink", "disabled", disabledAttr);
+
+    let sendLinkSeparator = this.document.getElementById(
+      "context-sep-sendlinktodevice"
+    );
+    sendLinkSeparator.toggleAttribute("ensureHidden", !this.syncItemsShown);
 
     this.showItem("context-copyvideourl", this.onVideo);
     this.showItem("context-copyaudiourl", this.onAudio);
@@ -1412,7 +1344,7 @@ export class nsContextMenu {
   }
 
   initSyncItems() {
-    this.window.gSync.updateContentContextMenu(this);
+    this.syncItemsShown = this.window.gSync.updateContentContextMenu(this);
   }
 
   initViewSourceItems() {
@@ -1702,19 +1634,6 @@ export class nsContextMenu {
     win.openLinkIn(this.linkURL, "tab", this._openLinkInParameters(params));
   }
 
-  // Open linked-to URL in a new mini window.
-  openLinkInMiniWindow() {
-    lazy.MiniWindowManager.openURL(
-      this.window,
-      this.linkURL,
-      "link_context_menu",
-      this._openLinkInParameters({
-        userContextId: this.contentData.userContextId,
-        ...this._getGlobalHistoryOptions(),
-      })
-    );
-  }
-
   // open URL in current tab
   openLinkInCurrent() {
     this.window.openLinkIn(
@@ -1890,7 +1809,12 @@ export class nsContextMenu {
   }
 
   copyCanvasImage() {
-    this.actor.copyCanvasImage(this.targetIdentifier).catch(console.error);
+    this.actor
+      .canvasToBlob(this.targetIdentifier)
+      .then(blob => blob.arrayBuffer())
+      .then(arrayBuffer => {
+        lazy.BrowserUtils.copyImageToClipboard(arrayBuffer);
+      }, console.error);
   }
 
   // Change current window to the URL of the image, video, or audio.
@@ -2632,7 +2556,7 @@ export class nsContextMenu {
 
     var locale = "-";
     try {
-      locale = Services.locale.acceptLanguages[0];
+      locale = Services.locale.acceptLanguages;
     } catch (e) {}
 
     var version = "-";
@@ -2777,10 +2701,30 @@ export class nsContextMenu {
     const { sourceLanguage, targetLanguage } =
       await this.#translationsLangPairPromise;
 
-    let displayName;
+    if (targetLanguage) {
+      if (
+        lazy.TranslationsUtils.langTagsMatch(sourceLanguage, targetLanguage)
+      ) {
+        translateSelectionItem.removeAttribute("target-language");
+        this.document.l10n.setAttributes(
+          translateSelectionItem,
+          this.isTextSelected
+            ? "main-context-menu-translate-selection"
+            : "main-context-menu-translate-link-text"
+        );
+        return;
+      }
 
-    using onExit = new DisposableStack();
-    onExit.defer(() => {
+      let displayName;
+
+      try {
+        const languageDisplayNames =
+          lazy.TranslationsParent.createLanguageDisplayNames();
+        displayName = languageDisplayNames.of(targetLanguage);
+      } catch {
+        // languageDisplayNames.of threw, do nothing.
+      }
+
       if (displayName) {
         translateSelectionItem.setAttribute("target-language", targetLanguage);
         this.document.l10n.setAttributes(
@@ -2790,33 +2734,19 @@ export class nsContextMenu {
             : "main-context-menu-translate-link-text-to-language",
           { language: displayName }
         );
-      } else {
-        // Localize the menu item without target language if it matches
-        // the source language or does not exist (or an error occurred).
-        translateSelectionItem.removeAttribute("target-language");
-        this.document.l10n.setAttributes(
-          translateSelectionItem,
-          this.isTextSelected
-            ? "main-context-menu-translate-selection"
-            : "main-context-menu-translate-link-text"
-        );
+        return;
       }
-    });
-
-    if (
-      !targetLanguage ||
-      lazy.TranslationsUtils.langTagsMatch(sourceLanguage, targetLanguage)
-    ) {
-      return;
     }
 
-    try {
-      const languageDisplayNames =
-        lazy.TranslationsParent.createLanguageDisplayNames();
-      displayName = languageDisplayNames.of(targetLanguage);
-    } catch {
-      // languageDisplayNames.of threw, do nothing.
-    }
+    // Either no to-language exists, or an error occurred,
+    // so localize the menuitem without a target language.
+    translateSelectionItem.removeAttribute("target-language");
+    this.document.l10n.setAttributes(
+      translateSelectionItem,
+      this.isTextSelected
+        ? "main-context-menu-translate-selection"
+        : "main-context-menu-translate-link-text"
+    );
   }
 
   /**
@@ -2884,202 +2814,6 @@ export class nsContextMenu {
     this.localizeTranslateSelectionItem(translateSelectionItem);
   }
 
-  /**
-   * Sets the l10n attributes of the translate-page menuitem.
-   *
-   * The item will either be localized with a target language's display name
-   * or localized in a generic way without a target language.
-   *
-   * @param {Element} translatePageItem
-   * @param {string} docLangTag - The BCP-47 language tag of the document.
-   * @param {string} targetLanguage - The BCP-47 language tag to translate to.
-   * @returns {{sourceLanguage: string, targetLanguage: string} | null}
-   *   The language pair to translate the page with, or null if the target
-   *   language matches the document's language or could not be resolved.
-   */
-  #localizeTranslatePageItem(translatePageItem, docLangTag, targetLanguage) {
-    let displayName;
-
-    using onExit = new DisposableStack();
-    onExit.defer(() => {
-      if (displayName) {
-        translatePageItem.setAttribute("target-language", targetLanguage);
-        this.document.l10n.setAttributes(
-          translatePageItem,
-          "main-context-menu-translate-page-to-language",
-          { language: displayName }
-        );
-      } else {
-        translatePageItem.removeAttribute("target-language");
-        this.document.l10n.setAttributes(
-          translatePageItem,
-          "main-context-menu-translate-page"
-        );
-      }
-    });
-
-    if (lazy.TranslationsUtils.langTagsMatch(docLangTag, targetLanguage)) {
-      return null;
-    }
-
-    try {
-      const languageDisplayNames =
-        lazy.TranslationsParent.createLanguageDisplayNames();
-      displayName = languageDisplayNames.of(targetLanguage);
-    } catch {
-      // languageDisplayNames.of threw, do nothing.
-    }
-
-    return displayName ? { sourceLanguage: docLangTag, targetLanguage } : null;
-  }
-
-  /**
-   * Resolves the language pair to translate the page with, from the language
-   * that the page's Translations actor has already identified.
-   *
-   * @returns {{sourceLanguage: string, targetLanguage: string} | null}
-   *   The language pair, or null if full-page translation is already active,
-   *   or if the page's language is unsupported or not identified yet.
-   */
-  #getTranslatePageLangPair() {
-    const actor =
-      this.browser.browsingContext.currentWindowGlobal?.getExistingActor(
-        "Translations"
-      );
-
-    if (!actor || actor.languageState.requestedLanguagePair !== null) {
-      return null;
-    }
-
-    if (
-      lazy.TranslationsParent.isInAutomation() &&
-      !lazy.TranslationsParent.isTranslationsEngineMocked()
-    ) {
-      // Unrelated automation tests do not provide translation model records.
-      return { sourceLanguage: "en", targetLanguage: "en" };
-    }
-
-    const langTags = actor.languageState.detectedLanguages;
-
-    if (!langTags?.isDocLangTagSupported) {
-      return null;
-    }
-
-    const targetLanguage =
-      lazy.TranslationsParent.maybeGetTopPreferredSupportedToLang();
-
-    if (!targetLanguage) {
-      return null;
-    }
-
-    return { sourceLanguage: langTags.docLangTag, targetLanguage };
-  }
-
-  /**
-   * Translates the page to the target language shown in the translate-page
-   * menuitem, or opens the FullPageTranslationsPanel to choose one if no
-   * target language was resolved.
-   *
-   * @param {Event} event - The triggering event.
-   * @returns {Promise<void>}
-   */
-  async translatePage(event) {
-    if (!this.#translatePageLangPair) {
-      this.window.FullPageTranslationsPanel.open(event);
-      return;
-    }
-
-    await lazy.TranslationsParent.getTranslationsActor(this.browser).translate(
-      this.#translatePageLangPair,
-      false // reportAsAutoTranslate
-    );
-  }
-
-  /**
-   * Shows the translate-page menuitem if the page's language has already been
-   * identified as supported. The decision is made synchronously.
-   */
-  showTranslatePageItem() {
-    const translatePageItem = this.document.getElementById(
-      "context-translate-page"
-    );
-
-    translatePageItem.hidden = true;
-    translatePageItem.removeAttribute("target-language");
-
-    const isTargetingSpecificContent =
-      this.onTextInput ||
-      this.onLink ||
-      this.isContentSelected ||
-      this.onImage ||
-      this.onCanvas ||
-      this.onVideo ||
-      this.onAudio;
-
-    if (
-      !this.inTabBrowser ||
-      isTargetingSpecificContent ||
-      !lazy.TranslationsParent.AIFeature.isEnabled ||
-      !lazy.TranslationsParent.getIsTranslationsEngineSupported() ||
-      lazy.TranslationsParent.isFullPageTranslationsRestrictedForPage(
-        this.browser
-      )
-    ) {
-      this.document.dispatchEvent(
-        new this.window.CustomEvent("Translations:ContextMenuDecisionComplete")
-      );
-      return;
-    }
-
-    const resolvedLangPair = this.#getTranslatePageLangPair();
-
-    if (resolvedLangPair) {
-      this.#translatePageLangPair = this.#localizeTranslatePageItem(
-        translatePageItem,
-        resolvedLangPair.sourceLanguage,
-        resolvedLangPair.targetLanguage
-      );
-      translatePageItem.hidden = false;
-    }
-
-    this.document.dispatchEvent(
-      new this.window.CustomEvent("Translations:ContextMenuDecisionComplete")
-    );
-  }
-
-  /**
-   * Displays or hides the macOS 'Look Up "<selection>"' item.
-   */
-  showLookUpItem() {
-    if (AppConstants.platform != "macosx") {
-      return;
-    }
-    let text = this.selectedText.trim();
-    let show =
-      Services.prefs.getBoolPref("browser.menu.lookUp.enabled", false) &&
-      this.isTextSelected &&
-      text &&
-      !this.onPassword &&
-      !this.onLink &&
-      !this.onPlainTextLink &&
-      !this.onImage &&
-      !this.onCanvas &&
-      !this.onVideo &&
-      !this.onAudio;
-    this.showItem("context-look-up", show);
-    if (show) {
-      this.document.l10n.setAttributes(
-        this.document.getElementById("context-look-up"),
-        "main-context-menu-look-up",
-        { text: lazy.SelectionUtils.truncateForDisplay(text, 15) }
-      );
-    }
-  }
-
-  lookUpDictionary() {
-    this.actor.lookUpDictionary();
-  }
-
   // Formats the 'Search <engine> for "<selection or link text>"' context menu.
   showAndFormatSearchContextItem() {
     let selectedText = this.isTextSelected
@@ -3107,11 +2841,11 @@ export class nsContextMenu {
       isPrivateSearchMenuitem: true,
     });
 
-    let searchSeparator = document.getElementById("context-sep-search");
+    let frameSeparator = document.getElementById("frame-sep");
 
     // Add a divider between "Search X for Y" and "This Frame", and between
     // "Search X for Y" and "Check Spelling", but no divider in other cases.
-    searchSeparator.toggleAttribute(
+    frameSeparator.toggleAttribute(
       "ensureHidden",
       menuItem.hidden && this.inFrame
     );
@@ -3121,7 +2855,18 @@ export class nsContextMenu {
       return;
     }
 
-    selectedText = lazy.SelectionUtils.truncateForDisplay(selectedText, 15);
+    // Copied to alert.js' prefillAlertInfo().
+    // If the JS character after our truncation point is a trail surrogate,
+    // include it in the truncated string to avoid splitting a surrogate pair.
+    if (selectedText.length > 15) {
+      let truncLength = 15;
+      let truncChar = selectedText[15].charCodeAt(0);
+      if (truncChar >= 0xdc00 && truncChar <= 0xdfff) {
+        truncLength++;
+      }
+      selectedText =
+        selectedText.substr(0, truncLength) + Services.locale.ellipsis;
+    }
 
     const { gNavigatorBundle } = this.window;
     // format "Search <engine> for <selection>" string to show in menu

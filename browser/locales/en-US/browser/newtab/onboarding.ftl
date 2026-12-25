@@ -68,15 +68,14 @@ mr1-onboarding-theme-label-alpenglow = Alpenglow
 
 onboarding-theme-primary-button-label = Done
 
-## Labels for the play/pause toggle that controls animated illustrations on
-## the onboarding screens. The button shows only an icon until it is hovered
-## or focused, then expands to show the label. Clicking it replaces the
-## animations with static images.
+## Accessible labels for the icon-only play/pause toggle that controls animated
+## illustrations on the onboarding screen. The button replaces the animation
+## with a static image when clicked.
 
-onboarding-animations-pause-button =
-  .label = Pause animations
-onboarding-animations-play-button =
-  .label = Play animations
+onboarding-animation-pause-button =
+  .aria-label = Pause animation
+onboarding-animation-play-button =
+  .aria-label = Play animation
 
 ## Please make sure to split the content of the title attribute into lines whose
 ## width corresponds to about 40 Latin characters, to ensure that the tooltip
@@ -461,8 +460,7 @@ tab-groups-onboarding-create-group-no-alltabs-button-title = Find your groups by
 tab-groups-onboarding-saved-groups-no-alltabs-button-title-2 = Find your closed groups by searching for them in the address bar.
 tab-groups-onboarding-dismiss = OK
 
-# "here" refers to the Tab Groups toolbar button, or to the application menu
-# button if the Tab Groups button isn't on the toolbar
+# "here" refers to the application menu button
 tab-groups-onboarding-auto-saved-title = Tab groups are auto-saved. Find them here.
 
 ## Multi Profiles feature onboarding messages
@@ -643,31 +641,6 @@ onboarding-minimal-tabs-tooltip =
 # Description for minimal tabs image
 onboarding-minimal-tabs-description =
     .aria-description = A browser window displaying tabs as small icons along the side of the screen, in a minimized sidebar.
-
-# AI Killswitch screen: present users with the choice to use or block AI features
-onboarding-refresh-ai-killswitch-title = AI is always your choice
-onboarding-refresh-ai-killswitch-use-label = Use { -brand-short-name } AI features
-onboarding-refresh-ai-killswitch-use-body = Built-in translations, help organizing tabs, and more.
-onboarding-refresh-ai-killswitch-use-tooltip =
-    .title = Built-in translations, help organizing tabs, and more.
-onboarding-refresh-ai-killswitch-use-description =
-    .aria-description = Built-in translations, help organizing tabs, and more.
-
-onboarding-refresh-ai-killswitch-block-label = Block { -brand-short-name } AI features
-onboarding-refresh-ai-killswitch-block-body = Hides AI features and pop-ups promoting them.
-onboarding-refresh-ai-killswitch-block-tooltip =
-    .title = Hides AI features and pop-ups promoting them.
-onboarding-refresh-ai-killswitch-block-description =
-    .aria-description = Hides AI features and pop-ups promoting them.
-onboarding-refresh-ai-killswitch-block-notice = AI controls don’t affect Google search results or AI features on sites you visit.
-onboarding-refresh-ai-killswitch-block-notice-link = Get more details
-
-onboarding-refresh-primary-button-save-start = Save and start browsing
-
-## Model choice screen
-
-onboarding-refresh-model-choice-title = Choose a model to power AI in your sidebar
-onboarding-refresh-dont-use-model-choice = Don’t use AI in { -brand-short-name } sidebar
 
 ## Smart window switcher callout
 

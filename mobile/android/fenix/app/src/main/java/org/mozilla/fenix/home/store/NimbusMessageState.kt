@@ -5,7 +5,7 @@
 package org.mozilla.fenix.home.store
 
 import androidx.compose.runtime.Composable
-import mozilla.components.service.nimbus.messaging.MessageAction
+import mozilla.components.service.nimbus.messaging.Message
 import org.mozilla.fenix.components.appstate.AppState
 import org.mozilla.fenix.compose.MessageCardState
 import org.mozilla.fenix.messaging.FenixMessageSurfaceId
@@ -15,14 +15,9 @@ import org.mozilla.fenix.termsofuse.store.PrivacyNoticeBannerState
  * State representing the text and formatting for a nimbus message card displayed on the homepage.
  *
  * @property cardState State of the message card.
- * @property messageId ID of the message, for callbacks.
- * @property action Action of the message card, for callbacks.
+ * @property message Message for callbacks.
  */
-data class NimbusMessageState(
-    val cardState: MessageCardState,
-    val messageId: String,
-    val action: MessageAction,
-) {
+data class NimbusMessageState(val cardState: MessageCardState, val message: Message) {
 
     /** Companion object for building [NimbusMessageState]. */
     companion object {
@@ -49,8 +44,7 @@ data class NimbusMessageState(
                             message = it,
                             wallpaperState = appState.wallpaperState,
                         ),
-                    messageId = it.id,
-                    action = it.messageAction,
+                    message = it,
                 )
             }
         }

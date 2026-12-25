@@ -18,6 +18,9 @@ function makeStore(state) {
         values: {
           "discoverystream.attribution.enabled": true,
           trainhopConfig: { attribution: { enabled: true } },
+          "unifiedAds.adsFeed.enabled": true,
+          "unifiedAds.spocs.enabled": true,
+          "unifiedAds.tiles.enabled": true,
           "feeds.topsites": true,
           "feeds.system.topsites": true,
           "feeds.section.topstories": true,
@@ -61,6 +64,10 @@ add_task(async function test_events_when_enabled() {
         values: {
           "discoverystream.attribution.enabled": true,
           trainhopConfig: { attribution: { enabled: true } },
+
+          "unifiedAds.adsFeed.enabled": true,
+          "unifiedAds.spocs.enabled": true,
+          "unifiedAds.tiles.enabled": true,
           "feeds.topsites": true,
           "feeds.system.topsites": true,
           "feeds.section.topstories": true,
@@ -136,6 +143,10 @@ add_task(async function test_pref_changed_trigger_init() {
         values: {
           "discoverystream.attribution.enabled": false,
           trainhopConfig: { attribution: { enabled: false } },
+
+          "unifiedAds.adsFeed.enabled": true,
+          "unifiedAds.spocs.enabled": true,
+          "unifiedAds.tiles.enabled": true,
           "feeds.topsites": true,
           "feeds.system.topsites": true,
           "feeds.section.topstories": true,

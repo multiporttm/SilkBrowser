@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.ui.efficiency.selectors
 
-import org.mozilla.fenix.shortcut.AddToHomeScreenDialogTestTags
 import org.mozilla.fenix.ui.efficiency.helpers.PageReadinessProfiles
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
 import org.mozilla.fenix.ui.efficiency.helpers.SelectorContainer
@@ -19,16 +18,16 @@ object AddToHomeScreenSelectors : SelectorContainer {
 
     val CANCEL_DIALOG_BUTTON =
         Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_COMPOSE_TAG,
-            value = AddToHomeScreenDialogTestTags.CANCEL_BUTTON,
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RES_ID,
+            value = "cancel_button",
             description = "Add to home screen dialog cancel button",
             readiness = PageReadinessProfiles.IDENTITY_ANCHOR,
         )
 
     val ADD_DIALOG_BUTTON =
         Selector(
-            strategy = SelectorStrategy.UIAUTOMATOR_WITH_COMPOSE_TAG,
-            value = AddToHomeScreenDialogTestTags.ADD_BUTTON,
+            strategy = SelectorStrategy.UIAUTOMATOR_WITH_RES_ID,
+            value = "add_button",
             description = "Add to home screen dialog add button",
             readiness = PageReadinessProfiles.READY_CONTENT,
         )

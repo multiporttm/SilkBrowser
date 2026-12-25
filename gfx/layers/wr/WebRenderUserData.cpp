@@ -184,6 +184,11 @@ Maybe<wr::ImageKey> WebRenderImageData::UpdateImageKey(
   return mKey;
 }
 
+already_AddRefed<ImageClient> WebRenderImageData::GetImageClient() {
+  RefPtr<ImageClient> imageClient = mImageClient;
+  return imageClient.forget();
+}
+
 void WebRenderImageData::CreateAsyncImageWebRenderCommands(
     mozilla::wr::DisplayListBuilder& aBuilder, ImageContainer* aContainer,
     const StackingContextHelper& aSc, const LayoutDeviceRect& aBounds,
@@ -322,6 +327,22 @@ void WebRenderFallbackData::ClearImageKey() {
     mManager->AddBlobImageKeyForDiscard(mBlobKey.value());
     mBlobKey.reset();
   }
+}
+
+WebRenderImageData* WebRenderFallbackData::PaintIntoImage() {
+  if (mBlobKey) {
+    mManager->AddBlobImageKeyForDiscard(mBlobKey.value());
+    mBlobKey.reset();
+  }
+
+  if (mImageData) {
+    return mImageData.get();
+  }
+
+  mImageData = MakeAndAddRef<WebRenderImageData>(mManager.get(),
+                                                 mDisplayItemKey, mFrame);
+
+  return mImageData.get();
 }
 
 WebRenderAPZAnimationData::WebRenderAPZAnimationData(

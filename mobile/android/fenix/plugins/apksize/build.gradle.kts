@@ -7,7 +7,8 @@ plugins {
     alias(libs.plugins.android.lint.plugin)
 }
 
-val topobjdir = extra["topobjdir"] as String
+val mozconfig = gradle.extra["mozconfig"] as Map<*, *>
+val topobjdir = mozconfig["topobjdir"] as String
 
 layout.buildDirectory.set(file("$topobjdir/gradle/build/mobile/android/fenix/plugins/apksize"))
 
@@ -22,14 +23,6 @@ dependencies {
     implementation(libs.json)
 
     lintChecks(libs.androidx.lint)
-
-    testImplementation(platform(libs.junit.bom))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
-}
-
-tasks.test {
-    useJUnitPlatform()
 }
 
 gradlePlugin {

@@ -7,7 +7,7 @@ android-focus:
     support-files:
         - 'mobile/android/**/Makefile.in'
         - 'mobile/android/config/**'
-        - 'mobile/android/lint.xml'
+        - 'mobile/android/shared-lint.xml'
         - 'mobile/android/gradle.configure'
         - 'mobile/android/**/moz.build'
         - 'build.gradle'
@@ -16,6 +16,7 @@ android-focus:
         - 'gradle/**'
         - 'gradlew'
         - 'gradlew.bat'
+        - 'mobile/android/shared-settings.gradle'
         - 'mobile/android/version.txt'
         - 'mobile/android/gradle/**'
         - 'mobile/android/android-components/.buildconfig.yml'

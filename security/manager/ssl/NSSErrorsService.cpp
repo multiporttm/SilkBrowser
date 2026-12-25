@@ -4,29 +4,18 @@
 
 #include "NSSErrorsService.h"
 
-#include "mozilla/BinarySearch.h"
-#include "mozilla/intl/Localization.h"
 #include "mozpkix/pkixnss.h"
+#include "nsIStringBundle.h"
 #include "nsNSSComponent.h"
-#include "nsPrintfCString.h"
 #include "nsServiceManagerUtils.h"
 #include "secerr.h"
 #include "sslerr.h"
 
+#define PIPNSS_STRBUNDLE_URL "chrome://pipnss/locale/pipnss.properties"
+#define NSSERR_STRBUNDLE_URL "chrome://pipnss/locale/nsserrors.properties"
+
 namespace mozilla {
 namespace psm {
-
-#include "NSSErrorsFluentIds.inc"
-
-static bool HasFluentMessage(const nsACString& aId) {
-  size_t index;
-  return BinarySearchIf(
-      kKnownErrorMessageIds, 0, std::size(kKnownErrorMessageIds),
-      [&aId](const char* aEntry) {
-        return Compare(aId, nsDependentCString(aEntry));
-      },
-      &index);
-}
 
 static_assert(mozilla::pkix::ERROR_BASE ==
                   nsINSSErrorsService::MOZILLA_PKIX_ERROR_BASE,
@@ -45,6 +34,23 @@ static bool IsPSMError(PRErrorCode error) {
 NS_IMPL_ISUPPORTS(NSSErrorsService, nsINSSErrorsService)
 
 NSSErrorsService::~NSSErrorsService() = default;
+
+nsresult NSSErrorsService::Init() {
+  nsresult rv;
+  nsCOMPtr<nsIStringBundleService> bundleService(
+      do_GetService(NS_STRINGBUNDLE_CONTRACTID, &rv));
+  if (NS_FAILED(rv) || !bundleService) return NS_ERROR_FAILURE;
+
+  bundleService->CreateBundle(PIPNSS_STRBUNDLE_URL,
+                              getter_AddRefs(mPIPNSSBundle));
+  if (!mPIPNSSBundle) rv = NS_ERROR_FAILURE;
+
+  bundleService->CreateBundle(NSSERR_STRBUNDLE_URL,
+                              getter_AddRefs(mNSSErrorsBundle));
+  if (!mNSSErrorsBundle) rv = NS_ERROR_FAILURE;
+
+  return rv;
+}
 
 #define EXPECTED_SEC_ERROR_BASE (-0x2000)
 #define EXPECTED_SSL_ERROR_BASE (-0x3000)
@@ -206,13 +212,13 @@ bool ErrorIsOverridable(PRErrorCode code) {
 static const char* getOverrideErrorStringName(PRErrorCode aErrorCode) {
   switch (aErrorCode) {
     case SSL_ERROR_SSL_DISABLED:
-      return "psmerr-ssl-disabled";
+      return "PSMERR_SSL_Disabled";
     case SSL_ERROR_SSL2_DISABLED:
-      return "psmerr-ssl2-disabled";
+      return "PSMERR_SSL2_Disabled";
     case SEC_ERROR_REUSED_ISSUER_AND_SERIAL:
-      return "psmerr-hostreusedissuerandserial";
+      return "PSMERR_HostReusedIssuerSerial";
     case mozilla::pkix::MOZILLA_PKIX_ERROR_MITM_DETECTED:
-      return "psmerr-mitm-detected";
+      return "certErrorTrust_MitM";
     default:
       return nullptr;
   }
@@ -242,49 +248,25 @@ NSSErrorsService::GetErrorMessage(nsresult aXPCOMErrorCode,
     return prErrorCode.unwrapErr();
   }
 
-  if (!NS_IsMainThread()) {
-    NS_WARNING(nsPrintfCString("Trying to GetErrorMessage for %" PRIx32
-                               " off main thread",
-                               static_cast<uint32_t>(aXPCOMErrorCode))
-                   .get());
-    return NS_ERROR_NOT_SAME_THREAD;
-  }
-
-  nsAutoCString l10nId;
-  if (const char* overrideId =
-          getOverrideErrorStringName(prErrorCode.unwrap())) {
-    l10nId.Assign(overrideId);
+  nsCOMPtr<nsIStringBundle> theBundle;
+  const char* idStr = getOverrideErrorStringName(prErrorCode.unwrap());
+  if (idStr) {
+    theBundle = mPIPNSSBundle;
   } else {
-    const char* errorName = PR_ErrorToName(prErrorCode.unwrap());
-    if (!errorName) {
-      return NS_ERROR_FAILURE;
-    }
-    l10nId.Assign(errorName);
-    ToLowerCase(l10nId);
-    l10nId.ReplaceChar('_', '-');
+    idStr = PR_ErrorToName(prErrorCode.unwrap());
+    theBundle = mNSSErrorsBundle;
   }
 
-  if (!HasFluentMessage(l10nId)) {
+  if (!idStr || !theBundle) {
     return NS_ERROR_FAILURE;
   }
 
-  if (!mL10n) {
-    nsTArray<nsCString> resIds = {"toolkit/neterror/nsserrors.ftl"_ns};
-    mL10n = intl::Localization::Create(resIds, true);
+  nsAutoString msg;
+  nsresult rv = theBundle->GetStringFromName(idStr, msg);
+  if (NS_SUCCEEDED(rv)) {
+    aErrorMessage = msg;
   }
-
-  nsAutoCString msg;
-  ErrorResult error;
-  mL10n->FormatValueSync(l10nId, msg, error);
-  if (error.Failed()) {
-    return error.StealNSResult();
-  }
-  if (msg.IsVoid()) {
-    return NS_ERROR_FAILURE;
-  }
-
-  CopyUTF8toUTF16(msg, aErrorMessage);
-  return NS_OK;
+  return rv;
 }
 
 NS_IMETHODIMP

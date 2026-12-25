@@ -11,23 +11,20 @@ ChromeUtils.defineLazyGetter(
   () => new Localization(["toolkit/formautofill/formAutofill.ftl"], true)
 );
 
-// The known and supported credit card network ids ("types"), mapped to the
-// Fluent messages naming them. This list mirrors the networks from
-// dom/payments/BasicCardPayment.cpp and is defined by
-// https://www.w3.org/Payments/card-network-ids
-const NETWORK_L10N_IDS = new Map([
-  ["amex", "autofill-card-network-amex"],
-  ["cartebancaire", "autofill-card-network-cartebancaire"],
-  ["diners", "autofill-card-network-diners"],
-  ["discover", "autofill-card-network-discover"],
-  ["jcb", "autofill-card-network-jcb"],
-  ["mastercard", "autofill-card-network-mastercard"],
-  ["mir", "autofill-card-network-mir"],
-  ["unionpay", "autofill-card-network-unionpay"],
-  ["visa", "autofill-card-network-visa"],
+// The list of known and supported credit card network ids ("types")
+// This list mirrors the networks from dom/payments/BasicCardPayment.cpp
+// and is defined by https://www.w3.org/Payments/card-network-ids
+const SUPPORTED_NETWORKS = Object.freeze([
+  "amex",
+  "cartebancaire",
+  "diners",
+  "discover",
+  "jcb",
+  "mastercard",
+  "mir",
+  "unionpay",
+  "visa",
 ]);
-
-const SUPPORTED_NETWORKS = Object.freeze([...NETWORK_L10N_IDS.keys()]);
 
 // The Fluent messages naming the security code of the networks that have their
 // own name for it. Any other network uses the general name.
@@ -464,10 +461,12 @@ export class CreditCard {
 
   /**
    * Localised names for supported networks are available in
-   * `toolkit/formautofill/formAutofill.ftl`.
+   * `browser/preferences/formAutofill.ftl`.
    */
   static getNetworkL10nId(network) {
-    return NETWORK_L10N_IDS.get(network) ?? null;
+    return this.isValidNetwork(network)
+      ? `autofill-card-network-${network}`
+      : null;
   }
 
   /**

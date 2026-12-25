@@ -21,7 +21,6 @@ add_setup(async function setup() {
       ["browser.urlbar.scotchBonnet.enableOverride", true],
       ["browser.urlbar.suggest.topsites", true],
       ["browser.newtabpage.activity-stream.default.sites", TOPSITES],
-      ["browser.urlbar.resultTargetMenu.featureGate", false],
     ],
   });
   await PlacesUtils.history.clear();
@@ -149,12 +148,15 @@ async function focusOnURLbar(focus) {
  * @param {string} openKey - The keyboard character used to open the popup.
  */
 async function test_open_switcher(openKey) {
+  let popup = UrlbarTestUtils.searchModeSwitcherPopup(window).parentElement;
+  let promiseMenuOpen = BrowserTestUtils.waitForEvent(popup, "popupshown");
+
   info(`Open the urlbar and open the switcher via keyboard (${openKey})`);
-  await UrlbarTestUtils.openSearchModeSwitcher(window, async () => {
-    await focusSearchModeSwitcher();
-    EventUtils.synthesizeKey(openKey);
-  });
+  await focusSearchModeSwitcher();
+  EventUtils.synthesizeKey(openKey);
+  await promiseMenuOpen;
   Assert.ok(true, "Search mode switcher was opened");
+
   EventUtils.synthesizeKey("KEY_Escape");
 }
 
@@ -196,12 +198,13 @@ async function test_navigate_switcher(
   searchMode
 ) {
   let initialValue = gURLBar.value;
+  let popup = UrlbarTestUtils.searchModeSwitcherPopup(window).parentElement;
+  let promiseMenuOpen = BrowserTestUtils.waitForEvent(popup, "popupshown");
 
   info(`Open the urlbar and open the switcher via '${activateKey}'`);
-  await UrlbarTestUtils.openSearchModeSwitcher(window, async () => {
-    await focusSearchModeSwitcher();
-    EventUtils.synthesizeKey(activateKey);
-  });
+  await focusSearchModeSwitcher();
+  EventUtils.synthesizeKey(activateKey);
+  await promiseMenuOpen;
 
   info("Select first result and enter search mode");
   for (let i = 0; i < navTimes; i++) {

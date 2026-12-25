@@ -98,10 +98,13 @@ const lazy = XPCOMUtils.declareLazy({
   KeywordUtils: "resource://gre/modules/KeywordUtils.sys.mjs",
   ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+  Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
   UrlbarProviderOpenTabs:
     "moz-src:///browser/components/urlbar/UrlbarProviderOpenTabs.sys.mjs",
+  ProvidersManager:
+    "moz-src:///browser/components/urlbar/UrlbarProvidersManager.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
   UrlbarSearchUtils:
@@ -670,7 +673,9 @@ class Search {
     // Used by stop() to interrupt an eventual running statement.
     this.#interrupt = () => {
       // Interrupt any ongoing statement to run the search sooner.
-      lazy.PlacesUtils.interruptLargeCacheDBConnection();
+      if (!lazy.ProvidersManager.interruptLevel) {
+        conn.interrupt();
+      }
     };
 
     // For any given search, we run these queries:
@@ -1454,6 +1459,14 @@ class Search {
 }
 
 /**
+ * Promise resolved when the database initialization has completed, or null
+ * if it has never been requested. This is shared between all instances.
+ *
+ * @type {?Promise<OpenedConnection>}
+ */
+let _promiseDatabase = null;
+
+/**
  * Class used to create the provider.
  */
 export class UrlbarProviderPlaces extends UrlbarProvider {
@@ -1467,6 +1480,35 @@ export class UrlbarProviderPlaces extends UrlbarProvider {
    */
   get type() {
     return lazy.UrlbarShared.PROVIDER_TYPE.PROFILE;
+  }
+
+  /**
+   * Gets a Sqlite database handle.
+   *
+   * @returns {Promise<OpenedConnection>}
+   *   A connection to the Sqlite database handle (according to {@link Sqlite.sys.mjs}).
+   * @throws A javascript exception
+   */
+  getDatabaseHandle() {
+    if (!_promiseDatabase) {
+      _promiseDatabase = (async () => {
+        let conn = await lazy.PlacesUtils.promiseLargeCacheDBConnection();
+
+        // We don't catch exceptions here as it is too late to block shutdown.
+        lazy.Sqlite.shutdown.addBlocker("UrlbarProviderPlaces closing", () => {
+          // Break a possible cycle through the
+          // previous result, the controller and
+          // ourselves.
+          this.#currentSearch = null;
+        });
+
+        return conn;
+      })().catch(ex => {
+        dump("Couldn't get database handle: " + ex + "\n");
+        this.logger.error(ex);
+      });
+    }
+    return _promiseDatabase;
   }
 
   /**
@@ -1604,16 +1646,15 @@ export class UrlbarProviderPlaces extends UrlbarProvider {
       listener,
       this
     ));
-    lazy.PlacesUtils.promiseLargeCacheDBConnection()
-      .then(conn => conn && search.execute(conn))
+    this.getDatabaseHandle()
+      .then(conn => search.execute(conn))
       .catch(ex => {
         dump(`Query failed: ${ex}\n`);
         this.logger.error(ex);
       })
-      .finally(() => {
+      .then(() => {
         if (search == this.#currentSearch) {
           this.finishSearch(true);
-          this.#currentSearch = null;
         }
       });
   }

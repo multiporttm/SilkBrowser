@@ -82,6 +82,9 @@ if (Services.appinfo.processType != Ci.nsIXULRuntime.PROCESS_TYPE_DEFAULT) {
 // - If a `user.js` file in `/testing/profiles` disables recommended preferences,
 //   identify affected test suites and set the new preference where needed.
 const COMMON_PREFERENCES = new Map([
+  // Make sure Shield doesn't hit the network.
+  ["app.normandy.api_url", ""],
+
   // Disable automatically upgrading Firefox
   //
   // Note: This preference should have already been set by the client when
@@ -110,10 +113,6 @@ const COMMON_PREFERENCES = new Map([
 
   // Disable the profile backup service.
   ["browser.backup.enabled", false],
-
-  // Do not auto-trigger actions that show an OS-level consent prompt, such as
-  // pinning Firefox to the taskbar.
-  ["browser.bypassAutoTriggerActions", true],
 
   // Disable extension discovery
   ["browser.discovery.enabled", false],
@@ -157,11 +156,6 @@ const COMMON_PREFERENCES = new Map([
   // Do not show the preonboarding modal/splash which can interfere with tests
   ["browser.preonboarding.enabled", false],
 
-  // Disable private window separation on Windows (separate taskbar grouping
-  // and icon for private windows, and the Private Browsing Start Menu
-  // shortcut).
-  ["browser.privateWindowSeparation.enabled", false],
-
   // Disable geolocation ping(#1)
   ["browser.region.network.url", ""],
 
@@ -187,9 +181,6 @@ const COMMON_PREFERENCES = new Map([
   // These should also be set in the profile prior to starting Firefox,
   // as it is picked up at runtime.
   ["browser.shell.checkDefaultBrowser", false],
-
-  // Do not create or overwrite Start Menu shortcuts for a custom browser icon.
-  ["browser.shell.customIcon.enabled", false],
 
   // Disable session restore infobar
   ["browser.startup.couldRestoreSession.count", -1],
@@ -458,25 +449,25 @@ const LOCKED_PREFERENCES = new Map([
 ]);
 
 /**
- * Read the value a preference has on the given branch.
+ * Read the value a preference has on the default branch.
  *
- * @param {nsIPrefBranch} branch
- *     The preference branch to read from.
+ * @param {nsIPrefBranch} defaultBranch
+ *     The default preference branch.
  * @param {string} name
  *     Name of the preference.
  *
  * @returns {boolean|number|string|undefined}
- *     The value, or `undefined` if the preference has none on that branch.
+ *     The default value, or `undefined` if the preference has none.
  */
-function getPrefValue(branch, name) {
+function getDefaultValue(defaultBranch, name) {
   try {
-    switch (branch.getPrefType(name)) {
+    switch (defaultBranch.getPrefType(name)) {
       case Ci.nsIPrefBranch.PREF_BOOL:
-        return branch.getBoolPref(name);
+        return defaultBranch.getBoolPref(name);
       case Ci.nsIPrefBranch.PREF_INT:
-        return branch.getIntPref(name);
+        return defaultBranch.getIntPref(name);
       case Ci.nsIPrefBranch.PREF_STRING:
-        return branch.getStringPref(name);
+        return defaultBranch.getStringPref(name);
     }
   } catch (e) {
     // The preference exists but only carries a user value.
@@ -525,17 +516,11 @@ export const RecommendedPreferences = {
    * never written to the profile's `prefs.js`, and that they stay effective
    * until the application has fully shut down.
    *
-   * The recommended value is also set for a preference that already has a
-   * different custom value on the user branch, eg. as set by a client via
+   * The recommended value is always set, including for a preference that
+   * already has a custom value on the user branch, eg. as set by a client via
    * `moz:firefoxOptions` or a `user.js` file. Such a user value shadows the
    * recommended value for as long as it is set, and clearing it lets the
    * recommended value take effect.
-   *
-   * A preference whose user value already matches the recommended value is
-   * left untouched, so that the user value is still saved to `prefs.js`.
-   * Clearing such a user value restores the original default value instead of
-   * the recommended one. Locked preferences are always set, because a locked
-   * preference ignores its user value.
    *
    * @param {Map<string, object>=} preferences
    *     Map of preference name to preference value.
@@ -571,29 +556,14 @@ export const RecommendedPreferences = {
         continue;
       }
 
-      const hasUserValue = Services.prefs.prefHasUserValue(k);
-
-      // A user value that matches the default value is not saved to the
-      // profile's prefs.js file, and would be lost when the application is
-      // started without Remote Agent enabled afterward. Locked preferences
-      // ignore their user value, and always need the default value to be set.
-      if (
-        hasUserValue &&
-        !LOCKED_PREFERENCES.has(k) &&
-        getPrefValue(Services.prefs, k) === v
-      ) {
-        lazy.logger.debug(
-          `Skipping recommended pref ${k} which already has the user value ${v}`
-        );
-        continue;
-      }
-
-      const masked = hasUserValue ? " (masked by a user value)" : "";
+      const masked = Services.prefs.prefHasUserValue(k)
+        ? " (masked by a user value)"
+        : "";
       lazy.logger.debug(`Setting recommended pref ${k} to ${v}${masked}`);
 
       // Keep track of all the altered preferences, and of the default value
       // they had before, to be able to restore them later on.
-      const defaultValue = getPrefValue(defaultBranch, k);
+      const defaultValue = getDefaultValue(defaultBranch, k);
 
       try {
         setDefaultValue(defaultBranch, k, v);

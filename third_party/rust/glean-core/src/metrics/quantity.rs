@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use crate::common_metric_data::{CommonMetricDataInternal, MetricLabel};
-use crate::error_recording::{test_get_num_recorded_errors, ErrorType};
+use crate::error_recording::{record_error, test_get_num_recorded_errors, ErrorType};
 use crate::metrics::Metric;
 use crate::metrics::MetricType;
 use crate::Glean;
@@ -58,15 +58,30 @@ impl QuantityMetric {
     /// # Arguments
     ///
     /// * `value` - The value. Must be non-negative.
-    pub fn set(&self, value: u64) {
+    ///
+    /// ## Notes
+    ///
+    /// Logs an error if the `value` is negative.
+    pub fn set(&self, value: i64) {
         let metric = self.clone();
         crate::launch_with_glean(move |glean| metric.set_sync(glean, value))
     }
 
     /// Sets the value synchronously. Must be non-negative.
     #[doc(hidden)]
-    pub fn set_sync(&self, glean: &Glean, value: u64) {
+    pub fn set_sync(&self, glean: &Glean, value: i64) {
         if !self.should_record(glean) {
+            return;
+        }
+
+        if value < 0 {
+            record_error(
+                glean,
+                &self.meta,
+                ErrorType::InvalidValue,
+                format!("Set negative value {}", value),
+                None,
+            );
             return;
         }
 
@@ -81,7 +96,7 @@ impl QuantityMetric {
         &self,
         glean: &Glean,
         ping_name: S,
-    ) -> Option<u64> {
+    ) -> Option<i64> {
         let queried_ping_name = ping_name
             .into()
             .unwrap_or_else(|| &self.meta().inner.send_in_pings[0]);
@@ -111,7 +126,7 @@ impl QuantityMetric {
     /// # Returns
     ///
     /// The stored value or `None` if nothing stored.
-    pub fn test_get_value(&self, ping_name: Option<String>) -> Option<u64> {
+    pub fn test_get_value(&self, ping_name: Option<String>) -> Option<i64> {
         crate::block_on_dispatcher();
         crate::core::with_glean(|glean| self.get_value(glean, ping_name.as_deref()))
     }
@@ -127,7 +142,7 @@ impl QuantityMetric {
     /// # Returns
     ///
     /// The number of errors reported.
-    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> u32 {
+    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> i32 {
         crate::block_on_dispatcher();
 
         crate::core::with_glean(|glean| {
@@ -137,7 +152,7 @@ impl QuantityMetric {
 }
 
 impl TestGetValue for QuantityMetric {
-    type Output = u64;
+    type Output = i64;
 
     /// **Test-only API (exported for FFI purposes).**
     ///
@@ -153,7 +168,7 @@ impl TestGetValue for QuantityMetric {
     /// # Returns
     ///
     /// The stored value or `None` if nothing stored.
-    fn test_get_value(&self, ping_name: Option<String>) -> Option<Self::Output> {
+    fn test_get_value(&self, ping_name: Option<String>) -> Option<i64> {
         crate::block_on_dispatcher();
         crate::core::with_glean(|glean| self.get_value(glean, ping_name.as_deref()))
     }

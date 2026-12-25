@@ -8,7 +8,6 @@
  */
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const lazy = {};
 
@@ -65,10 +64,7 @@ Integration.downloads.defineESModuleGetter(
   "resource://gre/modules/DownloadIntegration.sys.mjs"
 );
 
-const SHOW_ICON_SRC =
-  AppConstants.platform == "macosx"
-    ? "chrome://global/skin/icons/search-glass.svg"
-    : "chrome://global/skin/icons/folder.svg";
+const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 function formatValue(id, args) {
   return lazy.l10n.formatValueSync(id, args);
@@ -78,49 +74,48 @@ var gDownloadElementButtons = Object.freeze({
   cancel: {
     commandName: "downloadsCmd_cancel",
     l10nId: "downloads-cmd-cancel",
-    descriptionL10nId: "downloads-cancel-download-2",
+    descriptionL10nId: "downloads-cancel-download",
     panelL10nId: "downloads-cmd-cancel-panel",
-    iconSrc: "chrome://global/skin/icons/close.svg",
+    iconClass: "downloadIconCancel",
   },
   retry: {
     commandName: "downloadsCmd_retry",
     l10nId: "downloads-cmd-retry",
-    descriptionL10nId: "downloads-retry-download-2",
+    descriptionL10nId: "downloads-retry-download",
     panelL10nId: "downloads-cmd-retry-panel",
-    iconSrc: "chrome://global/skin/icons/reload.svg",
+    iconClass: "downloadIconRetry",
   },
   show: {
     commandName: "downloadsCmd_show",
     l10nId: "downloads-cmd-show-button-2",
-    descriptionL10nId: "downloads-cmd-show-description-3",
+    descriptionL10nId: "downloads-cmd-show-description-2",
     panelL10nId: "downloads-cmd-show-panel-2",
-    iconSrc: SHOW_ICON_SRC,
+    iconClass: "downloadIconShow",
   },
   subviewOpenOrRemoveFile: {
     commandName: "downloadsCmd_showBlockedInfo",
     l10nId: "downloads-cmd-choose-open",
-    descriptionL10nId: "downloads-show-more-information-2",
+    descriptionL10nId: "downloads-show-more-information",
     panelL10nId: "downloads-cmd-choose-open-panel",
-    iconSrc: "chrome://global/skin/icons/arrow-right.svg",
-    flipForRTL: true,
+    iconClass: "downloadIconSubviewArrow",
   },
   askOpenOrRemoveFile: {
     commandName: "downloadsCmd_chooseOpen",
     l10nId: "downloads-cmd-choose-open",
     panelL10nId: "downloads-cmd-choose-open-panel",
-    iconSrc: SHOW_ICON_SRC,
+    iconClass: "downloadIconShow",
   },
   askRemoveFileOrAllow: {
     commandName: "downloadsCmd_chooseUnblock",
     l10nId: "downloads-cmd-choose-unblock",
     panelL10nId: "downloads-cmd-choose-unblock-panel",
-    iconSrc: SHOW_ICON_SRC,
+    iconClass: "downloadIconShow",
   },
   removeFile: {
     commandName: "downloadsCmd_confirmBlock",
     l10nId: "downloads-cmd-remove-file",
     panelL10nId: "downloads-cmd-remove-file-panel",
-    iconSrc: "chrome://global/skin/icons/close.svg",
+    iconClass: "downloadIconCancel",
   },
 });
 
@@ -319,10 +314,10 @@ export var DownloadsViewUI = {
       !lazy.DownloadsCommon.alwaysOpenInSystemViewerItemEnabled ||
       !canViewInternally;
 
-    // Set menuitem labels to display the system viewer's name. Translate
-    // explicitly instead of waiting for a refresh tick: macOS native menus can
-    // open first (bug 2102087). Pause observation to avoid also queuing these
-    // changes for translation.
+    // Set menuitem labels to display the system viewer's name. Stop the l10n
+    // mutation observer temporarily since we're going to synchronously
+    // translate the elements to avoid translation delay. See bug 1737951 & bug
+    // 1746748. This can be simplified when they're resolved.
     try {
       document.l10n.pauseObserving();
       // Handler descriptions longer than 40 characters will be skipped to avoid
@@ -484,23 +479,23 @@ DownloadsViewUI.DownloadElementShell = class {
     // When changing the markup within the fragment, please ensure that
     // the functions within DownloadsView still operate correctly.
     if (!downloadListItemFragment) {
-      let parser = new document.defaultView.DOMParser();
-
-      downloadListItemFragment = parser.parseFromSafeString(
-        `<div class="downloadMainArea">
-          <img class="downloadTypeIcon" alt="" />
-          <div class="downloadContainer">
-            <label is="moz-label" class="downloadTarget" enable-center-crop=""></label>
-            <progress class="downloadProgress" max="100"></progress>
-            <span class="downloadDetails downloadDetailsNormal"></span>
-            <span class="downloadDetails downloadDetailsHover"></span>
-            <span class="downloadDetails downloadDetailsButtonHover"></span>
-          </div>
-          <img class="downloadBlockedBadge" alt="" />
-        </div>
-      `,
-        "text/html"
-      );
+      let MozXULElement = document.defaultView.MozXULElement;
+      downloadListItemFragment = MozXULElement.parseXULToFragment(`
+        <hbox class="downloadMainArea" flex="1" align="center">
+          <image class="downloadTypeIcon"/>
+          <vbox class="downloadContainer" flex="1" pack="center">
+            <description class="downloadTarget" crop="center"/>
+            <description class="downloadDetails downloadDetailsNormal"
+                         crop="end"/>
+            <description class="downloadDetails downloadDetailsHover"
+                         crop="end"/>
+            <description class="downloadDetails downloadDetailsButtonHover"
+                         crop="end"/>
+          </vbox>
+          <image class="downloadBlockedBadge" />
+        </hbox>
+        <button class="downloadButton"/>
+      `);
       gDownloadListItemFragments.set(document, downloadListItemFragment);
     }
     this.element.setAttribute("active", true);
@@ -509,15 +504,10 @@ DownloadsViewUI.DownloadElementShell = class {
       ev.target.documentGlobal.DownloadsView.onDownloadClick(ev);
     });
     this.element.appendChild(
-      document.importNode(downloadListItemFragment.body.firstChild, true)
+      document.importNode(downloadListItemFragment, true)
     );
-
-    let downloadButton = document.createElement("moz-button");
-    downloadButton.classList.add("downloadButton");
-    downloadButton.setAttribute("type", "icon ghost");
-    this.element.appendChild(downloadButton);
-
-    downloadButton.addEventListener("click", function (event) {
+    let downloadButton = this.element.querySelector(".downloadButton");
+    downloadButton.addEventListener("command", function (event) {
       event.target.documentGlobal.DownloadsView.onDownloadButton(event);
     });
     for (let [propertyName, selector] of [
@@ -527,10 +517,18 @@ DownloadsViewUI.DownloadElementShell = class {
       ["_downloadDetailsHover", ".downloadDetailsHover"],
       ["_downloadDetailsButtonHover", ".downloadDetailsButtonHover"],
       ["_downloadButton", ".downloadButton"],
-      ["_downloadProgress", ".downloadProgress"],
     ]) {
       this[propertyName] = this.element.querySelector(selector);
     }
+
+    // HTML elements can be created directly without using parseXULToFragment.
+    let progress = (this._downloadProgress = document.createElementNS(
+      HTML_NS,
+      "progress"
+    ));
+    progress.className = "downloadProgress";
+    progress.setAttribute("max", "100");
+    this._downloadTarget.insertAdjacentElement("afterend", progress);
   }
 
   /**
@@ -572,10 +570,16 @@ DownloadsViewUI.DownloadElementShell = class {
    */
   showDisplayNameAndIcon(displayName, icon) {
     if (displayName.l10n) {
-      displayName = formatValue(displayName.l10n.id, displayName.l10n.args);
+      let document = this.element.ownerDocument;
+      document.l10n.setAttributes(
+        this._downloadTarget,
+        displayName.l10n.id,
+        displayName.l10n.args
+      );
+    } else {
+      this._downloadTarget.setAttribute("value", displayName);
+      this._downloadTarget.setAttribute("tooltiptext", displayName);
     }
-    this._downloadTarget.textContent = displayName;
-    this._downloadTarget.setAttribute("title", displayName);
     this._downloadTypeIcon.setAttribute("src", icon);
   }
 
@@ -612,7 +616,6 @@ DownloadsViewUI.DownloadElementShell = class {
   showStatus(status, hoverStatus = status) {
     let document = this.element.ownerDocument;
     if (status?.l10n) {
-      this._downloadDetailsNormal.removeAttribute("title");
       document.l10n.setAttributes(
         this._downloadDetailsNormal,
         status.l10n.id,
@@ -620,11 +623,10 @@ DownloadsViewUI.DownloadElementShell = class {
       );
     } else {
       this._downloadDetailsNormal.removeAttribute("data-l10n-id");
-      this._downloadDetailsNormal.textContent = status;
-      this._downloadDetailsNormal.setAttribute("title", status);
+      this._downloadDetailsNormal.setAttribute("value", status);
+      this._downloadDetailsNormal.setAttribute("tooltiptext", status);
     }
     if (hoverStatus?.l10n) {
-      this._downloadDetailsHover.removeAttribute("title");
       document.l10n.setAttributes(
         this._downloadDetailsHover,
         hoverStatus.l10n.id,
@@ -632,8 +634,8 @@ DownloadsViewUI.DownloadElementShell = class {
       );
     } else {
       this._downloadDetailsHover.removeAttribute("data-l10n-id");
-      this._downloadDetailsHover.textContent = hoverStatus;
-      this._downloadDetailsHover.setAttribute("title", hoverStatus);
+      this._downloadDetailsHover.setAttribute("value", hoverStatus);
+      this._downloadDetailsHover.setAttribute("tooltiptext", hoverStatus);
     }
   }
 
@@ -691,14 +693,8 @@ DownloadsViewUI.DownloadElementShell = class {
    *        One of the presets defined in gDownloadElementButtons.
    */
   showButton(type) {
-    let {
-      commandName,
-      l10nId,
-      descriptionL10nId,
-      panelL10nId,
-      iconSrc,
-      flipForRTL,
-    } = gDownloadElementButtons[type];
+    let { commandName, l10nId, descriptionL10nId, panelL10nId, iconClass } =
+      gDownloadElementButtons[type];
 
     this.buttonCommandName = commandName;
     let stringId = this.isPanel ? panelL10nId : l10nId;
@@ -710,8 +706,7 @@ DownloadsViewUI.DownloadElementShell = class {
         descriptionL10nId
       );
     }
-    this._downloadButton.toggleAttribute("flip-for-rtl", flipForRTL);
-    this._downloadButton.iconSrc = iconSrc;
+    this._downloadButton.setAttribute("class", "downloadButton " + iconClass);
     this._downloadButton.removeAttribute("hidden");
   }
 
@@ -785,7 +780,7 @@ DownloadsViewUI.DownloadElementShell = class {
         );
       }
       let hoverStatus = {
-        l10n: { id: "downloading-file-click-to-open-2" },
+        l10n: { id: "downloading-file-click-to-open" },
       };
       this.showStatus(status, hoverStatus);
     } else {
@@ -826,7 +821,7 @@ DownloadsViewUI.DownloadElementShell = class {
                 end: sizeWithUnits,
               });
             }
-            this.showStatus(status, { l10n: { id: "downloads-open-file-2" } });
+            this.showStatus(status, { l10n: { id: "downloads-open-file" } });
           } else {
             // In the Downloads View, we show the file size in place of the
             // state label, for example "1.5 MB - example.com - 1:45 PM".
@@ -861,7 +856,7 @@ DownloadsViewUI.DownloadElementShell = class {
             // Downloads Panel, a subview can be used to remove the file or open
             // the download anyways.
             this.showButton("subviewOpenOrRemoveFile");
-            hover = { l10n: { id: "downloads-show-more-information-2" } };
+            hover = { l10n: { id: "downloads-show-more-information" } };
           } else {
             // This download was blocked temporarily by reputation check. In the
             // Downloads View, the interface depends on the threat severity.

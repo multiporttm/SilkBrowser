@@ -1,5 +1,6 @@
 //! Scaling support for TrueType outlines.
 
+mod deltas;
 mod hint;
 mod memory;
 mod outline;
@@ -8,27 +9,24 @@ mod outline;
 #[allow(unused_imports)]
 use core_maths::CoreFloat;
 
-pub use hint::{
-    ClearType, ClearTypeState, DropoutControl, HintError, HintInstance, HintOutline, HintTables,
-    RasterPolicy,
-};
+pub use hint::{HintError, HintInstance, HintOutline};
 pub use outline::{Outline, ScaledOutline};
+use raw::{FontRef, ReadError};
 
 use super::{DrawError, GlyphHMetrics, Hinting};
+use crate::GLYF_COMPOSITE_RECURSION_LIMIT;
 use memory::{FreeTypeOutlineMemory, HarfBuzzOutlineMemory};
-use raw::FontRef;
-use read_fonts::limits::{MAX_COMPOSITE_EDGES, MAX_OUTLINE_POINTS, MAX_RECURSION_DEPTH};
+
 use read_fonts::{
     tables::{
-        cvar::Cvar,
         glyf::{
             Anchor, CompositeGlyph, CompositeGlyphFlags, Glyf, Glyph, PointMarker, SimpleGlyph,
         },
-        gvar::{DeltaBuffers, SelectedGvar},
+        gvar::Gvar,
         hdmx::Hdmx,
         loca::Loca,
     },
-    types::{BigEndian, F26Dot6, F2Dot14, Fixed, GlyphId, Point, Tag},
+    types::{F26Dot6, F2Dot14, Fixed, GlyphId, Point, Tag},
     TableProvider,
 };
 
@@ -42,18 +40,17 @@ pub struct Outlines<'a> {
     pub(crate) glyph_metrics: GlyphHMetrics<'a>,
     loca: Loca<'a>,
     glyf: Glyf<'a>,
-    gvar: Option<SelectedGvar<'a>>,
+    gvar: Option<Gvar<'a>>,
     hdmx: Option<Hdmx<'a>>,
     fpgm: &'a [u8],
     prep: &'a [u8],
-    cvt: &'a [BigEndian<i16>],
-    cvar: Option<Cvar<'a>>,
+    cvt_len: u32,
     max_function_defs: u16,
     max_instruction_defs: u16,
     max_twilight_points: u16,
     max_stack_elements: u16,
     max_storage: u16,
-    glyph_count: u32,
+    glyph_count: u16,
     units_per_em: u16,
     os2_vmetrics: [i16; 2],
     prefer_interpreter: bool,
@@ -68,9 +65,8 @@ impl<'a> Outlines<'a> {
         let fractional_size_hinting = !head
             .flags()
             .contains(read_fonts::tables::head::Flags::FORCE_INTEGER_PPEM);
-        let (glyf, loca) = font
-            .selected_glyf_loca(Some(head.index_to_loc_format() == 1))
-            .ok()?;
+        let loca = font.loca(Some(head.index_to_loc_format() == 1)).ok()?;
+        let glyf = font.glyf().ok()?;
         let glyph_metrics = GlyphHMetrics::new(font)?;
         let (
             glyph_count,
@@ -81,7 +77,7 @@ impl<'a> Outlines<'a> {
             max_storage,
             max_instructions,
         ) = font
-            .selected_maxp()
+            .maxp()
             .map(|maxp| {
                 (
                     maxp.num_glyphs(),
@@ -117,18 +113,17 @@ impl<'a> Outlines<'a> {
         // Copy FreeType's logic on whether to use the interpreter:
         // <https://gitlab.freedesktop.org/freetype/freetype/-/blob/57617782464411201ce7bbc93b086c1b4d7d84a5/src/base/ftobjs.c#L1001>
         let prefer_interpreter = !(max_instructions == 0 && fpgm.is_empty() && prep.is_empty());
-        let cvt = font.cvt().unwrap_or_default();
+        let cvt_len = font.cvt().map(|cvt| cvt.len() as u32).unwrap_or_default();
         Some(Self {
             font: font.clone(),
             glyph_metrics,
             loca,
             glyf,
-            gvar: font.selected_gvar().ok(),
+            gvar: font.gvar().ok(),
             hdmx: font.hdmx().ok(),
             fpgm,
             prep,
-            cvt,
-            cvar: font.cvar().ok(),
+            cvt_len,
             max_function_defs,
             max_instruction_defs,
             max_twilight_points,
@@ -150,37 +145,8 @@ impl<'a> Outlines<'a> {
         self.glyph_count as usize
     }
 
-    /// The glyph count, limited to the glyphs that have locations.
-    pub(crate) fn stored_glyph_count(&self) -> u32 {
-        let located = u32::try_from(self.loca.len()).unwrap_or(u32::MAX);
-        self.glyph_count.min(located)
-    }
-
-    pub(crate) fn variation_axis_count(&self) -> usize {
-        self.gvar
-            .as_ref()
-            .map(|gvar| gvar.axis_count() as usize)
-            .unwrap_or_default()
-    }
-
     pub fn prefer_interpreter(&self) -> bool {
         self.prefer_interpreter
-    }
-
-    /// Returns the tables the TrueType interpreter reads.
-    pub(crate) fn hint_tables(&self) -> HintTables<'a> {
-        HintTables {
-            fpgm: self.fpgm,
-            prep: self.prep,
-            cvt: self.cvt,
-            cvar: self.cvar.clone(),
-            max_function_defs: self.max_function_defs,
-            max_instruction_defs: self.max_instruction_defs,
-            max_twilight_points: self.max_twilight_points,
-            max_stack_elements: self.max_stack_elements,
-            max_storage: self.max_storage,
-            axis_count: self.variation_axis_count() as u16,
-        }
     }
 
     pub fn outline(&self, glyph_id: GlyphId) -> Result<Outline<'a>, DrawError> {
@@ -189,19 +155,16 @@ impl<'a> Outlines<'a> {
             has_variations: self.gvar.is_some(),
             ..Default::default()
         };
-        let glyph = self
-            .loca
-            .get(glyph_id, &self.glyf)
-            .ok_or(DrawError::Malformed)?;
-        if let Some(glyph) = glyph.glyph() {
-            self.outline_rec(glyph, &mut outline, 0, 0, &mut 0)?;
+        let glyph = self.loca.get_glyf(glyph_id, &self.glyf)?;
+        if let Some(glyph) = glyph.as_ref() {
+            self.outline_rec(glyph, &mut outline, 0, 0)?;
         }
         outline.points += PHANTOM_POINT_COUNT;
         outline.max_stack = self.max_stack_elements as usize;
-        outline.cvt_count = self.cvt.len();
+        outline.cvt_count = self.cvt_len as usize;
         outline.storage_count = self.max_storage as usize;
         outline.max_twilight_points = self.max_twilight_points as usize;
-        outline.glyph = glyph.into_glyph();
+        outline.glyph = glyph;
         Ok(outline)
     }
 
@@ -230,9 +193,8 @@ impl Outlines<'_> {
         outline: &mut Outline,
         component_depth: usize,
         recurse_depth: usize,
-        total_components: &mut usize,
     ) -> Result<(), DrawError> {
-        if recurse_depth > MAX_RECURSION_DEPTH {
+        if recurse_depth > GLYF_COMPOSITE_RECURSION_LIMIT {
             return Err(DrawError::RecursionLimitExceeded(outline.glyph_id));
         }
         match glyph {
@@ -241,9 +203,6 @@ impl Outlines<'_> {
                 let num_points_with_phantom = num_points + PHANTOM_POINT_COUNT;
                 outline.max_simple_points = outline.max_simple_points.max(num_points_with_phantom);
                 outline.points += num_points;
-                if outline.points > MAX_OUTLINE_POINTS {
-                    return Err(DrawError::TooManyPoints(outline.glyph_id));
-                }
                 outline.contours += simple.end_pts_of_contours().len();
                 outline.has_hinting = outline.has_hinting || simple.instruction_length() != 0;
                 outline.max_other_points = outline.max_other_points.max(num_points_with_phantom);
@@ -255,23 +214,15 @@ impl Outlines<'_> {
                 let point_base = outline.points;
                 for (component, flags) in composite.component_glyphs_and_flags() {
                     outline.has_overlaps |= flags.contains(CompositeGlyphFlags::OVERLAP_COMPOUND);
-                    let component_glyph = self
-                        .loca
-                        .get(component, &self.glyf)
-                        .ok_or(DrawError::Malformed)?;
-                    let Some(component_glyph) = component_glyph.glyph() else {
+                    let component_glyph = self.loca.get_glyf(component.into(), &self.glyf)?;
+                    let Some(component_glyph) = component_glyph else {
                         continue;
                     };
-                    *total_components += 1;
-                    if *total_components > MAX_COMPOSITE_EDGES {
-                        return Err(DrawError::RecursionLimitExceeded(outline.glyph_id));
-                    }
                     self.outline_rec(
-                        component_glyph,
+                        &component_glyph,
                         outline,
                         component_depth + count,
                         recurse_depth + 1,
-                        total_components,
                     )?;
                 }
                 let has_hinting = !instructions.unwrap_or_default().is_empty();
@@ -332,7 +283,7 @@ trait Scaler {
         glyph_id: GlyphId,
         recurse_depth: usize,
     ) -> Result<(), DrawError> {
-        if recurse_depth > MAX_RECURSION_DEPTH {
+        if recurse_depth > GLYF_COMPOSITE_RECURSION_LIMIT {
             return Err(DrawError::RecursionLimitExceeded(glyph_id));
         }
         let bounds = match &glyph {
@@ -416,7 +367,6 @@ impl<'a> HarfBuzzScaler<'a> {
             &mut self.memory.flags[..self.point_count],
             &mut self.memory.contours[..self.contour_count],
             self.outlines.hdmx_width(self.ppem, glyph_id),
-            DropoutControl::default(),
         ))
     }
 }
@@ -486,9 +436,6 @@ pub(crate) struct FreeTypeScaler<'a> {
     /// See <https://learn.microsoft.com/en-us/typography/opentype/spec/tt_instructing_glyphs#phantom-points>
     phantom: [Point<F26Dot6>; PHANTOM_POINT_COUNT],
     hinter: Option<&'a HintInstance>,
-    /// The dropout control requested by the most recently hinted glyph
-    /// program.
-    dropout_control: DropoutControl,
 }
 
 impl<'a> FreeTypeScaler<'a> {
@@ -516,7 +463,6 @@ impl<'a> FreeTypeScaler<'a> {
             pedantic_hinting: false,
             phantom: Default::default(),
             hinter: None,
-            dropout_control: DropoutControl::default(),
         })
     }
 
@@ -547,9 +493,6 @@ impl<'a> FreeTypeScaler<'a> {
             pedantic_hinting,
             phantom: Default::default(),
             hinter: Some(hinter),
-            // A glyph with no instructions of its own keeps what the control
-            // value program chose.
-            dropout_control: hinter.dropout_control(),
         })
     }
 
@@ -579,7 +522,6 @@ impl<'a> FreeTypeScaler<'a> {
             &mut self.memory.flags[..self.point_count],
             &mut self.memory.contours[..self.contour_count],
             hdmx_width,
-            self.dropout_control,
         ))
     }
 }
@@ -617,7 +559,7 @@ impl Scaler for FreeTypeScaler<'_> {
         let scale = self.scale;
         let mut unscaled = self.phantom.map(|point| point.map(|x| x.to_bits()));
         if self.outlines.gvar.is_some() && !self.coords.is_empty() {
-            if let Some(deltas) = self.outlines.gvar.as_ref().unwrap().phantom_point_deltas(
+            if let Ok(Some(deltas)) = self.outlines.gvar.as_ref().unwrap().phantom_point_deltas(
                 &self.outlines.glyf,
                 &self.outlines.loca,
                 self.coords,
@@ -669,9 +611,7 @@ impl Scaler for FreeTypeScaler<'_> {
             .ok_or(InsufficientMemory)?;
         // Read our unscaled points and flags (up to point_count which does not
         // include phantom points).
-        glyph
-            .read_points_fast(&mut unscaled[..point_count], &mut flags[..point_count])
-            .map_err(|_| DrawError::Malformed)?;
+        glyph.read_points_fast(&mut unscaled[..point_count], &mut flags[..point_count])?;
         // Compute the range for our contour end point buffer and slice it.
         let contours_start = self.contour_count;
         let contour_end_pts = glyph.end_pts_of_contours();
@@ -688,9 +628,10 @@ impl Scaler for FreeTypeScaler<'_> {
         for (end_pt, contour) in contour_end_pts.iter().zip(contours.iter_mut()) {
             let end_pt = end_pt.get();
             if end_pt < last_end_pt {
-                // unordered contour end points: malformed, like every other
-                // way the data can fail to make sense
-                return Err(DrawError::Malformed);
+                return Err(ReadError::MalformedData(
+                    "unordered contour end points in TrueType glyph",
+                )
+                .into());
             }
             last_end_pt = end_pt;
             *contour = end_pt;
@@ -706,33 +647,22 @@ impl Scaler for FreeTypeScaler<'_> {
         let mut have_deltas = false;
         if self.outlines.gvar.is_some() && !self.coords.is_empty() {
             let gvar = self.outlines.gvar.as_ref().unwrap();
-            let mut buffers = DeltaBuffers {
-                deltas: self
-                    .memory
-                    .deltas
-                    .get_mut(..point_count + PHANTOM_POINT_COUNT)
-                    .ok_or(InsufficientMemory)?,
-                iup: self
-                    .memory
-                    .iup_buffer
-                    .get_mut(..point_count + PHANTOM_POINT_COUNT)
-                    .ok_or(InsufficientMemory)?,
+            let glyph = deltas::SimpleGlyph {
+                points: &mut unscaled[..],
+                flags: &mut flags[..],
+                contours,
             };
-            // Note that we deliberately ignore whether the glyph actually has
-            // variation data. A glyph without any yields zero deltas, but the
-            // delta-aware scaling path below rounds differently from the plain
-            // one, so keying off the return value would change the output for
-            // unvaried glyphs in a variable font.
-            if gvar
-                .simple_deltas(
-                    glyph_id,
-                    self.coords,
-                    &unscaled[..],
-                    &mut flags[..],
-                    contours,
-                    &mut buffers,
-                )
-                .is_some()
+            let deltas = self
+                .memory
+                .deltas
+                .get_mut(..point_count + PHANTOM_POINT_COUNT)
+                .ok_or(InsufficientMemory)?;
+            let iup_buffer = self
+                .memory
+                .iup_buffer
+                .get_mut(..point_count + PHANTOM_POINT_COUNT)
+                .ok_or(InsufficientMemory)?;
+            if deltas::simple_glyph(gvar, glyph_id, self.coords, glyph, iup_buffer, deltas).is_ok()
             {
                 have_deltas = true;
             }
@@ -825,12 +755,10 @@ impl Scaler for FreeTypeScaler<'_> {
                     is_composite: false,
                     coords: self.coords,
                 };
-                let hint_res = hinter.hint(
-                    &self.outlines.hint_tables(),
-                    &mut input,
-                    self.pedantic_hinting,
-                );
-                self.dropout_control = hint_res?;
+                let hint_res = hinter.hint(self.outlines, &mut input, self.pedantic_hinting);
+                if let (Err(e), true) = (hint_res, self.pedantic_hinting) {
+                    return Err(e)?;
+                }
             } else if !hinter.backward_compatibility() {
                 // Even when missing instructions, FreeType uses rounded
                 // phantom points when hinting is requested and backward
@@ -876,10 +804,7 @@ impl Scaler for FreeTypeScaler<'_> {
                 .composite_deltas
                 .get_mut(delta_base..delta_base + count)
                 .ok_or(InsufficientMemory)?;
-            if gvar
-                .composite_deltas(glyph_id, self.coords, &mut deltas[..])
-                .is_some()
-            {
+            if deltas::composite_glyph(gvar, glyph_id, self.coords, &mut deltas[..]).is_ok() {
                 // Apply deltas to phantom points.
                 for (phantom, delta) in self
                     .phantom
@@ -910,10 +835,8 @@ impl Scaler for FreeTypeScaler<'_> {
             let component_glyph = self
                 .outlines
                 .loca
-                .get(component.glyph, &self.outlines.glyf)
-                .ok_or(DrawError::Malformed)?
-                .into_glyph();
-            self.load(&component_glyph, component.glyph, recurse_depth + 1)?;
+                .get_glyf(component.glyph.into(), &self.outlines.glyf)?;
+            self.load(&component_glyph, component.glyph.into(), recurse_depth + 1)?;
             let end_point = self.point_count;
             if !component
                 .flags
@@ -1003,16 +926,7 @@ impl Scaler for FreeTypeScaler<'_> {
                                 .flags
                                 .contains(CompositeGlyphFlags::ROUND_XY_TO_GRID)
                         {
-                            // The horizontal offset only lands on the pixel
-                            // grid when the target is too coarse to place it
-                            // more precisely.
-                            if self
-                                .hinter
-                                .map(|hinter| hinter.round_composite_x_offset())
-                                .unwrap_or_default()
-                            {
-                                offset.x = offset.x.round();
-                            }
+                            // Only round the y-coordinate, per FreeType.
                             offset.y = offset.y.round();
                         }
                         offset
@@ -1119,12 +1033,10 @@ impl Scaler for FreeTypeScaler<'_> {
                     is_composite: true,
                     coords: self.coords,
                 };
-                let hint_res = hinter.hint(
-                    &self.outlines.hint_tables(),
-                    &mut input,
-                    self.pedantic_hinting,
-                );
-                self.dropout_control = hint_res?;
+                let hint_res = hinter.hint(self.outlines, &mut input, self.pedantic_hinting);
+                if let (Err(e), true) = (hint_res, self.pedantic_hinting) {
+                    return Err(e)?;
+                }
                 // Undo the contour shifts if we applied them above.
                 if point_base != 0 {
                     let delta = point_base as u16;
@@ -1173,7 +1085,7 @@ impl Scaler for HarfBuzzScaler<'_> {
             && self.outlines.gvar.is_some()
             && !self.coords.is_empty()
         {
-            if let Some(deltas) = self.outlines.gvar.as_ref().unwrap().phantom_point_deltas(
+            if let Ok(Some(deltas)) = self.outlines.gvar.as_ref().unwrap().phantom_point_deltas(
                 &self.outlines.glyf,
                 &self.outlines.loca,
                 self.coords,
@@ -1208,9 +1120,7 @@ impl Scaler for HarfBuzzScaler<'_> {
             .flags
             .get_mut(point_range)
             .ok_or(InsufficientMemory)?;
-        glyph
-            .read_points_fast(&mut points[..point_count], &mut flags[..point_count])
-            .map_err(|_| DrawError::Malformed)?;
+        glyph.read_points_fast(&mut points[..point_count], &mut flags[..point_count])?;
         // Compute the range for our contour end point buffer and slice it.
         let contours_start = self.contour_count;
         let contour_end_pts = glyph.end_pts_of_contours();
@@ -1236,30 +1146,24 @@ impl Scaler for HarfBuzzScaler<'_> {
         // Acquire deltas
         if self.outlines.gvar.is_some() && !self.coords.is_empty() {
             let gvar = self.outlines.gvar.as_ref().unwrap();
-            let mut buffers = DeltaBuffers {
-                deltas: self
-                    .memory
-                    .deltas
-                    .get_mut(..point_count + PHANTOM_POINT_COUNT)
-                    .ok_or(InsufficientMemory)?,
-                iup: self
-                    .memory
-                    .iup_buffer
-                    .get_mut(..point_count + PHANTOM_POINT_COUNT)
-                    .ok_or(InsufficientMemory)?,
+            let glyph = deltas::SimpleGlyph {
+                points: &mut points[..],
+                flags: &mut flags[..],
+                contours,
             };
-            if gvar
-                .simple_deltas(
-                    glyph_id,
-                    self.coords,
-                    &points[..],
-                    &mut flags[..],
-                    contours,
-                    &mut buffers,
-                )
-                .is_some()
+            let deltas = self
+                .memory
+                .deltas
+                .get_mut(..point_count + PHANTOM_POINT_COUNT)
+                .ok_or(InsufficientMemory)?;
+            let iup_buffer = self
+                .memory
+                .iup_buffer
+                .get_mut(..point_count + PHANTOM_POINT_COUNT)
+                .ok_or(InsufficientMemory)?;
+            if deltas::simple_glyph(gvar, glyph_id, self.coords, glyph, iup_buffer, deltas).is_ok()
             {
-                for (point, delta) in points.iter_mut().zip(buffers.deltas.iter()) {
+                for (point, delta) in points.iter_mut().zip(deltas) {
                     *point += *delta;
                 }
             }
@@ -1270,10 +1174,6 @@ impl Scaler for HarfBuzzScaler<'_> {
                 *point *= self.scale;
             }
         }
-        // Commit the scaled phantom points. Without this the left side bearing
-        // adjustment subtracts font units from scaled coordinates.
-        self.phantom
-            .copy_from_slice(&points[phantom_start..phantom_start + PHANTOM_POINT_COUNT]);
 
         if points_start != 0 {
             // If we're not the first component, shift our contour end points.
@@ -1306,10 +1206,7 @@ impl Scaler for HarfBuzzScaler<'_> {
                 .composite_deltas
                 .get_mut(delta_base..delta_base + count)
                 .ok_or(InsufficientMemory)?;
-            if gvar
-                .composite_deltas(glyph_id, self.coords, &mut deltas[..])
-                .is_some()
-            {
+            if deltas::composite_glyph(gvar, glyph_id, self.coords, &mut deltas[..]).is_ok() {
                 // Apply deltas to phantom points.
                 for (phantom, delta) in self
                     .phantom
@@ -1336,10 +1233,8 @@ impl Scaler for HarfBuzzScaler<'_> {
             let component_glyph = self
                 .outlines
                 .loca
-                .get(component.glyph, &self.outlines.glyf)
-                .ok_or(DrawError::Malformed)?
-                .into_glyph();
-            self.load(&component_glyph, component.glyph, recurse_depth + 1)?;
+                .get_glyf(component.glyph.into(), &self.outlines.glyf)?;
+            self.load(&component_glyph, component.glyph.into(), recurse_depth + 1)?;
             let end_point = self.point_count;
             if !component
                 .flags
@@ -1383,16 +1278,13 @@ impl Scaler for HarfBuzzScaler<'_> {
                         x *= hypot(transform[0], transform[2]);
                         y *= hypot(transform[1], transform[3]);
                     }
-                    // The component's points are already scaled, so the
-                    // offset has to be as well.
-                    (Point::new(x, y)
+                    Point::new(x, y)
                         + self
                             .memory
                             .composite_deltas
                             .get(delta_base + i)
                             .copied()
-                            .unwrap_or_default())
-                        * scale
+                            .unwrap_or_default()
                 }
                 Anchor::Point { base, component } => {
                     let (base_offset, component_offset) = (base as usize, component as usize);
@@ -1506,56 +1398,7 @@ mod tests {
         assert_eq!(outline.points, PHANTOM_POINT_COUNT);
     }
 
-    // fuzzer overflow for composite glyph with too many components.
-    // <https://issues.oss-fuzz.com/issues/391753684
-    #[test]
-    fn composite_component_limit() {
-        use font_test_data::bebuffer::BeBuffer;
-        let font = FontRef::new(font_test_data::GLYF_COMPONENTS).unwrap();
-        fn build_with_n_comps(n_comps: usize) -> [BeBuffer; 2] {
-            let mut glyf_buf = BeBuffer::new();
-            glyf_buf = glyf_buf.push(0i16); // number of contours
-            glyf_buf = glyf_buf.extend([0i16; 4]); // bbox
-            glyf_buf = glyf_buf.push(0u16); // instruction count
-            let glyph0_end = glyf_buf.len();
-            // Now make a composite with one more component than the limit.
-            glyf_buf = glyf_buf.push(-1i16); // negative signifies composite
-            glyf_buf = glyf_buf.extend([0i16; 4]); // bbox
-            for i in 0..n_comps {
-                let flags = if i == n_comps - 1 {
-                    CompositeGlyphFlags::ARGS_ARE_XY_VALUES
-                } else {
-                    CompositeGlyphFlags::MORE_COMPONENTS | CompositeGlyphFlags::ARGS_ARE_XY_VALUES
-                };
-                glyf_buf = glyf_buf.push(flags); // component flag
-                glyf_buf = glyf_buf.push(0u16); // component gid
-                glyf_buf = glyf_buf.extend([0u8; 2]); // x/y offset
-            }
-            let glyph1_end = glyf_buf.len();
-            let mut loca_buf = font_test_data::bebuffer::BeBuffer::new();
-            loca_buf = loca_buf.extend([0u32, glyph0_end as u32, glyph1_end as u32]);
-            [glyf_buf, loca_buf]
-        }
-        let gid = GlyphId::new(1);
-        // Build a glyph made of more than the allowed number of components,
-        // each of which is a valid empty simple glyph.
-        let [glyf_buf, loca_buf] = build_with_n_comps(MAX_COMPOSITE_EDGES + 1);
-        let mut outlines = Outlines::new(&font).unwrap();
-        outlines.glyf = Glyf::read(glyf_buf.data().into()).unwrap();
-        outlines.loca = Loca::read(loca_buf.data().into(), true).unwrap();
-        let result = outlines.outline(gid);
-        assert!(matches!(result, Err(DrawError::RecursionLimitExceeded(_))));
-        // Check the edge condition; make sure we can load a composite with exactly the
-        // limit number of components.
-        let [glyf_buf, loca_buf] = build_with_n_comps(MAX_COMPOSITE_EDGES);
-        let mut outlines = Outlines::new(&font).unwrap();
-        outlines.glyf = Glyf::read(glyf_buf.data().into()).unwrap();
-        outlines.loca = Loca::read(loca_buf.data().into(), true).unwrap();
-        let result = outlines.outline(gid);
-        assert!(result.is_ok());
-    }
-
-    // fuzzer overflow for composite glyph with too many total points.
+    // fuzzer overflow for composite glyph with too many total points
     // <https://issues.oss-fuzz.com/issues/391753684
     #[test]
     fn composite_with_too_many_points() {
@@ -1600,7 +1443,12 @@ mod tests {
         loca_buf = loca_buf.extend([0u32, glyph0_end as u32, glyph1_end as u32]);
         outlines.loca = Loca::read(loca_buf.data().into(), true).unwrap();
         let gid = GlyphId::new(1);
-        let result = outlines.outline(gid);
+        let outline = outlines.outline(gid).unwrap();
+        let mut mem_buf = vec![0u8; outline.required_buffer_size(Default::default())];
+        // This outline has more than 64k points...
+        assert!(outline.points > u16::MAX as usize);
+        let result = FreeTypeScaler::unhinted(&outlines, &outline, &mut mem_buf, None, &[]);
+        // And we get an error instead of an overflow panic
         assert!(matches!(result, Err(DrawError::TooManyPoints(_))));
     }
 

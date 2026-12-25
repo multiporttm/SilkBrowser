@@ -10,7 +10,7 @@ using namespace mozilla::gfx;
 
 TextureWrapperImage::TextureWrapperImage(TextureClient* aClient,
                                          const IntRect& aPictureRect)
-    : Image(ImageFormat::TEXTURE_WRAPPER),
+    : Image(nullptr, ImageFormat::TEXTURE_WRAPPER),
       mPictureRect(aPictureRect),
       mTextureClient(aClient) {}
 

@@ -33,13 +33,14 @@
     </keyset>
 
     <!-- Fonts for: [ Language ] -->
-    <html:fieldset class="plain">
-      <html:legend
-        ><label control="selectLangs"
+    <groupbox>
+      <hbox align="center">
+        <label control="selectLangs"
           ><html:h2
             class="heading-medium"
-            data-l10n-id="fonts-langgroup-header" /></label
-      ></html:legend>
+            data-l10n-id="fonts-langgroup-header"
+        /></label>
+      </hbox>
       <menulist id="selectLangs" preference="font.language.group">
         <menupopup>
           <menuitem value="ar" data-l10n-id="fonts-langgroup-arabic" />
@@ -239,7 +240,7 @@
           preference="browser.display.use_document_fonts"
         />
       </hbox>
-    </html:fieldset>
+    </groupbox>
 
     <!-- Load the script after the elements for layout issues (bug 1501755). -->
     <script src="chrome://mozapps/content/preferences/fontbuilder.js" />

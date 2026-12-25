@@ -11,7 +11,6 @@
 #include "mozilla/MemoryReporting.h"
 
 #include <iostream>
-#include <string.h>
 
 #include "irregexp/imported/regexp-macro-assembler.h"
 #include "irregexp/imported/regexp-stack.h"
@@ -48,7 +47,7 @@ std::ostream& operator<<(std::ostream& os, const AsUC16& c) {
   char buf[10];
   const char* format = isPrint ? "%c" : (v <= 0xFF) ? "\\x%02x" : "\\u%04x";
   SprintfLiteral(buf, format, v);
-  return os.write(buf, strlen(buf));
+  return os << buf;
 }
 std::ostream& operator<<(std::ostream& os, const AsUC32& c) {
   int32_t v = c.value;
@@ -57,7 +56,7 @@ std::ostream& operator<<(std::ostream& os, const AsUC32& c) {
   }
   char buf[13];
   SprintfLiteral(buf, "\\u{%06x}", v);
-  return os.write(buf, strlen(buf));
+  return os << buf;
 }
 std::ostream& operator<<(std::ostream& os, const AsHex& hex) {
   // Each byte uses up to two characters. Plus two characters for the prefix,
@@ -67,7 +66,7 @@ std::ostream& operator<<(std::ostream& os, const AsHex& hex) {
   char buf[kMaxHexLength];
   SprintfLiteral(buf, "%s%.*" PRIx64, hex.with_prefix ? "0x" : "",
                  hex.min_width, hex.value);
-  return os.write(buf, strlen(buf));
+  return os << buf;
 }
 
 HandleScope::HandleScope(Isolate* isolate) : isolate_(isolate) {

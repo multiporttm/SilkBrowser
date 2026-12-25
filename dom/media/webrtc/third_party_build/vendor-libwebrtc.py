@@ -86,6 +86,7 @@ def get_included_path_overrides():
         "sdk/android/src/java/org/webrtc/VideoCodecMimeType.java",
         "sdk/android/src/java/org/webrtc/NativeAndroidVideoTrackSource.java",
         "sdk/android/src/java/org/webrtc/VideoDecoderWrapper.java",
+        "sdk/android/src/java/org/webrtc/JNILogging.java",
         "sdk/android/src/java/org/webrtc/CameraCapturer.java",
         "sdk/android/src/java/org/webrtc/CameraSession.java",
         "sdk/android/src/java/org/webrtc/H264Utils.java",
@@ -102,7 +103,6 @@ def get_included_path_overrides():
         "sdk/android/src/java/org/webrtc/VideoEncoderWrapper.java",
         "sdk/android/src/java/org/webrtc/NV21Buffer.java",
         "sdk/android/src/java/org/webrtc/NativeLifecycleLock.java",
-        "sdk/android/src/java/org/webrtc/UsedReflectively.java",
         "sdk/android/api/org/webrtc/Environment.java",
         "sdk/android/api/org/webrtc/RendererCommon.java",
         "sdk/android/api/org/webrtc/RenderSynchronizer.java",
@@ -313,7 +313,7 @@ def source_listdir(target_path, from_local):
     return entries
 
 
-def unpack(target, destination_dir, from_local=None, commit=None):  # noqa: PLR0912
+def unpack(target, destination_dir, from_local=None, commit=None):
     target_archive = target + ".tar.gz"
     if from_local:
         # Consume the local repo working tree directly, avoiding tar/untar.

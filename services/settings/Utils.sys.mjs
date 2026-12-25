@@ -140,7 +140,7 @@ export var Utils = {
     }
     if (
       this.SERVER_URL.match(
-        /^https?:\/\/(remote-settings\.localhost|127\.0\.0\.1|localhost)(:\d+)?\/v[12]/
+        /^https?:\/\/(remote-settings\.localhost|127\.0\.0\.1|localhost)(:\d+)?\/v1/
       )
     ) {
       return Ci.nsIContentSignatureVerifier.ContentSignatureLocalRoot;

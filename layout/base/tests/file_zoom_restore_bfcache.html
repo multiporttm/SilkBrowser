@@ -15,8 +15,8 @@
         }
         case "case2action": {
           SpecialPowers.spawnChrome([], () => {
-            const browser = this.browsingContext.embedderElement;
-            browser.documentGlobal.FullZoom.setZoom(2.0, browser);
+            const FullZoom = this.browsingContext.embedderElement.documentGlobal.FullZoom;
+            FullZoom.setZoom(2.0);
           });
           SpecialPowers.setFullZoom(window, 2);
           window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
@@ -73,8 +73,8 @@
         }
         case "close": {
           SpecialPowers.spawnChrome([], () => {
-            const browser = this.browsingContext.embedderElement;
-            browser.documentGlobal.FullZoom.setZoom(1.0, browser);
+            const FullZoom = this.browsingContext.embedderElement.documentGlobal.FullZoom;
+            FullZoom.setZoom(1.0);
           });
           bc.postMessage({command: "closed"});
           bc.close();

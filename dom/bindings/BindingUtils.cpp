@@ -739,28 +739,12 @@ bool DefineConstants(JSContext* cx, JS::Handle<JSObject*> obj,
   return true;
 }
 
-// The instanceof fast path for Xrays to DOM interface objects assumes that no
-// interface object or interface prototype object natively has an
-// @@hasInstance property. See TryDOMInterfaceXrayInstanceOf.
-template <typename Spec>
-static inline void AssertNoHasInstance(const Spec* spec) {
-#ifdef DEBUG
-  for (; spec->name; spec++) {
-    MOZ_ASSERT(!spec->name.isSymbol() ||
-                   spec->name.symbol() != JS::SymbolCode::hasInstance,
-               "DOM interfaces must not define @@hasInstance");
-  }
-#endif
-}
-
 static inline bool Define(JSContext* cx, JS::Handle<JSObject*> obj,
                           const JSFunctionSpec* spec) {
-  AssertNoHasInstance(spec);
   return JS_DefineFunctions(cx, obj, spec);
 }
 static inline bool Define(JSContext* cx, JS::Handle<JSObject*> obj,
                           const JSPropertySpec* spec) {
-  AssertNoHasInstance(spec);
   return JS_DefineProperties(cx, obj, spec);
 }
 static inline bool Define(JSContext* cx, JS::Handle<JSObject*> obj,
@@ -1315,44 +1299,69 @@ size_t binding_detail::NeedsQIToWrapperCache::ObjectMoved(JSObject* aObj,
   return 0;
 }
 
-void TryPreserveWrapper(JSObject* obj) {
+void TryPreserveWrapper(JS::Handle<JSObject*> obj) {
   MOZ_ASSERT(IsDOMObject(obj));
-  MOZ_ASSERT(JS::GetClass(obj)->preservesWrapper());
 
-  // This can't GC, but the analysis can't see through the wrapper cache getter
-  // and the QueryInterface calls in nsWrapperCache::PreserveWrapper.
-  JS::AutoSuppressGCAnalysis nogc;
-
-  const DOMJSClass* domClass = GetDOMClass(obj);
-  MOZ_ASSERT(domClass->mWrapperCacheGetter);
-  nsWrapperCache* cache = domClass->mWrapperCacheGetter(obj);
-
-  // We obviously can't preserve if we're not initialized, we don't want
-  // to preserve if we don't have a wrapper or if the object is in the
-  // process of being finalized.
-  if (!cache || !cache->GetWrapperPreserveColor()) {
+  // nsISupports objects are special cased because DOM proxies are nsISupports
+  // and have addProperty hooks that do more than wrapper preservation (so we
+  // don't want to call them).
+  if (nsISupports* native = UnwrapDOMObjectToISupports(obj)) {
+    nsWrapperCache* cache = nullptr;
+    CallQueryInterface(native, &cache);
+    if (cache) {
+      cache->PreserveWrapper(native);
+    }
     return;
   }
 
-  if (domClass->mDOMObjectIsISupports) {
-    cache->PreserveWrapper(UnwrapDOMObject<nsISupports>(obj));
-  } else {
+  const JSClass* clasp = JS::GetClass(obj);
+  const DOMJSClass* domClass = GetDOMClass(clasp);
+
+  // We expect all proxies to be nsISupports.
+  MOZ_RELEASE_ASSERT(clasp->isNativeObject(),
+                     "Should not call addProperty for proxies.");
+
+  if (!clasp->preservesWrapper()) {
+    return;
+  }
+
+  WrapperCacheGetter getter = domClass->mWrapperCacheGetter;
+  MOZ_RELEASE_ASSERT(getter);
+
+  nsWrapperCache* cache = getter(obj);
+  // We obviously can't preserve if we're not initialized, we don't want
+  // to preserve if we don't have a wrapper or if the object is in the
+  // process of being finalized.
+  if (cache && cache->GetWrapperPreserveColor()) {
     cache->PreserveWrapper(
         cache, reinterpret_cast<nsScriptObjectTracer*>(domClass->mParticipant));
   }
 }
 
-bool HasReleasedWrapper(JSObject* obj) {
+bool HasReleasedWrapper(JS::Handle<JSObject*> obj) {
   MOZ_ASSERT(obj);
   MOZ_ASSERT(IsDOMObject(obj));
-  MOZ_ASSERT(JS::GetClass(obj)->preservesWrapper());
 
-  // This can't GC, but the analysis can't see through the wrapper cache getter.
-  JS::AutoSuppressGCAnalysis nogc;
+  nsWrapperCache* cache = nullptr;
+  if (nsISupports* native = UnwrapDOMObjectToISupports(obj)) {
+    CallQueryInterface(native, &cache);
+  } else {
+    const JSClass* clasp = JS::GetClass(obj);
+    const DOMJSClass* domClass = GetDOMClass(clasp);
 
-  const DOMJSClass* domClass = GetDOMClass(obj);
-  MOZ_ASSERT(domClass->mWrapperCacheGetter);
-  nsWrapperCache* cache = domClass->mWrapperCacheGetter(obj);
+    // We expect all proxies to be nsISupports.
+    MOZ_RELEASE_ASSERT(clasp->isNativeObject(),
+                       "Should not call getWrapperCache for proxies.");
+
+    WrapperCacheGetter getter = domClass->mWrapperCacheGetter;
+
+    if (getter) {
+      // If the class has a wrapper cache getter it must be a CC participant.
+      MOZ_RELEASE_ASSERT(domClass->mParticipant);
+
+      cache = getter(obj);
+    }
+  }
 
   return cache && !cache->PreservingWrapper();
 }
@@ -3274,8 +3283,7 @@ void CreateGlobalOptionsWithXPConnect::TraceGlobal(JSTracer* aTrc,
 
 /* static */
 bool CreateGlobalOptionsWithXPConnect::PostCreateGlobal(
-    JSContext* aCx, JS::Handle<JSObject*> aGlobal, void* aNative,
-    nsWrapperCache* aCache) {
+    JSContext* aCx, JS::Handle<JSObject*> aGlobal) {
   JSPrincipals* principals =
       JS::GetRealmPrincipals(js::GetNonCCWObjectRealm(aGlobal));
   nsIPrincipal* principal = nsJSPrincipals::get(principals);
@@ -4033,7 +4041,7 @@ void DeprecationWarning(JSContext* aCx, JSObject* aObject,
       do_QueryInterface(global.GetAsSupports());
   MOZ_ASSERT(globalObject);
 
-  nsContentUtils::ReportDeprecation(globalObject, uri, aOperation,
+  nsContentUtils::ReportDeprecation(globalObject, nullptr, uri, aOperation,
                                     JSCallingLocation::Get(global.Context()));
 }
 

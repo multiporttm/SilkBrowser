@@ -9,9 +9,7 @@ use {
     crash_helper_common::{crash_annotations::CrashAnnotation, ExtraCrashData},
     libc::{pid_t, SI_TKILL, SI_USER},
     minidump_writer::{
-        minidump_writer::{
-            DirectAuxvDumpInfo as InternalDumpInfo, MinidumpWriterConfig, ModuleListSource,
-        },
+        minidump_writer::{DirectAuxvDumpInfo as InternalDumpInfo, MinidumpWriterConfig},
         remote_process_inspection::{
             executor,
             io::{Error as IoError, Io, UnixStream},
@@ -146,20 +144,7 @@ pub unsafe extern "C" fn minidump_writer_create(
             .open(dump_path)
             .context("failed to open minidump file")?;
 
-        let mut writer_config = MinidumpWriterConfig::new(child, child_blamed_thread);
-        writer_config.set_module_list_source(
-            match std::env::var("MOZ_CRASHREPORTER_MODULE_LIST_SOURCE").as_deref() {
-                Ok("procmaps") => ModuleListSource::ProcMaps,
-                Ok("rendezvous") => ModuleListSource::DebuggerRendezvous,
-                _ => {
-                    if mozbuild::config::NIGHTLY_BUILD {
-                        ModuleListSource::DebuggerRendezvous
-                    } else {
-                        ModuleListSource::ProcMaps
-                    }
-                }
-            },
-        );
+        let writer_config = MinidumpWriterConfig::new(child, child_blamed_thread);
 
         Ok(Box::new(MinidumpWriterContext {
             dump_file,
@@ -267,7 +252,7 @@ pub extern "C" fn minidump_writer_set_remote_unix_stream(
 /// `extra_data` must be either a valid pointer or null.
 #[no_mangle]
 pub unsafe extern "C" fn minidump_writer_dump(
-    context: Box<MinidumpWriterContext>,
+    mut context: Box<MinidumpWriterContext>,
     mut extra_data: Option<&mut ExtraCrashData>,
 ) -> bool {
     if let Some(ref mut extra_data) = extra_data {
@@ -285,22 +270,13 @@ pub unsafe extern "C" fn minidump_writer_dump(
             });
         }
     }
-    let MinidumpWriterContext {
-        writer_config,
-        mut dump_file,
-        ..
-    } = *context;
-    let res = err_to_error_msg(extra_data, || {
-        writer_config
-            .write(&mut dump_file)
+    err_to_error_msg(extra_data, || {
+        context
+            .writer_config
+            .write(&mut context.dump_file)
             .context("failed to write dump file")
     })
-    .is_some();
-    if res {
-        // The sync is best effort.
-        let _ = dump_file.sync_all();
-    }
-    res
+    .is_some()
 }
 
 /// Free the extra crash data created by [`minidump_writer_create()`].

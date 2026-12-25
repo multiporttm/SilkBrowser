@@ -384,6 +384,16 @@ void nsSubDocumentFrame::BuildDisplayList(nsDisplayListBuilder* aBuilder,
     mLastPaintedPresShell = do_GetWeakReference(presShell);
   }
 
+  if (aBuilder->IsInFilter()) {
+    Document* outerDoc = PresShell()->GetDocument();
+    Document* innerDoc = presShell->GetDocument();
+    if (outerDoc && innerDoc) {
+      if (!outerDoc->NodePrincipal()->Equals(innerDoc->NodePrincipal())) {
+        outerDoc->SetUseCounter(eUseCounter_custom_FilteredCrossOriginIFrame);
+      }
+    }
+  }
+
   Document* subdoc = presShell->GetDocument();
   ViewTransition* vt = subdoc->GetActiveViewTransition();
   if (vt && aBuilder->IsPaintingToWindow() &&
@@ -1152,8 +1162,6 @@ static CallState BeginSwapDocShellsForDocument(Document& aDocument) {
 void nsSubDocumentFrame::PrepareInProcessPresShellsForDetach() {
   for (const auto& shell : mInProcessPresShells) {
     if (RefPtr<class PresShell> ps = do_QueryReferent(shell)) {
-      // Disconnect from our parent doc.
-      ps->SetInProcessEmbedderFrame(nullptr);
       BeginSwapDocShellsForDocument(*ps->GetDocument());
     }
   }
@@ -1328,28 +1336,20 @@ WebRenderCommandsResult nsDisplayRemote::CreateWebRenderCommands(
 bool nsDisplayRemote::UpdateScrollData(
     mozilla::layers::WebRenderScrollData* aData,
     mozilla::layers::WebRenderLayerScrollData* aLayerData) {
-  UpdateScrollData(static_cast<nsSubDocumentFrame*>(mFrame), mPaintData,
-                   mOffset, mEventRegionsOverride, aLayerData);
-  return true;
-}
-
-/* static */
-void nsDisplayRemote::UpdateScrollData(
-    nsSubDocumentFrame* aFrame,
-    const nsSubDocumentFrame::RemoteFramePaintData& aPaintData,
-    const LayoutDevicePoint& aOffset,
-    EventRegionsOverride aEventRegionsOverride,
-    mozilla::layers::WebRenderLayerScrollData* aLayerData) {
-  if (!aPaintData.mLayersId.IsValid() || !aLayerData) {
-    return;
+  if (!mPaintData.mLayersId.IsValid()) {
+    return true;
   }
-  aLayerData->SetReferentId(aPaintData.mLayersId);
 
-  auto size = aFrame->GetSubdocumentSize();
-  Matrix4x4 m = Matrix4x4::Translation(aOffset.x, aOffset.y, 0.0);
-  aLayerData->SetTransform(m);
-  aLayerData->SetEventRegionsOverride(aEventRegionsOverride);
-  aLayerData->SetRemoteDocumentSize(LayerIntSize(size.width, size.height));
+  if (aLayerData) {
+    aLayerData->SetReferentId(mPaintData.mLayersId);
+
+    auto size = static_cast<nsSubDocumentFrame*>(mFrame)->GetSubdocumentSize();
+    Matrix4x4 m = Matrix4x4::Translation(mOffset.x, mOffset.y, 0.0);
+    aLayerData->SetTransform(m);
+    aLayerData->SetEventRegionsOverride(mEventRegionsOverride);
+    aLayerData->SetRemoteDocumentSize(LayerIntSize(size.width, size.height));
+  }
+  return true;
 }
 
 nsFrameLoader* nsDisplayRemote::GetFrameLoader() const {

@@ -136,7 +136,7 @@ add_setup(async () => {
   });
   registerCleanupFunction(() => SpecialPowers.popPrefEnv());
 
-  BrowserTestUtils.removePreloadedBrowser(gBrowser);
+  NewTabPagePreloading.removePreloadedBrowser(window);
 
   await AboutNewTab.activityStreamPromise;
   let prefsFeed = AboutNewTab.activityStream.store.feeds.get("feeds.prefs");

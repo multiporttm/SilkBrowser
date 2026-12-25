@@ -9,7 +9,6 @@ import android.os.Looper.getMainLooper
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.res.use
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import mozilla.components.feature.prompts.R
@@ -114,7 +113,7 @@ class ColorPickerDialogFragmentTest {
         adapter.bindViewHolder(holder, 0)
 
         val selectedColor =
-            appCompatContext.resources.obtainTypedArray(R.array.mozac_feature_prompts_default_colors).use {
+            appCompatContext.resources.obtainTypedArray(R.array.mozac_feature_prompts_default_colors).let {
                 it.getColor(0, 0)
             }
 
@@ -134,7 +133,7 @@ class ColorPickerDialogFragmentTest {
         colorItem.performClick()
 
         val selectedColor =
-            appCompatContext.resources.obtainTypedArray(R.array.mozac_feature_prompts_default_colors).use {
+            appCompatContext.resources.obtainTypedArray(R.array.mozac_feature_prompts_default_colors).let {
                 it.getColor(0, 0)
             }
         assertEquals(fragment.selectedColor, selectedColor)

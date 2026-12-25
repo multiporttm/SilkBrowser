@@ -56,6 +56,8 @@ class HTMLElement final : public nsGenericHTMLFormElement {
 
   void MaybeRestoreFormAssociatedCustomElementState();
 
+  void InhibitRestoration(bool aShouldInhibit);
+
  protected:
   virtual ~HTMLElement() = default;
 

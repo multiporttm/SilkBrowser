@@ -13,29 +13,6 @@ exclude: true
 
 ⚠️  breaking change and deprecation notices
 
-## v164
-- [`WebNotificationDelegate.onShowNotification`][164.1], [`onCloseNotification`][164.2] and [`WebExtension.DownloadDelegate.onDownload`][164.3] are now annotated `@UiThread`, the thread GeckoView already calls them on. ([bug 2101150]({{bugzilla}}2101150))
-- ⚠️ Deprecated the public constructors of classes that apps never instantiate; they will no longer be public in v167: `Autocomplete.SelectOption.Hint`, `Autocomplete.AddressSelectOption.Hint`, `Autocomplete.CreditCardSelectOption.Hint`, `Autofill`, `ContentBlocking.EtpLevel`, `ContentBlocking.EtpCategory`, `ContentBlockingController`, `CrashPullController`, `CrashReporter`, `GeckoSession.PromptDelegate.IdentityCredential`, `MediaSession.Feature`, `ProfilerController`, `StorageController`, `StorageController.ClearFlags`, `TranslationsController`, `TranslationsController.RuntimeTranslation`, `WebExtension.SignedStateFlags`, `WebExtension.BlocklistStateFlags`, `WebExtension.DisabledFlags` and `WebExtensionController.EnableSource`. Use `GeckoRuntime.getContentBlockingController` and `GeckoRuntime.getStorageController` to get the controllers. ([bug 2100239]({{bugzilla}}2100239))
-- ⚠️ The constructors of the experimental `AIFeaturesController`, `AIFeaturesController.RuntimeAIFeatures`, `GeckoPreferenceController`, `GeckoPreferenceController.Observer`, `PageExtractionController`, `PdfViewerController` and `PictureInPictureController` are now private. ([bug 2100239]({{bugzilla}}2100239))
-- ⚠️ `AIFeaturesController.RuntimeAIFeatures` and `GeckoPreferenceController.Observer` are now annotated with `@ExperimentalGeckoViewApi`, like their outer classes. ([bug 2100239]({{bugzilla}}2100239))
-- Added experimental [`PictureInPictureController.SessionPictureInPicture.Delegate.onPictureInPictureAvailable`][164.4], called once per page load when the page first has a video that [`SessionPictureInPicture.request`][164.5] can show in a picture-in-picture window. ([bug 2092305]({{bugzilla}}2092305))
-- Added experimental [`PictureInPictureController.SessionPictureInPicture.Delegate.onPictureInPictureResized`][164.6], called when the video shown in the picture-in-picture window changes size, so the window can be fit to its new aspect ratio. ([bug 2102503]({{bugzilla}}2102503))
-- Added [`GeckoSession.UnhandledKeyEventDelegate`][164.7] to allow handling unhandled key events. This is useful to implement keyboard shortcut.
-
-[164.1]: {{javadoc_uri}}/WebNotificationDelegate.html#onShowNotification(org.mozilla.geckoview.WebNotification)
-[164.2]: {{javadoc_uri}}/WebNotificationDelegate.html#onCloseNotification(org.mozilla.geckoview.WebNotification)
-[164.3]: {{javadoc_uri}}/WebExtension.DownloadDelegate.html#onDownload(org.mozilla.geckoview.WebExtension,org.mozilla.geckoview.WebExtension.DownloadRequest)
-[164.4]: {{javadoc_uri}}/PictureInPictureController.SessionPictureInPicture.Delegate.html#onPictureInPictureAvailable(org.mozilla.geckoview.GeckoSession)
-[164.5]: {{javadoc_uri}}/PictureInPictureController.SessionPictureInPicture.html#request()
-[164.6]: {{javadoc_uri}}/PictureInPictureController.SessionPictureInPicture.Delegate.html#onPictureInPictureResized(org.mozilla.geckoview.GeckoSession,org.mozilla.geckoview.PictureInPictureController.VideoDetails)
-[164.7]: {{javadoc_uri}}/GeckoSession.UnhandledKeyEventDelegate.html
-
-## v163
-- ⚠️ [`onEnterPictureInPicture`][163.1] now also receives the [`VideoDetails`][163.2] of the video, such as its width and height, so the picture-in-picture window can be opened at its aspect ratio. ([bug 2095311]({{bugzilla}}2095311))
-
-[163.1]: {{javadoc_uri}}/PictureInPictureController.SessionPictureInPicture.Delegate.html#onEnterPictureInPicture(org.mozilla.geckoview.GeckoSession,java.lang.String,org.mozilla.geckoview.PictureInPictureController.VideoDetails)
-[163.2]: {{javadoc_uri}}/PictureInPictureController.VideoDetails.html
-
 ## v162
 - [`setKeepActive`][162.1] now returns whether a `GeckoView` skipped deactivating the session while it was kept active. ([bug 2075323]({{bugzilla}}2075323))
 - Added experimental [`GeckoRuntimeSettings.Builder.creditCardSecurityCodeEnabled`][162.2],
@@ -48,9 +25,6 @@ exclude: true
 - Added [`SessionPdfFileSaver.save(boolean)`][162.6] to save the current PDF with its annotations,
     such as signatures, drawn into the page content. Form fields are flattened too, so they can no
     longer be filled in. ([bug 2075337]({{bugzilla}}2075337))
-- Added [`IPProtectionController.init(String)`][162.7], which takes an [`IPProtectionController.SignedOutAuth`][162.8]: [`SIGNED_OUT_AUTH_NONE`][162.9] or [`SIGNED_OUT_AUTH_GPI`][162.10]. [`IPProtectionController.init()`][162.11] initializes with `SIGNED_OUT_AUTH_NONE`. ([bug 2052469]({{bugzilla}}2052469))
-- ⚠️ Removed `GeckoRuntimeSettings.setIpProtectionAuthProvider`, `getIpProtectionAuthProvider`, `GeckoRuntimeSettings.IpProtectionAuthProvider`, `IP_PROTECTION_AUTH_PROVIDER_FXA` and `IP_PROTECTION_AUTH_PROVIDER_GPI`. Pass the auth provider used while no account is signed in to [`IPProtectionController.init(String)`][162.7] instead. ([bug 2052469]({{bugzilla}}2052469))
-- Added [`IPProtectionController.Delegate.onCurrentAuthProviderChanged`][162.12], called with [`CURRENT_AUTH_PROVIDER_FXA`][162.13], [`CURRENT_AUTH_PROVIDER_GPI`][162.14] or `null` when the auth provider the IP protection service uses changes. ([bug 2089076]({{bugzilla}}2089076))
 
 [162.1]: {{javadoc_uri}}/PictureInPictureController.SessionPictureInPicture.html#setKeepActive(boolean)
 [162.2]: {{javadoc_uri}}/GeckoRuntimeSettings.Builder.html#creditCardSecurityCodeEnabled(boolean)
@@ -58,14 +32,6 @@ exclude: true
 [162.4]: {{javadoc_uri}}/GeckoRuntimeSettings.html#getCreditCardSecurityCodeEnabled()
 [162.5]: {{javadoc_uri}}/IPProtectionController.AuthProvider.html#onTokenRejected(java.lang.String)
 [162.6]: {{javadoc_uri}}/SessionPdfFileSaver.html#save(boolean)
-[162.7]: {{javadoc_uri}}/IPProtectionController.html#init(java.lang.String)
-[162.8]: {{javadoc_uri}}/IPProtectionController.SignedOutAuth.html
-[162.9]: {{javadoc_uri}}/IPProtectionController.html#SIGNED_OUT_AUTH_NONE
-[162.10]: {{javadoc_uri}}/IPProtectionController.html#SIGNED_OUT_AUTH_GPI
-[162.11]: {{javadoc_uri}}/IPProtectionController.html#init()
-[162.12]: {{javadoc_uri}}/IPProtectionController.Delegate.html#onCurrentAuthProviderChanged(java.lang.String)
-[162.13]: {{javadoc_uri}}/IPProtectionController.html#CURRENT_AUTH_PROVIDER_FXA
-[162.14]: {{javadoc_uri}}/IPProtectionController.html#CURRENT_AUTH_PROVIDER_GPI
 
 ## v161
 - Added [`Autocomplete.CreditCard.securityCode`][161.1] and
@@ -2178,4 +2144,4 @@ to allow adding gecko profiler markers.
 [65.24]: {{javadoc_uri}}/CrashReporter.html#sendCrashReport(android.content.Context,android.os.Bundle,java.lang.String)
 [65.25]: {{javadoc_uri}}/GeckoResult.html
 
-[api-version]: 71443e6fe50e10a4853c2387ccac9ce4cbe03c05
+[api-version]: ff90a3b6c849b34f6068a5fffecda17b62be894f

@@ -10,15 +10,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
 });
 
 export async function openWindow(uri, aOpenWindowInfo) {
-  const newSessionId = Services.uuid
-    .generateUUID()
-    .toString()
-    .slice(1, -1)
-    .replace(/-/g, "");
-
   const info = await lazy.EventDispatcher.instance.sendRequestForResult(
     "GeckoView:ServiceWorkerOpenWindow",
-    { url: uri.spec, newSessionId }
+    { url: uri.spec }
   );
   if (!info) {
     throw Components.Exception("", Cr.NS_ERROR_FAILURE);

@@ -6,7 +6,6 @@
 
 #include "StreamFunctions.h"
 #include "MainThreadUtils.h"
-#include "mozilla/ScopeExit.h"
 #include "nsDeflateConverter.h"
 #include "nsIThreadRetargetableStreamListener.h"
 #include "nsStringStream.h"
@@ -117,10 +116,6 @@ NS_IMETHODIMP nsDeflateConverter::OnDataAvailable(nsIRequest* aRequest,
   // make sure we aren't reading too much
   mZstream.avail_in = aCount;
   mZstream.next_in = (unsigned char*)buffer.get();
-  auto clearInput = MakeScopeExit([&] {
-    mZstream.avail_in = 0;
-    mZstream.next_in = Z_NULL;
-  });
 
   int zerr = Z_OK;
   // deflate loop
@@ -163,33 +158,25 @@ nsDeflateConverter::OnDataFinished(nsresult aStatus) {
 }
 
 NS_IMETHODIMP
-nsDeflateConverter::CheckListenerChain() {
-  nsCOMPtr<nsIThreadRetargetableStreamListener> retargetable =
-      do_QueryInterface(mListener);
-  if (!retargetable) {
-    return NS_ERROR_NO_INTERFACE;
-  }
-  return retargetable->CheckListenerChain();
-}
+nsDeflateConverter::CheckListenerChain() { return NS_ERROR_NO_INTERFACE; }
 
 NS_IMETHODIMP nsDeflateConverter::OnStopRequest(nsIRequest* aRequest,
                                                 nsresult aStatusCode) {
   if (!mListener) return NS_ERROR_NOT_INITIALIZED;
 
-  nsresult status = aStatusCode;
-  if (NS_SUCCEEDED(status)) {
-    int zerr;
-    do {
-      zerr = deflate(&mZstream, Z_FINISH);
-      status = PushAvailableData(aRequest);
-    } while (NS_SUCCEEDED(status) && zerr == Z_OK);
-  }
+  nsresult rv;
+
+  int zerr;
+  do {
+    zerr = deflate(&mZstream, Z_FINISH);
+    rv = PushAvailableData(aRequest);
+    NS_ENSURE_SUCCESS(rv, rv);
+  } while (zerr == Z_OK);
 
   deflateEnd(&mZstream);
 
   nsCOMPtr<nsIStreamListener> listener = mListener;
-  nsresult rv = listener->OnStopRequest(aRequest, status);
-  return NS_FAILED(status) ? status : rv;
+  return listener->OnStopRequest(aRequest, aStatusCode);
 }
 
 nsresult nsDeflateConverter::PushAvailableData(nsIRequest* aRequest) {

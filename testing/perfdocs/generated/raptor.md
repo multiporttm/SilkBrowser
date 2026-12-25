@@ -39,6 +39,35 @@ The following documents all testing we have for Raptor.
 Standard benchmarks are third-party tests (i.e. Speedometer) that we have integrated into Raptor to run per-commit in our production CI. To update any of these benchmarks, see [Updating Benchmark Tests](browsertime.md#updating-benchmark-tests).
 
 
+(ares6-b)=
+
+::::{dropdown} ares6
+:class-container: anchor-id-ares6-b
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t ares6
+  ```
+
+**Owner**: :jandem and SpiderMonkey Team
+
+* **alert threshold**: 2.0
+* **apps**: firefox, chrome, safari
+* **expected**: pass
+* **expose browser profiler**: true
+* **gecko profile interval**: 1
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/ares6.toml#16`
+* **lower is better**: true
+* **page cycles**: 4
+* **page timeout**: 270000
+* **subtest lower is better**: true
+* **subtest unit**: ms
+* **test url**: <http://\<host\>:\<port\>/ARES-6/index.html?raptor>
+* **type**: benchmark
+* **unit**: ms
+::::
+
 (assorted-dom-b)=
 
 ::::{dropdown} assorted-dom
@@ -234,6 +263,59 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+::::
+
+(jetstream2-b)=
+
+::::{dropdown} jetstream2
+:class-container: anchor-id-jetstream2-b
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t jetstream2
+  ```
+
+**Owner**: :jandem and SpiderMonkey Team
+
+* **alert threshold**: 2.0
+* **apps**: fenix, geckoview, chrome-m, cstm-car-m
+* **expected**: pass
+* **expose browser profiler**: true
+* **gecko profile interval**: 1
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/jetstream2-mobile.toml#17`
+* **lower is better**: false
+* **page cycles**: 4
+* **page timeout**: 2000000
+* **repository**: https://github.com/mozilla/perf-automation
+* **repository path**: benchmarks/JetStream2
+* **repository revision**: 61332db584026b73e37066d717a162825408c36b
+* **sparse checkout**: true
+* **subtest lower is better**: false
+* **subtest unit**: score
+* **test url**: <http://\<host\>:\<port\>/index.html?raptor>
+* **type**: benchmark
+* **unit**: score
+**Owner**: :jandem and SpiderMonkey Team
+
+* **alert threshold**: 2.0
+* **apps**: firefox, chrome, safari, custom-car
+* **expected**: pass
+* **expose browser profiler**: true
+* **gecko profile interval**: 1
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/jetstream2.toml#17`
+* **lower is better**: false
+* **page cycles**: 4
+* **page timeout**: 2000000
+* **repository**: https://github.com/mozilla/perf-automation
+* **repository path**: benchmarks/JetStream2
+* **repository revision**: 6acd3f58f12dbd71cf4743666cad305862681630
+* **sparse checkout**: true
+* **subtest lower is better**: false
+* **subtest unit**: score
+* **test url**: <http://\<host\>:\<port\>/index.html?raptor>
+* **type**: benchmark
+* **unit**: score
 ::::
 
 (jetstream3-b)=
@@ -1071,12 +1153,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * **expected**: pass
 * **expose browser profiler**: true
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/media-capabilities.toml#13`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/media-capabilities.toml#12`
 * **lower is better**: true
 * **page cycles**: 1
 * **page timeout**: 360000
 * **preferences**: privacy.reduceTimerPrecision=false privacy.reduceTimerPrecision.unconditional=false
-* **subtest alert threshold**: 1.0
 * **subtest lower is better**: true
 * **subtest unit**: ms
 * **support class**: media_capabilities.py
@@ -1320,6 +1401,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-motionmark-1-3-geckoview-motionmark-1-3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -1333,6 +1419,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-motionmark-1-3-fenix-motionmark-1-3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-motionmark-1-3-geckoview-motionmark-1-3**
   - ❌
   - ❌
   - ❌
@@ -1593,6 +1684,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-motionmark-1-3-geckoview-motionmark-1-3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -1606,6 +1702,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-motionmark-1-3-fenix-motionmark-1-3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-motionmark-1-3-geckoview-motionmark-1-3**
   - ❌
   - ❌
   - ❌
@@ -1880,6 +1981,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-motionmark-1-3-geckoview-motionmark-htmlsuite-1-3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -1893,6 +1999,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-motionmark-1-3-fenix-motionmark-htmlsuite-1-3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-motionmark-1-3-geckoview-motionmark-htmlsuite-1-3**
   - ❌
   - ❌
   - ❌
@@ -2153,6 +2264,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-motionmark-1-3-geckoview-motionmark-htmlsuite-1-3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -2166,6 +2282,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-motionmark-1-3-fenix-motionmark-htmlsuite-1-3**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-motionmark-1-3-geckoview-motionmark-htmlsuite-1-3**
   - ❌
   - ❌
   - ❌
@@ -2399,17 +2520,17 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * **expose browser profiler**: true
 * **fetch path**: Speedometer
 * **gather cpuTime**: true
-* **gecko profile features**: ipcmessages,js,nomarkerstacks,processcpu,stackwalk
+* **gecko profile features**: stackwalk,js,processcpu,nomarkerstacks
 * **gecko profile interval**: 1
 * **gecko profile threads**: GeckoMain,Compositor,Renderer,TaskController,StyleThread
 * **host from parent**: true
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#19`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#33`
 * **lower is better**: false
 * **page cycles**: 5
 * **page timeout**: 600000
 * **preferences**: media.autoplay.default=0 media.autoplay.blocking_policy=0 media.allowed-to-play.enabled=true media.block-autoplay-until-in-foreground=false
 * **repository**: https://github.com/mozilla/Speedometer
-* **repository revision**: f314402e20a0c3f43cfab2fd942cae7629d5617c
+* **repository revision**: 5a44ae9c5a3586daa402dc683cdc17d5410b099a
 * **subtest lower is better**: true
 * **subtest unit**: ms
 * **support class**: speedometer3.py
@@ -2595,6 +2716,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-custom-car-speedometer-experimental-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-benchmark-firefox-speedometer-experimental**
   - ✅
   - ✅
@@ -2603,11 +2729,6 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer-experimental-native-profiling**
   - ❌
   - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer-experimental-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
   - ❌
   - ❌
 :::
@@ -2681,6 +2802,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-custom-car-speedometer-experimental-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-benchmark-firefox-speedometer-experimental**
   - ✅
   - ✅
@@ -2689,11 +2815,6 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer-experimental-native-profiling**
   - ❌
   - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer-experimental-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
   - ❌
   - ❌
 :::
@@ -2741,10 +2862,10 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * **expected**: pass
 * **expose browser profiler**: true
 * **gather cpuTime**: true
-* **gecko profile features**: ipcmessages,js,nomarkerstacks,processcpu,stackwalk
+* **gecko profile features**: stackwalk,js,processcpu,nomarkerstacks
 * **gecko profile interval**: 1
 * **gecko profile threads**: GeckoMain,Compositor,Renderer,TaskController,StyleThread
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#43`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#19`
 * **lower is better**: false
 * **page cycles**: 5
 * **page timeout**: 600000
@@ -2779,6 +2900,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer2-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -2792,6 +2918,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer2-mobile-fenix**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer2-mobile-geckoview**
   - ❌
   - ❌
   - ❌
@@ -2823,6 +2954,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer2-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -2846,6 +2982,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer2-mobile-fenix**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer2-mobile-geckoview**
   - ❌
   - ❌
   - ❌
@@ -3098,6 +3239,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer2-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3111,6 +3257,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-speedometer2-mobile-fenix**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer2-mobile-geckoview**
   - ❌
   - ❌
   - ❌
@@ -3142,6 +3293,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer2-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3165,6 +3321,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer2-mobile-fenix**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer2-mobile-geckoview**
   - ❌
   - ❌
   - ❌
@@ -3392,15 +3553,14 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * **benchmark port**: 62763
 * **browser cycles**: 5
 * **cold**: true
-* **detect min regressions**: 5
 * **expected**: pass
 * **expose browser profiler**: true
 * **gather cpuTime**: true
-* **gecko profile features**: ipcmessages,js,nomarkerstacks,processcpu,stackwalk
+* **gecko profile features**: stackwalk,js,processcpu,nomarkerstacks
 * **gecko profile interval**: 1
 * **gecko profile threads**: GeckoMain,Compositor,Renderer,TaskController,StyleThread
 * **host from parent**: false
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#25`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#21`
 * **lower is better**: false
 * **page cycles**: 5
 * **page timeout**: 600000
@@ -3443,6 +3603,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3461,6 +3631,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
   - ❌
   - ❌
   - ❌
@@ -3497,6 +3677,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ✅
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3519,6 +3709,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3537,6 +3737,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
   - ❌
   - ❌
   - ❌
@@ -3573,6 +3783,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -3591,6 +3811,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
   - ❌
   - ❌
   - ❌
@@ -3623,6 +3853,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
   - ❌
   - ❌
   - ❌
@@ -3695,11 +3935,6 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
-  - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-detect**
-  - ❌
   - ✅
   - ❌
   - ❌
@@ -3779,11 +4014,6 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ✅
   - ❌
   - ❌
-* - **browsertime-benchmark-firefox-speedometer3-detect**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
 * - **browsertime-benchmark-firefox-speedometer3-native-profiling**
   - ❌
   - ✅
@@ -3838,6 +4068,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-custom-car-speedometer3-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
   - ✅
@@ -3846,11 +4081,6 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer3-native-profiling**
   - ❌
   - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
   - ❌
   - ❌
 :::
@@ -3924,24 +4154,19 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-custom-car-speedometer3-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
-  - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-detect**
-  - ❌
   - ✅
   - ❌
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3-native-profiling**
   - ❌
   - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
   - ❌
   - ❌
 :::
@@ -4025,6 +4250,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -4043,6 +4278,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
   - ❌
   - ❌
   - ❌
@@ -4079,6 +4324,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ✅
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -4101,6 +4356,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -4119,6 +4384,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
   - ❌
   - ❌
   - ❌
@@ -4155,6 +4430,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -4173,6 +4458,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
   - ❌
   - ❌
   - ❌
@@ -4205,6 +4500,16 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-speedometer3-mobile-fenix-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-speedometer3-mobile-geckoview-native-profiling**
   - ❌
   - ❌
   - ❌
@@ -4277,11 +4582,6 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
-  - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-detect**
-  - ❌
   - ✅
   - ❌
   - ❌
@@ -4358,11 +4658,6 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
-  - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-detect**
-  - ❌
   - ✅
   - ❌
   - ❌
@@ -4420,6 +4715,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-custom-car-speedometer3-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
   - ✅
@@ -4428,11 +4728,6 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 * - **browsertime-benchmark-firefox-speedometer3-native-profiling**
   - ❌
   - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
   - ❌
   - ❌
 :::
@@ -4506,24 +4801,19 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-custom-car-speedometer3-native-profiling**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-benchmark-firefox-speedometer3**
   - ✅
-  - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-detect**
-  - ❌
   - ✅
   - ❌
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3-native-profiling**
   - ❌
   - ✅
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
   - ❌
   - ❌
 :::
@@ -4544,773 +4834,6 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-benchmark-firefox-speedometer3-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-::::
-
-(speedometer3-a11y-b)=
-
-::::{dropdown} speedometer3-a11y
-:class-container: anchor-id-speedometer3-a11y-b
-
-* **Command to Run Locally**
-
-  ```
-  ./mach raptor -t speedometer3-a11y
-  ```
-
-**Owner**: Performance Team
-
-**Description**: Runs Speedometer 3 with accessibility force enabled at the level a screen reader gets (Firefox: accessibility.force_disabled=-1 and accessibility.enable_all_cache_domains=true, Chrome and Chromium as Release: --force-renderer-accessibility), on desktop and Android.
-
-* **alert threshold**: 2.0
-* **apps**: firefox, chrome, custom-car
-* **benchmark port**: 62763
-* **browser cycles**: 5
-* **chrome args**: --force-renderer-accessibility
-* **cold**: true
-* **expected**: pass
-* **expose browser profiler**: true
-* **gather cpuTime**: true
-* **gecko profile features**: ipcmessages,js,nomarkerstacks,processcpu,stackwalk
-* **gecko profile interval**: 1
-* **gecko profile threads**: GeckoMain,Compositor,Renderer,TaskController,StyleThread
-* **host from parent**: false
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-desktop.toml#58`
-* **lower is better**: false
-* **page cycles**: 5
-* **page timeout**: 600000
-* **preferences**: accessibility.force_disabled=-1 accessibility.enable_all_cache_domains=true
-* **subtest lower is better**: true
-* **subtest unit**: ms
-* **support class**: speedometer3.py
-* **test script**: speedometer3.js
-* **test url**: <http://\<host\>:\<port\>/Speedometer3/index.html?raptor>
-* **type**: benchmark
-* **unit**: score
-* **Test Task**:
-
-:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-nightlyasrelease/opt <hardware-samsung-a55>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-speedometer3-a11y-mobile-fenix**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-speedometer3-a11y-mobile-chrome-m**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-speedometer3-a11y-mobile-cstm-car-m**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-speedometer3-a11y-mobile-fenix**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-clang-trunk/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-chrome-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-custom-car-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-chrome-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-custom-car-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-hw-ref-shippable/opt <hardware-nuc12-windows11-reference>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-chrome-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-chrome-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-custom-car-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-hw-ref/opt <hardware-nuc12-windows11-reference>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-chrome-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-chrome-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-custom-car-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-**Owner**: Performance Team
-
-**Description**: Runs Speedometer 3 with accessibility force enabled at the level a screen reader gets (Firefox: accessibility.force_disabled=-1 and accessibility.enable_all_cache_domains=true, Chrome and Chromium as Release: --force-renderer-accessibility), on desktop and Android.
-
-* **alert threshold**: 2.0
-* **apps**: fenix, geckoview, refbrow, chrome-m, cstm-car-m
-* **benchmark port**: 62763
-* **browser cycles**: 5
-* **chrome args**: --force-renderer-accessibility
-* **cold**: true
-* **expected**: pass
-* **expose browser profiler**: true
-* **gather cpuTime**: true
-* **gecko profile features**: stackwalk,js,processcpu,nomarkerstacks,java
-* **gecko profile interval**: 1
-* **gecko profile threads**: GeckoMain,Compositor,Renderer,TaskController,StyleThread
-* **host from parent**: false
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/speedometer-mobile.toml#31`
-* **lower is better**: false
-* **page cycles**: 5
-* **page timeout**: 420000
-* **preferences**: accessibility.force_disabled=-1 accessibility.enable_all_cache_domains=true
-* **subtest lower is better**: true
-* **subtest unit**: ms
-* **support class**: speedometer3.py
-* **test script**: speedometer3.js
-* **test url**: <http://\<host\>:\<port\>/Speedometer3/index.html?raptor>
-* **type**: benchmark
-* **unit**: score
-* **Test Task**:
-
-:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-nightlyasrelease/opt <hardware-samsung-a55>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-speedometer3-a11y-mobile-fenix**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-speedometer3-a11y-mobile-chrome-m**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-speedometer3-a11y-mobile-cstm-car-m**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-speedometer3-a11y-mobile-fenix**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-clang-trunk/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-chrome-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-custom-car-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-chrome-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-custom-car-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-hw-ref-shippable/opt <hardware-nuc12-windows11-reference>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-chrome-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-chrome-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-custom-car-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-hw-ref/opt <hardware-nuc12-windows11-reference>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-chrome-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-chrome-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-custom-car-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling-vs-custom-car**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-benchmark-firefox-speedometer3-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-benchmark-firefox-speedometer3-a11y-native-profiling**
   - ❌
   - ❌
   - ❌
@@ -5512,6 +5035,33 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
 :::
 
 
+::::
+
+(sunspider-b)=
+
+::::{dropdown} sunspider
+:class-container: anchor-id-sunspider-b
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t sunspider
+  ```
+
+**Owner**: :jandem and SpiderMonkey Team
+
+* **alert threshold**: 2.0
+* **apps**: firefox, chrome, safari
+* **expected**: pass
+* **expose browser profiler**: true
+* **gecko profile interval**: 1
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/benchmarks/sunspider.toml#10`
+* **lower is better**: true
+* **page cycles**: 5
+* **page timeout**: 55000
+* **test url**: <http://\<host\>:\<port\>/SunSpider/sunspider-1.0.1/sunspider-1.0.1/driver.html?raptor>
+* **type**: benchmark
+* **unit**: ms
 ::::
 
 (twitch-animation-b)=
@@ -5755,6 +5305,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-unity-webgl-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-benchmark-unity-webgl-mobile-refbrow**
   - ❌
   - ❌
@@ -5773,6 +5328,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-unity-webgl-mobile-fenix**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-unity-webgl-mobile-geckoview**
   - ❌
   - ❌
   - ❌
@@ -5955,6 +5515,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-benchmark-unity-webgl-mobile-geckoview**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-benchmark-unity-webgl-mobile-refbrow**
   - ❌
   - ❌
@@ -5973,6 +5538,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-benchmark-unity-webgl-mobile-fenix**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-benchmark-unity-webgl-mobile-geckoview**
   - ❌
   - ❌
   - ❌
@@ -7937,6 +7507,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-power-mobile-geckoview-youtube-playback-h264-720p60**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -7950,6 +7525,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-power-mobile-fenix-youtube-playback-h264-720p60**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-power-mobile-geckoview-youtube-playback-h264-720p60**
   - ❌
   - ❌
   - ❌
@@ -7976,6 +7556,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-power-mobile-geckoview-youtube-playback-h264-720p60**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -7994,6 +7579,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-power-mobile-fenix-youtube-playback-h264-720p60**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-power-mobile-geckoview-youtube-playback-h264-720p60**
   - ❌
   - ❌
   - ❌
@@ -8386,6 +7976,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - autoland
   - mozilla-release
   - mozilla-beta
+* - **browsertime-mobile-geckoview-youtube-playback-h264-sfr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-mobile-refbrow-youtube-playback-h264-sfr**
   - ❌
   - ❌
@@ -8403,6 +7998,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - autoland
   - mozilla-release
   - mozilla-beta
+* - **browsertime-mobile-geckoview-youtube-playback-h264-sfr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-mobile-refbrow-youtube-playback-h264-sfr**
   - ❌
   - ❌
@@ -8630,6 +8230,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-mobile-geckoview-youtube-playback-hfr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-mobile-refbrow-youtube-playback-hfr**
   - ❌
   - ❌
@@ -8648,6 +8253,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-mobile-fenix-youtube-playback-hfr**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-mobile-geckoview-youtube-playback-hfr**
   - ❌
   - ❌
   - ❌
@@ -9552,6 +9162,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-power-mobile-geckoview-youtube-playback-vp9-720p60**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -9565,6 +9180,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - mozilla-release
   - mozilla-beta
 * - **browsertime-power-mobile-fenix-youtube-playback-vp9-720p60**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-power-mobile-geckoview-youtube-playback-vp9-720p60**
   - ❌
   - ❌
   - ❌
@@ -9591,6 +9211,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
   - ❌
+* - **browsertime-power-mobile-geckoview-youtube-playback-vp9-720p60**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -9609,6 +9234,11 @@ Standard benchmarks are third-party tests (i.e. Speedometer) that we have integr
   - ❌
   - ❌
 * - **browsertime-power-mobile-fenix-youtube-playback-vp9-720p60**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-power-mobile-geckoview-youtube-playback-vp9-720p60**
   - ❌
   - ❌
   - ❌
@@ -19125,782 +18755,6 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 
 ::::
 
-(opfsAB-c)=
-
-::::{dropdown} opfsAB
-:class-container: anchor-id-opfsAB-c
-
-* **Command to Run Locally**
-
-  ```
-  ./mach raptor -t opfsAB
-  ```
-
-**Owner**: DOM Lifecycle, Workers and Storage Team
-
-**Description**: Measures OPFS getFile() followed by arrayBuffer() on 4 KiB, 1 MiB and 64 MiB files
-
-* **alert threshold**: 2.0
-* **apps**: firefox, chrome
-* **browser cycles**: 1
-* **browsertime args**: --browsertime.operation=arrayBuffer
-* **custom data**: true
-* **expected**: pass
-* **gecko profile entries**: 131072000
-* **gecko profile features**: js,stackwalk,memory
-* **gecko profile threads**: GeckoMain,RemoteLzyStream,StreamTrans
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-opfs.toml#31`
-* **lower is better**: true
-* **measure**: cpuTime
-* **output timeout**: 2000000
-* **page cycles**: 1
-* **page timeout**: 1800000
-* **playback**: mitmproxy
-* **playback pageset manifest**: mitm8-linux-firefox-example.manifest
-* **subtest unit**: ms
-* **test script**: opfs.js
-* **test summary**: flatten
-* **test url**: <https://www.example.com>
-* **type**: pageload
-* **unit**: ms
-* **use live sites**: false
-* **Test Task**:
-
-:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsAB**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsAB**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsAB**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsAB**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsAB**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsAB**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsAB**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsAB**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsAB**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsAB**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsAB**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-::::
-
-(opfsSize-c)=
-
-::::{dropdown} opfsSize
-:class-container: anchor-id-opfsSize-c
-
-* **Command to Run Locally**
-
-  ```
-  ./mach raptor -t opfsSize
-  ```
-
-**Owner**: DOM Lifecycle, Workers and Storage Team
-
-**Description**: Measures OPFS getFile() followed by reading the size of a 64 MiB file without reading its data
-
-* **alert threshold**: 2.0
-* **apps**: firefox, chrome
-* **browser cycles**: 1
-* **browsertime args**: --browsertime.operation=size
-* **custom data**: true
-* **expected**: pass
-* **gecko profile entries**: 131072000
-* **gecko profile features**: js,stackwalk,memory
-* **gecko profile threads**: GeckoMain,RemoteLzyStream,StreamTrans
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-opfs.toml#34`
-* **lower is better**: true
-* **measure**: cpuTime
-* **output timeout**: 2000000
-* **page cycles**: 1
-* **page timeout**: 1800000
-* **playback**: mitmproxy
-* **playback pageset manifest**: mitm8-linux-firefox-example.manifest
-* **subtest unit**: ms
-* **test script**: opfs.js
-* **test summary**: flatten
-* **test url**: <https://www.example.com>
-* **type**: pageload
-* **unit**: ms
-* **use live sites**: false
-* **Test Task**:
-
-:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSize**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsSize**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsSize**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSize**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSize**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsSize**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsSize**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSize**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsSize**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsSize**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSize**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-::::
-
-(opfsSlice-c)=
-
-::::{dropdown} opfsSlice
-:class-container: anchor-id-opfsSlice-c
-
-* **Command to Run Locally**
-
-  ```
-  ./mach raptor -t opfsSlice
-  ```
-
-**Owner**: DOM Lifecycle, Workers and Storage Team
-
-**Description**: Measures 4 KiB slice().arrayBuffer() reads of a 64 MiB OPFS file returned by a single getFile()
-
-* **alert threshold**: 2.0
-* **apps**: firefox, chrome
-* **browser cycles**: 1
-* **browsertime args**: --browsertime.operation=slice
-* **custom data**: true
-* **expected**: pass
-* **gecko profile entries**: 131072000
-* **gecko profile features**: js,stackwalk,memory
-* **gecko profile threads**: GeckoMain,RemoteLzyStream,StreamTrans
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-opfs.toml#37`
-* **lower is better**: true
-* **measure**: cpuTime
-* **output timeout**: 2000000
-* **page cycles**: 1
-* **page timeout**: 1800000
-* **playback**: mitmproxy
-* **playback pageset manifest**: mitm8-linux-firefox-example.manifest
-* **subtest unit**: ms
-* **test script**: opfs.js
-* **test summary**: flatten
-* **test url**: <https://www.example.com>
-* **type**: pageload
-* **unit**: ms
-* **use live sites**: false
-* **Test Task**:
-
-:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSlice**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsSlice**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsSlice**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSlice**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSlice**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsSlice**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsSlice**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSlice**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsSlice**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsSlice**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSlice**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-::::
-
-(opfsSt-c)=
-
-::::{dropdown} opfsSt
-:class-container: anchor-id-opfsSt-c
-
-* **Command to Run Locally**
-
-  ```
-  ./mach raptor -t opfsSt
-  ```
-
-**Owner**: DOM Lifecycle, Workers and Storage Team
-
-**Description**: Measures OPFS getFile() followed by reading stream() to the end on 4 KiB, 1 MiB and 64 MiB files
-
-* **alert threshold**: 2.0
-* **apps**: firefox, chrome
-* **browser cycles**: 1
-* **browsertime args**: --browsertime.operation=stream
-* **custom data**: true
-* **expected**: pass
-* **gecko profile entries**: 131072000
-* **gecko profile features**: js,stackwalk,memory
-* **gecko profile threads**: GeckoMain,RemoteLzyStream,StreamTrans
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-opfs.toml#40`
-* **lower is better**: true
-* **measure**: cpuTime
-* **output timeout**: 2000000
-* **page cycles**: 1
-* **page timeout**: 1800000
-* **playback**: mitmproxy
-* **playback pageset manifest**: mitm8-linux-firefox-example.manifest
-* **subtest unit**: ms
-* **test script**: opfs.js
-* **test summary**: flatten
-* **test url**: <https://www.example.com>
-* **type**: pageload
-* **unit**: ms
-* **use live sites**: false
-* **Test Task**:
-
-:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSt**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsSt**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsSt**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSt**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSt**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsSt**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsSt**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSt**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-chrome-opfsSt**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-* - **browsertime-opfs-firefox-opfsSt**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-opfs-firefox-opfsSt**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-::::
-
 (prefetch-conservative-c)=
 
 ::::{dropdown} prefetch-conservative
@@ -21325,184 +20179,6 @@ Browsertime tests that use a custom pageload test script. These use the pageload
 
 ::::
 
-(prefetch-list-slowbody-c)=
-
-::::{dropdown} prefetch-list-slowbody
-:class-container: anchor-id-prefetch-list-slowbody-c
-
-* **Command to Run Locally**
-
-  ```
-  ./mach raptor -t prefetch-list-slowbody
-  ```
-
-**Owner**: Network Team, Performance Team
-
-**Description**: Speculation Rules prefetch test using a list-source rule (conservative eagerness, slow body): the target sends its headers and its body up to the visible heading, then pauses 1200 ms before the rest. The link is pressed for 100 ms, so the navigation starts while the prefetch is in flight; a browser that serves it once the prefetch's headers arrive gets an early response_start, one that waits for the whole body gets a late response_start and fcp. Compare with prefetch-none-slowbody.
-
-* **alert threshold**: 10.0
-* **apps**: firefox, chrome
-* **browser cycles**: 1
-* **browsertime args**: --browsertime.source=list --browsertime.eagerness=conservative --browsertime.body=slow --browsertime.dwell_ms=100
-* **cold**: true
-* **custom data**: true
-* **expected**: pass
-* **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-speculation-rules.toml#74`
-* **lower is better**: true
-* **page cycles**: 1
-* **page timeout**: 60000
-* **support class**: speculation_rules.py
-* **test script**: speculation-rules-prefetch.js
-* **test url**: <None>
-* **type**: pageload
-* **unit**: ms
-* **use live sites**: true
-* **Test Task**:
-
-:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-list-slowbody**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-chrome-prefetch-list-slowbody**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-* - **browsertime-speculation-rules-firefox-prefetch-list-slowbody**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-list-slowbody**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-list-slowbody**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-list-slowbody**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-list-slowbody**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-list-slowbody**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-list-slowbody**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-::::
-
 (prefetch-moderate-c)=
 
 ::::{dropdown} prefetch-moderate
@@ -21672,184 +20348,6 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - mozilla-release
   - mozilla-beta
 * - **browsertime-speculation-rules-firefox-prefetch-moderate**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-::::
-
-(prefetch-none-slowbody-c)=
-
-::::{dropdown} prefetch-none-slowbody
-:class-container: anchor-id-prefetch-none-slowbody-c
-
-* **Command to Run Locally**
-
-  ```
-  ./mach raptor -t prefetch-none-slowbody
-  ```
-
-**Owner**: Network Team, Performance Team
-
-**Description**: No-prefetch baseline for prefetch-list-slowbody: the same landing page and click with no speculation rules, so the navigation fetches the slow-body target itself.
-
-* **alert threshold**: 10.0
-* **apps**: firefox, chrome
-* **browser cycles**: 1
-* **browsertime args**: --browsertime.source=none --browsertime.eagerness=conservative --browsertime.body=slow --browsertime.dwell_ms=100
-* **cold**: true
-* **custom data**: true
-* **expected**: pass
-* **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/custom/browsertime-speculation-rules.toml#79`
-* **lower is better**: true
-* **page cycles**: 1
-* **page timeout**: 60000
-* **support class**: speculation_rules.py
-* **test script**: speculation-rules-prefetch.js
-* **test url**: <None>
-* **type**: pageload
-* **unit**: ms
-* **use live sites**: true
-* **Test Task**:
-
-:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-none-slowbody**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-chrome-prefetch-none-slowbody**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-* - **browsertime-speculation-rules-firefox-prefetch-none-slowbody**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-none-slowbody**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-none-slowbody**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-none-slowbody**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-none-slowbody**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-none-slowbody**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-speculation-rules-firefox-prefetch-none-slowbody**
   - ❌
   - ❌
   - ❌
@@ -29410,6 +27908,11 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - ✅
   - ❌
   - ❌
+* - **browsertime-video-playback-latency-mobile-geckoview-vpl-av1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -29423,6 +27926,11 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - mozilla-release
   - mozilla-beta
 * - **browsertime-video-playback-latency-mobile-fenix-vpl-av1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-video-playback-latency-mobile-geckoview-vpl-av1**
   - ❌
   - ❌
   - ❌
@@ -29682,6 +28190,11 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - ✅
   - ❌
   - ❌
+* - **browsertime-video-playback-latency-mobile-geckoview-vpl-h264**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -29695,6 +28208,11 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - mozilla-release
   - mozilla-beta
 * - **browsertime-video-playback-latency-mobile-fenix-vpl-h264**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-video-playback-latency-mobile-geckoview-vpl-h264**
   - ❌
   - ❌
   - ❌
@@ -29971,6 +28489,11 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - ✅
   - ❌
   - ❌
+* - **browsertime-video-playback-latency-mobile-geckoview-vpl-vp9**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -29984,6 +28507,11 @@ Browsertime tests that use a custom pageload test script. These use the pageload
   - mozilla-release
   - mozilla-beta
 * - **browsertime-video-playback-latency-mobile-fenix-vpl-vp9**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-video-playback-latency-mobile-geckoview-vpl-vp9**
   - ❌
   - ❌
   - ❌
@@ -31221,6 +29749,11 @@ Tests for page-load performance. The links direct to the actual websites that ar
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6-live-sheriffed-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -31239,6 +29772,11 @@ Tests for page-load performance. The links direct to the actual websites that ar
   - ❌
   - ❌
 * - **browsertime-tp6-essential-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-sheriffed-firefox-cnn**
   - ❌
   - ❌
   - ❌
@@ -31265,6 +29803,11 @@ Tests for page-load performance. The links direct to the actual websites that ar
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6-live-sheriffed-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -31283,6 +29826,11 @@ Tests for page-load performance. The links direct to the actual websites that ar
   - ❌
   - ❌
 * - **browsertime-tp6-essential-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-sheriffed-firefox-cnn**
   - ❌
   - ❌
   - ❌
@@ -31309,6 +29857,11 @@ Tests for page-load performance. The links direct to the actual websites that ar
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6-live-sheriffed-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -31331,6 +29884,11 @@ Tests for page-load performance. The links direct to the actual websites that ar
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6-live-sheriffed-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -31349,6 +29907,11 @@ Tests for page-load performance. The links direct to the actual websites that ar
   - ❌
   - ❌
 * - **browsertime-tp6-essential-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-sheriffed-firefox-cnn**
   - ❌
   - ❌
   - ❌
@@ -31375,6 +29938,11 @@ Tests for page-load performance. The links direct to the actual websites that ar
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6-live-sheriffed-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -31393,6 +29961,11 @@ Tests for page-load performance. The links direct to the actual websites that ar
   - ❌
   - ❌
 * - **browsertime-tp6-essential-firefox-cnn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-sheriffed-firefox-cnn**
   - ❌
   - ❌
   - ❌
@@ -31585,6 +30158,241 @@ Tests for page-load performance. The links direct to the actual websites that ar
 
 ::::
 
+(ebay-d)=
+
+::::{dropdown} ebay
+:class-container: anchor-id-ebay-d
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t ebay
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: firefox
+* **benchmark page**: true
+* **browser cycles**: 25
+* **expected**: pass
+* **gecko profile interval**: 1
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#43`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy
+* **playback pageset manifest**: mitm11-windows-firefox-ebay.manifest
+* **playback version**: 12.2.1
+* **secondary url**: <https://www.ebay.com/deals>
+* **support class**: browsertime_pageload.py
+* **test url**: <https://www.ebay.com/>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-linux2404-64-clang-trunk/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-ebay**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-ebay**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-ebay**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6-live-firefox-ebay**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
 (espn-d)=
 
 ::::{dropdown} espn
@@ -31605,7 +30413,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#43`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#48`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -31775,6 +30583,196 @@ Tests for page-load performance. The links direct to the actual websites that ar
 
 ::::
 
+(expedia-d)=
+
+::::{dropdown} expedia
+:class-container: anchor-id-expedia-d
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t expedia
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: firefox
+* **benchmark page**: true
+* **browser cycles**: 25
+* **expected**: pass
+* **gecko profile interval**: 1
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#54`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy
+* **playback pageset manifest**: mitm8-darwin-firefox-expedia.manifest
+* **playback version**: 12.2.1
+* **secondary url**: <https://groups.expedia.com/Group-Rate/?locale=en_US&ol=1>
+* **support class**: browsertime_pageload.py
+* **test url**: <https://expedia.com/Hotel-Search?destination=New+York%2C+New+York&latLong=40.756680%2C-73.986470&regionId=178293&startDate=&endDate=&rooms=1&_xpid=11905%7C1&adults=2>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-linux2404-64-clang-trunk/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-expedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-expedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-expedia**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-expedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-expedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-expedia**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-expedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-expedia**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-expedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
 (fandom-d)=
 
 ::::{dropdown} fandom
@@ -31795,7 +30793,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#49`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#59`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -32074,7 +31072,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#54`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#64`
 * **lower is better**: true
 * **page complete wait time**: 8000
 * **page cycles**: 25
@@ -32310,7 +31308,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#60`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#70`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -32544,7 +31542,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#66`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#76`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -32824,7 +31822,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#72`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#82`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -33059,7 +32057,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#77`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#87`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -33477,7 +32475,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#82`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#92`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -34078,7 +33076,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#88`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#98`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -34520,6 +33518,196 @@ Tests for page-load performance. The links direct to the actual websites that ar
 
 ::::
 
+(wikia-d)=
+
+::::{dropdown} wikia
+:class-container: anchor-id-wikia-d
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t wikia
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: firefox
+* **benchmark page**: false
+* **browser cycles**: 25
+* **expected**: pass
+* **gecko profile interval**: 1
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#103`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy
+* **playback pageset manifest**: mitm7-linux-firefox-wikia.manifest
+* **playback version**: 11.0.0
+* **secondary url**: <https://marvel.fandom.com/wiki/Celestials>
+* **support class**: browsertime_pageload.py
+* **test url**: <https://marvel.fandom.com/wiki/Black_Panther>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-linux2404-64-clang-trunk/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-wikia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-wikia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-wikia**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-wikia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-wikia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-wikia**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-wikia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-wikia**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6-firefox-wikia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
 (wikipedia-d)=
 
 ::::{dropdown} wikipedia
@@ -34540,7 +33728,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#93`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#110`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -34820,7 +34008,7 @@ Tests for page-load performance. The links direct to the actual websites that ar
 * **browser cycles**: 25
 * **expected**: pass
 * **gecko profile interval**: 1
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#98`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/desktop/browsertime-tp6.toml#115`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -35036,6 +34224,823 @@ Tests for page-load performance. The links direct to the actual websites that ar
 ::::
 
 
+### Interactive
+
+Browsertime tests that interact with the webpage. Includes responsiveness tests as they make use of this support for navigation. This type of test allows the specification of browsertime commands through the test manifest.
+
+(cnn-nav-i)=
+
+::::{dropdown} cnn-nav
+:class-container: anchor-id-cnn-nav-i
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t cnn-nav
+  ```
+
+**Owner**: PerfTest Team
+
+**Description**: Navigates to cnn main page, then to the world sub-page.
+
+* **accept zero vismet**: true
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change)
+* **alert threshold**: 2.0
+* **apps**: firefox, chrome, safari
+* **browser cycles**: 10
+* **expected**: pass
+* **gecko profile interval**: 1
+* **interactive**: true
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/interactive/browsertime-responsiveness.toml#25`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy
+* **playback pageset manifest**: mitm7-linux-firefox-cnn-nav.manifest
+* **playback version**: 12.2.1
+* **support class**: browsertime_pageload.py
+* **test cmds**: ['measure.start', 'landing'] ['navigate', 'https://www.cnn.com'] ['wait.byTime', '4000'] ['measure.stop', ''] ['measure.start', 'world'] ['click.byXpathAndWait', '/html/body/div[5]/div/div/header/div/div[1]/div/div[2]/nav/ul/li[2]/a'] ['wait.byTime', '1000'] ['measure.stop', '']
+* **test url**: <https://www.cnn.com/>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-linux2404-64-clang-trunk/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-cnn-nav**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-cnn-nav**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-chrome-cnn-nav**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-responsiveness-firefox-cnn-nav**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-cnn-nav**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-cnn-nav**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-cnn-nav**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-cnn-nav**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-chrome-cnn-nav**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-responsiveness-firefox-cnn-nav**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-cnn-nav**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(reddit-billgates-ama-i)=
+
+::::{dropdown} reddit-billgates-ama
+:class-container: anchor-id-reddit-billgates-ama-i
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t reddit-billgates-ama
+  ```
+
+**Owner**: PerfTest Team
+
+**Description**: Navigates from the Bill Gates AMA to the Reddit members section.
+
+* **accept zero vismet**: true
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change)
+* **alert threshold**: 2.0
+* **apps**: firefox, chrome, safari
+* **browser cycles**: 10
+* **expected**: pass
+* **gecko profile interval**: 1
+* **interactive**: true
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/interactive/browsertime-responsiveness.toml#40`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 240000
+* **playback**: mitmproxy
+* **playback pageset manifest**: mitm6-windows-firefox-reddit-billgates-ama.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test cmds**: ['measure.start', 'billg-ama'] ['navigate', 'https://www.reddit.com/r/IAmA/comments/m8n4vt/im_bill_gates_cochair_of_the_bill_and_melinda/'] ['wait.byTime', '5000'] ['measure.stop', ''] ['measure.start', 'members'] ['click.byXpathAndWait', '/html/body/div[1]/div/div[2]/div[2]/div/div[3]/div[2]/div/div[1]/div/div[4]/div[1]/div'] ['wait.byTime', '1000'] ['measure.stop', '']
+* **test url**: <https://www.reddit.com/>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-linux2404-64-clang-trunk/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-ama**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-ama**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-chrome-reddit-billgates-ama**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-responsiveness-firefox-reddit-billgates-ama**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-ama**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-ama**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-ama**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-ama**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-chrome-reddit-billgates-ama**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-responsiveness-firefox-reddit-billgates-ama**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-ama**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(reddit-billgates-post-1-i)=
+
+::::{dropdown} reddit-billgates-post-1
+:class-container: anchor-id-reddit-billgates-post-1-i
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t reddit-billgates-post-1
+  ```
+
+**Owner**: PerfTest Team
+
+**Description**: Navigates the `thisisbillgates` user starting at the main user page, then to the posts, comments, hot, and top sections.
+
+* **accept zero vismet**: true
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change)
+* **alert threshold**: 2.0
+* **apps**: firefox, chrome, safari
+* **browser cycles**: 10
+* **expected**: pass
+* **gecko profile interval**: 1
+* **interactive**: true
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/interactive/browsertime-responsiveness.toml#57`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 90000
+* **playback**: mitmproxy
+* **playback pageset manifest**: mitm6-windows-firefox-reddit-billgates-post.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test cmds**: ['measure.start', 'billg'] ['navigate', 'https://www.reddit.com/user/thisisbillgates/'] ['wait.byTime', '500'] ['measure.stop', ''] ['measure.start', 'posts'] ['click.byXpathAndWait', '/html/body/div[1]/div/div[2]/div[2]/div/div/div/div[2]/div[2]/div/div/div/a[2]'] ['wait.byTime', '500'] ['measure.stop', ''] ['measure.start', 'comments'] ['click.byXpathAndWait', '/html/body/div[1]/div/div[2]/div[2]/div/div/div/div[2]/div[2]/div/div/div/a[3]'] ['wait.byTime', '500'] ['measure.stop', ''] ['wait.byTime', '500']
+* **test url**: <https://www.reddit.com/user/thisisbillgates/>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-linux2404-64-clang-trunk/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-chrome-reddit-billgates-post-1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-1**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-1**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-chrome-reddit-billgates-post-1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-1**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-1**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(reddit-billgates-post-2-i)=
+
+::::{dropdown} reddit-billgates-post-2
+:class-container: anchor-id-reddit-billgates-post-2-i
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t reddit-billgates-post-2
+  ```
+
+**Owner**: PerfTest Team
+
+**Description**: Navigates the `thisisbillgates` user starting at the main user page, then to the posts, comments, hot, and top sections.
+
+* **accept zero vismet**: true
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change)
+* **alert threshold**: 2.0
+* **apps**: firefox, chrome, safari
+* **browser cycles**: 10
+* **expected**: pass
+* **gecko profile interval**: 1
+* **interactive**: true
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/interactive/browsertime-responsiveness.toml#79`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 90000
+* **playback**: mitmproxy
+* **playback pageset manifest**: mitm6-windows-firefox-reddit-billgates-post.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test cmds**: ['measure.start', 'billg'] ['navigate', 'https://www.reddit.com/user/thisisbillgates/'] ['wait.byTime', '500'] ['measure.stop', ''] ['click.byXpathAndWait', '/html/body/div[1]/div/div[2]/div[2]/div/div/div/div[2]/div[2]/div/div/div/a[3]'] ['wait.byTime', '500'] ['measure.start', 'hot'] ['click.byXpathAndWait', '/html/body/div[1]/div/div[2]/div[2]/div/div/div/div[2]/div[4]/div[1]/div[1]/div[2]/a[2]'] ['wait.byTime', '500'] ['measure.stop', ''] ['measure.start', 'top'] ['click.byXpathAndWait', '/html/body/div[1]/div/div[2]/div[2]/div/div/div/div[2]/div[4]/div[1]/div[1]/div[2]/a[3]'] ['wait.byTime', '500'] ['measure.stop', ''] ['wait.byTime', '500']
+* **test url**: <https://www.reddit.com/user/thisisbillgates/>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-linux2404-64-clang-trunk/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-chrome-reddit-billgates-post-2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-2**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-2**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-chrome-reddit-billgates-post-2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-2**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-responsiveness-firefox-reddit-billgates-post-2**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+
 ### Live
 
 A set of test pages that are run as live sites instead of recorded versions. These tests are available on all browsers, on all platforms.
@@ -35083,6 +35088,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-booking-sf**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35096,6 +35106,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-booking-sf**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-booking-sf**
   - ❌
   - ❌
   - ❌
@@ -35148,6 +35163,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-discord**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35161,6 +35181,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-discord**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-discord**
   - ❌
   - ❌
   - ❌
@@ -35213,6 +35238,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-fashionbeans**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35226,6 +35256,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-fashionbeans**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-fashionbeans**
   - ❌
   - ❌
   - ❌
@@ -35278,6 +35313,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-google-accounts**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35291,6 +35331,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-google-accounts**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-google-accounts**
   - ❌
   - ❌
   - ❌
@@ -35343,6 +35388,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-imdb-firefox**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35356,6 +35406,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-imdb-firefox**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-imdb-firefox**
   - ❌
   - ❌
   - ❌
@@ -35408,6 +35463,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-medium-article**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35421,6 +35481,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-medium-article**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-medium-article**
   - ❌
   - ❌
   - ❌
@@ -35473,6 +35538,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-people-article**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35486,6 +35556,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-people-article**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-people-article**
   - ❌
   - ❌
   - ❌
@@ -35538,6 +35613,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-reddit-thread**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35551,6 +35631,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-reddit-thread**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-reddit-thread**
   - ❌
   - ❌
   - ❌
@@ -35603,6 +35688,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-rumble-fox**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35616,6 +35706,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-rumble-fox**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-rumble-fox**
   - ❌
   - ❌
   - ❌
@@ -35668,6 +35763,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-stackoverflow-question**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35681,6 +35781,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-stackoverflow-question**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-stackoverflow-question**
   - ❌
   - ❌
   - ❌
@@ -35733,6 +35838,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-urbandictionary-define**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35746,6 +35856,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-urbandictionary-define**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-urbandictionary-define**
   - ❌
   - ❌
   - ❌
@@ -35798,6 +35913,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-wikia-marvel**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 :::
 
 
@@ -35811,6 +35931,11 @@ A set of test pages that are run as live sites instead of recorded versions. The
   - mozilla-release
   - mozilla-beta
 * - **browsertime-tp6m-live-fenix-wikia-marvel**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-wikia-marvel**
   - ❌
   - ❌
   - ❌
@@ -35889,12 +36014,22 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6m-essential-geckoview-allrecipes**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-essential-refbrow-allrecipes**
   - ❌
   - ❌
   - ❌
   - ❌
 * - **browsertime-tp6m-live-fenix-allrecipes**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-allrecipes**
   - ❌
   - ❌
   - ❌
@@ -35916,12 +36051,131 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-essential-geckoview-allrecipes**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-essential-refbrow-allrecipes**
   - ❌
   - ❌
   - ❌
   - ❌
 * - **browsertime-tp6m-live-fenix-allrecipes**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-allrecipes**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(amazon-m)=
+
+::::{dropdown} amazon
+:class-container: anchor-id-amazon-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t amazon
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#27`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm6-android-fenix-amazon.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test url**: <https://www.amazon.com>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-amazon**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-amazon**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-amazon**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-amazon**
   - ❌
   - ❌
   - ❌
@@ -35950,7 +36204,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#27`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#30`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -35995,12 +36249,22 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6m-essential-geckoview-amazon-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-essential-refbrow-amazon-search**
   - ❌
   - ❌
   - ❌
   - ❌
 * - **browsertime-tp6m-live-fenix-amazon-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-amazon-search**
   - ❌
   - ❌
   - ❌
@@ -36027,6 +36291,11 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-essential-geckoview-amazon-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-essential-refbrow-amazon-search**
   - ❌
   - ❌
@@ -36037,7 +36306,121 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-amazon-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-webextensions-fenix-amazon-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(bild-de-m)=
+
+::::{dropdown} bild-de
+:class-container: anchor-id-bild-de-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t bild-de
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#33`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm8-android-fenix-bild-de.manifest
+* **playback version**: 12.2.1
+* **support class**: browsertime_pageload.py
+* **test url**: <https://www.bild.de/sport/american-football/nfl/super-bowl-rekordquote-fuer-die-nfl-87139668.bild.html>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-bild-de**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-bild-de**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-bild-de**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-bild-de**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-bild-de**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-bild-de**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-bild-de**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-bild-de**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-bild-de**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-bild-de**
   - ❌
   - ❌
   - ❌
@@ -36066,7 +36449,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#30`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#38`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36094,7 +36477,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-bing**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-bing**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-bing**
   - ❌
   - ❌
   - ❌
@@ -36121,7 +36514,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-bing**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-bing**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-bing**
   - ❌
   - ❌
   - ❌
@@ -36155,7 +36558,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#33`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#41`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36183,7 +36586,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-bing-search-restaurants**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-bing-search-restaurants**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-bing-search-restaurants**
   - ❌
   - ❌
   - ❌
@@ -36210,12 +36623,131 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-bing-search-restaurants**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-bing-search-restaurants**
   - ❌
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-bing-search-restaurants**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-refbrow-bing-search-restaurants**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(booking-m)=
+
+::::{dropdown} booking
+:class-container: anchor-id-booking-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t booking
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#44`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm6-android-fenix-booking.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test url**: <https://www.booking.com/>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-booking**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-booking**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-booking**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-booking**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-booking**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-booking**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-booking**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-booking**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-booking**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-booking**
   - ❌
   - ❌
   - ❌
@@ -36244,7 +36776,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#38`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#47`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36272,7 +36804,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-cnn-ampstories**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-cnn-ampstories**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-cnn-ampstories**
   - ❌
   - ❌
   - ❌
@@ -36299,7 +36841,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-cnn-ampstories**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-cnn-ampstories**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-cnn-ampstories**
   - ❌
   - ❌
   - ❌
@@ -36333,7 +36885,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#41`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#50`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36361,7 +36913,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-dailymail**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-dailymail**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-dailymail**
   - ❌
   - ❌
   - ❌
@@ -36388,12 +36950,475 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-dailymail**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-dailymail**
   - ❌
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-dailymail**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-refbrow-dailymail**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(ebay-kleinanzeigen-m)=
+
+::::{dropdown} ebay-kleinanzeigen
+:class-container: anchor-id-ebay-kleinanzeigen-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t ebay-kleinanzeigen
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#53`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm6-android-fenix-ebay-kleinanzeigen.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test url**: <https://m.ebay-kleinanzeigen.de>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-ebay-kleinanzeigen**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-ebay-kleinanzeigen**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-ebay-kleinanzeigen**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-ebay-kleinanzeigen**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-ebay-kleinanzeigen**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-ebay-kleinanzeigen**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-ebay-kleinanzeigen**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-ebay-kleinanzeigen**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-ebay-kleinanzeigen**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-ebay-kleinanzeigen**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(ebay-kleinanzeigen-search-m)=
+
+::::{dropdown} ebay-kleinanzeigen-search
+:class-container: anchor-id-ebay-kleinanzeigen-search-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t ebay-kleinanzeigen-search
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#56`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm6-android-fenix-ebay-kleinanzeigen-search.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test url**: <https://m.ebay-kleinanzeigen.de/s-anzeigen/auf-zeit-wg-berlin/zimmer/c199-l3331>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-ebay-kleinanzeigen-search**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-ebay-kleinanzeigen-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-ebay-kleinanzeigen-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-ebay-kleinanzeigen-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-ebay-kleinanzeigen-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-ebay-kleinanzeigen-search**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-ebay-kleinanzeigen-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-ebay-kleinanzeigen-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-ebay-kleinanzeigen-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-ebay-kleinanzeigen-search**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(espn-m)=
+
+::::{dropdown} espn
+:class-container: anchor-id-espn-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t espn
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#59`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm6-android-fenix-espn.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test url**: <http://www.espn.com/nba/story/_/page/allstarweekend25788027/the-comparison-lebron-james-michael-jordan-their-own-words>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-em-14-arm64-shippable/opt <hardware-mac-mini-m4>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-essential-fenix-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-essential-fenix-espn**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-essential-geckoview-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-essential-refbrow-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-essential-fenix-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-essential-geckoview-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-essential-refbrow-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-espn**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(google-maps-m)=
+
+::::{dropdown} google-maps
+:class-container: anchor-id-google-maps-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t google-maps
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#62`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm6-android-fenix-google-maps.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test url**: <https://www.google.com/maps?force=pwa>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-google-maps**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-google-maps**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-google-maps**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-google-maps**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-google-maps**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-google-maps**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-google-maps**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-google-maps**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-google-maps**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-google-maps**
   - ❌
   - ❌
   - ❌
@@ -36422,7 +37447,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#49`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#65`
 * **login**: true
 * **lower is better**: true
 * **page cycles**: 25
@@ -36451,7 +37476,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-google-search-restaurants**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-google-search-restaurants**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-google-search-restaurants**
   - ❌
   - ❌
   - ❌
@@ -36478,7 +37513,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-google-search-restaurants**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-google-search-restaurants**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-google-search-restaurants**
   - ❌
   - ❌
   - ❌
@@ -36512,7 +37557,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#54`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#70`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36540,7 +37585,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-imdb**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-imdb**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-imdb**
   - ❌
   - ❌
   - ❌
@@ -36567,12 +37622,240 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-imdb**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-imdb**
   - ❌
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-imdb**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-refbrow-imdb**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(reddit-m)=
+
+::::{dropdown} reddit
+:class-container: anchor-id-reddit-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t reddit
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#73`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm6-android-fenix-reddit.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test url**: <https://www.reddit.com>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-reddit**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-reddit**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-reddit**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(stackoverflow-m)=
+
+::::{dropdown} stackoverflow
+:class-container: anchor-id-stackoverflow-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t stackoverflow
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#76`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm6-android-fenix-stackoverflow.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test url**: <https://stackoverflow.com/>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-stackoverflow**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-stackoverflow**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-stackoverflow**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-stackoverflow**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-stackoverflow**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-stackoverflow**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-stackoverflow**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-stackoverflow**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-stackoverflow**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-stackoverflow**
   - ❌
   - ❌
   - ❌
@@ -36601,7 +37884,7 @@ Page-load performance test suite on Android. The links direct to the actual webs
 * **benchmark page**: true
 * **browser cycles**: 15
 * **expected**: pass
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#60`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#79`
 * **lower is better**: true
 * **page cycles**: 25
 * **page timeout**: 60000
@@ -36629,7 +37912,17 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ✅
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-wikipedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-wikipedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-wikipedia**
   - ❌
   - ❌
   - ❌
@@ -36656,12 +37949,131 @@ Page-load performance test suite on Android. The links direct to the actual webs
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-geckoview-wikipedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-live-fenix-wikipedia**
   - ❌
   - ❌
   - ❌
   - ❌
+* - **browsertime-tp6m-live-geckoview-wikipedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
 * - **browsertime-tp6m-refbrow-wikipedia**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+::::
+
+(youtube-m)=
+
+::::{dropdown} youtube
+:class-container: anchor-id-youtube-m
+
+* **Command to Run Locally**
+
+  ```
+  ./mach raptor -t youtube
+  ```
+
+**Owner**: PerfTest Team
+
+* **alert on**: [fcp](raptor-metrics.md#first-paint), [loadtime](raptor-metrics.md#load-time), [ContentfulSpeedIndex](raptor-metrics.md#contentful-speed-index), [PerceptualSpeedIndex](raptor-metrics.md#perceptual-speed-index), [SpeedIndex](raptor-metrics.md#speed-index), [FirstVisualChange](raptor-metrics.md#first-visual-change), [LastVisualChange](raptor-metrics.md#last-visual-change), [largestContentfulPaint](raptor-metrics.md#largest-contentful-paint)
+* **alert threshold**: 2.0
+* **apps**: geckoview, fenix, refbrow
+* **benchmark page**: true
+* **browser cycles**: 15
+* **expected**: pass
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/tp6/mobile/browsertime-tp6m.toml#82`
+* **lower is better**: true
+* **page cycles**: 25
+* **page timeout**: 60000
+* **playback**: mitmproxy-android
+* **playback pageset manifest**: mitm6-android-fenix-youtube.manifest
+* **playback version**: 8.1.1
+* **support class**: browsertime_pageload.py
+* **test url**: <https://m.youtube.com>
+* **type**: pageload
+* **unit**: ms
+* **use live sites**: false
+* **Test Task**:
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-youtube**
+  - ❌
+  - ✅
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-youtube**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-youtube**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-youtube**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-youtube**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+:::
+
+
+:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
+:widths: 30 15 15 15 15
+:header-rows: 1
+
+* - **Test Name**
+  - mozilla-central
+  - autoland
+  - mozilla-release
+  - mozilla-beta
+* - **browsertime-tp6m-fenix-youtube**
+  - ✅
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-geckoview-youtube**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-fenix-youtube**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-live-geckoview-youtube**
+  - ❌
+  - ❌
+  - ❌
+  - ❌
+* - **browsertime-tp6m-refbrow-youtube**
   - ❌
   - ❌
   - ❌
@@ -36705,7 +38117,7 @@ A composite benchmark that measures page loading and sub-navigation performance 
 * **expose browser profiler**: true
 * **gecko profile interval**: 1
 * **interactive**: true
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/nav-bench/browsertime-nav-bench.toml#33`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/nav-bench/browsertime-nav-bench.toml#60`
 * **lower is better**: false
 * **measure**: SpeedIndex
 * **page cycles**: 1
@@ -36897,192 +38309,6 @@ A composite benchmark that measures page loading and sub-navigation performance 
 
 ::::
 
-(nav-bench-a11y-n)=
-
-::::{dropdown} nav-bench-a11y
-:class-container: anchor-id-nav-bench-a11y-n
-
-* **Command to Run Locally**
-
-  ```
-  ./mach raptor -t nav-bench-a11y
-  ```
-
-**Owner**: PerfTest Team
-
-**Description**: Same as nav-bench, with the accessibility service enabled at startup and all accessibility cache domains enabled.
-
-
-* **accept zero vismet**: false
-* **alert on**: [SpeedIndex](raptor-metrics.md#speed-index)
-* **alert threshold**: 2.0
-* **apps**: firefox
-* **browser cycles**: 5
-* **browsertime visualmetrics**: true
-* **cold**: true
-* **custom data**: true
-* **expected**: pass
-* **expose browser profiler**: true
-* **gecko profile interval**: 1
-* **interactive**: true
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/nav-bench/browsertime-nav-bench.toml#33`
-* **lower is better**: false
-* **measure**: SpeedIndex
-* **page cycles**: 1
-* **page timeout**: 600000
-* **playback**: mitmproxy
-* **playback manifests dir**: nav-bench
-* **playback mode**: direct
-* **playback pageset manifest**: mitm12-darwin-firefox-amazon-nav.manifest,mitm12-darwin-firefox-bbc-nav.manifest,mitm12-darwin-firefox-duckduckgo-nav.manifest,mitm12-darwin-firefox-facebook-nav.manifest,mitm12-darwin-firefox-google-docs-nav.manifest,mitm12-darwin-firefox-google-nav.manifest,mitm12-darwin-firefox-reddit-nav.manifest,mitm12-darwin-firefox-wikipedia-nav.manifest,mitm12-darwin-firefox-yahoo-nav.manifest
-* **playback version**: 12.2.1
-* **preferences**: fission.bfcacheInParent=false browser.sessionhistory.max_total_viewers=0 network.http.http3.enable=false network.http.altsvc.enabled=false gfx.font_loader.delay=0 accessibility.force_disabled=-1 accessibility.enable_all_cache_domains=true
-* **support class**: nav_bench.py
-* **test cmds**: ['measure.start', 'google-nav-load'] ['navigate', 'https://www.google.com/'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'facebook-nav-load'] ['navigate', 'https://www.facebook.com/Cristiano'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'yahoo-nav-load'] ['navigate', 'https://ca.yahoo.com/'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'amazon-nav-load'] ['navigate', 'https://www.amazon.ca/s?k=laptop&ref=nb_sb_noss_1'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'bbc-nav-load'] ['navigate', 'https://www.bbc.com/news/'] ['wait.byTime', '2000'] ['measure.stop', ''] ['measure.start', 'bbc-nav-subnav'] ['click.bySelectorAndWait', 'a[href*="bbcindepth"]'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'duckduckgo-nav-load'] ['navigate', 'https://duckduckgo.com/?q=mandelbrot+set'] ['wait.byTime', '2000'] ['measure.stop', ''] ['measure.start', 'duckduckgo-nav-subnav'] ['click.bySelectorAndWait', 'nav ul li:nth-of-type(2) > a'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'reddit-nav-load'] ['navigate', 'https://www.reddit.com/r/IAmA/comments/m8n4vt/im_bill_gates_cochair_of_the_bill_and_melinda/'] ['wait.byTime', '3000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'google-docs-nav-load'] ['navigate', 'https://docs.google.com/document/d/1US-07msg12slQtI_xchzYxcKlTs6Fp7WqIc6W5GK5M8/edit?usp=sharing'] ['wait.byTime', '3000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'wikipedia-nav-load'] ['navigate', 'https://en.wikipedia.org/wiki/Barack_Obama'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'google-docs-nav-warm'] ['navigate', 'https://docs.google.com/document/d/1US-07msg12slQtI_xchzYxcKlTs6Fp7WqIc6W5GK5M8/edit?usp=sharing'] ['wait.byTime', '3000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000']
-* **test url**: <about:blank>
-* **type**: pageload
-* **unit**: score
-* **use live sites**: false
-* **verbose**: true
-* **Test Task**:
-
-:::{list-table} **{ref}`test-linux2404-64-nightlyasrelease/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64-shippable/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-linux2404-64/opt <hardware-hpe-moonshot>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-nightlyasrelease/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-macosx1500-aarch64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-nightlyasrelease/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2-shippable/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-windows11-64-24h2/opt <hardware-nuc13-windows11>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-a11y-firefox-nav-bench-a11y**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-::::
-
 (nav-bench-m-n)=
 
 ::::{dropdown} nav-bench-m
@@ -37101,7 +38327,7 @@ A composite benchmark that measures page loading and sub-navigation performance 
 
 * **accept zero vismet**: false
 * **alert on**: [SpeedIndex](raptor-metrics.md#speed-index)
-* **alert threshold**: 3.0
+* **alert threshold**: 5.0
 * **apps**: fenix
 * **browser cycles**: 5
 * **browsertime visualmetrics**: true
@@ -37111,7 +38337,7 @@ A composite benchmark that measures page loading and sub-navigation performance 
 * **expose browser profiler**: true
 * **gecko profile interval**: 1
 * **interactive**: true
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/nav-bench/browsertime-nav-bench-m.toml#26`
+* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/nav-bench/browsertime-nav-bench-m.toml#44`
 * **lower is better**: false
 * **measure**: SpeedIndex
 * **page cycles**: 1
@@ -37192,107 +38418,6 @@ A composite benchmark that measures page loading and sub-navigation performance 
   - mozilla-release
   - mozilla-beta
 * - **browsertime-nav-bench-m-fenix-nav-bench-m**
-  - ❌
-  - ❌
-  - ❌
-  - ❌
-:::
-
-
-::::
-
-(nav-bench-m-a11y-n)=
-
-::::{dropdown} nav-bench-m-a11y
-:class-container: anchor-id-nav-bench-m-a11y-n
-
-* **Command to Run Locally**
-
-  ```
-  ./mach raptor -t nav-bench-m-a11y
-  ```
-
-**Owner**: PerfTest Team
-
-**Description**: Same as nav-bench-m, with the accessibility service enabled at startup and all accessibility cache domains enabled.
-
-
-* **accept zero vismet**: false
-* **alert on**: [SpeedIndex](raptor-metrics.md#speed-index)
-* **alert threshold**: 3.0
-* **apps**: fenix
-* **browser cycles**: 5
-* **browsertime visualmetrics**: true
-* **cold**: true
-* **custom data**: true
-* **expected**: pass
-* **expose browser profiler**: true
-* **gecko profile interval**: 1
-* **interactive**: true
-* **link searchfox**: {searchfox}`testing/raptor/raptor/tests/nav-bench/browsertime-nav-bench-m.toml#26`
-* **lower is better**: false
-* **measure**: SpeedIndex
-* **page cycles**: 1
-* **page timeout**: 600000
-* **playback**: mitmproxy-android
-* **playback manifests dir**: nav-bench
-* **playback mode**: direct
-* **playback pageset manifest**: mitm12-android-gve-amazon-nav.manifest,mitm12-android-gve-wikipedia-nav.manifest,mitm12-android-gve-duckduckgo-nav.manifest,mitm12-android-gve-bbc-nav.manifest
-* **playback version**: 12.2.1
-* **preferences**: fission.bfcacheInParent=false browser.sessionhistory.max_total_viewers=0 network.http.http3.enable=false network.http.altsvc.enabled=false gfx.font_loader.delay=0 accessibility.force_disabled=-1 accessibility.enable_all_cache_domains=true
-* **support class**: nav_bench.py
-* **test cmds**: ['measure.start', 'amazon-nav-load'] ['navigate', 'https://www.amazon.ca/s?k=laptop'] ['wait.byTime', '2000'] ['measure.stop', ''] ['measure.start', 'amazon-nav-subnav'] ['click.bySelectorAndWait', 'a[href*="/dp/"]'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'wikipedia-nav-load'] ['navigate', 'https://en.m.wikipedia.org/wiki/Barack_Obama'] ['wait.byTime', '2000'] ['measure.stop', ''] ['measure.start', 'wikipedia-nav-subnav'] ['click.bySelectorAndWait', 'a[href*="/wiki/Honolulu"]'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'duckduckgo-nav-load'] ['navigate', 'https://duckduckgo.com/?q=mandelbrot+set'] ['wait.byTime', '2000'] ['measure.stop', ''] ['measure.start', 'duckduckgo-nav-subnav'] ['click.bySelectorAndWait', 'a[href*="ia=images"]'] ['wait.byTime', '3000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000'] ['measure.start', 'bbc-nav-load'] ['navigate', 'https://www.bbc.com/news/'] ['wait.byTime', '2000'] ['measure.stop', ''] ['navigate', 'about:blank'] ['wait.byTime', '1000']
-* **test url**: <about:blank>
-* **type**: pageload
-* **unit**: score
-* **use live sites**: false
-* **verbose**: true
-* **Test Task**:
-
-:::{list-table} **{ref}`test-android-em-14-arm64-shippable/opt <hardware-mac-mini-m4>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-m-a11y-fenix-nav-bench-m-a11y**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64-shippable/opt <hardware-samsung-a55>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-m-a11y-fenix-nav-bench-m-a11y**
-  - ❌
-  - ✅
-  - ❌
-  - ❌
-:::
-
-
-:::{list-table} **{ref}`test-android-hw-a55-14-0-aarch64/opt <hardware-samsung-a55>`**
-:widths: 30 15 15 15 15
-:header-rows: 1
-
-* - **Test Name**
-  - mozilla-central
-  - autoland
-  - mozilla-release
-  - mozilla-beta
-* - **browsertime-nav-bench-m-a11y-fenix-nav-bench-m-a11y**
   - ❌
   - ❌
   - ❌

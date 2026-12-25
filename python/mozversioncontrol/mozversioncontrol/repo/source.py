@@ -120,15 +120,13 @@ class SrcRepository(Repository):
                 res.append(os.path.join(base, name))
         return res
 
-    def get_tracked_files_finder(self, path=None):
+    def get_tracked_files_finder(self, path):
         """Get files, similar to 'hg files -0' or 'git ls-files -z', thats why
         we read the .gitignore file for patterns to ignore.
         Speed could probably be improved.
         """
         import fnmatch
 
-        if path is None:
-            path = self.path
         files = list(
             p.replace("\\", "/").replace("./", "") for p in self.get_files(path) if p
         )
@@ -180,7 +178,7 @@ class SrcRepository(Repository):
     def get_commits(self, head=None, limit=None, follow=None):
         return []
 
-    def get_commit_patches(self, nodes: list[str]):
+    def get_commit_patches(self, nodes: str):
         return []
 
     def try_commit(self, commit_message: str, changed_files=None):

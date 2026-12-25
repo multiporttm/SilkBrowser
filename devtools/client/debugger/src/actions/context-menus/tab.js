@@ -109,9 +109,9 @@ export function showTabContextMenu(event, source) {
       {
         item: {
           ...tabMenuItems.toggleBlackBox,
-          l10nID: isBlackBoxed
-            ? "debugger-tab-unignore-source"
-            : "debugger-ignore-source",
+          label: isBlackBoxed
+            ? L10N.getStr("ignoreContextItem.unignore")
+            : L10N.getStr("ignoreContextItem.ignore"),
           disabled: isSourceOnIgnoreList || !shouldBlackbox(source),
           click: () => dispatch(toggleBlackBox(source)),
         },
@@ -125,6 +125,6 @@ export function showTabContextMenu(event, source) {
       },
     ];
 
-    showMenu(event, buildMenu(items));
+    showMenu(event, buildMenu(items), { accesskeyConflictsBug: 2073896 });
   };
 }

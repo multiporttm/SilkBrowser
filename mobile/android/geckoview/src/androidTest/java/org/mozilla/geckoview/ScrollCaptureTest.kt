@@ -16,13 +16,13 @@ import android.view.ScrollCaptureSession
 import android.view.Surface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
-import androidx.test.filters.SdkSuppress
 import java.util.function.Supplier
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.geckoview.test.BaseSessionTest
@@ -40,8 +40,14 @@ private const val GREEN_TOLERANCE = 16
 
 @RunWith(AndroidJUnit4::class)
 @MediumTest
-@SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
 class ScrollCaptureTest : BaseSessionTest() {
+    private fun assumeScrollCaptureSupported() {
+        assumeTrue(
+            "ScrollCapture requires API ${Build.VERSION_CODES.S}+",
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+        )
+    }
+
     private fun loadFullPage() {
         mainSession.loadTestPath(BaseSessionTest.FULLPAGE_HTML_PATH)
         sessionRule.waitUntilCalled(
@@ -101,6 +107,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun contentMetricsReportsPageSizeAndDpr() {
+        assumeScrollCaptureSupported()
         loadFullPage()
 
         val result = GeckoResult<GeckoSession.Window.ContentMetrics>()
@@ -117,6 +124,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun contentMetricsReportsScrollOffset() {
+        assumeScrollCaptureSupported()
         loadFullPage()
 
         mainSession.evaluateJS("window.scrollTo(0, 500)")
@@ -133,6 +141,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun requestRegionToSurfaceRendersVisibleContent() {
+        assumeScrollCaptureSupported()
         loadFullPage()
         val scale = dpr()
         val reader = newImageReader()
@@ -159,6 +168,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun requestRegionToSurfaceRendersOffscreenContent() {
+        assumeScrollCaptureSupported()
         loadFullPage()
         val scale = dpr()
         val cssHeight = (DISPLAY_HEIGHT / scale).roundToInt()
@@ -189,6 +199,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun requestRegionToSurfaceRejectsZeroSizeWithoutPosting() {
+        assumeScrollCaptureSupported()
         loadFullPage()
         val reader = newImageReader()
         try {
@@ -213,6 +224,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun onScrollCaptureSearchReportsSurfaceBounds() {
+        assumeScrollCaptureSupported()
         loadFullPage()
         val callback = GeckoViewScrollCaptureCallback(Supplier { mainSession })
 
@@ -226,6 +238,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun onScrollCaptureImageRequestRendersTile() {
+        assumeScrollCaptureSupported()
         loadFullPage()
         val callback = GeckoViewScrollCaptureCallback(Supplier { mainSession })
         val reader = newImageReader()
@@ -266,6 +279,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun imageRequestBeforeStartReturnsEmpty() {
+        assumeScrollCaptureSupported()
         loadFullPage()
         val callback = GeckoViewScrollCaptureCallback(Supplier { mainSession })
         val reader = newImageReader()
@@ -292,6 +306,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun imageRequestAfterCancelReturnsEmptyWithoutPosting() {
+        assumeScrollCaptureSupported()
         loadFullPage()
         val callback = GeckoViewScrollCaptureCallback(Supplier { mainSession })
         val reader = newImageReader()
@@ -325,6 +340,7 @@ class ScrollCaptureTest : BaseSessionTest() {
     @WithDisplay(height = DISPLAY_HEIGHT, width = DISPLAY_WIDTH)
     @Test
     fun fullCaptureReportsComplete() {
+        assumeScrollCaptureSupported()
         loadFullPage()
         val callback = GeckoViewScrollCaptureCallback(Supplier { mainSession })
         val reader = newImageReader()

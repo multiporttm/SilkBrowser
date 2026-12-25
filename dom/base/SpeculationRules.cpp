@@ -258,16 +258,6 @@ void SpeculationRules::InnerConsiderLoads() {
   // fired now; the less eager ones wait in mCandidateGroups until the user
   // shows interest in a link matching them.
   EnactCandidates(nullptr, Eagerness::Immediate);
-
-  if (mRetryHoverEnactment) {
-    mRetryHoverEnactment = false;
-    if (mHoverLink && !mHoverTimer && mHoverLink->IsInComposedDoc()) {
-      RefPtr<Element> link = mHoverLink;
-      if (nsCOMPtr<nsIURI> uri = link->GetHrefURI()) {
-        EnactCandidates(uri, mHoverTimerLevel);
-      }
-    }
-  }
 }
 
 bool SpeculationRules::IsFrameConstructionPending() const {
@@ -318,16 +308,6 @@ void SpeculationRules::EnactCandidates(nsIURI* aURL, Eagerness aTriggerLevel) {
                  mCandidateGroups.Length(), static_cast<int>(aTriggerLevel),
                  aURL ? aURL->GetSpecOrDefault().get() : "(any)"));
   if (mCandidateGroups.IsEmpty() || !mDocument || !mDocument->IsFullyActive()) {
-    return;
-  }
-
-  // UA-policy gate inside the spec's "may run the following steps" step.
-  // Candidates stay in mCandidateGroups and will be retried from
-  // OnVisibilityChanged when the Document becomes visible again.
-  // Spec discussion: https://github.com/WICG/nav-speculation/issues/446
-  if (StaticPrefs::dom_speculation_rules_gate_on_visibility() &&
-      mDocument->Hidden()) {
-    LOG_SPECRULES(("EnactCandidates: deferring, document is hidden"));
     return;
   }
 
@@ -384,23 +364,6 @@ void SpeculationRules::EnactCandidates(nsIURI* aURL, Eagerness aTriggerLevel) {
 
 bool SpeculationRules::HasRuleSets() const {
   return !mRuleSetsFromHeader.IsEmpty() || !mRuleSetsFromScript.IsEmpty();
-}
-
-void SpeculationRules::OnVisibilityChanged() {
-  if (!mDocument || mDocument->Hidden() || !HasRuleSets()) {
-    return;
-  }
-  // A hover enactment whose timer fired while the Document was hidden was
-  // deferred with mHoverLink left set, so HoverContentChanged won't retry it
-  // while the cursor stays on that link. If the timer is still pending it
-  // will fire now that the Document is visible, and enactments that already
-  // started a prefetch are deduplicated by SpeculationRulesManager.
-  mRetryHoverEnactment = mHoverLink && !mHoverTimer;
-
-  // The candidates may have gone stale while the Document was hidden, so
-  // recollect them; InnerConsiderLoads cancels stale prefetches, enacts the
-  // immediate candidates and redoes the deferred hover enactment.
-  ConsiderLoads();
 }
 
 void SpeculationRules::AddLink(Element* aElement) {
@@ -647,11 +610,8 @@ NS_IMETHODIMP SpeculationRulesFetcher::OnStreamComplete(
   if (NS_FAILED(NS_GetFinalChannelURI(channel, getter_AddRefs(responseUri)))) {
     return NS_OK;
   }
-  nsTArray<nsString> warnings;
   auto result = SpeculationRuleSet::Parse(source, mDocument->GetDocBaseURI(),
-                                          responseUri, &warnings);
-  SpeculationRuleSet::ReportWarnings(
-      mDocument, SourceLocation(do_AddRef(responseUri)), warnings);
+                                          responseUri);
   if (result.isErr()) {
     return NS_OK;
   }

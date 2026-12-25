@@ -25,12 +25,7 @@
   --urlbarview-margin-inline: calc(-1 * var(--urlbarview-row-gutter));
   --urlbarview-row-border-radius: var(--urlbarview-border-radius);
 
-  /* Centers the row icons on the search mode switcher icon.
-     The calculation is: the switcher icon's start edge +
-     (switcher icon width - row icon column width) / 2. */
-  --urlbarview-row-padding-inline: calc(
-    var(--urlbar-input-container-padding) + var(--border-width) + var(--space-small) + (var(--icon-size) - var(--urlbarview-row-icon-column-width)) / 2
-  );
+  --urlbarview-row-padding-inline: var(--urlbar-icon-padding);
   --urlbarview-row-inner-min-height: calc(var(--urlbarview-row-min-height) - var(--urlbarview-row-padding-block) * 2);
 
   --urlbarview-padding: calc(var(--space-large) - var(--urlbarview-row-gutter));
@@ -42,41 +37,27 @@
      Larger icons should be left-aligned with rich search suggestion icons. */
   --urlbarview-rich-search-suggestion-icon-size: 28px;
   --urlbarview-rich-search-suggestion-icon-border-radius: var(--border-radius-small);
-  --urlbarview-acorn-icon-size: var(--icon-size);
 
   /* Keep `--urlbarview-top-pick-icon-size` in sync with `UrlbarShared.TOP_PICK_ICON_SIZE` */
   --urlbarview-top-pick-icon-size: 58px;
-  --urlbarview-top-pick-icon-border-radius: var(--border-radius-large);
-  --urlbarview-large-top-pick-outline: var(--border-width) solid var(--border-color-deemphasized);
-  --urlbarview-large-top-pick-outline-offset: calc(-1 * var(--border-width));
+  --urlbarview-top-pick-icon-border-radius: calc(
+    var(--urlbarview-row-border-radius) - min(var(--urlbarview-row-padding-block), var(--urlbarview-row-padding-inline))
+  );
 
   /* Icon margin-end not taking into account the size of the icon */
   --urlbarview-icon-margin-end-base: calc(var(--urlbar-icon-padding) + var(--identity-box-margin-inline));
 
-  --urlbarview-favicon-margin-start: calc((var(--urlbarview-row-icon-column-width) - var(--urlbarview-favicon-size)) / 2);
+  --urlbarview-favicon-margin-start: calc((var(--urlbarview-rich-search-suggestion-icon-size) - var(--urlbarview-favicon-size)) / 2);
   --urlbarview-favicon-margin-end: calc(var(--urlbarview-icon-margin-end-base) + var(--urlbarview-favicon-margin-start));
 
-  --urlbarview-favicon-mask-size: var(--size-item-medium);
+  --urlbarview-favicon-mask-size: 24px;
   --urlbarview-favicon-mask-position: calc((var(--urlbarview-favicon-size) - var(--urlbarview-favicon-mask-size)) / 2);
-
-  &[uidensity="compact"] {
-    --urlbarview-row-padding-inline: var(--urlbar-icon-padding);
-  }
-
-  @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-    --urlbarview-row-padding-inline: var(--urlbar-icon-padding);
-    --urlbarview-favicon-size: var(--icon-size);
-    --urlbarview-row-icon-column-width: var(--urlbarview-rich-search-suggestion-icon-size);
-    --urlbarview-top-pick-icon-border-radius: calc(
-      var(--urlbarview-row-border-radius) - min(var(--urlbarview-row-padding-block), var(--urlbarview-row-padding-inline))
-    );
-  }
 
   /* The flex-basis of the URL and no-wrap are set such that the title can take up
      most of the space but the URL will remain at least partially visible. */
   --urlbarview-url-flex-basis: 30%;
 
-  --urlbarview-result-button-size: var(--size-item-medium);
+  --urlbarview-result-button-size: 24px;
   --urlbarview-result-button-background-opacity: 60%;
   --urlbarview-result-button-selected-color: var(--toolbar-field-text-color-focus);
   --urlbarview-result-button-selected-background-color: color-mix(
@@ -94,7 +75,6 @@
   --urlbarview-labeled-row-margin-top: calc(1.46em + 4px);
   --urlbarview-labeled-row-label-top: calc(-1.27em - 2px);
   --urlbarview-labeled-tip-margin-top-extra: 8px;
-  --urlbarview-labeled-row-label-color: var(--text-color-deemphasized);
 
   --urlbarview-tail150-overlay-background: var(--color-violet-90);
   --urlbarview-tail150-overlay-color: var(--color-gray-0);
@@ -117,8 +97,6 @@
 
   @media (prefers-contrast) {
     --urlbarview-result-button-background-opacity: 100%;
-    /* Deliberate high contrast styling: secondary text takes the row's own color. */
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/no-unguarded-high-contrast-token-overrides */
     --urlbarview-text-color-secondary: currentColor;
 
     /* Align the result buttons with the toolbar buttons by borrowing the
@@ -165,7 +143,7 @@
 .urlbarView-row {
   --urlbarview-icon-size: var(--urlbarview-favicon-size);
   --urlbarview-icon-border-radius: 0;
-  --urlbarview-icon-margin-start: max(0px, (var(--urlbarview-row-icon-column-width) - var(--urlbarview-icon-size)) / 2);
+  --urlbarview-icon-margin-start: max(0px, (var(--urlbarview-rich-search-suggestion-icon-size) - var(--urlbarview-icon-size)) / 2);
   --urlbarview-icon-margin-end: calc(var(--urlbarview-icon-margin-end-base) + var(--urlbarview-icon-margin-start));
 
   /* Block padding that belongs inside the row's background. It goes on the row's
@@ -185,10 +163,8 @@
      block outside the scrollport would leave those boxes behind. */
   position: relative;
 
+  /* Must hide the overflowing rows while the view is updating */
   &[hidden] {
-    /* Hides the overflowing rows while the view updates. Needed because this
-     * sheet is also loaded into ai-window's shadow root, which the base sheet's
-     * [hidden] rule doesn't reach. */
     display: none !important;
   }
 
@@ -222,11 +198,6 @@
     :root[uidensity="touch"] & {
       --urlbarview-row-extra-padding-block: 4px;
     }
-  }
-
-  &[acorn-icon]:not([top-pick-type], [type="rich-search"], [tip-type="dismissalAcknowledgment"]) {
-    --urlbarview-icon-size: var(--urlbarview-acorn-icon-size);
-    --urlbarview-favicon-mask-position: calc((var(--urlbarview-icon-size) - var(--urlbarview-favicon-mask-size)) / 2);
   }
 }
 
@@ -281,61 +252,6 @@
   }
 }
 
-.urlbarView-row[type$="_adm_sponsored"][top-pick-type="large"] > .urlbarView-row-inner > .urlbarView-row-body {
-  > .urlbarView-row-body-top {
-    white-space: nowrap;
-
-    > :is(.urlbarView-row-body-top-no-wrap, .urlbarView-row-body-top-secondary) {
-      flex: none;
-      max-width: none;
-    }
-  }
-
-  > :is(.urlbarView-row-body-top, .urlbarView-row-body-description) {
-    overflow: hidden;
-    mask-image: linear-gradient(to left, transparent, black 2em);
-
-    .urlbarView:dir(rtl) & {
-      mask-image: linear-gradient(to right, transparent, black 2em);
-    }
-  }
-
-  > .urlbarView-row-body-top > .urlbarView-row-body-top-no-wrap > .urlbarView-title {
-    font-weight: var(--font-weight-semibold);
-  }
-
-  > .urlbarView-row-body-description {
-    font-size: inherit;
-    white-space: nowrap;
-  }
-
-  @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-    > .urlbarView-row-body-top {
-      white-space: unset;
-
-      > .urlbarView-row-body-top-no-wrap {
-        flex: 1 1 calc(100% - var(--urlbarview-url-flex-basis));
-        max-width: max-content;
-      }
-
-      > .urlbarView-row-body-top-secondary {
-        flex: 1 1 var(--urlbarview-url-flex-basis);
-        max-width: none;
-      }
-    }
-
-    > :is(.urlbarView-row-body-top, .urlbarView-row-body-description) {
-      overflow: visible;
-      mask-image: none;
-    }
-
-    > .urlbarView-row-body-description {
-      font-size: var(--urlbarview-small-font-size);
-      white-space: normal;
-    }
-  }
-}
-
 /* For rows that show a URL: Row width and wrapping */
 
 @media screen and (min-height: 600px) {
@@ -343,62 +259,38 @@
      but not too short, since wrapping in that case would cause fewer rows to be
      shown. Wrap the URL under the title and other no-wrap elements. */
   .urlbarView-results[wrap]
-    > .urlbarView-row:is([has-url], [has-reason], [type="rich-search"]):not(
-      [type="switchtab"],
-      [type="remotetab"],
-      [sponsored],
-      [restyled-search],
-      :where([type$="_adm_sponsored"][top-pick-type="large"])
-    )
+    > .urlbarView-row[has-url]:not([type="switchtab"], [type="remotetab"], [sponsored], [restyled-search])
     > .urlbarView-row-inner
     > .urlbarView-row-body
     > .urlbarView-row-body-top {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 0;
     grid-template-areas:
-      "primary"
-      "secondary";
+      "title title"
+      "url   explanation";
+
+    @container (width >= 450px) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+    }
 
     > .urlbarView-row-body-top-no-wrap {
-      grid-area: primary;
+      grid-area: title;
       max-width: 100%;
       /* The title has dir="auto", so stretching it across the row would push an
          LTR title to the left edge in an RTL locale. */
       justify-self: start;
-    }
 
-    > .urlbarView-row-body-top-secondary {
-      grid-area: secondary;
-    }
-  }
-
-  .urlbarView-results[wrap]
-    > .urlbarView-row:is([has-url], [has-reason]):not(
-      [type="switchtab"],
-      [type="remotetab"],
-      [sponsored],
-      [restyled-search],
-      :where([type$="_adm_sponsored"][top-pick-type="large"])
-    )
-    > .urlbarView-row-inner
-    > .urlbarView-row-body
-    > .urlbarView-row-body-top
-    > .urlbarView-row-body-top-no-wrap
-    > .urlbarView-title-separator {
-    display: none;
-  }
-
-  @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-    .urlbarView-results[wrap]
-      > .urlbarView-row[type="rich-search"]:not([type="switchtab"], [type="remotetab"], [sponsored], [restyled-search])
-      > .urlbarView-row-inner
-      > .urlbarView-row-body
-      > .urlbarView-row-body-top {
-      display: flex;
-
-      > .urlbarView-row-body-top-no-wrap {
-        max-width: max-content;
+      > .urlbarView-title-separator {
+        display: none;
       }
+    }
+
+    > .urlbarView-url {
+      grid-area: url;
+    }
+
+    > .urlbarView-explanation {
+      grid-area: explanation;
     }
   }
 }
@@ -594,6 +486,11 @@
     }
   }
 
+  .urlbarView-row:is([row-selectable]:hover, [selected]) > &:not(:hover, [aria-expanded="true"]) {
+    color: var(--urlbarview-result-button-selected-color);
+    background-color: var(--urlbarview-result-button-selected-background-color);
+  }
+
   &:is(:hover, [aria-expanded="true"]) {
     color: var(--urlbarview-result-button-hover-color);
     background-color: var(--urlbarview-result-button-hover-background-color);
@@ -611,9 +508,23 @@
   background-color: var(--button-background-color);
   color: var(--button-text-color);
 
+  .urlbarView-results:not([disable-resultmenu-autohide])
+    > .urlbarView-row:not(:hover, [selected], [descendant-selected])
+    > .urlbarView-row-buttons
+    > &:not([aria-expanded="true"]):first-child:empty {
+    /* The realtime suggestions' style will be broken if the width will be
+       changed by hover. Thus we use the visibility instead of display to keep
+       the element size */
+    visibility: hidden;
+
+    .urlbarView-row:not([dynamicType^="realtime-"]) > .urlbarView-row-buttons > & {
+      display: none;
+    }
+  }
+
   /* Keep the button that opened the menu hovered, so that it doesn't disappear
      or flicker before the menu sets aria-expanded on it. */
-  .urlbarView-row[menu-trigger] > .urlbarView-row-buttons > &:hover {
+  .urlbarView-row[menu-trigger] > .urlbarView-row-buttons > & {
     pointer-events: auto;
   }
 
@@ -657,7 +568,7 @@
   font-size: 0.93em;
   font-weight: var(--font-weight-semibold);
   background-clip: padding-box;
-  min-height: var(--size-item-small);
+  min-height: 16px;
   min-width: 6em;
   text-align: center;
   flex-basis: initial;
@@ -724,32 +635,13 @@
        measured from the row's padding box, hence the gutter. */
     top: calc(var(--urlbarview-row-gutter) + var(--urlbarview-labeled-row-label-top));
     margin-inline-start: var(--urlbarview-row-padding-inline);
-    anchor-name: --urlbarview-row-label;
     font-size: 0.8em;
-    color: var(--urlbarview-labeled-row-label-color);
+    /* The color and opacity of labels is the same as the "This time, search with"
+       text in the search shortcuts. See `.search-panel-header > label` in
+       searchbar.css. */
+    color: var(--toolbar-field-text-color-focus);
+    opacity: 0.6;
     pointer-events: none;
-  }
-
-  &:not([feedback-acknowledgment])::after {
-    content: "";
-    position: absolute;
-    position-anchor: --urlbarview-row-label;
-    inset-inline-start: calc(anchor(end) + var(--space-small));
-    inset-inline-end: calc(var(--urlbarview-row-gutter) + var(--urlbarview-row-padding-inline));
-    /* anchor(center) aligns this element's top edge with the anchor's centre,
-       so subtracting half of the line's height would centre the line on the
-       label's line box. Add 1px to that so it reads as centred on the text,
-       which sits lower in the line box. */
-    inset-block-start: calc(anchor(center) + 0.5px);
-    height: 1px;
-    background-color: var(--urlbarview-separator-color);
-    pointer-events: none;
-  }
-
-  @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-    &:not([feedback-acknowledgment])::after {
-      display: none;
-    }
   }
 
   /* For tips with row labels, the entire row is moved down by an additional
@@ -763,7 +655,8 @@
   }
 
   :root[lwt-toolbar-field-focus="dark"] &::before {
-    color: inherit;
+    /* Same as `.search-panel-header > label` in searchbar.css */
+    opacity: 1;
   }
 }
 
@@ -796,23 +689,7 @@
   /* Explicitly set line-height to avoid excessively tall rows if the title triggers use of
      fallback fonts with extreme metrics. */
   line-height: 1.4;
-  flex: 0 1 auto;
-
-  @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-    flex: 1;
-  }
-}
-
-.urlbarView-subtitle {
-  flex: 1 1 0;
-
-  .urlbarView-row[type="rich-search"] & {
-    font-size: var(--urlbarview-small-font-size);
-  }
-
-  .urlbarView-row[type="rich-search"]:not([selected]) & {
-    color: var(--urlbarview-text-color-secondary);
-  }
+  flex: 1;
 }
 
 /* Tail suggestions */
@@ -837,19 +714,19 @@
 
 /* Title separator */
 
-.urlbarView-title-separator::before,
-.urlbarView-subtitle:not(:empty)::before,
-.urlbarView-row[has-url]:is([selected], :hover, [menu-trigger], :not([show-url-on-hover])) .urlbarView-reason:not(:empty)::after {
-  content: var(--urlbarview-separator-char);
-  margin: 0 var(--urlbarview-separator-margin-inline);
-  opacity: 0.6;
-}
-
 .urlbarView-title-separator {
-  .urlbarView-row:not([has-url], [has-reason], [has-action], [restyled-search], [show-action-text]) &,
+  &::before {
+    content: var(--urlbarview-separator-char);
+    margin: 0 var(--urlbarview-separator-margin-inline);
+    opacity: 0.6;
+  }
+
+  .urlbarView-row:not([has-url], [has-action], [restyled-search], [show-action-text]) &,
   .urlbarView:not([action-override]) .urlbarView-row[type="switchtab"] &,
+  .urlbarView-row[type="remotetab"]:not([selected], :hover) &,
+  .urlbarView-row:is([type="search"], [type="rich-search"], [restyled-search]):not([selected], :hover, [show-action-text]) &,
   .urlbarView-row[type="clipboard"] &,
-  .urlbarView-title:empty + .urlbarView-tags:empty + .urlbarView-subtitle:empty + & {
+  .urlbarView-title:empty + .urlbarView-tags:empty + & {
     &::before {
       content: var(--urlbarview-separator-char-hidden);
       margin: 0;
@@ -876,10 +753,10 @@
     -moz-context-properties: fill, fill-opacity;
 
     &.urlbarView-switchToTab {
-      padding-inline-start: calc(var(--space-medium) + var(--urlbarview-acorn-icon-size) + var(--space-small));
+      padding-inline-start: calc(var(--space-medium) + var(--urlbarview-favicon-size) + var(--space-small));
       background-image: url("chrome://browser/skin/open-tabs.svg");
       background-position-x: var(--space-medium);
-      background-size: var(--urlbarview-acorn-icon-size);
+      background-size: var(--urlbarview-favicon-size);
 
       &:dir(rtl) {
         background-position-x: right var(--space-medium);
@@ -924,7 +801,10 @@
   }
 
   .urlbarView-row:not([has-action], [show-action-text], [restyled-search], [show-action-text]) &,
-  .urlbarView[action-override] .urlbarView-row[type="switchtab"] & {
+  .urlbarView[action-override] .urlbarView-row[type="switchtab"] &,
+  .urlbarView-row[type="remotetab"]:is([selected], :hover) &,
+  .urlbarView-row:is([type="search"], [type="rich-search"], [restyled-search]):not([selected], :hover, [show-action-text]) &,
+  .urlbarView-row[sponsored]:is([selected], :hover) & {
     /* Use visibility:collapse instead of display:none since the latter can confuse
        the overflow state of these elements when their content changes while
        they're hidden (bug 1549787). */
@@ -966,7 +846,6 @@
 /* URLs and result explanations */
 
 .urlbarView-url,
-.urlbarView-reason,
 .urlbarView-explanation {
   font-size: var(--urlbarview-small-font-size);
   /* Increase line-height to avoid cutting overhanging glyphs due to masking on
@@ -987,8 +866,9 @@
 
   .urlbarView-row:not([has-url]) &,
   .urlbarView:not([action-override]) .urlbarView-row[type="switchtab"] &,
-  .urlbarView-row[restyled-search] &,
-  .urlbarView-row[show-url-on-hover]:not([selected], :hover, [menu-trigger]) & {
+  .urlbarView-row[type="remotetab"]:not([selected], :hover) &,
+  .urlbarView-row[sponsored]:not([selected], :hover) &,
+  .urlbarView-row[restyled-search] & {
     visibility: collapse;
   }
 }
@@ -1022,6 +902,7 @@
   }
 
   .urlbarView-row:not([has-explanation]) &,
+  .urlbarView-row[has-explanation]:not([selected], :hover) &,
   .urlbarView:not([action-override]) .urlbarView-row[type="switchtab"] & {
     visibility: collapse;
   }
@@ -1111,7 +992,7 @@
       }
     }
 
-    > .urlbarView-row-body > .urlbarView-row-body-top > .urlbarView-row-body-top-secondary > .urlbarView-url {
+    > .urlbarView-row-body > .urlbarView-row-body-top > .urlbarView-url {
       display: none;
     }
 
@@ -1186,30 +1067,6 @@
 .urlbarView-row[top-pick-type="large"] {
   --urlbarview-icon-size: var(--urlbarview-top-pick-icon-size);
   --urlbarview-icon-border-radius: var(--urlbarview-top-pick-icon-border-radius);
-  --urlbarview-row-border-radius: var(--border-radius-large);
-  border-radius: calc(var(--urlbarview-row-border-radius) + var(--urlbarview-row-gutter));
-
-  &:not([type$="_important_dates"]) > .urlbarView-row-inner {
-    padding-block: 0;
-
-    > .urlbarView-favicon {
-      outline: var(--urlbarview-large-top-pick-outline);
-      outline-offset: var(--urlbarview-large-top-pick-outline-offset);
-    }
-  }
-
-  @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-    --urlbarview-row-border-radius: var(--urlbarview-border-radius);
-    border-radius: var(--urlbarview-row-border-radius);
-
-    &:not([type$="_important_dates"]) > .urlbarView-row-inner:not(.urlbarView-realtime-root) {
-      padding-block: calc(var(--urlbarview-row-padding-block) + var(--urlbarview-row-extra-padding-block));
-    }
-
-    &:not([type$="_important_dates"]) > .urlbarView-row-inner > .urlbarView-favicon {
-      outline: none;
-    }
-  }
 }
 
 .urlbarView-row[type$="_amo"] {
@@ -1226,6 +1083,10 @@
     color: var(--urlbar-box-text-color-focus);
     border-radius: var(--urlbarview-top-pick-icon-border-radius);
   }
+
+  &:is([selected], :hover) > .urlbarView-row-inner > .urlbarView-favicon {
+    background-color: var(--urlbarview-result-button-selected-background-color);
+  }
 }
 
 .urlbarView-row[type$="_important_dates"] {
@@ -1234,6 +1095,7 @@
   --urlbarview-icon-border-radius: 0;
 }
 
+.urlbarView-row[dynamicType="weather"],
 .urlbarView-row[type="weather"] {
   /* Use the colors in the icon SVG files except in HCM and when the row is
      selected. Note that the SVG uses light or dark colors as appropriate. */
@@ -1244,7 +1106,11 @@
   }
 
   /* Map AccuWeather icon IDs to our icons. These IDs come straight from the
-     AccuWeather API response via Merino. */
+     AccuWeather API response via Merino. These rules apply to both the older
+     weather UI treatments ("simpler" and "full", which use a dynamic result)
+     and the new treatment ("simplest", which is a standard rich suggestion). */
+  /* prettier-ignore */
+  > .urlbarView-row-inner > .urlbarView-dynamic-weather-currentConditions > .urlbarView-dynamic-weather-currentTemperature > .urlbarView-dynamic-weather-weatherIcon,
   > .urlbarView-row-inner > .urlbarView-favicon {
     /* icon-variation="1" is "Sunny", which we'll use as the default to ensure an
        image is always visible. We don't expect AccuWeather to ever include an
@@ -1506,15 +1372,13 @@
     /* Inline spacing between multiple items in a row */
     margin-inline-end: var(--space-small);
 
-    padding-inline-end: var(--space-large);
-    @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-      /* Except in compact mode, the block and inline-start padding should match the
-         normal inner inline padding we removed above, in order to keep the first
-         item's image aligned with the text and images in other rows. */
-      :root:not([uidensity="compact"]) & {
-        padding: var(--urlbarview-row-padding-inline);
-      }
+    /* Except in compact mode, the block and inline-start padding should match the
+       normal inner inline padding we removed above, in order to keep the first
+       item's image aligned with the text and images in other rows. */
+    :root:not([uidensity="compact"]) & {
+      padding: var(--urlbarview-row-padding-inline);
     }
+    padding-inline-end: var(--space-large);
 
     .urlbarView-realtime-root:not([selectable]) > &:not([selected]):hover {
       background-color: var(--urlbarview-background-color-hover);
@@ -1608,15 +1472,6 @@
 
 /* Market suggestions specific */
 
-.urlbarView-realtime-root > .urlbarView-realtime-item > .urlbarView-realtime-image-container {
-  outline: var(--urlbarview-large-top-pick-outline);
-  outline-offset: var(--urlbarview-large-top-pick-outline-offset);
-
-  @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-    outline: none;
-  }
-}
-
 .urlbarView-row[dynamicType="realtime-market"] > .urlbarView-realtime-root > .urlbarView-realtime-item {
   --market-image-bg-color: var(--urlbar-box-background-color-focus);
   --market-image-down-bg-color: light-dark(var(--color-red-0), var(--color-red-90));
@@ -1626,29 +1481,23 @@
     background-color: var(--market-image-bg-color);
 
     &[is-arrow] {
-      --market-arrow-border-color: color-mix(in srgb, var(--market-arrow-color, currentColor) 10%, transparent);
+      padding: 0;
+      border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
 
       .urlbarView-realtime-item[change="down"] > & {
-        --market-arrow-color: var(--red-status-color);
         fill: var(--red-status-color);
-        outline-color: var(--market-arrow-border-color);
+        border-color: color-mix(in srgb, var(--red-status-color) 10%, transparent);
         background-color: var(--market-image-down-bg-color);
       }
       .urlbarView-realtime-item[change="up"] > & {
-        --market-arrow-color: var(--green-status-color);
         fill: var(--green-status-color);
-        outline-color: var(--market-arrow-border-color);
+        border-color: color-mix(in srgb, var(--green-status-color) 10%, transparent);
         background-color: var(--market-image-up-bg-color);
       }
 
-      @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-        padding: 0;
-        border: 1px solid var(--market-arrow-border-color);
-      }
-
       > .urlbarView-realtime-image {
-        width: var(--icon-size-medium);
-        height: var(--icon-size-medium);
+        width: 20px;
+        height: 20px;
       }
     }
   }
@@ -1696,7 +1545,7 @@
 /* Yelp realtime suggestions specific */
 
 .urlbarView-row[dynamicType="realtime-yelpRealtime"] > .urlbarView-realtime-root > .urlbarView-realtime-item {
-  --star-size: var(--icon-size-xsmall);
+  --star-size: 12px;
 
   > .urlbarView-realtime-image-container > .urlbarView-realtime-image {
     width: var(--urlbarview-top-pick-icon-size);
@@ -2050,23 +1899,6 @@
   fill-opacity: var(--urlbar-icon-fill-opacity);
 }
 
-.urlbarView-row-body-top-secondary {
-  display: flex;
-  align-items: baseline;
-  flex: 1 1 var(--urlbarview-url-flex-basis);
-  min-width: 0;
-}
-
-.urlbarView-reason {
-  .urlbarView-row:not([selected]) & {
-    color: var(--urlbarview-text-color-secondary);
-
-    &::after {
-      color: var(--toolbar-field-text-color-focus);
-    }
-  }
-}
-
 /* Rows with the URL at the bottom */
 
 .urlbarView-row.with-bottom-url {
@@ -2097,7 +1929,8 @@
       color: var(--text-color-deemphasized);
     }
 
-    .urlbarView-row[sponsored] & {
+    .urlbarView-row[sponsored] &,
+    .urlbarView-row:not([selected], :hover) & {
       display: none;
     }
   }
@@ -2108,7 +1941,8 @@
     line-height: inherit;
     text-wrap: nowrap;
 
-    .urlbarView-row[sponsored] & {
+    .urlbarView-row[sponsored] &,
+    .urlbarView-row:not([selected], :hover) & {
       display: none;
     }
   }
@@ -2117,10 +1951,8 @@
 /* search bar popup */
 
 #PopupSearchAutoComplete {
-  @media not (forced-colors) {
-    --panel-text-color: var(--toolbar-field-text-color-focus);
-    --panel-background-color: var(--toolbar-field-background-color-focus);
-  }
+  --panel-text-color: var(--toolbar-field-text-color-focus);
+  --panel-background-color: var(--toolbar-field-background-color-focus);
   --panel-border-color: inherit;
 
   > richlistbox > richlistitem {
@@ -2197,56 +2029,10 @@
 }
 
 .urlbarView-tail150-canvas {
-  width: var(--size-layout-large);
-  height: var(--size-layout-large);
+  width: 400px;
+  height: 400px;
   border: 2px solid var(--urlbarview-tail150-overlay-color);
   border-radius: var(--toolbarbutton-border-radius);
   margin-block-start: var(--urlbar-padding-block);
   background: var(--urlbarview-tail150-canvas-background);
-}
-
-.urlbarView-row:is([selected], :hover, [menu-trigger]) {
-  &:is([type="remotetab"], [sponsored]) .urlbarView-action {
-    visibility: collapse;
-  }
-
-  &[type$="_amo"] > .urlbarView-row-inner > .urlbarView-favicon {
-    background-color: var(--urlbarview-result-button-selected-background-color);
-  }
-}
-
-.urlbarView-row:not([selected], :hover, [menu-trigger]) {
-  .urlbarView-results:not([disable-resultmenu-autohide])
-    > &:not([descendant-selected])
-    > .urlbarView-row-buttons
-    > .urlbarView-button-result-menu:not([aria-expanded="true"]):first-child:empty {
-    /* The realtime suggestions' style will be broken if the width will be
-       changed by hover. Thus we use the visibility instead of display to keep
-       the element size */
-    visibility: hidden;
-
-    @media not -moz-pref("browser.urlbar.uiImprovements2098337.featureGate") {
-      .urlbarView-row:not([dynamicType^="realtime-"]) > .urlbarView-row-buttons > & {
-        display: none;
-      }
-    }
-  }
-
-  &[type="remotetab"] .urlbarView-title-separator,
-  &:is([type="search"], [type="rich-search"], [restyled-search]):not([show-action-text]) .urlbarView-title-separator {
-    &::before {
-      content: var(--urlbarview-separator-char-hidden);
-      margin: 0;
-    }
-  }
-
-  &:is([type="search"], [type="rich-search"], [restyled-search]):not([show-action-text]) .urlbarView-action,
-  &:is([type="remotetab"], [sponsored]) .urlbarView-url,
-  &[has-explanation] .urlbarView-explanation {
-    visibility: collapse;
-  }
-
-  &.with-bottom-url :is(.urlbarView-bottom-separator, .urlbarView-url) {
-    display: none;
-  }
 }

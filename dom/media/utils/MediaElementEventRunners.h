@@ -134,7 +134,7 @@ class nsResolveOrRejectPendingPlayPromisesRunner : public nsMediaEventRunner {
 
   nsResolveOrRejectPendingPlayPromisesRunner(
       HTMLMediaElement* aElement, nsTArray<RefPtr<PlayPromise>>&& aPromises,
-      nsresult aError = NS_OK, const nsAString& aEventName = u"unknown"_ns);
+      nsresult aError = NS_OK);
   void ResolveOrReject();
   NS_IMETHOD Run() override;
 
@@ -153,7 +153,7 @@ class nsNotifyAboutPlayingRunner
       HTMLMediaElement* aElement,
       nsTArray<RefPtr<PlayPromise>>&& aPendingPlayPromises)
       : nsResolveOrRejectPendingPlayPromisesRunner(
-            aElement, std::move(aPendingPlayPromises), NS_OK, u"playing"_ns) {}
+            aElement, std::move(aPendingPlayPromises)) {}
   MOZ_CAN_RUN_SCRIPT_BOUNDARY NS_IMETHOD Run() override;
 };
 

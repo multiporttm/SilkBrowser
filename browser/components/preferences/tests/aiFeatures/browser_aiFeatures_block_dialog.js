@@ -12,7 +12,7 @@ describe("settings ai features", () => {
     await SpecialPowers.pushPrefEnv({
       set: [["browser.preferences.aiControls", true]],
     });
-    await openPreferencesViaOpenPreferencesAPI("sync", { leaveOpen: true });
+    await openPreferencesViaOpenPreferencesAPI("general", { leaveOpen: true });
     doc = gBrowser.selectedBrowser.contentDocument;
     win = doc.documentGlobal;
   });
@@ -28,7 +28,10 @@ describe("settings ai features", () => {
   describe("block AI confirmation dialog", () => {
     it("closes dialog and does nothing on cancel", async () => {
       await SpecialPowers.pushPrefEnv({
-        set: [["browser.ai.control.default", "available"]],
+        set: [
+          ["browser.ai.control.default", "available"],
+          ["extensions.ml.enabled", true],
+        ],
       });
 
       await openAiFeaturePanel(doc, win);
@@ -58,11 +61,18 @@ describe("settings ai features", () => {
         "available",
         "Pref unchanged after cancel"
       );
+      Assert.ok(
+        Services.prefs.getBoolPref("extensions.ml.enabled"),
+        "ML enabled pref unchanged after cancel"
+      );
     });
 
     it("blocks AI features on confirm, unblocks on toggle off", async () => {
       await SpecialPowers.pushPrefEnv({
-        set: [["browser.ai.control.default", "available"]],
+        set: [
+          ["browser.ai.control.default", "available"],
+          ["extensions.ml.enabled", true],
+        ],
       });
       Services.fog.testResetFOG();
 
@@ -109,6 +119,10 @@ describe("settings ai features", () => {
         Services.prefs.getStringPref("browser.ai.control.default"),
         "blocked",
         "Pref set to blocked after confirm"
+      );
+      Assert.ok(
+        !Services.prefs.getBoolPref("extensions.ml.enabled"),
+        "ML enabled pref set to false after confirm"
       );
       Assert.equal(
         translationsSetting.value,
@@ -161,6 +175,10 @@ describe("settings ai features", () => {
         Services.prefs.getStringPref("browser.ai.control.default"),
         "available",
         "Pref set to available after unblocking"
+      );
+      Assert.ok(
+        Services.prefs.getBoolPref("extensions.ml.enabled"),
+        "ML enabled pref set to true after unblocking"
       );
       Assert.equal(
         translationsSetting.value,

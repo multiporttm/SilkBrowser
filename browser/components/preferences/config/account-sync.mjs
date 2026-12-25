@@ -16,8 +16,6 @@
  * }} PaneShownEvent
  */
 
-/** @import { MigrationWizard } from "chrome://browser/content/migration/migration-wizard.mjs" */
-
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
 import { createDefaultBrowserConfig } from "chrome://browser/content/preferences/config/default-browser.mjs";
@@ -33,8 +31,6 @@ const { Referrals } = ChromeUtils.importESModule(
 );
 const lazy = XPCOMUtils.declareLazy({
   BackupService: "moz-src:///browser/components/backup/BackupService.sys.mjs",
-  MigrationUtils:
-    "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
   Weave: "resource://services-sync/main.sys.mjs",
 
   SelectableProfileService:
@@ -716,90 +712,12 @@ Preferences.addSetting({
 
 // Import section
 
-/**
- * Returns the entrypoint MigrationUtils.showMigrationWizard was called with
- * when it opened about:preferences, if any.
- *
- * @returns {string}
- */
-function getMigrationEntrypoint() {
-  return (
-    lazy.MigrationUtils.consumePendingPreferencesEntrypoint() ??
-    lazy.MigrationUtils.MIGRATION_ENTRYPOINTS.PREFERENCES
-  );
-}
-
-/**
- * Displays the migration wizard dialog in an HTML dialog.
- *
- * @param {object} [options]
- * @param {boolean} [options.closeTabWhenDone]
- *   True if the tab should close once the dialog is closed.
- * @param {string} [options.entrypoint]
- *   The MigrationUtils.MIGRATION_ENTRYPOINTS value for where the wizard
- *   was opened from.
- */
-async function showMigrationWizardDialog({
-  closeTabWhenDone = false,
-  entrypoint = lazy.MigrationUtils.MIGRATION_ENTRYPOINTS.PREFERENCES,
-} = {}) {
-  let migrationWizardDialog = /** @type {HTMLDialogElement} */ (
-    document.getElementById("migrationWizardDialog")
-  );
-
-  if (migrationWizardDialog.open) {
-    return;
-  }
-
-  await customElements.whenDefined("migration-wizard");
-
-  let wizard = /** @type {MigrationWizard | null} */ (
-    migrationWizardDialog.firstElementChild
-  );
-  // Only create the migration-wizard once.
-  if (!wizard) {
-    wizard = /** @type {MigrationWizard} */ (
-      document.createElement("migration-wizard")
-    );
-    wizard.toggleAttribute("dialog-mode", true);
-    migrationWizardDialog.appendChild(wizard);
-    migrationWizardDialog.addEventListener(
-      "MigrationWizard:Close",
-      /** @param {Event} e */
-      function (e) {
-        /** @type {HTMLDialogElement} */ (e.currentTarget).close();
-      }
-    );
-  }
-  wizard.setAttribute("entrypoint", entrypoint);
-  wizard.requestState();
-
-  migrationWizardDialog.addEventListener(
-    "close",
-    () => {
-      // Let others know that the wizard is closed -- potentially because of a
-      // user action within the dialog that dispatches "MigrationWizard:Close"
-      // but this also covers cases like hitting Escape.
-      Services.obs.notifyObservers(
-        migrationWizardDialog,
-        "MigrationWizard:Closed"
-      );
-      if (closeTabWhenDone) {
-        window.close();
-      }
-    },
-    { once: true }
-  );
-
-  migrationWizardDialog.showModal();
-}
-
 Preferences.addSetting({
   id: "data-migration",
   visible: () =>
     !Services.policies || Services.policies.isAllowed("profileImport"),
   onUserClick() {
-    showMigrationWizardDialog();
+    window.gMainPane.showMigrationWizardDialog();
   },
 });
 
@@ -826,7 +744,8 @@ Preferences.addSetting({
   id: "manageProfiles",
   onUserClick: e => {
     e.preventDefault();
-    window.browsingContext.topChromeWindow.gProfiles.manageProfiles();
+    // Using the existing function for now, since privacy.js also calls it
+    window.gMainPane.manageProfiles();
   },
 });
 Preferences.addSetting({
@@ -1290,14 +1209,15 @@ document.addEventListener(
       return;
     }
     let { subcategory } = event.detail;
+    let entrypoint = window.gMainPane.getMigrationEntrypoint();
     if (subcategory == "migrate") {
-      showMigrationWizardDialog({
-        entrypoint: getMigrationEntrypoint(),
+      window.gMainPane.showMigrationWizardDialog({
+        entrypoint,
       });
     } else if (subcategory == "migrate-autoclose") {
-      showMigrationWizardDialog({
+      window.gMainPane.showMigrationWizardDialog({
         closeTabWhenDone: true,
-        entrypoint: getMigrationEntrypoint(),
+        entrypoint,
       });
     }
   }

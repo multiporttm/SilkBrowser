@@ -87,10 +87,6 @@ struct SurfaceFromElementResult {
   bool mHasSize;
   /* Whether the element used CORS when loading. */
   bool mCORSUsed;
-  /* Whether mIntrinsicSize uses a fallback value for a missing natural
-     width/height. */
-  bool mUsedFallbackWidth = false;
-  bool mUsedFallbackHeight = false;
 
   gfxAlphaType mAlphaType;
 

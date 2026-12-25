@@ -49,9 +49,8 @@ class OpenHomeIntentProcessorTest {
             )
         fenixBrowserUseCases =
             FenixBrowserUseCases(
-                appStore = mockk(relaxed = true),
-                browserStore = browserStore,
                 tabsUseCases = TabsUseCases(store = browserStore),
+                appStore = mockk(relaxed = true),
                 loadUrlUseCase = mockk(relaxed = true),
                 searchUseCases = mockk(relaxed = true),
                 homepageTitle = "",

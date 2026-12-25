@@ -195,19 +195,17 @@ LSnapshot* LIRGeneratorShared::buildSnapshot(MResumePoint* rp,
     // Guards should never be eliminated.
     MOZ_ASSERT_IF(ins->isUnused(), !ins->isGuard());
 
-    // Snapshot operands other than constants and nursery objects should
-    // never be emitted-at-uses. Try-catch support depends on there being no
+    // Snapshot operands other than constants should never be
+    // emitted-at-uses. Try-catch support depends on there being no
     // code between an instruction and the LOsiPoint that follows it.
-    MOZ_ASSERT_IF(!ins->isConstant() && !ins->isNurseryObject(),
-                  !ins->isEmittedAtUses());
+    MOZ_ASSERT_IF(!ins->isConstant(), !ins->isEmittedAtUses());
 
     // The register allocation will fill these fields in with actual
     // register/stack assignments. During code generation, we can restore
     // interpreter state with the given information. Note that for
-    // constants, nursery objects, and known types, we record a dummy
-    // placeholder, since we can recover the same information, much cleaner,
-    // from MIR.
-    if (ins->isConstant() || ins->isNurseryObject() || ins->isUnused()) {
+    // constants, including known types, we record a dummy placeholder,
+    // since we can recover the same information, much cleaner, from MIR.
+    if (ins->isConstant() || ins->isUnused()) {
       *type = LAllocation();
       *payload = LAllocation();
     } else if (ins->type() == MIRType::Int64) {
@@ -258,15 +256,14 @@ LSnapshot* LIRGeneratorShared::buildSnapshot(MResumePoint* rp,
     // Guards should never be eliminated.
     MOZ_ASSERT_IF(def->isUnused(), !def->isGuard());
 
-    // Snapshot operands other than constants and nursery objects should
-    // never be emitted-at-uses. Try-catch support depends on there being no
+    // Snapshot operands other than constants should never be
+    // emitted-at-uses. Try-catch support depends on there being no
     // code between an instruction and the LOsiPoint that follows it.
-    MOZ_ASSERT_IF(!def->isConstant() && !def->isNurseryObject(),
-                  !def->isEmittedAtUses());
+    MOZ_ASSERT_IF(!def->isConstant(), !def->isEmittedAtUses());
 
     LAllocation* a = snapshot->getEntry(index++);
 
-    if (def->isNurseryObject() || def->isUnused()) {
+    if (def->isUnused()) {
       *a = LAllocation();
       continue;
     }
@@ -309,21 +306,13 @@ void LIRGeneratorShared::assignSafepoint(LInstruction* ins, MInstruction* mir,
   }
 
   osiPoint_ = new (alloc()) LOsiPoint(ins->safepoint(), postSnapshot);
-#ifdef DEBUG
-  ins->safepoint()->setHasOsiPoint();
-#endif
   lirGraph_.noteNeedsSafepoint(ins);
 }
 
 void LIRGeneratorShared::assignWasmSafepoint(LInstruction* ins) {
-  assignSafepointForLiveRegs(ins);
-}
-
-void LIRGeneratorShared::assignSafepointForLiveRegs(LInstruction* ins) {
   MOZ_ASSERT(!osiPoint_);
   MOZ_ASSERT(!ins->safepoint());
 
   ins->initSafepoint(alloc());
   lirGraph_.noteNeedsSafepoint(ins);
-  lirGraph_.noteSafepointWithoutOsiPoint();
 }

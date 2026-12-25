@@ -657,7 +657,7 @@ bool nsContentSecurityUtils::IsEvalAllowed(JSContext* cx,
       "resource://devtools/shared/performance-new/symbolication.sys.mjs"_ns,
 
       // The devtools use a WASM module to optimize source-map mapping.
-      "resource://devtools/client/shared/vendor/source-map/lib/mappings-glue-browser.mjs"_ns,
+      "resource://devtools/client/shared/vendor/source-map/lib/wasm.js"_ns,
 
       // The Browser Toolbox/Console
       "debugger"_ns,
@@ -1106,9 +1106,9 @@ void EnforceXFrameOptionsCheck(nsIChannel* aChannel,
     nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
     uint64_t innerWindowID = loadInfo->GetInnerWindowID();
     bool privateWindow = loadInfo->GetOriginAttributes().IsPrivateBrowsing();
-    CSP_LogLocalizedStr("csp-ignored-because-of-directive"_ns,
-                        {{"ignored"_ns, "x-frame-options"_ns},
-                         {"directive"_ns, "frame-ancestors"_ns}},
+    AutoTArray<nsString, 2> params = {u"x-frame-options"_ns,
+                                      u"frame-ancestors"_ns};
+    CSP_LogLocalizedStr("IgnoringSrcBecauseOfDirective", params,
                         ""_ns,   // no sourcefile
                         u""_ns,  // no scriptsample
                         0,       // no linenumber
@@ -1254,16 +1254,19 @@ static nsLiteralCString sStyleSrcUnsafeInlineAllowList[] = {
     "chrome://browser/content/places/interactionsViewer.html"_ns,
     "chrome://browser/content/places/places.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/applicationManager.xhtml"_ns,
+    "chrome://browser/content/preferences/dialogs/browserLanguages.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/colors.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/connection.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/containers.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/dohExceptions.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/fonts.xhtml"_ns,
+    "chrome://browser/content/preferences/dialogs/languages.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/permissions.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/selectBookmark.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/siteDataSettings.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/sitePermissions.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/syncChooseWhatToSync.xhtml"_ns,
+    "chrome://browser/content/preferences/dialogs/translations.xhtml"_ns,
     "chrome://browser/content/preferences/fxaPairDevice.xhtml"_ns,
     "chrome://browser/content/safeMode.xhtml"_ns,
     "chrome://browser/content/sanitize_v2.xhtml"_ns,
@@ -1314,7 +1317,6 @@ static nsLiteralCString sImgSrcMozRemoteImageAllowList[] = {
     "chrome://browser/content/aiwindow/aiWindow.html"_ns,
     "chrome://browser/content/firefoxview/firefoxview.html"_ns,
     "chrome://browser/content/preferences/dialogs/applicationManager.xhtml"_ns,
-    "chrome://browser/content/sidebar/sidebar-opentabs.html"_ns,
     "chrome://browser/content/sidebar/sidebar-syncedtabs.html"_ns,
     "chrome://global/content/aboutProcesses.html"_ns,
     "chrome://mozapps/content/handling/appChooser.xhtml"_ns,
@@ -1352,7 +1354,7 @@ static nsLiteralCString sImgSrcDataBlobAllowList[] = {
     "chrome://browser/content/places/places.xhtml"_ns,
     "chrome://browser/content/preferences/dialogs/permissions.xhtml"_ns,
     "chrome://browser/content/preferences/fxaPairDevice.xhtml"_ns,
-    "chrome://browser/content/screenshots/screenshots-preview.xhtml"_ns,
+    "chrome://browser/content/screenshots/screenshots-preview.html"_ns,
     "chrome://browser/content/sidebar/sidebar-bookmarks.html"_ns,
     "chrome://browser/content/sidebar/sidebar-customize.html"_ns,
     "chrome://browser/content/sidebar/sidebar-history.html"_ns,

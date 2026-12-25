@@ -24,6 +24,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -46,7 +47,6 @@ import mozilla.components.compose.base.theme.ThemedValue
 import mozilla.components.compose.base.theme.ThemedValueProvider
 import mozilla.components.compose.base.theme.surfaceDimVariant
 import org.mozilla.fenix.R
-import org.mozilla.fenix.compose.rememberModalSheetState
 import org.mozilla.fenix.reviewprompt.CustomReviewPromptAction
 import org.mozilla.fenix.reviewprompt.CustomReviewPromptState
 import org.mozilla.fenix.reviewprompt.CustomReviewPromptState.Feedback
@@ -80,7 +80,7 @@ fun CustomReviewPrompt(
     onLeaveFeedbackButtonClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
         sheetState.show()
@@ -117,7 +117,7 @@ private fun BottomSheet(
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) },
     ) {
-        Box(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = FirefoxTheme.layout.space.static200)) {
+        Box(modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             when (customReviewPromptState) {
                 PrePrompt ->
                     PrePrompt(
@@ -202,7 +202,7 @@ private fun FoxEmojiButton(
 
 @Composable
 private fun RateStep(onRateButtonClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(vertical = FirefoxTheme.layout.space.static200)) {
+    Column(modifier.padding(vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painter = painterResource(R.drawable.review_prompt_positive_button),
@@ -237,7 +237,7 @@ private fun RateStep(onRateButtonClick: () -> Unit, modifier: Modifier = Modifie
 
 @Composable
 private fun FeedbackStep(onLeaveFeedbackButtonClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(vertical = FirefoxTheme.layout.space.static200)) {
+    Column(modifier.padding(vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painter = painterResource(R.drawable.review_prompt_negative_button),
@@ -272,7 +272,7 @@ private fun FeedbackStep(onLeaveFeedbackButtonClick: () -> Unit, modifier: Modif
 @FlexibleWindowPreview
 @Composable
 private fun BottomSheetPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme(theme) {
         BottomSheet(
@@ -291,7 +291,7 @@ private fun BottomSheetPreview(@PreviewParameter(PreviewThemeProvider::class) th
 @Preview
 @Composable
 private fun PrePromptPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme(theme) {
         BottomSheet(
@@ -310,7 +310,7 @@ private fun PrePromptPreview(@PreviewParameter(PreviewThemeProvider::class) them
 @Preview
 @Composable
 private fun RatePromptPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme(theme) {
         BottomSheet(
@@ -329,7 +329,7 @@ private fun RatePromptPreview(@PreviewParameter(PreviewThemeProvider::class) the
 @Preview
 @Composable
 private fun FeedbackPromptPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme(theme) {
         BottomSheet(
@@ -353,7 +353,7 @@ private fun FoxEmojiButtonPreview(@PreviewParameter(FoxEmojiButtonLabelProvider:
                 emoji = painterResource(R.drawable.review_prompt_positive_button),
                 label = params.value,
                 onClick = {},
-                modifier = Modifier.padding(FirefoxTheme.layout.space.static200).width(176.dp),
+                modifier = Modifier.padding(16.dp).width(176.dp),
             )
         }
     }
@@ -372,7 +372,7 @@ private fun InteractiveBottomSheetPreview(@PreviewParameter(PreviewThemeProvider
     val store = CustomReviewPromptStore(PrePrompt)
     val promptState by store.stateFlow.collectAsState()
 
-    val sheetState = rememberModalSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     FirefoxTheme(theme) {
         BottomSheet(

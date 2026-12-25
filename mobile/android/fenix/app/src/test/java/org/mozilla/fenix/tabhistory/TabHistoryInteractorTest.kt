@@ -11,7 +11,7 @@ import org.junit.Test
 class TabHistoryInteractorTest {
 
     val controller: TabHistoryController = mockk(relaxed = true)
-    val interactor = DefaultTabHistoryInteractor(controller)
+    val interactor = TabHistoryInteractor(controller)
 
     @Test
     fun onGoToHistoryItem() {

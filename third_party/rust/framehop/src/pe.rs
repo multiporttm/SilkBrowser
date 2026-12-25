@@ -1,4 +1,4 @@
-use crate::{arch::ArchRules, unwind_result::UnwindResult};
+use crate::{arch::Arch, unwind_result::UnwindResult};
 use core::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -7,7 +7,7 @@ pub enum PeUnwinderError {
     MissingInstructionData(u32),
     MissingStackData(Option<u64>),
     UnwindInfoParseError,
-    UnsupportedArchitecture,
+    Aarch64Unsupported,
 }
 
 impl core::fmt::Display for PeUnwinderError {
@@ -27,9 +27,7 @@ impl core::fmt::Display for PeUnwinderError {
                 Ok(())
             }
             Self::UnwindInfoParseError => write!(f, "failed to parse UnwindInfo"),
-            Self::UnsupportedArchitecture => {
-                write!(f, "PE unwinding is not supported on this CPU architecture")
-            }
+            Self::Aarch64Unsupported => write!(f, "AArch64 is not yet supported"),
         }
     }
 }
@@ -88,7 +86,7 @@ fn memory_at_rva<D: core::ops::Deref<Target = [u8]>>(
     }
 }
 
-pub trait PeUnwinding: ArchRules {
+pub trait PeUnwinding: Arch {
     fn unwind_frame<F, D>(
         sections: PeSections<D>,
         address: u32,

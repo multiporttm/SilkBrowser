@@ -37,8 +37,7 @@
 void _celt_lpc(
       opus_val16       *_lpc, /* out: [0...p-1] LPC coefficients      */
 const opus_val32 *ac,  /* in:  [0...p] autocorrelation values  */
-int          p,
-opus_val32   min_error /* in:  min error ratio (Q31)           */
+int          p
 )
 {
    int i, j;
@@ -57,7 +56,6 @@ opus_val32   min_error /* in:  min error ratio (Q31)           */
    if (ac[0] > 1e-10f)
 #endif
    {
-      opus_val32 error_thresh = MULT32_32_Q31(min_error, ac[0]);
       for (i = 0; i < p; i++) {
          /* Sum up this iteration's reflection coefficient */
          opus_val32 rr = 0;
@@ -84,9 +82,14 @@ opus_val32   min_error /* in:  min error ratio (Q31)           */
          }
 
          error = error - MULT32_32_Q31(MULT32_32_Q31(r,r),error);
-         /* Bail out once the prediction error drops below min_error*ac[0]. */
-         if (error <= error_thresh)
+         /* Bail out once we get 30 dB gain */
+#ifdef FIXED_POINT
+         if (error<=SHR32(ac[0],10))
             break;
+#else
+         if (error<=.001f*ac[0])
+            break;
+#endif
       }
    }
 #ifdef FIXED_POINT

@@ -9,12 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.byValue
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import java.text.DateFormatSymbols
 import java.util.Calendar
@@ -39,22 +39,17 @@ import mozilla.components.compose.base.Dropdown
 import mozilla.components.compose.base.button.FilledButton
 import mozilla.components.compose.base.button.OutlinedButton
 import mozilla.components.compose.base.menu.MenuItem
-import mozilla.components.compose.base.modifier.safeImePadding
 import mozilla.components.compose.base.text.Text
-import mozilla.components.compose.base.textfield.SecureTextField
 import mozilla.components.compose.base.textfield.TextField
-import mozilla.components.compose.base.textfield.rememberSyncedTextFieldState
 import mozilla.components.compose.base.theme.AcornTheme
 import mozilla.components.concept.storage.CreditCardEntry
 import mozilla.components.feature.prompts.R
-import mozilla.components.feature.prompts.facts.CreditCardAutofillDialogFacts
-import mozilla.components.support.utils.AMEX_SECURITY_CODE_LENGTH
 import mozilla.components.support.utils.creditCardIIN
 import mozilla.components.support.utils.ext.toCreditCardNumber
-import mozilla.components.support.utils.isAmexCardNumber
-import mozilla.components.support.utils.requiredSecurityCodeLength
 import mozilla.components.support.utils.validateCreditCardNumber
 
+private const val MAX_SECURITY_CODE_LENGTH = 4
+private const val MIN_SECURITY_CODE_LENGTH = 3
 private const val EXPIRY_YEARS_AHEAD = 20
 private const val MONTHS_IN_YEAR = 12
 private const val CARD_NUMBER_GROUP_SIZE = 4
@@ -64,14 +59,13 @@ private const val CARD_NUMBER_GROUP_SIZE = 4
  * only returns the edited [CreditCardEntry] to the prompt.
  *
  * @param creditCard The [CreditCardEntry] to edit.
- * @param onSave Invoked when the user saves the edits, with the edited [CreditCardEntry] and the
- *   [CreditCardAutofillDialogFacts.EditedField]s that the user changed.
+ * @param onSave Invoked with the edited [CreditCardEntry] when the user saves the edits.
  * @param onCancel Invoked when the user discards the edits.
  */
 @Composable
 internal fun CreditCardEditContent(
     creditCard: CreditCardEntry,
-    onSave: (CreditCardEntry, List<CreditCardAutofillDialogFacts.EditedField>) -> Unit,
+    onSave: (CreditCardEntry) -> Unit,
     onCancel: () -> Unit,
 ) {
     val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
@@ -85,13 +79,13 @@ internal fun CreditCardEditContent(
 
     val isNumberValid = number.toCreditCardNumber().validateCreditCardNumber()
     val isNumberChanged = number.filter { it.isDigit() } != creditCard.number.filter { it.isDigit() }
-    val isSecurityCodeValid = isSecurityCodeValid(securityCode, creditCard.cardCvv.orEmpty(), number)
+    val isSecurityCodeValid = securityCode.isEmpty() || securityCode.length >= MIN_SECURITY_CODE_LENGTH
 
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(
             modifier =
                 Modifier.fillMaxWidth()
-                    .safeImePadding()
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(AcornTheme.layout.space.static200),
             verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static200),
@@ -123,7 +117,6 @@ internal fun CreditCardEditContent(
                 SecurityCodeField(
                     securityCode = securityCode,
                     isInvalid = !isSecurityCodeValid,
-                    isAmexCard = number.isAmexCardNumber(),
                     onSecurityCodeChange = { securityCode = it },
                 )
             }
@@ -139,13 +132,14 @@ internal fun CreditCardEditContent(
                     ),
                 onCancel = onCancel,
                 onSave = {
-                    creditCard.saveEdits(
-                        number = number,
-                        name = name,
-                        expiryMonth = month ?: return@EditButtonsRow,
-                        expiryYear = year ?: return@EditButtonsRow,
-                        securityCode = securityCode,
-                        onSave = onSave,
+                    onSave(
+                        creditCard.withEdits(
+                            number = number,
+                            name = name,
+                            expiryMonth = month ?: return@EditButtonsRow,
+                            expiryYear = year ?: return@EditButtonsRow,
+                            securityCode = securityCode,
+                        )
                     )
                 },
             )
@@ -237,23 +231,25 @@ private fun ExpiryDateRow(
 private fun SecurityCodeField(
     securityCode: String,
     isInvalid: Boolean,
-    isAmexCard: Boolean,
     onSecurityCodeChange: (String) -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    var hasLostFocus by rememberSaveable { mutableStateOf(false) }
 
-    SecureTextField(
-        state = rememberSyncedTextFieldState(value = securityCode, onValueChange = onSecurityCodeChange),
+    TextField(
+        value = securityCode,
+        onValueChange = { input -> onSecurityCodeChange(input.filter { it.isDigit() }.take(MAX_SECURITY_CODE_LENGTH)) },
         placeholder = "",
-        errorText =
-            if (isAmexCard) {
-                stringResource(R.string.mozac_feature_prompts_edit_credit_card_security_code_amex_error)
-            } else {
-                stringResource(R.string.mozac_feature_prompts_edit_credit_card_security_code_length_error)
+        errorText = stringResource(R.string.mozac_feature_prompts_edit_credit_card_security_code_error),
+        modifier =
+            Modifier.fillMaxWidth().onFocusChanged { state ->
+                if (isFocused && !state.isFocused) {
+                    hasLostFocus = true
+                }
+                isFocused = state.isFocused
             },
-        modifier = Modifier.fillMaxWidth().onFocusChanged { isFocused = it.isFocused },
         label = stringResource(R.string.mozac_feature_prompts_edit_credit_card_security_code),
-        isError = isInvalid && !isFocused,
+        isError = isInvalid && hasLostFocus && !isFocused,
         trailingIcon =
             if (securityCode.isNotEmpty()) {
                 {
@@ -266,10 +262,7 @@ private fun SecurityCodeField(
             } else {
                 null
             },
-        inputTransformation =
-            InputTransformation.byValue { _, proposed ->
-                proposed.filter { it.isDigit() }.take(AMEX_SECURITY_CODE_LENGTH)
-            },
+        visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
     )
 }
@@ -304,15 +297,6 @@ private fun String.groupedForDisplay(): String = filter {
 }
     .chunked(CARD_NUMBER_GROUP_SIZE)
     .joinToString(" ")
-
-/**
- * Returns whether [securityCode] can be saved: it is unchanged from [storedSecurityCode], it is empty, or it has the
- * length required for [cardNumber]. An unchanged security code is kept as stored, so it is not validated.
- */
-internal fun isSecurityCodeValid(securityCode: String, storedSecurityCode: String, cardNumber: String): Boolean =
-    securityCode == storedSecurityCode ||
-        securityCode.isEmpty() ||
-        securityCode.length == requiredSecurityCodeLength(cardNumber = cardNumber)
 
 /** Returns the years offered in the expiry year dropdown, always including [selectedYear]. */
 private fun expiryYears(currentYear: Int, selectedYear: Int): List<Int> =
@@ -349,71 +333,23 @@ internal fun CreditCardEntry.withEdits(
     )
 }
 
-/** Invokes [onSave] with the edited card and the fields that the user changed. */
-private fun CreditCardEntry.saveEdits(
-    number: String,
-    name: String,
-    expiryMonth: Int,
-    expiryYear: Int,
-    securityCode: String,
-    onSave: (CreditCardEntry, List<CreditCardAutofillDialogFacts.EditedField>) -> Unit,
-) {
-    onSave(
-        withEdits(number, name, expiryMonth, expiryYear, securityCode),
-        editedFields(number, name, expiryMonth, expiryYear, securityCode),
-    )
-}
-
-/**
- * Returns the [CreditCardAutofillDialogFacts.EditedField]s whose values from the edit card sheet differ from this
- * [CreditCardEntry].
- */
-internal fun CreditCardEntry.editedFields(
-    number: String,
-    name: String,
-    expiryMonth: Int,
-    expiryYear: Int,
-    securityCode: String,
-): List<CreditCardAutofillDialogFacts.EditedField> = buildList {
-    if (number.filter { it.isDigit() } != this@editedFields.number.filter { it.isDigit() }) {
-        add(CreditCardAutofillDialogFacts.EditedField.CARD_NUMBER)
-    }
-    if (name.trim() != this@editedFields.name.trim()) {
-        add(CreditCardAutofillDialogFacts.EditedField.NAME_ON_CARD)
-    }
-    if (expiryMonth != this@editedFields.expiryMonth.toIntOrNull()) {
-        add(CreditCardAutofillDialogFacts.EditedField.EXPIRY_MONTH)
-    }
-    if (expiryYear != this@editedFields.expiryYear.toIntOrNull()) {
-        add(CreditCardAutofillDialogFacts.EditedField.EXPIRY_YEAR)
-    }
-    if (securityCode != cardCvv.orEmpty()) {
-        add(CreditCardAutofillDialogFacts.EditedField.SECURITY_CODE)
-    }
-}
-
 @PreviewLightDark
 @Composable
 private fun CreditCardEditContentPreview() {
     AcornTheme {
-        CreditCardSheet(
-            onRequestDismiss = {},
-            contentDescription = stringResource(R.string.mozac_feature_prompts_cancel),
-        ) {
-            CreditCardEditContent(
-                creditCard =
-                    CreditCardEntry(
-                        guid = null,
-                        name = "Firstname Lastname",
-                        number = "5555555555551881",
-                        expiryMonth = "8",
-                        expiryYear = "2031",
-                        cardType = "mastercard",
-                        cardCvv = "123",
-                    ),
-                onSave = { _, _ -> },
-                onCancel = {},
-            )
-        }
+        CreditCardEditContent(
+            creditCard =
+                CreditCardEntry(
+                    guid = null,
+                    name = "Firstname Lastname",
+                    number = "5555555555551881",
+                    expiryMonth = "8",
+                    expiryYear = "2031",
+                    cardType = "mastercard",
+                    cardCvv = "123",
+                ),
+            onSave = {},
+            onCancel = {},
+        )
     }
 }

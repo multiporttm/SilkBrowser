@@ -2,13 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
   SitePermissions: "resource:///modules/SitePermissions.sys.mjs",
   webrtcUI: "resource:///modules/webrtcUI.sys.mjs",
@@ -20,9 +18,6 @@ XPCOMUtils.defineLazyServiceGetter(
   "@mozilla.org/ospermissionrequest;1",
   Ci.nsIOSPermissionRequest
 );
-
-// Open screen share pickers: a Map of callID to dialog for each browser.
-const gScreenSharePickers = new WeakMap();
 
 export class WebRTCParent extends JSWindowActorParent {
   didDestroy() {
@@ -155,9 +150,9 @@ export class WebRTCParent extends JSWindowActorParent {
     }
 
     if (isSidebarBrowser(browser)) {
-      browser.sharingState = { webRTC: state };
+      browser._sharingState = { webRTC: state };
       browser.browsingContext.topChromeWindow.SidebarController?._permissions.updateFromBrowserState(
-        browser.sharingState
+        browser._sharingState
       );
     }
   }
@@ -489,15 +484,6 @@ export class WebRTCParent extends JSWindowActorParent {
   }
 }
 
-function osSilencesNotifications(videoInputDevices) {
-  // With the macOS 15+ picker, defer to the System Settings option "Show
-  // Notifications: when mirroring or sharing display" (off by default).
-  return (
-    AppConstants.platform == "macosx" &&
-    videoInputDevices.some(device => device.canRequestOsLevelPrompt)
-  );
-}
-
 function prompt(aActor, aBrowser, aRequest) {
   let {
     audioInputDevices,
@@ -561,13 +547,9 @@ function prompt(aActor, aBrowser, aRequest) {
     }
   }
 
-  if (maybeShowScreenSharePicker(aActor, aBrowser, aRequest)) {
-    return;
-  }
-
   // promptBrowser drives UI placement only. Permissions, grace periods and
   // indicators stay keyed on aBrowser, since that's what owns the stream.
-  let promptBrowser = getPromptBrowser(aBrowser);
+  let promptBrowser = getPromptBrowser(aBrowser, aRequest);
 
   // If promptBrowser is sidebar browser, its ownerDocument is sidebar panel
   // document. We need top chrome window's document to access notification
@@ -622,9 +604,10 @@ function prompt(aActor, aBrowser, aRequest) {
     reqAudioOutput || allowedOrActiveCameraOrMicrophone(aBrowser);
   let secondaryActions = [];
   if (reqAudioOutput || (notificationSilencingEnabled && sharingScreen)) {
-    // Speakers offer an "Always block" action instead of the "Remember this
-    // decision" checkbox. So does screensharing, unless the
-    // privacy.webrtc.allowSilencingNotifications pref is false.
+    // We want to free up the checkbox at the bottom of the permission
+    // panel for the notification silencing option, so we use a
+    // different configuration for the permissions panel when
+    // notification silencing is enabled.
 
     let permissionName = reqAudioOutput ? "speaker" : "screen";
     // When selecting speakers, we always offer 'Not now' instead of 'Block'.
@@ -1180,7 +1163,7 @@ function prompt(aActor, aBrowser, aRequest) {
         let silenceNotifications = false;
 
         if (notificationSilencingEnabled && sharingScreen) {
-          silenceNotifications = !osSilencesNotifications(videoInputDevices);
+          silenceNotifications = aState && aState.checkboxChecked;
         } else {
           remember = aState && aState.checkboxChecked;
         }
@@ -1297,12 +1280,6 @@ function prompt(aActor, aBrowser, aRequest) {
       return false;
     }
 
-    // With privacy.webrtc.allowSilencingNotifications on, screen sharing
-    // offers the "Always block" action set up above, instead of this checkbox.
-    if (notificationSilencingEnabled && sharingScreen) {
-      return false;
-    }
-
     return true;
   }
 
@@ -1344,6 +1321,19 @@ function prompt(aActor, aBrowser, aRequest) {
             warningLabel: localization.formatValueSync(reason),
           }
         : undefined,
+    };
+  }
+
+  // If the notification silencing feature is enabled and we're sharing a
+  // screen, then the checkbox for the permission panel is what controls
+  // notification silencing.
+  if (notificationSilencingEnabled && sharingScreen) {
+    options.checkbox = {
+      label: localization.formatValueSync("webrtc-mute-notifications-checkbox"),
+      checked: false,
+      checkedState: {
+        disableMainAction: false,
+      },
     };
   }
 
@@ -1408,60 +1398,6 @@ function prompt(aActor, aBrowser, aRequest) {
     stopWatchingPromptWindow = () =>
       promptWindow.removeEventListener("unload", onUnload);
   }
-}
-
-/**
- * Opens the screen share picker as a tab dialog over aBrowser, if the request
- * is for screen sharing and the screen sharing revamp is enabled.
- *
- * @param {WebRTCParent} aActor
- * @param {Element} aBrowser
- * @param {object} aRequest
- * @returns {boolean} Whether the picker was opened.
- */
-function maybeShowScreenSharePicker(aActor, aBrowser, aRequest) {
-  if (
-    !aRequest.sharingScreen ||
-    !lazy.NimbusFeatures.screenSharing.getVariable("enabled")
-  ) {
-    return false;
-  }
-
-  let tabbrowser = aBrowser.documentGlobal?.gBrowser;
-  if (!tabbrowser?.getTabForBrowser(aBrowser)) {
-    return false;
-  }
-
-  let args = {
-    host: lazy.webrtcUI.getHostOrExtensionName(null, aRequest.origin),
-  };
-  let { closedPromise, dialog } = tabbrowser
-    .getTabDialogBox(aBrowser)
-    .open(
-      "chrome://browser/content/webrtc/tab-share-dialog.html",
-      { features: "resizable=no" },
-      args
-    );
-  if (!dialog) {
-    return false;
-  }
-
-  lazy.NimbusFeatures.screenSharing.recordExposureEvent({ once: true });
-
-  let pickers = gScreenSharePickers.get(aBrowser);
-  if (!pickers) {
-    pickers = new Map();
-    gScreenSharePickers.set(aBrowser, pickers);
-  }
-  pickers.set(aRequest.callID, dialog);
-  closedPromise.then(() => {
-    pickers.delete(aRequest.callID);
-    if (!aActor.manager || aActor.manager.isClosed) {
-      return;
-    }
-    aActor.denyRequest(aRequest);
-  });
-  return true;
 }
 
 /**
@@ -1615,11 +1551,6 @@ function allowedOrActiveCameraOrMicrophone(browser) {
 }
 
 function removePrompt(aBrowser, aCallId) {
-  let picker = gScreenSharePickers.get(aBrowser)?.get(aCallId);
-  if (picker) {
-    picker.close();
-    return;
-  }
   // The prompt lives in exactly one window: either aBrowser's, or that of a
   // document PiP window opened by aBrowser. See getPromptBrowser().
   if (!removePromptFrom(aBrowser, aCallId)) {
@@ -1801,18 +1732,20 @@ function getDocumentPiPBrowser(aBrowser) {
  * the user just interacted, instead of in a background window where
  * PopupNotifications would suppress it until they went looking.
  *
- * This applies to every request type. Meeting sites keep their camera,
- * microphone and screen streams on the opener so they outlive the PiP, and
- * call getUserMedia() again to unmute. Without this, a request that needs no
- * prompt would still wait for the opener to be focused, since grants are only
- * checked once the prompt starts showing.
- *
- * Returns aBrowser in every other case.
+ * Returns aBrowser in every other case, including all camera, microphone and
+ * speaker requests. Only screen sharing redirects, because only screen sharing
+ * has the use case: presenting from a meeting PiP, where the stream has to
+ * outlive the PiP and so must belong to the opener. We can widen this later if
+ * other prompts turn out to want it.
  *
  * @param {Element} aBrowser - Browser element the request came from.
+ * @param {object} aRequest - The webrtc:Request data.
  * @returns {Element} Browser element to anchor the prompt to.
  */
-function getPromptBrowser(aBrowser) {
+function getPromptBrowser(aBrowser, aRequest) {
+  if (!aRequest.sharingScreen) {
+    return aBrowser;
+  }
   const activeWindow = Services.focus.activeWindow;
   const pipBrowser = getDocumentPiPBrowser(aBrowser);
   if (

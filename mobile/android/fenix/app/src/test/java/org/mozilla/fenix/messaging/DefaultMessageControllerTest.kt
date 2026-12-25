@@ -8,7 +8,8 @@ import android.content.Intent
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import mozilla.components.service.nimbus.messaging.MessageAction
+import mozilla.components.service.nimbus.messaging.Message
+import mozilla.components.service.nimbus.messaging.MessageData
 import mozilla.components.service.nimbus.messaging.NimbusMessagingControllerInterface
 import mozilla.components.support.test.robolectric.testContext
 import org.junit.Assert.assertEquals
@@ -45,40 +46,39 @@ class DefaultMessageControllerTest {
 
     @Test
     fun `WHEN calling onMessagePressed THEN process the action intent and update the app store`() {
-        val messageAction = MessageAction(action = "OPEN_URL")
-        every { messagingController.getIntentForMessageAction("id", "primary_button", messageAction) }.returns(Intent())
+        val message = mockMessage()
+        every { messagingController.getIntentForMessage(message) }.returns(Intent())
 
-        defaultMessageController.onMessagePressed("id", MessageController.ActionName.PRIMARY_BUTTON, messageAction)
+        defaultMessageController.onMessagePressed(message)
 
-        verify { messagingController.getIntentForMessageAction("id", "primary_button", messageAction) }
+        verify { messagingController.getIntentForMessage(message) }
         assertEquals(1, processIntentCalls.size)
-        verify { appStore.dispatch(MessageClicked("id", "primary_button")) }
-    }
-
-    @Test
-    fun `WHEN calling onMessagePressed with an action name THEN pass the action name to the intent and the app store`() {
-        val messageAction = MessageAction(action = "OPEN_URL")
-        every { messagingController.getIntentForMessageAction("id", "secondary_button", messageAction) }
-            .returns(Intent())
-
-        defaultMessageController.onMessagePressed("id", MessageController.ActionName.SECONDARY_BUTTON, messageAction)
-
-        verify { messagingController.getIntentForMessageAction("id", "secondary_button", messageAction) }
-        assertEquals(1, processIntentCalls.size)
-        verify { appStore.dispatch(MessageClicked("id", "secondary_button")) }
-    }
-
-    @Test
-    fun `WHEN calling onMessageDisplayed THEN update the app store`() {
-        defaultMessageController.onMessageDisplayed("id")
-
-        verify { appStore.dispatch(AppAction.MessagingAction.MessageDisplayed("id")) }
+        verify { appStore.dispatch(MessageClicked(message)) }
     }
 
     @Test
     fun `WHEN calling onMessageDismissed THEN update the app store`() {
-        defaultMessageController.onMessageDismissed("id")
+        val message = mockMessage()
 
-        verify { appStore.dispatch(AppAction.MessagingAction.MessageDismissed("id")) }
+        defaultMessageController.onMessageDismissed(message)
+
+        verify { appStore.dispatch(AppAction.MessagingAction.MessageDismissed(message)) }
     }
+
+    private fun mockMessage(data: MessageData = MessageData()) =
+        Message(
+            id = "id",
+            data = data,
+            style = mockk(relaxed = true),
+            action = "action",
+            triggerIfAll = emptyList(),
+            excludeIfAny = emptyList(),
+            metadata =
+                Message.Metadata(
+                    id = "id",
+                    displayCount = 0,
+                    pressed = false,
+                    dismissed = false,
+                ),
+        )
 }

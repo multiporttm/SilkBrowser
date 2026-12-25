@@ -57,8 +57,6 @@ object ProviderEvidencePolicy {
             "searchActive",
             "voiceInputRequested",
             "voiceInputResult",
-            "liveActivities",
-            "liveActivityNames",
             "launcherIcon",
         )
     private val eventFields =
@@ -145,7 +143,6 @@ object ProviderEvidencePolicy {
                     "taskRemovalRequested",
                     "activityDestroyed",
                     "taskPresentAfter",
-                    "remainingActivities",
                     "verified",
                     "elapsedMs",
                 ),
@@ -184,7 +181,7 @@ object ProviderEvidencePolicy {
             "isRecentlyVisitedFeatureEnabled",
             "shouldUseExpandedToolbar",
             "isTabStripEnabled",
-            "isTabGroupsStripEnabled",
+            "shakeToSummarizeFeatureFlagEnabled",
         )
     private val environmentRequirementFields =
         setOf(
@@ -216,7 +213,6 @@ object ProviderEvidencePolicy {
             "isolationStorage" to setOf("sitePermissions", "savedSessions"),
             "tabOrganization" to setOf("collections", "tabGroups", "tabGroupAssignments", "recentlyClosedTabs"),
             "appRuntime" to setOf("searchActive", "voiceInputRequested", "voiceInputResult"),
-            "activityState" to setOf("liveActivities", "liveActivityNames"),
             "preferences" to setOf("preferenceOverrideCount", "preferenceOverrideIds"),
             "searchConfiguration" to
                 setOf(

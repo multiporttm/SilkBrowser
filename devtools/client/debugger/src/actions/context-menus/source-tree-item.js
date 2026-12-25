@@ -45,6 +45,12 @@ export function showSourceTreeItemContextMenu(
   isOverridden
 ) {
   return async ({ dispatch, getState, panel }) => {
+    const copySourceUri2Label = L10N.getStr("copySourceUri2");
+    const copySourceUri2Key = L10N.getStr("copySourceUri2.accesskey");
+    const setDirectoryRootLabel = L10N.getStr("setDirectoryRoot.label");
+    const setDirectoryRootKey = L10N.getStr("setDirectoryRoot.accesskey");
+    const removeDirectoryRootLabel = L10N.getStr("removeDirectoryRoot.label");
+
     const menuOptions = [];
 
     const state = getState();
@@ -57,31 +63,33 @@ export function showSourceTreeItemContextMenu(
       const { source } = item;
       const copySourceUri2 = {
         id: "node-menu-copy-source",
-        l10nID: "debugger-copy-source-uri",
+        label: copySourceUri2Label,
+        accesskey: copySourceUri2Key,
         disabled: false,
         click: () => copyToTheClipboard(source.url),
       };
 
+      const ignoreStr = item.isBlackBoxed ? "unignore" : "ignore";
       const blackBoxMenuItem = {
         id: "node-menu-blackbox",
-        l10nID: item.isBlackBoxed
-          ? "debugger-unignore-source"
-          : "debugger-ignore-source",
+        label: L10N.getStr(`ignoreContextItem.${ignoreStr}`),
+        accesskey: L10N.getStr(`ignoreContextItem.${ignoreStr}.accesskey`),
         disabled: isSourceOnIgnoreList || !shouldBlackbox(source),
         click: () => dispatch(toggleBlackBox(source)),
       };
       const downloadFileItem = {
         id: "node-menu-download-file",
-        l10nID: "debugger-download-file",
+        label: L10N.getStr("downloadFile.label"),
+        accesskey: L10N.getStr("downloadFile.accesskey"),
         disabled: false,
         click: () => saveLocalFile(dispatch, source),
       };
 
+      const overrideStr = !isOverridden ? "override" : "removeOverride";
       const overridesItem = {
         id: "node-menu-overrides",
-        l10nID: isOverridden
-          ? "debugger-source-tree-remove-override"
-          : "debugger-source-tree-add-override",
+        label: L10N.getStr(`overridesContextItem.${overrideStr}`),
+        accesskey: L10N.getStr(`overridesContextItem.${overrideStr}.accesskey`),
         // Network overrides are disabled for original files.
         disabled: source.isOriginal,
         // Network overrides are disabled for remote debugging (bug 1881441).
@@ -105,14 +113,15 @@ export function showSourceTreeItemContextMenu(
       if (projectRoot == item.uniquePath) {
         menuOptions.push({
           id: "node-remove-directory-root",
-          l10nID: "debugger-source-tree-remove-directory-root",
+          label: removeDirectoryRootLabel,
           disabled: false,
           click: () => dispatch(clearProjectDirectoryRoot()),
         });
       } else {
         menuOptions.push({
           id: "node-set-directory-root",
-          l10nID: "debugger-source-tree-set-directory-root",
+          label: setDirectoryRootLabel,
+          accesskey: setDirectoryRootKey,
           disabled: false,
           click: () =>
             dispatch(
@@ -128,7 +137,7 @@ export function showSourceTreeItemContextMenu(
       addBlackboxAllOption(dispatch, state, menuOptions, item, depth);
     }
 
-    showMenu(event, menuOptions);
+    showMenu(event, menuOptions, { accesskeyConflictsBug: 2073896 });
   };
 }
 
@@ -199,25 +208,25 @@ function addBlackboxAllOption(dispatch, state, menuOptions, item, depth) {
   } = getBlackBoxSourcesGroups(state, item);
   const projectRoot = getProjectDirectoryRoot(state);
 
-  let blackBoxInsideMenuItemL10nID;
-  let blackBoxOutsideMenuItemL10nID;
+  let blackBoxInsideMenuItemLabel;
+  let blackBoxOutsideMenuItemLabel;
   if (depth === 0 || (depth === 1 && projectRoot === "")) {
-    blackBoxInsideMenuItemL10nID = allInsideBlackBoxed
-      ? "debugger-source-tree-unignore-in-group"
-      : "debugger-source-tree-ignore-in-group";
+    blackBoxInsideMenuItemLabel = allInsideBlackBoxed
+      ? L10N.getStr("unignoreAllInGroup.label")
+      : L10N.getStr("ignoreAllInGroup.label");
     if (sourcesOutside.length) {
-      blackBoxOutsideMenuItemL10nID = allOutsideBlackBoxed
-        ? "debugger-source-tree-unignore-outside-group"
-        : "debugger-source-tree-ignore-outside-group";
+      blackBoxOutsideMenuItemLabel = allOutsideBlackBoxed
+        ? L10N.getStr("unignoreAllOutsideGroup.label")
+        : L10N.getStr("ignoreAllOutsideGroup.label");
     }
   } else {
-    blackBoxInsideMenuItemL10nID = allInsideBlackBoxed
-      ? "debugger-source-tree-unignore-in-directory"
-      : "debugger-source-tree-ignore-in-directory";
+    blackBoxInsideMenuItemLabel = allInsideBlackBoxed
+      ? L10N.getStr("unignoreAllInDir.label")
+      : L10N.getStr("ignoreAllInDir.label");
     if (sourcesOutside.length) {
-      blackBoxOutsideMenuItemL10nID = allOutsideBlackBoxed
-        ? "debugger-source-tree-unignore-outside-directory"
-        : "debugger-source-tree-ignore-outside-directory";
+      blackBoxOutsideMenuItemLabel = allOutsideBlackBoxed
+        ? L10N.getStr("unignoreAllOutsideDir.label")
+        : L10N.getStr("ignoreAllOutsideDir.label");
     }
   }
 
@@ -225,7 +234,7 @@ function addBlackboxAllOption(dispatch, state, menuOptions, item, depth) {
     id: allInsideBlackBoxed
       ? "node-unblackbox-all-inside"
       : "node-blackbox-all-inside",
-    l10nID: blackBoxInsideMenuItemL10nID,
+    label: blackBoxInsideMenuItemLabel,
     disabled: false,
     click: () => dispatch(blackBoxSources(sourcesInside, !allInsideBlackBoxed)),
   };
@@ -233,14 +242,14 @@ function addBlackboxAllOption(dispatch, state, menuOptions, item, depth) {
   if (sourcesOutside.length) {
     menuOptions.push({
       id: "node-blackbox-all",
-      l10nID: "debugger-source-tree-ignore",
+      label: L10N.getStr("ignoreAll.label"),
       submenu: [
         blackBoxInsideMenuItem,
         {
           id: allOutsideBlackBoxed
             ? "node-unblackbox-all-outside"
             : "node-blackbox-all-outside",
-          l10nID: blackBoxOutsideMenuItemL10nID,
+          label: blackBoxOutsideMenuItemLabel,
           disabled: false,
           click: () =>
             dispatch(blackBoxSources(sourcesOutside, !allOutsideBlackBoxed)),
@@ -255,14 +264,14 @@ function addBlackboxAllOption(dispatch, state, menuOptions, item, depth) {
 function addCollapseExpandAllOptions(menuOptions, item, setExpanded) {
   menuOptions.push({
     id: "node-menu-collapse-all",
-    l10nID: "debugger-source-tree-collapse-all",
+    label: L10N.getStr("collapseAll.label"),
     disabled: false,
     click: () => setExpanded(item, false, true),
   });
 
   menuOptions.push({
     id: "node-menu-expand-all",
-    l10nID: "debugger-source-tree-expand-all",
+    label: L10N.getStr("expandAll.label"),
     disabled: false,
     click: () => setExpanded(item, true, true),
   });

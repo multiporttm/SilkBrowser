@@ -14,7 +14,6 @@
 namespace mozilla {
 
 class SVGMarkerFrame;
-class CachedWrPath;
 
 struct SVGMark {
   enum class Type {
@@ -73,16 +72,7 @@ class SVGGeometryElement : public SVGGeometryElementBase {
    * Causes this element to discard any Path object that GetOrBuildPath may
    * have cached.
    */
-  void ClearAnyCachedPath() final;
-
-  /**
-   * The path recorded for WebRender by the last display list that drew this
-   * element, if any. ClearAnyCachedPath discards it with the Moz2D path, and
-   * it is not returned if a length that depends on the font or on the
-   * viewport resolved to another value since it was recorded.
-   */
-  CachedWrPath* GetCachedWrPath() const;
-  void SetCachedWrPath(CachedWrPath* aPath) const;
+  void ClearAnyCachedPath() final { mCachedPath = nullptr; }
 
   virtual bool AttributeDefinesGeometry(const nsAtom* aName);
 
@@ -301,32 +291,21 @@ class SVGGeometryElement : public SVGGeometryElementBase {
   gfx::Matrix LocalTransform() const;
 
  protected:
-  ~SVGGeometryElement();
-
   // SVGElement method
   NumberAttributesInfo GetNumberInfo() override;
 
   MOZ_CAN_RUN_SCRIPT void FlushIfNeeded();
 
-  float GetTotalLength();
-
   static NumberInfo sNumberInfo;
   SVGAnimatedNumber mPathLength;
   mutable RefPtr<Path> mCachedPath;
-  mutable RefPtr<CachedWrPath> mCachedWrPath;
-  // The ContextDependentLengths() that mCachedWrPath was recorded with.
-  mutable AutoTArray<float, 4> mCachedWrPathLengths;
 
  private:
   already_AddRefed<Path> GetOrBuildPathForHitTest();
 
-  // The resolved values of the length attributes that define the geometry, if
-  // one of them uses a unit that depends on the font or on the viewport, for
-  // example em or vw. Empty otherwise. Lengths mapped to style are left out,
-  // since a change of their computed value discards the cached paths.
-  AutoTArray<float, 4> ContextDependentLengths() const;
-
   already_AddRefed<Path> GetTransformedPath(const Matrix& aPathTransform);
+
+  float GetTotalLength();
 };
 
 }  // namespace dom

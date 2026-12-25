@@ -8,16 +8,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import mozilla.components.browser.state.action.ContentAction
 import mozilla.components.browser.state.action.MediaSessionAction
-import mozilla.components.browser.state.action.TabListAction
 import mozilla.components.browser.state.state.BrowserState
 import mozilla.components.browser.state.state.MediaSessionState
 import mozilla.components.browser.state.state.SessionState
@@ -164,7 +161,18 @@ class MediaSessionFeatureTest {
             val mediaTab = getMediaTab(PlaybackState.PLAYING)
             val initialState = BrowserState(tabs = listOf(mediaTab))
             val store = BrowserStore(initialState)
-            val feature = startedFeature(store)
+            val feature =
+                MediaSessionFeature(
+                    mock(),
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
+            feature.mediaService = mock()
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             verify(feature.mediaService)!!.handleMediaPlaying(mediaTab)
         }
@@ -174,7 +182,16 @@ class MediaSessionFeatureTest {
         runTest {
             val mediaTab = getMediaTab(PlaybackState.PLAYING)
             val store = BrowserStore(BrowserState(tabs = listOf(mediaTab)))
-            val feature = startedFeature(store)
+            val feature =
+                MediaSessionFeature(
+                    mock(),
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+            feature.mediaService = mock()
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             // The audio-session type is delivered asynchronously, after playback
             // already started. Because the feature observes mediaSessionState, a
@@ -200,7 +217,16 @@ class MediaSessionFeatureTest {
     fun `GIVEN media is playing WHEN the page title loads THEN only the media content is updated`() = runTest {
         val mediaTab = getMediaTab(PlaybackState.PLAYING)
         val store = BrowserStore(BrowserState(tabs = listOf(mediaTab)))
-        val feature = startedFeature(store)
+        val feature =
+            MediaSessionFeature(
+                mock(),
+                MediaSessionServiceDelegate::class.java,
+                store,
+                mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+            )
+        feature.mediaService = mock()
+        feature.start()
+        testScheduler.advanceUntilIdle()
 
         store.dispatch(ContentAction.UpdateTitleAction(mediaTab.id, "Mozilla"))
         testScheduler.advanceUntilIdle()
@@ -215,9 +241,18 @@ class MediaSessionFeatureTest {
     fun `GIVEN media is paused WHEN the favicon loads THEN only the media content is updated`() = runTest {
         val mediaTab = getMediaTab(PlaybackState.PAUSED)
         val store = BrowserStore(BrowserState(tabs = listOf(mediaTab)))
-        val feature = startedFeature(store)
+        val feature =
+            MediaSessionFeature(
+                mock(),
+                MediaSessionServiceDelegate::class.java,
+                store,
+                mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+            )
+        feature.mediaService = mock()
+        feature.start()
+        testScheduler.advanceUntilIdle()
 
-        val icon = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val icon = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         store.dispatch(ContentAction.UpdateIconAction(mediaTab.id, mediaTab.content.url, icon))
         testScheduler.advanceUntilIdle()
 
@@ -226,75 +261,6 @@ class MediaSessionFeatureTest {
         verify(feature.mediaService)!!.handleMediaUpdated(captor.capture())
         assertEquals(icon, captor.value.content.icon)
     }
-
-    @Test
-    fun `GIVEN media is paused WHEN the tab enters fullscreen THEN only the media content is updated`() = runTest {
-        val mediaTab = getMediaTab(PlaybackState.PAUSED)
-        val store = BrowserStore(BrowserState(tabs = listOf(mediaTab)))
-        val feature = startedFeature(store)
-
-        store.dispatch(MediaSessionAction.UpdateMediaFullscreenAction(mediaTab.id, true, null))
-        testScheduler.advanceUntilIdle()
-
-        verify(feature.mediaService, times(1))!!.handleMediaPaused(any())
-        val captor = argumentCaptor<SessionState>()
-        verify(feature.mediaService)!!.handleMediaUpdated(captor.capture())
-        assertEquals(true, captor.value.mediaSessionState?.fullscreen)
-    }
-
-    @Test
-    fun `GIVEN media is paused WHEN it resumes THEN handle the new playing status`() = runTest {
-        val mediaTab = getMediaTab(PlaybackState.PAUSED)
-        val store = BrowserStore(BrowserState(tabs = listOf(mediaTab)))
-        val feature = startedFeature(store)
-
-        store.dispatch(MediaSessionAction.UpdateMediaPlaybackStateAction(mediaTab.id, PlaybackState.PLAYING))
-        testScheduler.advanceUntilIdle()
-
-        val captor = argumentCaptor<SessionState>()
-        verify(feature.mediaService)!!.handleMediaPlaying(captor.capture())
-        assertEquals(PlaybackState.PLAYING, captor.value.mediaSessionState?.playbackState)
-        verify(feature.mediaService, never())!!.handleMediaUpdated(any())
-    }
-
-    @Test
-    fun `GIVEN media is playing WHEN it pauses THEN handle the new paused status`() = runTest {
-        val mediaTab = getMediaTab(PlaybackState.PLAYING)
-        val store = BrowserStore(BrowserState(tabs = listOf(mediaTab)))
-        val feature = startedFeature(store)
-
-        store.dispatch(MediaSessionAction.UpdateMediaPlaybackStateAction(mediaTab.id, PlaybackState.PAUSED))
-        testScheduler.advanceUntilIdle()
-
-        val captor = argumentCaptor<SessionState>()
-        verify(feature.mediaService)!!.handleMediaPaused(captor.capture())
-        assertEquals(PlaybackState.PAUSED, captor.value.mediaSessionState?.playbackState)
-        verify(feature.mediaService, never())!!.handleMediaUpdated(any())
-    }
-
-    @Test
-    fun `GIVEN two tabs with paused media WHEN the active one is closed THEN handle the other one as newly paused`() =
-        runTest {
-            val olderTab =
-                createTab(
-                    "https://www.mozilla.org",
-                    mediaSessionState = MediaSessionState(mock(), playbackState = PlaybackState.PAUSED, timestamp = 1),
-                )
-            val newerTab =
-                createTab(
-                    "https://www.example.org",
-                    mediaSessionState = MediaSessionState(mock(), playbackState = PlaybackState.PAUSED, timestamp = 2),
-                )
-            val store = BrowserStore(BrowserState(tabs = listOf(olderTab, newerTab)))
-            val feature = startedFeature(store)
-
-            store.dispatch(TabListAction.RemoveTabAction(newerTab.id))
-            testScheduler.advanceUntilIdle()
-
-            verify(feature.mediaService)!!.handleMediaPaused(newerTab)
-            verify(feature.mediaService)!!.handleMediaPaused(olderTab)
-            verify(feature.mediaService, never())!!.handleMediaUpdated(any())
-        }
 
     @Test
     fun `GIVEN media with a metadata title WHEN the page title changes THEN the media content is not updated`() =
@@ -310,7 +276,16 @@ class MediaSessionFeatureTest {
                         ),
                 )
             val store = BrowserStore(BrowserState(tabs = listOf(mediaTab)))
-            val feature = startedFeature(store)
+            val feature =
+                MediaSessionFeature(
+                    mock(),
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+            feature.mediaService = mock()
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             store.dispatch(ContentAction.UpdateTitleAction(mediaTab.id, "Mozilla"))
             testScheduler.advanceUntilIdle()
@@ -327,9 +302,18 @@ class MediaSessionFeatureTest {
                 mediaSessionState = MediaSessionState(mock(), playbackState = PlaybackState.PLAYING),
             )
         val store = BrowserStore(BrowserState(tabs = listOf(mediaTab)))
-        val feature = startedFeature(store)
+        val feature =
+            MediaSessionFeature(
+                mock(),
+                MediaSessionServiceDelegate::class.java,
+                store,
+                mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+            )
+        feature.mediaService = mock()
+        feature.start()
+        testScheduler.advanceUntilIdle()
 
-        val icon = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val icon = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         store.dispatch(ContentAction.UpdateIconAction(mediaTab.id, mediaTab.content.url, icon))
         testScheduler.advanceUntilIdle()
 
@@ -342,7 +326,18 @@ class MediaSessionFeatureTest {
             val mediaTab = getCustomTabWithMedia(PlaybackState.PLAYING)
             val initialState = BrowserState(customTabs = listOf(mediaTab))
             val store = BrowserStore(initialState)
-            val feature = startedFeature(store)
+            val feature =
+                MediaSessionFeature(
+                    mock(),
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
+            feature.mediaService = mock()
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             verify(feature.mediaService)!!.handleMediaPlaying(mediaTab)
         }
@@ -353,7 +348,18 @@ class MediaSessionFeatureTest {
             val mediaTab = getMediaTab(PlaybackState.PAUSED)
             val initialState = BrowserState(tabs = listOf(mediaTab))
             val store = BrowserStore(initialState)
-            val feature = startedFeature(store)
+            val feature =
+                MediaSessionFeature(
+                    mock(),
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
+            feature.mediaService = mock()
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             verify(feature.mediaService)!!.handleMediaPaused(mediaTab)
         }
@@ -364,7 +370,18 @@ class MediaSessionFeatureTest {
             val mediaTab = getCustomTabWithMedia(PlaybackState.PAUSED)
             val initialState = BrowserState(customTabs = listOf(mediaTab))
             val store = BrowserStore(initialState)
-            val feature = startedFeature(store)
+            val feature =
+                MediaSessionFeature(
+                    mock(),
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
+            feature.mediaService = mock()
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             verify(feature.mediaService)!!.handleMediaPaused(mediaTab)
         }
@@ -375,7 +392,18 @@ class MediaSessionFeatureTest {
             val mediaTab = getMediaTab(PlaybackState.STOPPED)
             val initialState = BrowserState(tabs = listOf(mediaTab))
             val store = BrowserStore(initialState)
-            val feature = startedFeature(store)
+            val feature =
+                MediaSessionFeature(
+                    mock(),
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
+            feature.mediaService = mock()
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             verify(feature.mediaService)!!.handleMediaStopped(mediaTab)
         }
@@ -386,7 +414,18 @@ class MediaSessionFeatureTest {
             val mediaTab = getCustomTabWithMedia(PlaybackState.STOPPED)
             val initialState = BrowserState(customTabs = listOf(mediaTab))
             val store = BrowserStore(initialState)
-            val feature = startedFeature(store)
+            val feature =
+                MediaSessionFeature(
+                    mock(),
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
+            feature.mediaService = mock()
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             verify(feature.mediaService)!!.handleMediaStopped(mediaTab)
         }
@@ -398,8 +437,19 @@ class MediaSessionFeatureTest {
             val mediaTab = getMediaTab(PlaybackState.UNKNOWN)
             val initialState = BrowserState(tabs = listOf(mediaTab))
             val store = BrowserStore(initialState)
+            val feature =
+                MediaSessionFeature(
+                    mockApplicationContext,
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
             val mediaService: MediaSessionDelegate = mock()
-            val feature = startedFeature(store, mockApplicationContext, mediaService)
+            feature.mediaService = mediaService
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             verify(mediaService).handleNoMedia()
             verify(mockApplicationContext).unbindService(feature.mediaServiceConnection)
@@ -412,8 +462,19 @@ class MediaSessionFeatureTest {
             val mockApplicationContext: Context = mock()
             val initialState = BrowserState()
             val store = BrowserStore(initialState)
+            val feature =
+                MediaSessionFeature(
+                    mockApplicationContext,
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
             val mediaService: MediaSessionDelegate = mock()
-            val feature = startedFeature(store, mockApplicationContext, mediaService)
+            feature.mediaService = mediaService
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             verify(mediaService).handleNoMedia()
             verify(mockApplicationContext).unbindService(feature.mediaServiceConnection)
@@ -427,8 +488,19 @@ class MediaSessionFeatureTest {
             val mediaTab = getMediaTab(PlaybackState.PLAYING)
             val initialState = BrowserState(tabs = listOf(mediaTab))
             val store = BrowserStore(initialState)
+            val feature =
+                MediaSessionFeature(
+                    mockApplicationContext,
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
             val mediaService: MediaSessionDelegate = mock()
-            val feature = startedFeature(store, mockApplicationContext, mediaService)
+            feature.mediaService = mediaService
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             store.dispatch(MediaSessionAction.DeactivatedMediaSessionAction(store.state.tabs[0].id))
             testScheduler.advanceUntilIdle()
@@ -450,8 +522,19 @@ class MediaSessionFeatureTest {
                     customTabs = listOf(customTabWithMedia),
                 )
             val store = BrowserStore(initialState)
+            val feature =
+                MediaSessionFeature(
+                    mockApplicationContext,
+                    MediaSessionServiceDelegate::class.java,
+                    store,
+                    mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
+                )
+
             val mediaService: MediaSessionDelegate = mock()
-            val feature = startedFeature(store, mockApplicationContext, mediaService)
+            feature.mediaService = mediaService
+
+            feature.start()
+            testScheduler.advanceUntilIdle()
 
             store.dispatch(MediaSessionAction.DeactivatedMediaSessionAction(store.state.customTabs[0].id))
             testScheduler.advanceUntilIdle()
@@ -460,23 +543,6 @@ class MediaSessionFeatureTest {
             verify(mockApplicationContext).unbindService(feature.mediaServiceConnection)
             assertNull(feature.mediaService)
         }
-
-    private fun TestScope.startedFeature(
-        store: BrowserStore,
-        context: Context = mock(),
-        mediaService: MediaSessionDelegate = mock(),
-    ) =
-        MediaSessionFeature(
-                context,
-                MediaSessionServiceDelegate::class.java,
-                store,
-                mainDispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher,
-            )
-            .also {
-                it.mediaService = mediaService
-                it.start()
-                testScheduler.advanceUntilIdle()
-            }
 
     private fun getMediaTab(playbackState: PlaybackState = PlaybackState.PLAYING) =
         createTab(

@@ -15,8 +15,7 @@ test-manifest-toml:
         - 'testing/marionette/harness/marionette_harness/tests/'
         - 'testing/mochitest/manifests/'
         - 'testing/mozbase/manifestparser/tests/'
-        # Not a test manifest
-        - 'testing/raptor/raptor/browser_function_labels.toml'
+        - 'testing/raptor/raptor/'
         - 'testing/update/'
         - 'tools/lint/test/files/'
         - 'third_party/'

@@ -45,7 +45,7 @@ BEGIN_TEST(testWasmCheckSlowCallMarkerHit) {
 
   masm.bind(&fail);
   masm.printf("Failed\n");
-  masm.crash();
+  masm.breakpoint();
 
   masm.bind(&end);
   return ExecuteJit(cx, masm);
@@ -80,7 +80,7 @@ BEGIN_TEST(testWasmCheckSlowCallMarkerMiss) {
 
   masm.wasmCheckSlowCallsite(ra, &fast, ABINonArgReg1, ABINonArgReg2);
   masm.printf("Failed\n");
-  masm.crash();
+  masm.breakpoint();
 
   masm.bind(&fast);
   masm.abiret();

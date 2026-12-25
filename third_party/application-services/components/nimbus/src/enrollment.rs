@@ -9,13 +9,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_derive::{Deserialize, Serialize};
 
 use crate::defaults::Defaults;
-#[cfg(feature = "stateful")]
-use crate::error::NimbusLocalizationError;
 use crate::error::{NimbusError, Result, debug, warn};
 use crate::evaluator::evaluate_enrollment;
 use crate::json;
-#[cfg(feature = "stateful")]
-use crate::json::{replace_l10n_in_map, validate_l10n_in_map};
 #[cfg(feature = "stateful")]
 use crate::stateful::gecko_prefs::{GeckoPrefStore, OriginalGeckoPref, PrefUnenrollReason};
 use crate::{
@@ -81,10 +77,6 @@ pub enum NotEnrolledReason {
     #[cfg(feature = "stateful")]
     FirefoxLabs,
 
-    /// The experiment is localized but the client's language or a translation is missing.
-    #[cfg(feature = "stateful")]
-    L10n(NimbusLocalizationError),
-
     /// This state represents several cases:
     ///
     /// - this is an experiment and the user globally opted out of experiments
@@ -116,13 +108,6 @@ impl Display for NotEnrolledReason {
                 NotEnrolledReason::NotTargeted => "NotTargeted",
                 NotEnrolledReason::ExperimentsOptOut => "ExperimentsOptOut",
                 NotEnrolledReason::RolloutsOptOut => "RolloutsOptOut",
-                #[cfg(feature = "stateful")]
-                NotEnrolledReason::L10n(e) => match e {
-                    NimbusLocalizationError::NoClientLanguage => "L10nNoClientLanguage",
-                    NimbusLocalizationError::MissingLanguage { .. } => "L10nMissingLanguage",
-                    NimbusLocalizationError::InvalidObject => "L10nInvalidObject",
-                    NimbusLocalizationError::MissingTranslation { .. } => "L10nMissingEntry",
-                },
                 #[cfg(feature = "stateful")]
                 NotEnrolledReason::FirefoxLabs => "FirefoxLabs",
                 NotEnrolledReason::OptOut => "OptOut",
@@ -165,9 +150,6 @@ pub enum DisqualifiedReason {
     NotTargeted,
     /// The bucketing has changed for an experiment.
     NotSelected,
-    /// The experiment is localized but the client's language or a translation is missing.
-    #[cfg(feature = "stateful")]
-    L10n(NimbusLocalizationError),
     /// A pref used in the experiment was set by the user.
     #[cfg(feature = "stateful")]
     PrefUnenrollReason {
@@ -187,13 +169,6 @@ impl Display for DisqualifiedReason {
                 DisqualifiedReason::RolloutsOptOut => "ExperimentsOptOut",
                 DisqualifiedReason::NotSelected => "NotSelected",
                 DisqualifiedReason::NotTargeted => "NotTargeted",
-                #[cfg(feature = "stateful")]
-                DisqualifiedReason::L10n(e) => match e {
-                    NimbusLocalizationError::NoClientLanguage => "L10nNoClientLanguage",
-                    NimbusLocalizationError::MissingLanguage { .. } => "L10nMissingLanguage",
-                    NimbusLocalizationError::InvalidObject => "L10nInvalidObject",
-                    NimbusLocalizationError::MissingTranslation { .. } => "L10nMissingEntry",
-                },
                 #[cfg(feature = "stateful")]
                 DisqualifiedReason::PrefUnenrollReason { reason } => match reason {
                     PrefUnenrollReason::Changed => "PrefChanged",
@@ -217,13 +192,6 @@ impl DisqualifiedReason {
             DisqualifiedReason::ExperimentsOptOut => "experiments-opt-out",
             DisqualifiedReason::RolloutsOptOut => "rollouts-opt-out",
             DisqualifiedReason::Error => "error",
-            #[cfg(feature = "stateful")]
-            DisqualifiedReason::L10n(e) => match e {
-                NimbusLocalizationError::NoClientLanguage => "l10n-no-client-language",
-                NimbusLocalizationError::MissingLanguage { .. } => "l10n-missing-language",
-                NimbusLocalizationError::InvalidObject => "l10n-invalid-object",
-                NimbusLocalizationError::MissingTranslation { .. } => "l10n-missing-entry",
-            },
             #[cfg(feature = "stateful")]
             DisqualifiedReason::PrefUnenrollReason { reason } => match reason {
                 PrefUnenrollReason::Changed => "pref_changed",
@@ -354,7 +322,6 @@ impl ExperimentEnrollment {
         experiment: &Experiment,
         branch_slug: &str,
         reason: EnrolledReason,
-        language: Option<&str>,
         out_enrollment_events: &mut Vec<EnrollmentChangeEvent>,
     ) -> Result<Self> {
         if !experiment.has_branch(branch_slug) {
@@ -364,7 +331,6 @@ impl ExperimentEnrollment {
                 reason: Some("does-not-exist".to_string()),
                 change: EnrollmentChangeEventType::EnrollFailed,
                 feature_ids: experiment.get_feature_ids(),
-                language: None,
             });
 
             return Err(NimbusError::NoSuchBranch(
@@ -372,27 +338,6 @@ impl ExperimentEnrollment {
                 experiment.slug.clone(),
             ));
         }
-
-        #[cfg(feature = "stateful")]
-        if let Err(e) = validate_experiment_localizations(experiment, branch_slug, language) {
-            let reason = DisqualifiedReason::L10n(e).for_enrollment_change_event();
-            let event = EnrollmentChangeEvent::new(
-                &experiment.slug,
-                branch_slug,
-                Some(reason),
-                EnrollmentChangeEventType::EnrollFailed,
-                Some(experiment),
-            )
-            .with_language(language);
-            out_enrollment_events.push(event);
-            return Ok(ExperimentEnrollment {
-                slug: experiment.slug.as_str().into(),
-                status: EnrollmentStatus::Error {
-                    reason: reason.into(),
-                },
-            });
-        }
-
         let enrollment = Self {
             slug: experiment.slug.clone(),
             status: EnrollmentStatus::new_enrolled(reason, branch_slug),
@@ -471,19 +416,8 @@ impl ExperimentEnrollment {
                         .push(updated_enrollment.get_change_event(Some(updated_experiment)));
                     updated_enrollment
                 } else if matches!(reason, EnrolledReason::OptIn) {
-                    #[cfg(feature = "stateful")]
-                    if let Err(e) = validate_experiment_localizations(
-                        updated_experiment,
-                        branch,
-                        targeting_helper.get_language(),
-                    ) {
-                        self.maybe_revert_all_gecko_pref_states(gecko_pref_store);
-                        let updated_enrollment =
-                            self.disqualify_from_enrolled(DisqualifiedReason::L10n(e));
-                        out_enrollment_events
-                            .push(updated_enrollment.get_change_event(Some(updated_experiment)));
-                        return Ok(updated_enrollment);
-                    }
+                    // we check if we opted-in an experiment, if so
+                    // we don't need to update our enrollment
                     self.clone()
                 } else {
                     let evaluated_enrollment = evaluate_enrollment(
@@ -541,17 +475,6 @@ impl ExperimentEnrollment {
                             //
                             let updated_enrollment =
                                 self.disqualify_from_enrolled(DisqualifiedReason::NotSelected);
-                            out_enrollment_events.push(
-                                updated_enrollment.get_change_event(Some(updated_experiment)),
-                            );
-                            updated_enrollment
-                        }
-                        #[cfg(feature = "stateful")]
-                        EnrollmentStatus::NotEnrolled {
-                            reason: NotEnrolledReason::L10n(e),
-                        } => {
-                            let updated_enrollment =
-                                self.disqualify_from_enrolled(DisqualifiedReason::L10n(e));
                             out_enrollment_events.push(
                                 updated_enrollment.get_change_event(Some(updated_experiment)),
                             );
@@ -821,21 +744,13 @@ impl ExperimentEnrollment {
                 EnrollmentChangeEventType::Unenrollment,
                 experiment,
             ),
-            EnrollmentStatus::Disqualified { branch, reason, .. } => {
-                #[cfg_attr(not(feature = "stateful"), allow(unused_mut))]
-                let mut event = EnrollmentChangeEvent::new(
-                    &self.slug,
-                    branch,
-                    Some(reason.for_enrollment_change_event()),
-                    EnrollmentChangeEventType::Disqualification,
-                    experiment,
-                );
-                #[cfg(feature = "stateful")]
-                if let DisqualifiedReason::L10n(e) = reason {
-                    event.language = e.get_language().map(Into::into);
-                }
-                event
-            }
+            EnrollmentStatus::Disqualified { branch, reason, .. } => EnrollmentChangeEvent::new(
+                &self.slug,
+                branch,
+                Some(reason.for_enrollment_change_event()),
+                EnrollmentChangeEventType::Disqualification,
+                experiment,
+            ),
             EnrollmentStatus::NotEnrolled { .. } | EnrollmentStatus::Error { .. } => {
                 unreachable!()
             }
@@ -1200,7 +1115,6 @@ impl<'a> EnrollmentsEvolver<'a> {
                         reason: Some("feature-conflict".to_string()),
                         change: EnrollmentChangeEventType::EnrollFailed,
                         feature_ids: next_experiment.get_feature_ids(),
-                        language: None,
                     })
                 }
                 // Whether it's our experiment or not that is using these features, no further enrollment can
@@ -1278,7 +1192,6 @@ impl<'a> EnrollmentsEvolver<'a> {
             &next_enrollments,
             &next_experiments_map,
             self.coenrolling_feature_ids,
-            self.targeting_helper.get_language(),
         );
         if enrolled_features != updated_enrolled_features {
             Err(NimbusError::InternalError(
@@ -1302,11 +1215,7 @@ impl<'a> EnrollmentsEvolver<'a> {
             // Now we have an enrollment object!
             // If it's an enrolled enrollment, then get the FeatureConfigs
             // from the experiment and store them in the enrolled_features or coenrolling_features maps.
-            for enrolled_feature in get_enrolled_feature_configs(
-                &enrollment,
-                experiments,
-                self.targeting_helper.get_language(),
-            ) {
+            for enrolled_feature in get_enrolled_feature_configs(&enrollment, experiments) {
                 populate_feature_maps(
                     enrolled_feature,
                     self.coenrolling_feature_ids,
@@ -1474,13 +1383,12 @@ fn map_features(
     enrollments: &[ExperimentEnrollment],
     experiments: &HashMap<String, &Experiment>,
     coenrolling_ids: &HashSet<&str>,
-    language: Option<&str>,
 ) -> HashMap<String, EnrolledFeatureConfig> {
     let mut colliding_features = HashMap::with_capacity(enrollments.len());
     let mut coenrolling_features = HashMap::with_capacity(enrollments.len());
     for enrolled_feature_config in enrollments
         .iter()
-        .flat_map(|e| get_enrolled_feature_configs(e, experiments, language))
+        .flat_map(|e| get_enrolled_feature_configs(e, experiments))
     {
         populate_feature_maps(
             enrolled_feature_config,
@@ -1498,7 +1406,6 @@ pub fn map_features_by_feature_id(
     enrollments: &[ExperimentEnrollment],
     experiments: &[Experiment],
     coenrolling_ids: &HashSet<&str>,
-    language: Option<&str>,
 ) -> HashMap<String, EnrolledFeatureConfig> {
     let (rollouts, ro_enrollments) = filter_experiments_and_enrollments(
         experiments,
@@ -1512,13 +1419,11 @@ pub fn map_features_by_feature_id(
         &ro_enrollments,
         &map_experiments(&rollouts),
         coenrolling_ids,
-        language,
     );
     let features_under_experiment = map_features(
         &exp_enrollments,
         &map_experiments(&experiments),
         coenrolling_ids,
-        language,
     );
 
     features_under_experiment
@@ -1560,52 +1465,9 @@ pub(crate) fn populate_feature_maps(
     }
 }
 
-/// Find the translations for the client's language, along with that language.
-#[cfg(feature = "stateful")]
-fn get_translations<'a>(
-    localizations: &'a HashMap<String, HashMap<String, String>>,
-    language: Option<&'a str>,
-) -> Result<(&'a HashMap<String, String>, &'a str), NimbusLocalizationError> {
-    let language = language.ok_or(NimbusLocalizationError::NoClientLanguage)?;
-    let translations =
-        localizations
-            .get(language)
-            .ok_or_else(|| NimbusLocalizationError::MissingLanguage {
-                language: language.into(),
-            })?;
-    Ok((translations, language))
-}
-
-/// Validate that an experiment's branch can be localized into the requested language.
-///
-/// Return an error if the client did not provide a language, the language is not supported by
-/// the experiment, or a required translation is missing. Return `Ok(())` if the localization is
-/// valid or the experiment is not localized.
-#[cfg(feature = "stateful")]
-pub(crate) fn validate_experiment_localizations(
-    experiment: &Experiment,
-    branch: &str,
-    language: Option<&str>,
-) -> Result<(), NimbusLocalizationError> {
-    let Some(localizations) = experiment.localizations.as_ref() else {
-        return Ok(());
-    };
-
-    let (translations, language) = get_translations(localizations, language)?;
-
-    let Some(branch) = experiment.get_branch(branch) else {
-        return Ok(());
-    };
-    for f in branch.get_feature_configs() {
-        validate_l10n_in_map(&f.value, translations, language)?;
-    }
-    Ok(())
-}
-
 fn get_enrolled_feature_configs(
     enrollment: &ExperimentEnrollment,
     experiments: &HashMap<String, &Experiment>,
-    #[cfg_attr(not(feature = "stateful"), allow(unused))] language: Option<&str>,
 ) -> Vec<EnrolledFeatureConfig> {
     // If status is not enrolled, then we can leave early.
     let branch_slug = match &enrollment.status {
@@ -1630,25 +1492,6 @@ fn get_enrolled_feature_configs(
     branch_features.iter_mut().for_each(|f| {
         json::replace_str_in_map(&mut f.value, SLUG_REPLACEMENT_PATTERN, experiment_slug);
     });
-
-    // If localization fails, return no feature configs so the caller falls
-    // back to the default configuration. This can occur when a feature config
-    // is requested while a Nimbus update is being applied. We do not unenroll
-    // here as unenrollment will be handled by `apply_pending_experiments`.
-    #[cfg(feature = "stateful")]
-    if let Some(localizations) = &experiment.localizations {
-        let Ok((translations, language)) = get_translations(localizations, language) else {
-            warn!("Missing client language or translations for {experiment_slug}");
-            return Vec::new();
-        };
-
-        for f in branch_features.iter_mut() {
-            if let Err(e) = replace_l10n_in_map(&mut f.value, translations, language) {
-                warn!("l10n substitution failed for {}: {}", experiment_slug, e);
-                return Vec::new();
-            }
-        }
-    }
 
     let branch_feature_ids = &branch_features
         .iter()
@@ -1755,8 +1598,6 @@ pub struct EnrollmentChangeEvent {
     pub reason: Option<String>,
     pub change: EnrollmentChangeEventType,
     pub feature_ids: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub language: Option<String>,
 }
 
 impl EnrollmentChangeEvent {
@@ -1773,14 +1614,7 @@ impl EnrollmentChangeEvent {
             reason: reason.map(|s| s.to_owned()),
             change,
             feature_ids: experiment.map(|e| e.get_feature_ids()).unwrap_or_default(),
-            language: None,
         }
-    }
-
-    #[cfg(feature = "stateful")]
-    fn with_language(mut self, language: Option<&str>) -> Self {
-        self.language = language.map(Into::into);
-        self
     }
 }
 

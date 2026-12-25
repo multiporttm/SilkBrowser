@@ -8,6 +8,7 @@ const {
   PSEUDO_CLASSES,
   ELEMENT_SPECIFIC_PSEUDO_CLASSES,
 } = require("resource://devtools/shared/css/constants.js");
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
 
 loader.lazyRequireGetter(
   this,
@@ -23,6 +24,14 @@ loader.lazyRequireGetter(
   this,
   "clipboardHelper",
   "resource://devtools/shared/platform/clipboard.js"
+);
+
+loader.lazyGetter(this, "TOOLBOX_L10N", function () {
+  return new LocalizationHelper("devtools/client/locales/toolbox.properties");
+});
+
+const INSPECTOR_L10N = new LocalizationHelper(
+  "devtools/client/locales/inspector.properties"
 );
 
 /**
@@ -376,7 +385,8 @@ class MarkupContextMenu {
     attributesSubmenu.append(
       new MenuItem({
         id: "node-menu-add-attribute",
-        l10nID: "markup-context-menu-add-attribute",
+        label: INSPECTOR_L10N.getStr("inspectorAddAttribute.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorAddAttribute.accesskey"),
         disabled: !isEditableElement,
         click: () => this.#onAddAttribute(),
       })
@@ -384,8 +394,13 @@ class MarkupContextMenu {
     attributesSubmenu.append(
       new MenuItem({
         id: "node-menu-copy-attribute",
-        l10nID: "markup-context-menu-copy-attribute-value",
-        l10nArgs: { value: isAttributeClicked ? nodeInfo.value : "" },
+        label: INSPECTOR_L10N.getFormatStr(
+          "inspectorCopyAttributeValue.label",
+          isAttributeClicked ? `${nodeInfo.value}` : ""
+        ),
+        accesskey: INSPECTOR_L10N.getStr(
+          "inspectorCopyAttributeValue.accesskey"
+        ),
         disabled: !isAttributeClicked,
         click: () => this.#onCopyAttributeValue(),
       })
@@ -393,8 +408,11 @@ class MarkupContextMenu {
     attributesSubmenu.append(
       new MenuItem({
         id: "node-menu-edit-attribute",
-        l10nID: "markup-context-menu-edit-attribute",
-        l10nArgs: { name: isAttributeClicked ? nodeInfo.name : "" },
+        label: INSPECTOR_L10N.getFormatStr(
+          "inspectorEditAttribute.label",
+          isAttributeClicked ? `${nodeInfo.name}` : ""
+        ),
+        accesskey: INSPECTOR_L10N.getStr("inspectorEditAttribute.accesskey"),
         disabled: !isAttributeClicked,
         click: () => this.#onEditAttribute(),
       })
@@ -402,8 +420,11 @@ class MarkupContextMenu {
     attributesSubmenu.append(
       new MenuItem({
         id: "node-menu-remove-attribute",
-        l10nID: "markup-context-menu-remove-attribute",
-        l10nArgs: { name: isAttributeClicked ? nodeInfo.name : "" },
+        label: INSPECTOR_L10N.getFormatStr(
+          "inspectorRemoveAttribute.label",
+          isAttributeClicked ? `${nodeInfo.name}` : ""
+        ),
+        accesskey: INSPECTOR_L10N.getStr("inspectorRemoveAttribute.accesskey"),
         disabled: !isAttributeClicked,
         click: () => this.#onRemoveAttribute(),
       })
@@ -425,11 +446,12 @@ class MarkupContextMenu {
   }
 
   #getCopySubmenu(markupContainer, isElement, isFragment) {
-    const copySubmenu = new Menu();
+    const copySubmenu = new Menu({ accesskeyConflictsBug: 2073896 });
     copySubmenu.append(
       new MenuItem({
         id: "node-menu-copyinner",
-        l10nID: "markup-context-menu-copy-inner-html",
+        label: INSPECTOR_L10N.getStr("inspectorCopyInnerHTML.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorCopyInnerHTML.accesskey"),
         disabled: !isElement && !isFragment,
         click: () => this.#copyInnerHTML(),
       })
@@ -437,7 +459,8 @@ class MarkupContextMenu {
     copySubmenu.append(
       new MenuItem({
         id: "node-menu-copyouter",
-        l10nID: "markup-context-menu-copy-outer-html",
+        label: INSPECTOR_L10N.getStr("inspectorCopyOuterHTML.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorCopyOuterHTML.accesskey"),
         disabled: !isElement,
         click: () => this.#copyOuterHTML(),
       })
@@ -445,7 +468,8 @@ class MarkupContextMenu {
     copySubmenu.append(
       new MenuItem({
         id: "node-menu-copyuniqueselector",
-        l10nID: "markup-context-menu-copy-css-selector",
+        label: INSPECTOR_L10N.getStr("inspectorCopyCSSSelector.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorCopyCSSSelector.accesskey"),
         disabled: !isElement,
         click: () => this.#copyUniqueSelector(),
       })
@@ -453,7 +477,8 @@ class MarkupContextMenu {
     copySubmenu.append(
       new MenuItem({
         id: "node-menu-copycsspath",
-        l10nID: "markup-context-menu-copy-css-path",
+        label: INSPECTOR_L10N.getStr("inspectorCopyCSSPath.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorCopyCSSPath.accesskey"),
         disabled: !isElement,
         click: () => this.#copyCssPath(),
       })
@@ -461,7 +486,8 @@ class MarkupContextMenu {
     copySubmenu.append(
       new MenuItem({
         id: "node-menu-copyxpath",
-        l10nID: "markup-context-menu-copy-xpath",
+        label: INSPECTOR_L10N.getStr("inspectorCopyXPath.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorCopyXPath.accesskey"),
         disabled: !isElement,
         click: () => this.#copyXPath(),
       })
@@ -469,7 +495,7 @@ class MarkupContextMenu {
     copySubmenu.append(
       new MenuItem({
         id: "node-menu-copyimagedatauri",
-        l10nID: "markup-context-menu-copy-image-data-url",
+        label: INSPECTOR_L10N.getStr("inspectorImageDataUri.label"),
         disabled:
           !isElement || !markupContainer || !markupContainer.isPreviewable(),
         click: () => this.#copyImageDataUri(),
@@ -489,7 +515,7 @@ class MarkupContextMenu {
         checked: mutationBreakpoints.subtree,
         click: () => this.markup.toggleMutationBreakpoint("subtree"),
         disabled: !isElement,
-        l10nID: "markup-context-menu-break-on-subtree-modification",
+        label: INSPECTOR_L10N.getStr("inspectorSubtreeModification.label"),
         type: "checkbox",
       })
     );
@@ -500,7 +526,7 @@ class MarkupContextMenu {
         checked: mutationBreakpoints.attribute,
         click: () => this.markup.toggleMutationBreakpoint("attribute"),
         disabled: !isElement,
-        l10nID: "markup-context-menu-break-on-attribute-modification",
+        label: INSPECTOR_L10N.getStr("inspectorAttributeModification.label"),
         type: "checkbox",
       })
     );
@@ -510,7 +536,7 @@ class MarkupContextMenu {
         checked: mutationBreakpoints.removal,
         click: () => this.markup.toggleMutationBreakpoint("removal"),
         disabled: !isElement,
-        l10nID: "markup-context-menu-break-on-node-removal",
+        label: INSPECTOR_L10N.getStr("inspectorNodeRemoval.label"),
         type: "checkbox",
       })
     );
@@ -547,21 +573,31 @@ class MarkupContextMenu {
       // Links can't be opened in new tabs in the browser toolbox.
       if (type === "uri" && !this.toolbox.isBrowserToolbox) {
         linkFollow.visible = true;
-        linkFollow.l10nID = "markup-context-menu-open-link-in-new-tab";
+        linkFollow.label = INSPECTOR_L10N.getStr(
+          "inspector.menu.openUrlInNewTab.label"
+        );
       } else if (type === "cssresource") {
         linkFollow.visible = true;
-        linkFollow.l10nID = "markup-context-menu-open-in-style-editor";
+        linkFollow.label = TOOLBOX_L10N.getStr(
+          "toolbox.viewCssSourceInStyleEditor.label"
+        );
       } else if (type === "jsresource") {
         linkFollow.visible = true;
-        linkFollow.l10nID = "markup-context-menu-open-in-debugger";
+        linkFollow.label = TOOLBOX_L10N.getStr(
+          "toolbox.viewJsSourceInDebugger.label"
+        );
       }
 
       linkCopy.visible = true;
-      linkCopy.l10nID = "markup-context-menu-copy-link-address";
+      linkCopy.label = INSPECTOR_L10N.getStr(
+        "inspector.menu.copyUrlToClipboard.label"
+      );
     } else if (type === "idref") {
       linkFollow.visible = true;
-      linkFollow.l10nID = "markup-context-menu-select-element";
-      linkFollow.l10nArgs = { id: popupNode.dataset.link };
+      linkFollow.label = INSPECTOR_L10N.getFormatStr(
+        "inspector.menu.selectElement.label",
+        popupNode.dataset.link
+      );
     }
 
     return [linkFollow, linkCopy];
@@ -587,7 +623,8 @@ class MarkupContextMenu {
     pasteSubmenu.append(
       new MenuItem({
         id: "node-menu-pasteinnerhtml",
-        l10nID: "markup-context-menu-paste-inner-html",
+        label: INSPECTOR_L10N.getStr("inspectorPasteInnerHTML.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorPasteInnerHTML.accesskey"),
         disabled: !isPasteable,
         click: () => this.#pasteInnerHTML(),
       })
@@ -595,7 +632,8 @@ class MarkupContextMenu {
     pasteSubmenu.append(
       new MenuItem({
         id: "node-menu-pasteouterhtml",
-        l10nID: "markup-context-menu-paste-outer-html",
+        label: INSPECTOR_L10N.getStr("inspectorPasteOuterHTML.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorPasteOuterHTML.accesskey"),
         disabled: !isPasteable || !isElement,
         click: () => this.#pasteOuterHTML(),
       })
@@ -603,7 +641,8 @@ class MarkupContextMenu {
     pasteSubmenu.append(
       new MenuItem({
         id: "node-menu-pastebefore",
-        l10nID: "markup-context-menu-paste-before",
+        label: INSPECTOR_L10N.getStr("inspectorHTMLPasteBefore.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorHTMLPasteBefore.accesskey"),
         disabled: disableAdjacentPaste,
         click: () => this.#pasteAdjacentHTML("beforeBegin"),
       })
@@ -611,7 +650,8 @@ class MarkupContextMenu {
     pasteSubmenu.append(
       new MenuItem({
         id: "node-menu-pasteafter",
-        l10nID: "markup-context-menu-paste-after",
+        label: INSPECTOR_L10N.getStr("inspectorHTMLPasteAfter.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorHTMLPasteAfter.accesskey"),
         disabled: disableAdjacentPaste,
         click: () => this.#pasteAdjacentHTML("afterEnd"),
       })
@@ -619,7 +659,10 @@ class MarkupContextMenu {
     pasteSubmenu.append(
       new MenuItem({
         id: "node-menu-pastefirstchild",
-        l10nID: "markup-context-menu-paste-as-first-child",
+        label: INSPECTOR_L10N.getStr("inspectorHTMLPasteFirstChild.label"),
+        accesskey: INSPECTOR_L10N.getStr(
+          "inspectorHTMLPasteFirstChild.accesskey"
+        ),
         disabled: disableFirstLastPaste,
         click: () => this.#pasteAdjacentHTML("afterBegin"),
       })
@@ -627,7 +670,10 @@ class MarkupContextMenu {
     pasteSubmenu.append(
       new MenuItem({
         id: "node-menu-pastelastchild",
-        l10nID: "markup-context-menu-paste-as-last-child",
+        label: INSPECTOR_L10N.getStr("inspectorHTMLPasteLastChild.label"),
+        accesskey: INSPECTOR_L10N.getStr(
+          "inspectorHTMLPasteLastChild.accesskey"
+        ),
         disabled: disableFirstLastPaste,
         click: () => this.#pasteAdjacentHTML("beforeEnd"),
       })
@@ -676,15 +722,15 @@ class MarkupContextMenu {
     return menu;
   }
 
-  #getEditMarkupL10nID() {
+  #getEditMarkupString() {
     if (this.selection.isHTMLNode()) {
-      return "markup-context-menu-edit-as-html";
+      return "inspectorHTMLEdit";
     } else if (this.selection.isSVGNode()) {
-      return "markup-context-menu-edit-as-svg";
+      return "inspectorSVGEdit";
     } else if (this.selection.isMathMLNode()) {
-      return "markup-context-menu-edit-as-mathml";
+      return "inspectorMathMLEdit";
     }
-    return "markup-context-menu-edit-as-xml";
+    return "inspectorXMLEdit";
   }
 
   openMenu({ target, screenX = 0, screenY = 0 } = {}) {
@@ -710,11 +756,13 @@ class MarkupContextMenu {
 
     const menu = new Menu({
       id: "markup-context-menu",
+      accesskeyConflictsBug: 2073896,
     });
     menu.append(
       new MenuItem({
         id: "node-menu-edithtml",
-        l10nID: this.#getEditMarkupL10nID(),
+        label: INSPECTOR_L10N.getStr(`${this.#getEditMarkupString()}.label`),
+        accesskey: INSPECTOR_L10N.getStr("inspectorHTMLEdit.accesskey"),
         disabled: !this.markup.canEditSelectedNodeHTML(),
         click: () => this.#editHTML(),
       })
@@ -722,7 +770,8 @@ class MarkupContextMenu {
     menu.append(
       new MenuItem({
         id: "node-menu-add",
-        l10nID: "markup-context-menu-create-new-node",
+        label: INSPECTOR_L10N.getStr("inspectorAddNode.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorAddNode.accesskey"),
         disabled: !this.inspector.canAddHTMLChild(),
         click: () => this.inspector.addNode(),
       })
@@ -730,7 +779,7 @@ class MarkupContextMenu {
     menu.append(
       new MenuItem({
         id: "node-menu-duplicatenode",
-        l10nID: "markup-context-menu-duplicate-node",
+        label: INSPECTOR_L10N.getStr("inspectorDuplicateNode.label"),
         disabled: !isDuplicatableElement,
         click: () => this.#duplicateNode(),
       })
@@ -738,7 +787,8 @@ class MarkupContextMenu {
     menu.append(
       new MenuItem({
         id: "node-menu-delete",
-        l10nID: "markup-context-menu-delete-node",
+        label: INSPECTOR_L10N.getStr("inspectorHTMLDelete.label"),
+        accesskey: INSPECTOR_L10N.getStr("inspectorHTMLDelete.accesskey"),
         disabled: !this.markup.isDeletable(this.selection.nodeFront),
         click: () => this.#deleteNode(),
       })
@@ -746,7 +796,10 @@ class MarkupContextMenu {
 
     menu.append(
       new MenuItem({
-        l10nID: "markup-context-menu-attributes",
+        label: INSPECTOR_L10N.getStr("inspectorAttributesSubmenu.label"),
+        accesskey: INSPECTOR_L10N.getStr(
+          "inspectorAttributesSubmenu.accesskey"
+        ),
         submenu: this.#getAttributesSubmenu(isElement && !isAnonymous),
       })
     );
@@ -760,7 +813,7 @@ class MarkupContextMenu {
     if (this.selection.nodeFront.mutationBreakpoints) {
       menu.append(
         new MenuItem({
-          l10nID: "markup-context-menu-break-on",
+          label: INSPECTOR_L10N.getStr("inspectorBreakpointSubmenu.label"),
           // FIXME(bug 1598952): This doesn't work in shadow trees at all, but
           // we still display the active menu. Also, this should probably be
           // enabled for ShadowRoot, at least the non-attribute breakpoints.
@@ -773,7 +826,7 @@ class MarkupContextMenu {
     menu.append(
       new MenuItem({
         id: "node-menu-useinconsole",
-        l10nID: "markup-context-menu-use-in-console",
+        label: INSPECTOR_L10N.getStr("inspectorUseInConsole.label"),
         click: () => this.#useInConsole(),
       })
     );
@@ -781,7 +834,7 @@ class MarkupContextMenu {
     menu.append(
       new MenuItem({
         id: "node-menu-showdomproperties",
-        l10nID: "markup-context-menu-show-dom-properties",
+        label: INSPECTOR_L10N.getStr("inspectorShowDOMProperties.label"),
         click: () => this.#showDOMProperties(),
       })
     );
@@ -790,7 +843,9 @@ class MarkupContextMenu {
       menu.append(
         new MenuItem({
           id: "node-menu-showaccessibilityproperties",
-          l10nID: "markup-context-menu-show-accessibility-properties",
+          label: INSPECTOR_L10N.getStr(
+            "inspectorShowAccessibilityProperties.label"
+          ),
           click: () => this.#showAccessibilityProperties(),
         })
       );
@@ -800,7 +855,9 @@ class MarkupContextMenu {
       menu.append(
         new MenuItem({
           id: "node-menu-jumptodefinition",
-          l10nID: "markup-context-menu-show-custom-element",
+          label: INSPECTOR_L10N.getStr(
+            "inspectorCustomElementDefinition.label"
+          ),
           click: () => this.#jumpToCustomElementDefinition(),
         })
       );
@@ -814,7 +871,7 @@ class MarkupContextMenu {
 
     menu.append(
       new MenuItem({
-        l10nID: "markup-context-menu-change-pseudo-class",
+        label: INSPECTOR_L10N.getStr("inspectorPseudoClassSubmenu.label"),
         submenu: this.#getPseudoClassSubmenu(),
       })
     );
@@ -822,7 +879,7 @@ class MarkupContextMenu {
     menu.append(
       new MenuItem({
         id: "node-menu-screenshotnode",
-        l10nID: "markup-context-menu-screenshot-node",
+        label: INSPECTOR_L10N.getStr("inspectorScreenshotNode.label"),
         disabled: !isScreenshotable,
         click: () => this.inspector.screenshotNode().catch(console.error),
       })
@@ -831,7 +888,10 @@ class MarkupContextMenu {
     menu.append(
       new MenuItem({
         id: "node-menu-scrollnodeintoview",
-        l10nID: "markup-context-menu-scroll-into-view",
+        label: INSPECTOR_L10N.getStr("inspectorScrollNodeIntoView.label"),
+        accesskey: INSPECTOR_L10N.getStr(
+          "inspectorScrollNodeIntoView.accesskey"
+        ),
         disabled: !this.inspector.selection.supportsScrollIntoView(),
         click: () => this.markup.scrollNodeIntoView(),
       })
@@ -845,14 +905,14 @@ class MarkupContextMenu {
 
     menu.append(
       new MenuItem({
-        l10nID: "markup-context-menu-copy",
+        label: INSPECTOR_L10N.getStr("inspectorCopyHTMLSubmenu.label"),
         submenu: this.#getCopySubmenu(markupContainer, isElement, isFragment),
       })
     );
 
     menu.append(
       new MenuItem({
-        l10nID: "markup-context-menu-paste",
+        label: INSPECTOR_L10N.getStr("inspectorPasteHTMLSubmenu.label"),
         submenu: this.#getPasteSubmenu(isElement, isFragment, isAnonymous),
       })
     );
@@ -868,7 +928,7 @@ class MarkupContextMenu {
     menu.append(
       new MenuItem({
         id: "node-menu-expand",
-        l10nID: "markup-context-menu-expand-all",
+        label: INSPECTOR_L10N.getStr("inspectorExpandNode.label"),
         disabled: !isNodeWithChildren,
         click: () => this.markup.expandAll(this.selection.nodeFront),
       })
@@ -876,7 +936,7 @@ class MarkupContextMenu {
     menu.append(
       new MenuItem({
         id: "node-menu-collapse",
-        l10nID: "markup-context-menu-collapse-all",
+        label: INSPECTOR_L10N.getStr("inspectorCollapseAll.label"),
         disabled: !isNodeWithChildren || !markupContainer.expanded,
         click: () => this.markup.collapseAll(this.selection.nodeFront),
       })
@@ -896,9 +956,6 @@ class MarkupContextMenu {
       menu.append(menuitem);
     }
 
-    this.toolbox.topWindow.MozXULElement.insertFTLIfNeeded(
-      "devtools/client/inspector.ftl"
-    );
     menu.popup(screenX, screenY, this.toolbox.doc);
     return menu;
   }

@@ -66,6 +66,8 @@ skip-if = [
 
 ["test_gencontent.html"]
 
+["test_groupbox.xhtml"]
+
 ["test_html_in_mathml.html"]
 
 ["test_iframe.html"]

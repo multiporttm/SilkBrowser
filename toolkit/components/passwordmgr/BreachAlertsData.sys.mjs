@@ -5,16 +5,14 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
   RemoteSettingsClient:
     "resource://services-settings/RemoteSettingsClient.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
-  return console.createInstance({
-    logModule: "BreachAlertsData",
-    maxLogLevelPref: "signon.loglevel",
-  });
+  return lazy.LoginHelper.createLogger("BreachAlertsData");
 });
 
 /**

@@ -267,11 +267,13 @@ const InterceptPhase = {
  * @property {Initiator} initiator
  */
 
+/* eslint-disable jsdoc/valid-types */
 /**
  * Parameters for the BeforeRequestSent event
  *
  * @typedef {BaseParameters & BeforeRequestSentParametersProperties} BeforeRequestSentParameters
  */
+/* eslint-enable jsdoc/valid-types */
 
 /**
  * @typedef {object} ResponseContent
@@ -302,11 +304,13 @@ const InterceptPhase = {
  * @property {ResponseData} response
  */
 
+/* eslint-disable jsdoc/valid-types */
 /**
  * Parameters for the ResponseStarted event
  *
  * @typedef {BaseParameters & ResponseStartedParametersProperties} ResponseStartedParameters
  */
+/* eslint-enable jsdoc/valid-types */
 
 /**
  * @typedef {object} ResponseCompletedParametersProperties
@@ -372,11 +376,13 @@ const SameSite = {
  * @typedef {(URLPatternPattern|URLPatternString)} URLPattern
  */
 
+/* eslint-disable jsdoc/valid-types */
 /**
  * Parameters for the ResponseCompleted event
  *
  * @typedef {BaseParameters & ResponseCompletedParametersProperties} ResponseCompletedParameters
  */
+/* eslint-enable jsdoc/valid-types */
 
 // @see https://searchfox.org/mozilla-central/rev/527d691a542ccc0f333e36689bd665cb000360b2/netwerk/protocol/http/HttpBaseChannel.cpp#2083-2088
 const IMMUTABLE_RESPONSE_HEADERS = [
@@ -589,12 +595,6 @@ class NetworkModule extends RootBiDiModule {
       );
     }
 
-    if (contextIds !== null && userContextIds !== null) {
-      throw new lazy.error.InvalidArgumentError(
-        `Providing both "contexts" and "userContexts" arguments is not supported`
-      );
-    }
-
     if (
       contextIds === null &&
       userContextIds === null &&
@@ -645,6 +645,12 @@ class NetworkModule extends RootBiDiModule {
 
         userContexts.add(userContextId);
       }
+    }
+
+    if (contextIds !== null && userContextIds !== null) {
+      throw new lazy.error.InvalidArgumentError(
+        `Providing both "contexts" and "userContexts" arguments is not supported`
+      );
     }
 
     // Generate a unique collector ID
@@ -2086,9 +2092,8 @@ class NetworkModule extends RootBiDiModule {
         // A single header can contain several challenges.
         const headerChallenges = lazy.parseChallengeHeader(value);
         for (const headerChallenge of headerChallenges) {
-          // Auth-param names are case-insensitive (RFC 9110, section 11.2).
           const realmParam = headerChallenge.params.find(
-            param => param.name.toLowerCase() == "realm"
+            param => param.name == "realm"
           );
           const realm = realmParam ? realmParam.value : undefined;
           const challenge = {
@@ -2698,7 +2703,6 @@ class NetworkModule extends RootBiDiModule {
     // Note: this is supposed to be triggered from fetch and doesn't depend on
     // whether network events are used or not.
     this.#cloneNetworkRequestBody(request);
-    this.#maybeCollectNetworkRequestBody(request);
 
     const relatedNavigables = [browsingContext];
     this.#updateRequestHeaders(request, relatedNavigables);
@@ -2710,6 +2714,8 @@ class NetworkModule extends RootBiDiModule {
     });
 
     if (isListening) {
+      this.#maybeCollectNetworkRequestBody(request);
+
       const baseParameters = this.#processNetworkEvent(
         protocolEventName,
         request
@@ -2769,8 +2775,6 @@ class NetworkModule extends RootBiDiModule {
       return;
     }
 
-    this.#maybeAbortNetworkResponseBodyCollection(request);
-
     const protocolEventName = "network.fetchError";
 
     const isListening = this._hasListener(protocolEventName, {
@@ -2781,6 +2785,8 @@ class NetworkModule extends RootBiDiModule {
       // bail out.
       return;
     }
+
+    this.#maybeAbortNetworkResponseBodyCollection(request);
 
     const baseParameters = this.#processNetworkEvent(
       protocolEventName,
@@ -2818,8 +2824,6 @@ class NetworkModule extends RootBiDiModule {
 
     if (protocolEventName === "network.responseStarted") {
       this.#cloneNetworkResponseBody(request);
-    } else {
-      this.#maybeCollectNetworkResponseBody(request, response);
     }
 
     const isListening = this._hasListener(protocolEventName, {
@@ -2829,6 +2833,10 @@ class NetworkModule extends RootBiDiModule {
       // If there are no listeners subscribed to this event and this context,
       // bail out.
       return;
+    }
+
+    if (protocolEventName === "network.responseCompleted") {
+      this.#maybeCollectNetworkResponseBody(request, response);
     }
 
     const baseParameters = this.#processNetworkEvent(

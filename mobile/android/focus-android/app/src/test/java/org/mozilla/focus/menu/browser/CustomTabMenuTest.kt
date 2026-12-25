@@ -6,7 +6,6 @@ package org.mozilla.focus.menu.browser
 
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
-import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -138,7 +137,7 @@ class CustomTabMenuTest {
 
     @Test
     fun `GIVEN the reporter starts up while the custom tab menu is shown THEN load its own icon once`() = runTest {
-        val icon = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val icon = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         var iconLoads = 0
         val action =
             Action("Report broken site…", true, null, null, null, null) {}

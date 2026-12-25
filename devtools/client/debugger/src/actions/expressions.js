@@ -126,7 +126,6 @@ export function evaluateExpressions(selectedFrame) {
       // As `selectedFrame` can be null, pass `thread` to help
       // the reducer know what is the related thread of this action.
       thread,
-      targetFront: thread.targetFront,
 
       inputs,
       results,
@@ -171,7 +170,6 @@ function evaluateExpression(expression) {
       selectedFrame,
       // When we aren't passing a frame, we have to pass a thread to the pause reducer
       thread: selectedFrame ? null : thread,
-      targetFront: selectedFrame?.targetFront || thread.targetFront,
       input: expression.input,
       [PROMISE]: client.evaluate(wrapExpression(input), {
         // When evaluating against the global scope (when not paused)
@@ -186,12 +184,7 @@ function evaluateExpression(expression) {
  * Gets information about original variable names from the source map
  * and replaces all possible generated names.
  */
-export function getMappedExpression(
-  expression,
-  thread,
-  thunkArgs,
-  wrapAwaitResult = false
-) {
+export function getMappedExpression(expression, thread, thunkArgs) {
   const { getState, parserWorker } = thunkArgs;
   const mappings = getSelectedScopeMappings(getState(), thread);
   const bindings = getSelectedFrameBindings(getState(), thread);
@@ -213,7 +206,6 @@ export function getMappedExpression(
     mappings,
     bindings || [],
     features.mapExpressionBindings && getIsPaused(getState(), thread),
-    features.mapAwaitExpression,
-    wrapAwaitResult
+    features.mapAwaitExpression
   );
 }

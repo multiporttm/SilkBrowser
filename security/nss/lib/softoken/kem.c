@@ -211,14 +211,6 @@ NSC_EncapsulateKey(CK_SESSION_HANDLE hSession,
     if (!pMechanism || !phKey || !pulCiphertextLen) {
         return CKR_ARGUMENTS_BAD;
     }
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK) {
-        return crv;
-    }
-    crv = sftk_CheckTemplateLengths(pTemplate, ulAttributeCount);
-    if (crv != CKR_OK) {
-        return crv;
-    }
 
     if (!sftk_kem_ValidateMechanism(pMechanism)) {
         return CKR_MECHANISM_INVALID;
@@ -379,17 +371,6 @@ NSC_DecapsulateKey(CK_SESSION_HANDLE hSession,
 
     if (!pMechanism || !pCiphertext || !pTemplate || !phKey) {
         return CKR_ARGUMENTS_BAD;
-    }
-    if (sftk_LenTooLarge(ulCiphertextLen)) {
-        return CKR_ENCRYPTED_DATA_LEN_RANGE;
-    }
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK) {
-        return crv;
-    }
-    crv = sftk_CheckTemplateLengths(pTemplate, ulAttributeCount);
-    if (crv != CKR_OK) {
-        return crv;
     }
 
     if (!sftk_kem_ValidateMechanism(pMechanism)) {

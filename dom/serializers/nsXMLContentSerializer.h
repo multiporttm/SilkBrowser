@@ -356,8 +356,7 @@ class nsXMLContentSerializer : public nsIContentSerializer {
     return mPreLevel;
   }
 
-  [[nodiscard]] bool MaybeSerializeIsValue(mozilla::dom::Element* aElement,
-                                           nsAString& aStr);
+  bool MaybeSerializeIsValue(mozilla::dom::Element* aElement, nsAString& aStr);
 
   int32_t mPrefixIndex;
 

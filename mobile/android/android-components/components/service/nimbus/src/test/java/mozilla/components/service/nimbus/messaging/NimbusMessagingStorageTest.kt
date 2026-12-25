@@ -476,6 +476,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "same-id",
                 mock(),
+                action = "action",
                 mock(),
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -504,6 +505,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "same-id",
                 mock(),
+                action = "action",
                 mock(),
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -523,6 +525,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "same-id",
                 mock(),
+                action = "action",
                 mock(),
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -546,6 +549,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "same-id",
                 mock(),
+                action = "action",
                 mock(),
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -569,6 +573,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "same-id",
                 mock(),
+                action = "action",
                 mock(),
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -588,6 +593,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "same-id",
                 createMessageData(surface = HOMESCREEN),
+                action = "action",
                 style = displayOnceStyle,
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -610,6 +616,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "same-id",
                 messageData,
+                action = "action",
                 style = displayOnceStyle,
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -638,6 +645,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "id",
                 messageData,
+                action = "action",
                 style = displayOnceStyle,
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -647,6 +655,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "control-id",
                 controlMessageData,
+                action = "action",
                 style = displayOnceStyle,
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -677,6 +686,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "id",
                 messageData,
+                action = "action",
                 style = displayOnceStyle,
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -686,6 +696,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "control-id",
                 controlMessageData,
+                action = "action",
                 style = displayOnceStyle,
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -718,6 +729,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "id",
                 messageData,
+                action = "action",
                 style = displayOnceStyle,
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -727,6 +739,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "incorrect-id",
                 incorrectMessageData,
+                action = "action",
                 style = displayOnceStyle,
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -736,6 +749,7 @@ class NimbusMessagingStorageTest {
             Message(
                 "control-id",
                 controlMessageData,
+                action = "action",
                 style = displayOnceStyle,
                 listOf("trigger"),
                 metadata = Message.Metadata("same-id"),
@@ -904,7 +918,8 @@ class NimbusMessagingStorageTest {
 
         run {
             val message = storage.getMessage("open-url")!!
-            val (uuid, url) = storage.generateUuidAndFormatAction(message.messageAction, helper)!!
+            assertEquals(message.action, "://open")
+            val (uuid, url) = storage.generateUuidAndFormatMessage(message, helper)
             assertEquals(uuid, null)
             val urlParam = "https://mozilla.org"
             assertEquals(url, "://open?url=${Uri.encode(urlParam)}")
@@ -912,7 +927,8 @@ class NimbusMessagingStorageTest {
 
         run {
             val message = storage.getMessage("open-url-with-uuid")!!
-            val (uuid, url) = storage.generateUuidAndFormatAction(message.messageAction, helper)!!
+            assertEquals(message.action, "://open")
+            val (uuid, url) = storage.generateUuidAndFormatMessage(message, helper)
             assertEquals(uuid, myUuid)
             val urlParam = "https://mozilla.org?uuid=$myUuid"
             assertEquals(url, "://open?url=${Uri.encode(urlParam)}")
@@ -920,25 +936,11 @@ class NimbusMessagingStorageTest {
 
         run {
             val message = storage.getMessage("install-focus")!!
-            val (uuid, url) = storage.generateUuidAndFormatAction(message.messageAction, helper)!!
+            assertEquals(message.action, "market://details?app=org.mozilla.focus")
+            val (uuid, url) = storage.generateUuidAndFormatMessage(message, helper)
             assertEquals(uuid, null)
             assertEquals(url, "market://details?app=org.mozilla.focus&utm=my-utm")
         }
-    }
-
-    @Test
-    fun `GIVEN an unknown action WHEN calling generateUuidAndFormatAction THEN return null`() = runTest {
-        val (feature, _) = createMessagingFeature(actions = mapOf("OPEN_URL" to "://open"))
-        val storage =
-            NimbusMessagingStorage(
-                testContext,
-                metadataStorage,
-                reportMalformedMessage,
-                nimbus,
-                messagingFeature = feature,
-            )
-
-        assertNull(storage.generateUuidAndFormatAction(MessageAction(action = "UNKNOWN"), mock()))
     }
 
     private fun createMessageData(

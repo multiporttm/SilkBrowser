@@ -29,19 +29,6 @@
 namespace js {
 namespace jit {
 
-void MacroAssemblerCompat::debugAssertContextReg() {
-#ifdef DEBUG
-  vixl::UseScratchRegisterScope temps(this);
-  const ARMRegister scratch = temps.AcquireX();
-  Label ok;
-  Mov(scratch, uint64_t(asMasm().runtime()->mainContextPtr()));
-  Sub(scratch, scratch, ARMRegister(ContextReg, 64));
-  Cbz(scratch, &ok);
-  crash();
-  bind(&ok);
-#endif
-}
-
 enum class Width { _32 = 32, _64 = 64 };
 
 static inline ARMRegister X(Register r) { return ARMRegister(r, 64); }
@@ -89,7 +76,7 @@ static void AssertValidPayload(MacroAssembler& masm, JSValueType type,
   masm.Lsr(ARMRegister(scratch, 64), ARMRegister(payload, 64),
            PayloadSize(type));
   masm.branchTestPtr(Assembler::Zero, scratch, scratch, &upperBitsZeroed);
-  masm.crash();
+  masm.breakpoint();
   masm.bind(&upperBitsZeroed);
 #endif
 }
@@ -166,7 +153,7 @@ void MacroAssemblerCompat::boxValue(Register type, Register src,
                       &isPointerSized);
     asMasm().branch32(Assembler::Equal, type, Imm32(JSVAL_TYPE_OBJECT),
                       &isPointerSized);
-    crash();
+    breakpoint();
     {
       bind(&isNullOrUndefined);
       move32(Imm32(PayloadSize(JSVAL_TYPE_NULL)), scratch);
@@ -194,7 +181,7 @@ void MacroAssemblerCompat::boxValue(Register type, Register src,
     Lsr(ARMRegister(scratch, 64), ARMRegister(src, 64),
         ARMRegister(scratch, 64));
     asMasm().branchTestPtr(Assembler::Zero, scratch, scratch, &upperBitsZeroed);
-    crash();
+    breakpoint();
     bind(&upperBitsZeroed);
   }
 #endif
@@ -504,8 +491,11 @@ void MacroAssemblerCompat::handleFailureWithHandlerTail(
 
   movePtr(FramePointer, PseudoStackPointer);
   syncStackPtr();
-  pop(FramePointer);
-  ret();
+  vixl::MacroAssembler::Pop(ARMRegister(FramePointer, 64));
+
+  vixl::MacroAssembler::Pop(vixl::lr);
+  syncStackPtr();
+  vixl::MacroAssembler::Ret(vixl::lr);
 
   // If we are bailing out to baseline to handle an exception, jump to the
   // bailout tail stub. Load 1 (true) in x0 (ReturnReg) to indicate success.
@@ -520,8 +510,7 @@ void MacroAssemblerCompat::handleFailureWithHandlerTail(
   jump(bailoutTail);
 
   // Reset SP and FP; SP is pointing to the unwound return address to the wasm
-  // interpreter entry, so we can just return. Wasm functions currently don't
-  // sign their return addresses, so we pop without authenticating.
+  // interpreter entry, so we can just ret().
   bind(&wasmInterpEntry);
   Ldr(x29, MemOperand(PseudoStackPointer64,
                       ResumeFromException::offsetOfFramePointer()));
@@ -530,8 +519,7 @@ void MacroAssemblerCompat::handleFailureWithHandlerTail(
                  ResumeFromException::offsetOfStackPointer()));
   syncStackPtr();
   Mov(x23, int64_t(wasm::InterpFailInstanceReg));
-  vixl::MacroAssembler::Pop(vixl::lr);
-  abiret();
+  ret();
 
   // Found a wasm catch handler, restore state and jump to it.
   bind(&wasmCatch);
@@ -554,7 +542,7 @@ void MacroAssemblerCompat::profilerExitFrame() {
   jump(asMasm().runtime()->jitRuntime()->getProfilerExitFrameTail());
 }
 
-void MacroAssemblerCompat::resumableBreakpoint() {
+void MacroAssemblerCompat::breakpoint() {
   // Note, other payloads are possible, but GDB is known to misinterpret them
   // sometimes and iloop on the breakpoint instead of stopping properly.
   Brk(0xf000);
@@ -562,9 +550,9 @@ void MacroAssemblerCompat::resumableBreakpoint() {
 
 void MacroAssemblerCompat::crash() {
 #ifdef DEBUG
-  resumableBreakpoint();
+  breakpoint();
 #endif
-  Udf(vixl::kCrashUdfCode);
+  Unreachable();
 }
 
 void MacroAssemblerCompat::minMax32(Register lhs, Register rhs, Register dest,
@@ -1960,7 +1948,6 @@ void MacroAssembler::setupUnalignedABICall(Register scratch) {
   MOZ_ASSERT(!scratch64.Is(PseudoStackPointer64));
 
   // Always save LR -- Baseline ICs assume that LR isn't modified.
-  stripReturnAddress();
   push(lr);
 
   // Remember the stack address on entry.  This is reloaded in callWithABIPost
@@ -2266,7 +2253,7 @@ FaultingCodeRange MacroAssembler::wasmTrapInstruction() {
   AutoForbidPoolsAndNops afp(this,
                              /* max number of instructions in scope = */ 1);
   FaultingCodeRange fcr = FaultingCodeRange(currentOffset());
-  Udf(vixl::kWasmTrapUdfCode);
+  Unreachable();
   return fcr;
 }
 

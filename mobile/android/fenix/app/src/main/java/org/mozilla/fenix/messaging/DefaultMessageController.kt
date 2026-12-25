@@ -5,12 +5,11 @@
 package org.mozilla.fenix.messaging
 
 import android.content.Intent
-import mozilla.components.service.nimbus.messaging.MessageAction
+import mozilla.components.service.nimbus.messaging.Message
 import mozilla.components.service.nimbus.messaging.NimbusMessagingControllerInterface
 import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.MessageClicked
 import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.MessageDismissed
-import org.mozilla.fenix.components.appstate.AppAction.MessagingAction.MessageDisplayed
 
 /** Handles default interactions with the ui of Nimbus Messaging messages. */
 class DefaultMessageController(
@@ -18,18 +17,14 @@ class DefaultMessageController(
     private val messagingController: NimbusMessagingControllerInterface,
     private val processIntent: (Intent?) -> Unit,
 ) : MessageController {
-    override fun onMessageDisplayed(id: String) {
-        appStore.dispatch(MessageDisplayed(id))
-    }
-
-    override fun onMessagePressed(id: String, actionName: MessageController.ActionName, messageAction: MessageAction) {
-        val intent = messagingController.getIntentForMessageAction(id, actionName.value, messageAction)
+    override fun onMessagePressed(message: Message) {
+        val intent = messagingController.getIntentForMessage(message)
         processIntent(intent)
 
-        appStore.dispatch(MessageClicked(id, actionName.value))
+        appStore.dispatch(MessageClicked(message))
     }
 
-    override fun onMessageDismissed(id: String) {
-        appStore.dispatch(MessageDismissed(id))
+    override fun onMessageDismissed(message: Message) {
+        appStore.dispatch(MessageDismissed(message))
     }
 }

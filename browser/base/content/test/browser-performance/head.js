@@ -262,7 +262,7 @@ async function ensureNoPreloadedBrowser(win = window) {
   // do this before we disable preloading or changing the new tab
   // URL, otherwise _getPreloadedBrowser will return null, despite
   // the preloaded browser existing.
-  BrowserTestUtils.removePreloadedBrowser(win.gBrowser);
+  NewTabPagePreloading.removePreloadedBrowser(win);
 
   await SpecialPowers.pushPrefEnv({
     set: [["browser.newtab.preload", false]],
@@ -304,19 +304,6 @@ async function ensureSearchIconVisible() {
         UrlbarTestUtils.getSearchModeSwitcherIcon(window) !=
         UrlbarShared.ICON.SEARCH_GLASS
     );
-    // The icon <img> loads asynchronously and must be painted before recording.
-    // Until it has loaded, decode() would resolve for the previous image, and
-    // rAF isn't enough: ticks skip painting while the compositor is busy.
-    let switcher = gURLBar.querySelector(".searchmode-switcher");
-    await switcher.updateComplete;
-    let img = switcher.shadowRoot.querySelector("img");
-    if (!img.complete) {
-      await BrowserTestUtils.waitForEvent(img, "load");
-    }
-    await img.decode();
-    while (window.windowUtils.isMozAfterPaintPending) {
-      await BrowserTestUtils.waitForEvent(window, "MozAfterPaint");
-    }
   }
 }
 

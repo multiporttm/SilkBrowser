@@ -8,37 +8,39 @@
 #include <gtk/gtk.h>
 
 #include "GRefPtr.h"
-#include "ScreenHelperGTK.h"
-#include "gfxPlatform.h"
 #include "mozilla/Logging.h"
 #include "mozilla/PresShell.h"
 #include "mozilla/Services.h"
 #include "mozilla/StaticPrefs_widget.h"
 #include "mozilla/WidgetUtilsGtk.h"
-#include "mozilla/dom/Document.h"
-#include "mozilla/gfx/2D.h"
-#include "mozilla/widget/nsGtkHtmlUtils.h"
 #include "nsAppShell.h"
 #include "nsArrayUtils.h"
 #include "nsCRT.h"
 #include "nsComponentManagerUtils.h"
+#include "nsICookieJarSettings.h"
+#include "nsIFileURL.h"
+#include "nsIIOService.h"
+#include "nsISupportsPrimitives.h"
+#include "nsNetUtil.h"
+#include "nsPrimitiveHelpers.h"
+#include "nsSystemInfo.h"
+#include "nsWidgetsCID.h"
+#include "nsWindow.h"
+#ifdef MOZ_X11
+#  include "gfxXlibSurface.h"
+#endif
+#include "ScreenHelperGTK.h"
+#include "gfxPlatform.h"
+#include "mozilla/dom/Document.h"
+#include "mozilla/gfx/2D.h"
+#include "mozilla/widget/nsGtkHtmlUtils.h"
 #include "nsDirectoryServiceDefs.h"
 #include "nsEscape.h"
 #include "nsGtkUtils.h"
 #include "nsIContent.h"
-#include "nsICookieJarSettings.h"
-#include "nsIFileURL.h"
-#include "nsIIOService.h"
-#include "nsIMIMEService.h"
-#include "nsISupportsPrimitives.h"
 #include "nsImageToPixbuf.h"
-#include "nsNetUtil.h"
 #include "nsPresContext.h"
-#include "nsPrimitiveHelpers.h"
 #include "nsStringStream.h"
-#include "nsSystemInfo.h"
-#include "nsWidgetsCID.h"
-#include "nsWindow.h"
 
 using namespace mozilla;
 using namespace mozilla::widget;
@@ -101,7 +103,7 @@ static constexpr nsLiteralString kDisallowedExportedSchemes[] = {
     u"chrome"_ns,         u"imap"_ns,        u"javascript"_ns,
     u"mailbox"_ns,        u"news"_ns,        u"page-icon"_ns,
     u"resource"_ns,       u"view-source"_ns, u"moz-extension"_ns,
-    u"moz-page-thumb"_ns, u"x-moz-ews"_ns,
+    u"moz-page-thumb"_ns,
 };
 
 // See https://docs.gtk.org/gtk3/enum.DragResult.html
@@ -385,32 +387,34 @@ nsresult nsDragSessionSource::InvokeDragSessionImpl(
   GdkDragContext* context = gtk_drag_begin_with_coordinates(
       mHiddenWidget, sourceList, action, 1,
       existingEvent ? existingEvent : &fakeEvent, -1, -1);
-  gtk_target_list_unref(sourceList);
-  if (!context) {
-    LOGDRAGSERVICE("  gtk_drag_begin_with_coordinates() failed");
-    return NS_ERROR_FAILURE;
-  }
 
-  mSourceDragContext = context;
   if (originGdkWindow) {
     mSourceWindow = nsWindow::GetWindow(originGdkWindow);
     if (mSourceWindow) {
-      mSourceWindow->SetIsDragSource(true);
+      mSourceWindow->SetDragSource(context);
     }
   }
 
   LOGDRAGSERVICE("  GdkDragContext [%p] nsWindow [%p]", context,
                  mSourceWindow.get());
 
-  sGrabWidget = gtk_window_group_get_current_grab(window_group);
-  if (sGrabWidget) {
-    g_object_ref(sGrabWidget);
-    g_signal_connect(sGrabWidget, "event-after",
-                     G_CALLBACK(OnSourceGrabEventAfter), this);
+  nsresult rv;
+  if (context) {
+    sGrabWidget = gtk_window_group_get_current_grab(window_group);
+    if (sGrabWidget) {
+      g_object_ref(sGrabWidget);
+      g_signal_connect(sGrabWidget, "event-after",
+                       G_CALLBACK(OnSourceGrabEventAfter), this);
+    }
+    mEndDragPoint = LayoutDeviceIntPoint(-1, -1);
+    rv = NS_OK;
+  } else {
+    rv = NS_ERROR_FAILURE;
   }
-  mEndDragPoint = LayoutDeviceIntPoint(-1, -1);
 
-  return NS_OK;
+  gtk_target_list_unref(sourceList);
+
+  return rv;
 }
 
 nsresult nsDragSessionSource::EndDragSessionImpl(bool aDoneDrag,
@@ -443,58 +447,11 @@ nsresult nsDragSessionSource::EndDragSessionImpl(bool aDoneDrag,
 
   // We're done with the drag context.
   if (mSourceWindow) {
-    mSourceWindow->SetIsDragSource(false);
+    mSourceWindow->SetDragSource(nullptr);
     mSourceWindow = nullptr;
   }
 
-  nsresult rv = nsDragSession::EndDragSessionImpl(aDoneDrag, aKeyModifiers);
-
-  // Ending the session mid-drag must end the GTK drag too.
-  //
-  // This must come after the base class ended the session: gtk_drag_cancel()
-  // runs SourceEndDragSession() synchronously, which would otherwise take this
-  // for a user cancel and report that in dragend.
-  if (mGtkSourceEnding) {
-    mSourceDragContext = nullptr;
-  } else if (mSourceDragContext) {
-    LOGDRAGSERVICE("  GTK drag is still running, cancel it");
-    // Nothing may read the drag data once the session has ended, so release
-    // it before cancelling the GTK drag.
-    mSourceDataItems = nullptr;
-    CancelGtkDrag();
-  }
-
-  return rv;
-}
-
-void nsDragSessionSource::CancelGtkDrag() {
-  RefPtr<GdkDragContext> context = std::move(mSourceDragContext);
-  if (!context) {
-    return;
-  }
-  // TODO(bug 1979296): Remove the dlsym once we require GTK 3.16.
-  static auto sGtkDragCancel =
-      (void (*)(GdkDragContext*))dlsym(RTLD_DEFAULT, "gtk_drag_cancel");
-  if (sGtkDragCancel) {
-    sGtkDragCancel(context);
-  }
-}
-
-/* static */
-already_AddRefed<nsDragSessionSource> nsDragSessionSource::GetForSourceWindow(
-    nsWindow* aWindow) {
-  RefPtr<nsDragService> dragService = nsDragService::GetInstance();
-  if (!dragService) {
-    return nullptr;
-  }
-  // Every parent-process session of the GTK drag service is one of ours.
-  RefPtr<nsDragSessionSource> session = static_cast<nsDragSessionSource*>(
-      dragService->GetCurrentSession(aWindow));
-  if (!session || !session->mSourceDragContext ||
-      session->mSourceWindow != aWindow) {
-    return nullptr;
-  }
-  return session.forget();
+  return nsDragSession::EndDragSessionImpl(aDoneDrag, aKeyModifiers);
 }
 
 void nsDragSessionSource::EndDragSessionMainThread() {
@@ -533,11 +490,12 @@ void nsDragSessionSource::SourceEndDragSession(GdkDragContext* aContext,
   LOGDRAGSERVICE("SourceEndDragSession(%p) result %s\n", aContext,
                  kGtkDragResults[aResult]);
 
-  // The GTK drag is over, so there is nothing left to cancel. Don't wait for
-  // EndDragSessionImpl(), which runs from an async runnable (bug 2058661).
-  mSourceDragContext = nullptr;
+  // GTK drops its last reference right after drag-end, so reset ours now.
+  //
+  // Clearing only from EndDragSessionImpl is not enough (bug 2058661): that
+  // runs from an async runnable, by which point the pointer already dangles.
   if (mSourceWindow) {
-    mSourceWindow->SetIsDragSource(false);
+    mSourceWindow->SetDragSource(nullptr);
   }
 
   mSourceDataItems = nullptr;
@@ -1028,16 +986,6 @@ bool nsDragSessionSource::SourceDataGetXDND(nsITransferable* aItem,
     return false;
   }
 
-  // The drop target chooses the folder, but the file name must be the one
-  // offered in XdndDirectSave0.
-  nsAutoCString returnedLeafName;
-  file->GetNativeLeafName(returnedLeafName);
-  if (mXdsFileName.IsEmpty() || !returnedLeafName.Equals(mXdsFileName)) {
-    LOGDRAGSERVICE("  file name '%s' is not the offered '%s'",
-                   returnedLeafName.get(), mXdsFileName.get());
-    return false;
-  }
-
   nsCOMPtr<nsIFile> directory;
   file->GetParent(getter_AddRefs(directory));
 
@@ -1240,37 +1188,13 @@ void nsDragSessionSource::SourceBeginDrag(GdkDragContext* aContext) {
       nsAutoString fileNameStr;
       fileName->GetData(fileNameStr);
 
-      // Offer the drop target a bare file name, never a path.
-      //
-      // The XDS spec says XdndDirectSave0 holds "the file name (without a
-      // path)", and the drop target puts the file in the folder it was
-      // dropped on. Keep only the last path component, then sanitize it the
-      // way the Windows drag source does. Sanitizing also empties the "."
-      // and ".." that g_path_get_basename() can return; the property is left
-      // unset then.
-      GUniquePtr<gchar> baseName(
-          g_path_get_basename(NS_ConvertUTF16toUTF8(fileNameStr).get()));
-      CopyUTF8toUTF16(MakeStringSpan(baseName.get()), fileNameStr);
-      nsCOMPtr<nsIMIMEService> mimeService =
-          do_GetService("@mozilla.org/mime;1");
-      if (!mimeService) {
-        LOGDRAGSERVICE("  failed to get MIME service");
-        return;
-      }
-      mimeService->ValidateFileNameForSaving(
-          fileNameStr, EmptyCString(), nsIMIMEService::VALIDATE_SANITIZE_ONLY,
-          fileNameStr);
-      if (fileNameStr.IsEmpty()) {
-        LOGDRAGSERVICE("  file name is empty after sanitizing");
-        return;
-      }
-
-      CopyUTF16toUTF8(fileNameStr, mXdsFileName);
+      nsCString fileNameCStr;
+      CopyUTF16toUTF8(fileNameStr, fileNameCStr);
 
       gdk_property_change(
           gdk_drag_context_get_source_window(aContext), sXdndDirectSaveTypeAtom,
           sTextMimeAtom, 8, GDK_PROP_MODE_REPLACE,
-          (const guchar*)mXdsFileName.get(), mXdsFileName.Length());
+          (const guchar*)fileNameCStr.get(), fileNameCStr.Length());
       break;
     }
   }

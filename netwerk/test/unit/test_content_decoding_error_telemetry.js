@@ -3,9 +3,6 @@
 const { NodeHTTPSServer } = ChromeUtils.importESModule(
   "resource://testing-common/NodeServer.sys.mjs"
 );
-const { TestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/TestUtils.sys.mjs"
-);
 
 let httpServer;
 let dictUrl;
@@ -246,13 +243,8 @@ add_task(async function test_dict_hash_mismatch_telemetry() {
   let chan = makeChan(`https://localhost:${httpServer.port()}/content-plain`);
   await channelOpenPromise(chan);
 
-  // The dictionary is hashed off the main thread, so the request can finish
-  // before the mismatch is reported.
-  let events;
-  await TestUtils.waitForCondition(
-    () => (events = Glean.network.contentDecodingErrorReport.testGetValue()),
-    "Event should be recorded before idle-daily"
-  );
+  let events = Glean.network.contentDecodingErrorReport.testGetValue();
+  Assert.ok(events, "Event should be recorded before idle-daily");
   Assert.equal(events.length, 1, "Should have one event");
   Assert.equal(
     events[0].extra.error_type,

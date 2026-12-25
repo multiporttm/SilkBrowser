@@ -4,10 +4,10 @@
 import atexit
 import json
 import os
+import platform
 import shutil
 import signal
 import subprocess
-import sys
 import tempfile
 import time
 import zipfile
@@ -17,7 +17,6 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from mozlog import get_proxy_logger
-from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
 
 try:
     from mozbuild.base import MozbuildObject
@@ -28,11 +27,6 @@ LOG = get_proxy_logger("profiler")
 BREAKPAD_SYMBOL_SERVER = "https://symbols.mozilla.org/"
 SYMBOL_SERVER_TIMEOUT = 60  # seconds
 SAMPLY_WAIT_TIMEOUT = 60  # seconds
-
-
-def _remove_extracted_symbols(breakpad_symbol_dir):
-    with SystemResourceMonitor.marker("symbolication", "remove extracted symbols"):
-        shutil.rmtree(breakpad_symbol_dir, ignore_errors=True)
 
 
 @cache
@@ -49,10 +43,9 @@ def get_extracted_symbols():
             symbol_zip = Path(base_path) / "target.crashreporter-symbols.zip"
             if symbol_zip.exists():
                 breakpad_symbol_dir = Path(tempfile.mkdtemp(prefix="breakpad_symbols"))
-                atexit.register(_remove_extracted_symbols, breakpad_symbol_dir)
-                with SystemResourceMonitor.marker("symbolication", "extract symbols"):
-                    with zipfile.ZipFile(symbol_zip, "r") as zipf:
-                        zipf.extractall(breakpad_symbol_dir)
+                atexit.register(shutil.rmtree, breakpad_symbol_dir, ignore_errors=True)
+                with zipfile.ZipFile(symbol_zip, "r") as zipf:
+                    zipf.extractall(breakpad_symbol_dir)
                 LOG.info(f"Extracted symbols to {breakpad_symbol_dir}")
                 return breakpad_symbol_dir
             LOG.warning("Symbol directory not found.")
@@ -154,7 +147,7 @@ def symbolicate_profile_file(
         )
 
     profiler_edit_path = Path(base_path, "profiler-node-tools", "profiler-edit.js")
-    if sys.platform == "win32":
+    if platform.system() == "Windows":
         samply_path = Path(base_path, "samply", "samply.exe")
         node_path = Path(base_path, "node", "node.exe")
     else:
@@ -252,7 +245,7 @@ def symbolicate_profile_file(
                     for line in profiler_edit_process.stdout:
                         LOG.info(f"profiler-edit {line.strip()}")
         finally:
-            if sys.platform == "win32":
+            if platform.system() == "Windows":
                 samply_process.terminate()
             else:
                 samply_process.send_signal(signal.SIGINT)  # ctrl-c shutdown

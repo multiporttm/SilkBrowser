@@ -996,10 +996,6 @@ already_AddRefed<Promise> Clipboard::Write(
           return;
         }
 
-        if (principal->GetIsContentPrincipal()) {
-          nsCopySupport::PotentiallyRecordClickFixClipboardWrite(*transferable);
-        }
-
         // Finally write data to clipboard
         request->SetData(transferable, /* clipboard owner */ nullptr);
       },

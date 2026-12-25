@@ -91,8 +91,7 @@ export class BackupUIChild extends JSWindowActorChild {
         win: event.detail?.win,
         filter: event.detail?.filter,
         existingBackupPath: event.detail?.existingBackupPath,
-        isChangingBackupLocation: event.detail?.isChangingBackupLocation,
-        deferSave: event.detail?.deferSave,
+        alsoDeleteLastBackup: event.detail?.alsoDeleteLastBackup,
       });
 
       let widget = this.#findWidget(targetNodeName);
@@ -148,8 +147,10 @@ export class BackupUIChild extends JSWindowActorChild {
       }
     } else if (event.type == "BackupUI:ShowBackupLocation") {
       this.sendAsyncMessage("ShowBackupLocation");
-    } else if (event.type == "BackupUI:ClearPendingBackupLocation") {
-      this.sendAsyncMessage("ClearPendingBackupLocation");
+    } else if (event.type == "BackupUI:SetEmbeddedComponentPersistentData") {
+      this.sendAsyncMessage("SetEmbeddedComponentPersistentData", event.detail);
+    } else if (event.type == "BackupUI:FlushEmbeddedComponentPersistentData") {
+      this.sendAsyncMessage("FlushEmbeddedComponentPersistentData");
     } else if (event.type == "BackupUI:ErrorBarDismissed") {
       this.sendAsyncMessage("ErrorBarDismissed");
     } else if (event.type == "BackupUI:FindBackupsInWellKnownLocations") {

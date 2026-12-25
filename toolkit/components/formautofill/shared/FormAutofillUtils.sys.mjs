@@ -8,15 +8,14 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  AutofillDataTypes:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs",
+  AutofillDataTypes: "resource://gre/modules/shared/AutofillDataTypes.sys.mjs",
   ContentDOMReference: "resource://gre/modules/ContentDOMReference.sys.mjs",
   CreditCard: "resource://gre/modules/CreditCard.sys.mjs",
   FormAutofillNameUtils:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillNameUtils.sys.mjs",
+    "resource://gre/modules/shared/FormAutofillNameUtils.sys.mjs",
   OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
   AddressMetaDataLoader:
-    "moz-src:///toolkit/components/formautofill/shared/AddressMetaDataLoader.sys.mjs",
+    "resource://gre/modules/shared/AddressMetaDataLoader.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(

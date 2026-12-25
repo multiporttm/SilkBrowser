@@ -55,7 +55,7 @@ static void vp9_dec_setup_mi(VP9_COMMON *cm) {
   cm->mi = cm->mip + cm->mi_stride + 1;
   cm->mi_grid_visible = cm->mi_grid_base + cm->mi_stride + 1;
   memset(cm->mi_grid_base, 0,
-         cm->mi_stride * calc_mi_size(cm->mi_rows) * sizeof(*cm->mi_grid_base));
+         cm->mi_stride * (cm->mi_rows + 1) * sizeof(*cm->mi_grid_base));
 }
 
 void vp9_dec_alloc_row_mt_mem(RowMTWorkerData *row_mt_worker_data,
@@ -163,8 +163,6 @@ static void vp9_dec_free_mi(VP9_COMMON *cm) {
   // MFQE allocates an additional mip and swaps it with cm->mip.
   vpx_free(cm->postproc_state.prev_mip);
   cm->postproc_state.prev_mip = NULL;
-  cm->postproc_state.prev_mip_size = 0;
-  cm->postproc_state.prev_mi = NULL;
 #endif
   vpx_free(cm->mip);
   cm->mip = NULL;
@@ -519,12 +517,22 @@ int vp9_get_raw_frame(VP9Decoder *pbi, YV12_BUFFER_CONFIG *sd,
   pbi->ready_for_new_data = 1;
 
 #if CONFIG_VP9_POSTPROC
+  if (setjmp(cm->error.jmp)) {
+    cm->error.setjmp = 0;
+    vpx_clear_system_state();
+    return -1;
+  }
+
+  cm->error.setjmp = 1;
+
   if (!cm->show_existing_frame) {
     ret = vp9_post_proc_frame(cm, sd, flags, cm->width);
   } else {
     *sd = *cm->frame_to_show;
     ret = 0;
   }
+
+  cm->error.setjmp = 0;
 #else
   *sd = *cm->frame_to_show;
   ret = 0;

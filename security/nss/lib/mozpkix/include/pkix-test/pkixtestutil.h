@@ -409,7 +409,6 @@ class OCSPResponseContext final {
   ByteString signerNameDER;  // If set, responderID will use the byName
                              // form; otherwise responderID will use the
                              // byKeyHash form.
-  ByteString trailingResponderKeyHashData;
 
   std::time_t producedAt;
 

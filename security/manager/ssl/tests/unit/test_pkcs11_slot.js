@@ -106,7 +106,9 @@ add_task(async function run_test() {
     "Attempting to get a token when it isn't present should throw."
   );
 
-  let l10n = new Localization(["security/pipnss/pipnss.ftl"], true);
+  let bundle = Services.strings.createBundle(
+    "chrome://pipnss/locale/pipnss.properties"
+  );
   let internalModule = await findModuleByName(
     moduleDB,
     "NSS Internal PKCS #11 Module"
@@ -114,32 +116,32 @@ add_task(async function run_test() {
   notEqual(internalModule, null, "should be able to find internal module");
   let cryptoSlot = findSlotByName(
     internalModule,
-    l10n.formatValueSync("pipnss-token-description")
+    bundle.GetStringFromName("TokenDescription")
   );
   notEqual(cryptoSlot, "should be able to find internal crypto slot");
   equal(
     cryptoSlot.desc,
-    l10n.formatValueSync("pipnss-slot-description"),
+    bundle.GetStringFromName("SlotDescription"),
     "crypto slot should have expected 'desc'"
   );
   equal(
     cryptoSlot.manID,
-    l10n.formatValueSync("pipnss-manufacturer-id"),
+    bundle.GetStringFromName("ManufacturerID"),
     "crypto slot should have expected 'manID'"
   );
   let keySlot = findSlotByName(
     internalModule,
-    l10n.formatValueSync("pipnss-private-token-description")
+    bundle.GetStringFromName("PrivateTokenDescription")
   );
   notEqual(keySlot, "should be able to find internal key slot");
   equal(
     keySlot.desc,
-    l10n.formatValueSync("pipnss-private-slot-description"),
+    bundle.GetStringFromName("PrivateSlotDescription"),
     "key slot should have expected 'desc'"
   );
   equal(
     keySlot.manID,
-    l10n.formatValueSync("pipnss-manufacturer-id"),
+    bundle.GetStringFromName("ManufacturerID"),
     "key slot should have expected 'manID'"
   );
 });

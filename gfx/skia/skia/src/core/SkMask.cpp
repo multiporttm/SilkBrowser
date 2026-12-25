@@ -7,13 +7,14 @@
 
 #include "src/core/SkMask.h"
 
-#include "include/private/SkMalloc.h"
-#include "include/private/SkMath.h"
-#include "include/private/SkTFitsIn.h"
-#include "include/private/SkTo.h"
-#include "src/core/SkSafeMath.h"
+#include "include/private/base/SkMalloc.h"
+#include "include/private/base/SkMath.h"
+#include "include/private/base/SkTFitsIn.h"
+#include "include/private/base/SkTo.h"
+#include "src/base/SkSafeMath.h"
 
 #include <array>
+#include <climits>
 
 /** returns the product if it is positive and fits in 31 bits. Otherwise this
     returns 0.
@@ -58,36 +59,29 @@ void SkMaskBuilder::FreeImage(void* image) {
 }
 
 SkMaskBuilder SkMaskBuilder::PrepareDestination(int radiusX, int radiusY, const SkMask& src) {
-    const SkIRect& s = src.fBounds;
-    SkASSERT(radiusX >= 0);
-    SkASSERT(radiusY >= 0);
-
     SkSafeMath safe;
 
     SkMaskBuilder dst;
     dst.image() = nullptr;
     dst.format() = SkMask::kA8_Format;
 
-    // Checked per-edge math: saturating SkIRect::offset() near INT32_MAX/MIN could leave the
-    // bounds narrower than rowBytes, and blur sizes its buffers from the bounds
-    int left = safe.subInt(s.fLeft, radiusX);
-    int top = safe.subInt(s.fTop, radiusY);
-    int right = safe.addInt(s.fRight, radiusX);
-    int bottom = safe.addInt(s.fBottom, radiusY);
-    int dstW = safe.subInt(right, left);
-    int dstH = safe.subInt(bottom, top);
-    int toAlloc = safe.mulInt(dstW, dstH);
+    // dstW = srcW + 2 * radiusX;
+    size_t dstW = safe.add(src.fBounds.width(), safe.add(radiusX, radiusX));
+    // dstH = srcH + 2 * radiusY;
+    size_t dstH = safe.add(src.fBounds.height(), safe.add(radiusY, radiusY));
 
-    // !safe catches every overflow. An empty or inverted src (e.g. computeFastBounds on a
-    // zero-width rect) builds nothing, and a negative radius overflows nothing once the asserts
-    // above compile out, so reject both explicitly
-    if (!safe || radiusX < 0 || radiusY < 0 || s.isEmpty()) {
+    size_t toAlloc = safe.mul(dstW, dstH);
+
+    // We can only deal with masks that fit in INT_MAX and sides that fit in int.
+    if (!SkTFitsIn<int>(dstW) || !SkTFitsIn<int>(dstH) || toAlloc > INT_MAX || !safe) {
         dst.bounds().setEmpty();
         dst.rowBytes() = 0;
         return dst;
     }
 
-    dst.bounds().setLTRB(left, top, right, bottom);
+    dst.bounds().setWH(SkTo<int>(dstW), SkTo<int>(dstH));
+    dst.bounds().offset(src.fBounds.x(), src.fBounds.y());
+    dst.bounds().offset(-radiusX, -radiusY);
     dst.rowBytes() = SkTo<uint32_t>(dstW);
 
     if (src.fImage != nullptr) {
@@ -100,14 +94,14 @@ SkMaskBuilder SkMaskBuilder::PrepareDestination(int radiusX, int radiusY, const 
 
 ///////////////////////////////////////////////////////////////////////////////
 
-static constexpr auto gMaskFormatToShift = std::to_array<int>({
+static const int gMaskFormatToShift[] = {
     ~0, // BW -- not supported
     0,  // A8
     0,  // 3D
     2,  // ARGB32
     1,  // LCD16
     0,  // SDF
-});
+};
 
 static int maskFormatToShift(SkMask::Format format) {
     SkASSERT((unsigned)format < std::size(gMaskFormatToShift));

@@ -9,15 +9,11 @@
 #define GrMtlDirectContext_DEFINED
 
 #include "include/core/SkRefCnt.h"
-#include "include/private/SkAPI.h"
-
-#include <memory>
+#include "include/private/base/SkAPI.h"
 
 class GrDirectContext;
-class SkContext;
 struct GrContextOptions;
 struct GrMtlBackendContext;
-struct SkContextOptions;
 
 namespace GrDirectContexts {
 /**
@@ -30,14 +26,5 @@ namespace GrDirectContexts {
 SK_API sk_sp<GrDirectContext> MakeMetal(const GrMtlBackendContext&, const GrContextOptions&);
 SK_API sk_sp<GrDirectContext> MakeMetal(const GrMtlBackendContext&);
 }  // namespace GrDirectContexts
-
-namespace SkContexts {
-
-// Creates a context wrapping a Ganesh GPU backend with Metal
-std::unique_ptr<SkContext> MakeGanesh(const GrMtlBackendContext& mtlContext,
-                                      const SkContextOptions& contextOptions,
-                                      const GrContextOptions& grOptions);
-
-}  // namespace SkContexts
 
 #endif

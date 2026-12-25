@@ -286,8 +286,3 @@ partial dictionary JsonWebKey {
   DOMString pub;
   DOMString priv;
 };
-
-[GenerateInit]
-dictionary ContextParams : Algorithm {
-  BufferSource context;
-};

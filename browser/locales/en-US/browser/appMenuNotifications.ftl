@@ -2,29 +2,24 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-### These notifications can appear while the user is typing. For their access keys,
-### avoid the letters your locale uses for the menubar (menubar.ftl), the find bar
-### (findbar.ftl) and location-open-shortcut-alt (browserSets.ftl), so those
-### shortcuts can't press a notification button by accident.
-
 appmenu-update-available2 =
     .label = Update available
     .buttonlabel = Download
-    .buttonaccesskey = o
+    .buttonaccesskey = D
     .secondarybuttonlabel = Dismiss
     .secondarybuttonaccesskey = m
 appmenu-update-available-message2 = Download the latest version of { -brand-shorter-name }.
 appmenu-update-manual2 =
     .label = Update available
     .buttonlabel = Download
-    .buttonaccesskey = o
+    .buttonaccesskey = D
     .secondarybuttonlabel = Dismiss
     .secondarybuttonaccesskey = m
 appmenu-update-manual-message2 = { -brand-shorter-name } couldn’t update automatically. Download the new version — you won’t lose saved information or customizations.
 appmenu-update-unsupported2 =
     .label = Unable to update
     .buttonlabel = Learn more
-    .buttonaccesskey = r
+    .buttonaccesskey = L
     .secondarybuttonlabel = Dismiss
     .secondarybuttonaccesskey = m
 appmenu-update-unsupported-message2 = Your operating system isn’t compatible with the latest version of { -brand-shorter-name }.
@@ -72,14 +67,4 @@ appmenu-tab-hide-controlled =
     .buttonlabel = Keep Tabs Hidden
     .buttonaccesskey = K
     .secondarybuttonlabel = Disable Extension
-    .secondarybuttonaccesskey = x
-
-## Descriptions of the doorhangers shown when an extension changes a setting.
-## The <img data-l10n-name="addon-icon"/> element is the icon of the extension.
-## Variables:
-##   $addonName (String): name of the extension.
-
-appmenu-new-tab-controlled-message = An extension, <img data-l10n-name="addon-icon"/> { $addonName }, changed the page you see when you open a new tab.
-appmenu-homepage-controlled-message = An extension, <img data-l10n-name="addon-icon"/> { $addonName }, changed what you see when you open your homepage and new windows.
-# The <img data-l10n-name="all-tabs-icon"/> element is the icon of the all tabs button.
-appmenu-tab-hide-controlled-message = An extension, <img data-l10n-name="addon-icon"/> { $addonName }, is hiding some of your tabs. You can still access all of your tabs from <img data-l10n-name="all-tabs-icon"/>.
+    .secondarybuttonaccesskey = D

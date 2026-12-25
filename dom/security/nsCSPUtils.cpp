@@ -25,7 +25,6 @@
 #include "nsICryptoHash.h"
 #include "nsIScriptError.h"
 #include "nsIStringBundle.h"
-#include "nsIURIMutator.h"
 #include "nsIURL.h"
 #include "nsNetUtil.h"
 #include "nsReadableUtils.h"
@@ -186,11 +185,28 @@ bool CSP_IsBrowserXHTML(nsIURI* aURI) {
   return spec.EqualsLiteral("chrome://browser/content/browser.xhtml");
 }
 
-void CSP_GetLocalizedStr(const nsACString& aL10nId,
-                         const nsTArray<mozilla::intl::FluentArg>& aArgs,
+void CSP_GetLocalizedStr(const char* aName, const nsTArray<nsString>& aParams,
                          nsAString& outResult) {
-  (void)NS_WARN_IF(NS_FAILED(nsContentUtils::FormatFluentString(
-      dom::FluentResourceFile::DOM_CSP, aL10nId, aArgs, outResult)));
+  nsCOMPtr<nsIStringBundle> keyStringBundle;
+  nsCOMPtr<nsIStringBundleService> stringBundleService =
+      mozilla::components::StringBundle::Service();
+
+  NS_ASSERTION(stringBundleService, "String bundle service must be present!");
+  stringBundleService->CreateBundle(
+      "chrome://global/locale/security/csp.properties",
+      getter_AddRefs(keyStringBundle));
+
+  NS_ASSERTION(keyStringBundle, "Key string bundle must be available!");
+
+  if (!keyStringBundle) {
+    return;
+  }
+
+  if (aParams.IsEmpty()) {
+    keyStringBundle->GetStringFromName(aName, outResult);
+  } else {
+    keyStringBundle->FormatStringFromName(aName, aParams, outResult);
+  }
 }
 
 void CSP_LogStrMessage(const nsAString& aMsg) {
@@ -218,7 +234,10 @@ void CSP_LogMessage(const nsAString& aMessage, const nsACString& aSourceName,
     return;
   }
 
-  nsString cspMsg(aMessage);
+  // Prepending CSP to the outgoing console message
+  nsString cspMsg;
+  CSP_GetLocalizedStr("CSPMessagePrefix",
+                      AutoTArray<nsString, 1>{nsString(aMessage)}, cspMsg);
 
   // Currently 'aSourceLine' is not logged to the console, because similar
   // information is already included within the source link of the message.
@@ -271,15 +290,14 @@ CSPDirective CSP_StringToCSPDirective(const nsAString& aDir) {
 /**
  * Combines CSP_LogMessage and CSP_GetLocalizedStr into one call.
  */
-void CSP_LogLocalizedStr(const nsACString& aL10nId,
-                         const nsTArray<mozilla::intl::FluentArg>& aArgs,
+void CSP_LogLocalizedStr(const char* aName, const nsTArray<nsString>& aParams,
                          const nsACString& aSourceName,
                          const nsAString& aSourceLine, uint32_t aLineNumber,
                          uint32_t aColumnNumber, uint32_t aFlags,
                          const nsACString& aCategory, uint64_t aInnerWindowID,
                          bool aFromPrivateWindow) {
   nsAutoString logMsg;
-  CSP_GetLocalizedStr(aL10nId, aArgs, logMsg);
+  CSP_GetLocalizedStr(aName, aParams, logMsg);
   CSP_LogMessage(logMsg, aSourceName, aSourceLine, aLineNumber, aColumnNumber,
                  aFlags, aCategory, aInnerWindowID, aFromPrivateWindow);
 }
@@ -295,7 +313,6 @@ CSPDirective CSP_ContentTypeToDirective(nsContentPolicyType aType) {
     case nsIContentPolicy::TYPE_IMAGESET:
     case nsIContentPolicy::TYPE_INTERNAL_IMAGE:
     case nsIContentPolicy::TYPE_INTERNAL_IMAGE_PRELOAD:
-    case nsIContentPolicy::TYPE_INTERNAL_IMAGESET_PRELOAD:
     case nsIContentPolicy::TYPE_INTERNAL_IMAGE_FAVICON:
     case nsIContentPolicy::TYPE_INTERNAL_IMAGE_NOTIFICATION:
     case nsIContentPolicy::TYPE_INTERNAL_EXTERNAL_RESOURCE:
@@ -606,6 +623,16 @@ bool nsCSPBaseSrc::permits(nsIURI* aUri, bool aWasRedirected, bool aReportOnly,
   return false;
 }
 
+// ::allows is only called for inlined loads, therefore:
+// nsCSPSchemeSrc, nsCSPHostSrc fall back
+// to this base class implementation which will never allow the load.
+bool nsCSPBaseSrc::allows(enum CSPKeyword aKeyword) const {
+  CSPUTILSLOG(
+      ("nsCSPBaseSrc::allows, aKeyWord: %s",
+       aKeyword == CSP_HASH ? "hash" : CSP_EnumToUTF8Keyword(aKeyword)));
+  return false;
+}
+
 /* ====== nsCSPSchemeSrc ===================== */
 
 nsCSPSchemeSrc::nsCSPSchemeSrc(const nsAString& aScheme) : mScheme(aScheme) {
@@ -817,7 +844,7 @@ bool nsCSPHostSrc::permits(nsIURI* aUri, bool aWasRedirected, bool aReportOnly,
   // 4.9) Path matching: If there is a path, we have to enforce
   // path-level matching, unless the channel got redirected, see:
   // http://www.w3.org/TR/CSP11/#source-list-paths-and-redirects
-  if (!aWasRedirected && !mDecodedPath.IsEmpty()) {
+  if (!aWasRedirected && !mPath.IsEmpty()) {
     // converting aUri into nsIURL so we can strip query and ref
     // example.com/test#foo     -> example.com/test
     // example.com/test?val=foo -> example.com/test
@@ -838,13 +865,20 @@ bool nsCSPHostSrc::permits(nsIURI* aUri, bool aWasRedirected, bool aReportOnly,
     nsString decodedUriPath;
     CSP_PercentDecodeStr(NS_ConvertUTF8toUTF16(uriPath), decodedUriPath);
 
-    // A trailing slash allows any resource within the source directory.
-    if (mDecodedPath.Last() == '/') {
-      if (!StringBeginsWith(decodedUriPath, mDecodedPath)) {
+    // check if the last character of mPath is '/'; if so
+    // we just have to check loading resource is within
+    // the allowed path.
+    if (mPath.Last() == '/') {
+      if (!StringBeginsWith(decodedUriPath, mPath)) {
         return false;
       }
-    } else if (!mDecodedPath.Equals(decodedUriPath)) {
-      return false;
+    }
+    // otherwise mPath refers to a specific file, and we have to
+    // check if the loading resource matches the file.
+    else {
+      if (!mPath.Equals(decodedUriPath)) {
+        return false;
+      }
     }
   }
 
@@ -892,13 +926,7 @@ void nsCSPHostSrc::setScheme(const nsAString& aScheme) {
 
 void nsCSPHostSrc::setPort(const nsAString& aPort) { mPort = aPort; }
 
-void nsCSPHostSrc::appendPath(const nsAString& aPath) {
-  mPath.Append(aPath);
-
-  nsAutoString decodedPart;
-  CSP_PercentDecodeStr(aPath, decodedPart);
-  mDecodedPath.Append(decodedPart);
-}
+void nsCSPHostSrc::appendPath(const nsAString& aPath) { mPath.Append(aPath); }
 
 /* ===== nsCSPKeywordSrc ===================== */
 
@@ -909,6 +937,12 @@ nsCSPKeywordSrc::nsCSPKeywordSrc(enum CSPKeyword aKeyword)
 }
 
 nsCSPKeywordSrc::~nsCSPKeywordSrc() = default;
+
+bool nsCSPKeywordSrc::allows(enum CSPKeyword aKeyword) const {
+  CSPUTILSLOG(("nsCSPKeywordSrc::allows, aKeyWord: %s",
+               CSP_EnumToUTF8Keyword(aKeyword)));
+  return mKeyword == aKeyword;
+}
 
 bool nsCSPKeywordSrc::visit(nsCSPSrcVisitor* aVisitor) const {
   return aVisitor->visitKeywordSrc(*this);
@@ -1154,66 +1188,6 @@ static bool DoesNonceMatchSourceList(nsILoadInfo* aLoadInfo,
   return false;
 }
 
-// §6.7.3.7 Does the hash of value match source list?, for hash type
-// "url-hash".
-// https://github.com/w3c/webappsec-csp/pull/784
-//
-// Step 1 (UTF-8 encoding the value) is a no-op, as aValue is a serialized
-// URL, which is ASCII. Steps 2.1.2-2.1.5 are matchesDigestOf().
-//
-// Step 2.1 only considers url-hash-source expressions here. §6.7.3.6 Is
-// expression of hash type? also returns "Yes" for any hash-source (step 3),
-// which would let a hash of inline content allow a script URL; that looks like
-// a mistake in the PR, as hash-source and url-hash-source are separate
-// grammars.
-static bool DoesValueUrlHashMatchSourceList(
-    const nsACString& aValue, const nsTArray<nsCSPBaseSrc*>& aSrcs) {
-  CSPHashDigestsCache cache(aValue);
-  for (const nsCSPBaseSrc* src : aSrcs) {
-    if (src->isUrlHash() &&
-        static_cast<const nsCSPUrlHashSrc*>(src)->matchesDigestOf(cache)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-// §6.7.3.4 Does the hash of request's URL match source list?
-// https://github.com/w3c/webappsec-csp/pull/784
-//
-// TODO: Only the absolute URL is checked so far; matching relative URLs
-// (steps 4-10) is not implemented yet.
-static bool DoesUrlHashMatchSourceList(nsIURI* aURI,
-                                       const nsTArray<nsCSPBaseSrc*>& aSrcs) {
-  // Step 1. If request's url's scheme is not an HTTP(S) scheme, then return
-  // "Does Not Match".
-  if (!net::SchemeIsHttpOrHttps(aURI)) {
-    return false;
-  }
-
-  // Step 2. Let requestURL be the result of executing §5.5 Strip HTTP(S) URL
-  // on request's url.
-  //
-  // That sets its fragment, username and password to the empty string. An
-  // empty fragment would still serialize as a trailing "#", which the tests
-  // don't expect, so the fragment is removed instead.
-  nsCOMPtr<nsIURI> strippedURI;
-  if (NS_FAILED(NS_MutateURI(aURI).SetRef(""_ns).SetUserPass(""_ns).Finalize(
-          strippedURI))) {
-    return false;
-  }
-
-  nsAutoCString requestURL;
-  if (NS_FAILED(strippedURI->GetSpec(requestURL))) {
-    return false;
-  }
-
-  // Step 3. If the result of executing §6.7.3.7 Does the hash of value match
-  // source list? on requestURL, "url-hash", and source list is "Matches",
-  // return "Matches".
-  return DoesValueUrlHashMatchSourceList(requestURL, aSrcs);
-}
-
 // https://www.w3.org/TR/SRI/#parse-metadata
 // This function is similar to SRICheck::IntegrityMetadata, but also keeps
 // SRI metadata with weaker hashes.
@@ -1321,7 +1295,7 @@ static bool DoesIntegrityMetadataMatchSourceList(
 }
 
 bool nsCSPDirective::permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo,
-                             nsIURI* aUri, nsIURI* aOriginalURIIfRedirect,
+                             nsIURI* aUri, bool aWasRedirected,
                              bool aReportOnly, bool aUpgradeInsecure) const {
   MOZ_ASSERT(equals(aDirective) || isDefaultDirective());
 
@@ -1343,8 +1317,7 @@ bool nsCSPDirective::permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo,
       }
     }
 
-    // https://w3c.github.io/webappsec-csp/#script-pre-request, numbered as in
-    // https://github.com/w3c/webappsec-csp/pull/784, which adds url hashes.
+    // https://w3c.github.io/webappsec-csp/#script-pre-request
     // Step 1. If request’s destination is script-like:
     else if (aDirective == CSPDirective::SCRIPT_SRC_ELEM_DIRECTIVE ||
              aDirective == CSPDirective::WORKER_SRC_DIRECTIVE) {
@@ -1359,18 +1332,12 @@ bool nsCSPDirective::permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo,
       // Collect what the steps below need in one pass over the source list,
       // including the integrity expressions of §6.7.2.4 step 2.
       nsTArray<nsCSPHashSrc*> integrityExpressions;
-      bool hasUrlHash = false;
       bool hasStrictDynamicKeyword = false;
-      bool hasStrictDynamicUrlKeyword = false;
       for (nsCSPBaseSrc* src : mSrcs) {
         if (src->isHash()) {
           integrityExpressions.AppendElement(static_cast<nsCSPHashSrc*>(src));
-        } else if (src->isUrlHash()) {
-          hasUrlHash = true;
         } else if (src->isKeyword(CSP_STRICT_DYNAMIC)) {
           hasStrictDynamicKeyword = true;
-        } else if (src->isKeyword(CSP_STRICT_DYNAMIC_URL)) {
-          hasStrictDynamicUrlKeyword = true;
         }
       }
 
@@ -1383,24 +1350,7 @@ bool nsCSPDirective::permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo,
         return true;
       }
 
-      // Step 1.3. If the result of executing §6.7.3.4 Does the hash of
-      // request’s URL match source list? on this directive’s value and
-      // request is "Matches", return "Allowed".
-      //
-      // Unlike the PR, which matches the request's current URL, match the URL
-      // the request started out with if it was redirected, as the explainer
-      // and Chromium do. The policy allowlists exactly that URL, and matching
-      // the redirect target instead would let a page find out whether the
-      // allowlisted URL redirects.
-      // https://github.com/explainers-by-googlers/script-src-v2
-      if (hasUrlHash &&
-          DoesUrlHashMatchSourceList(
-              aOriginalURIIfRedirect ? aOriginalURIIfRedirect : aUri, mSrcs)) {
-        CSPUTILSLOG(("  Allowed by matching url hash (script-like)"));
-        return true;
-      }
-
-      // Step 1.4. If directive’s value contains a source expression that is an
+      // Step 1.3. If directive’s value contains a source expression that is an
       // ASCII case-insensitive match for the "'strict-dynamic'" keyword-source:
       if (hasStrictDynamicKeyword) {
         // GetParserCreatedScript() isn't set for XSLT.
@@ -1410,7 +1360,7 @@ bool nsCSPDirective::permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo,
           return false;
         }
 
-        // Step 1.4.1. If the request’s parser metadata is "parser-inserted",
+        // Step 1.3.1. If the request’s parser metadata is "parser-inserted",
         // return "Blocked". Otherwise, return "Allowed".
         if (aLoadInfo->GetParserCreatedScript()) {
           CSPUTILSLOG(
@@ -1422,45 +1372,11 @@ bool nsCSPDirective::permits(CSPDirective aDirective, nsILoadInfo* aLoadInfo,
             ("  Allowed by 'strict-dynamic' because not-parser-inserted"));
         return true;
       }
-
-      // 'strict-dynamic-url' allows script requests triggered by
-      // non-parser-inserted <script> elements. Unlike 'strict-dynamic', it
-      // doesn't block parser-inserted scripts, nor does it make host-source,
-      // scheme-source and 'self' expressions be ignored, so those requests
-      // continue to the checks below.
-      //
-      // The pre-request check in the PR doesn't have a step for this yet, so
-      // this follows §8.2 Usage of "'strict-dynamic'" in the PR and Chromium.
-      if (hasStrictDynamicUrlKeyword &&
-          aDirective == CSPDirective::SCRIPT_SRC_ELEM_DIRECTIVE &&
-          // GetParserCreatedScript() isn't set for XSLT.
-          aLoadInfo->InternalContentPolicyType() !=
-              nsIContentPolicy::TYPE_XSLT &&
-          !aLoadInfo->GetParserCreatedScript()) {
-        CSPUTILSLOG(
-            ("  Allowed by 'strict-dynamic-url' because not-parser-inserted"));
-        return true;
-      }
-
-      // Step 1.5. If directive’s value does not contain a source expression
-      // that is a match for the "url-hash-source" grammar:
-      // Step 1.5.1. If the result of executing §6.7.2.5 Does request match
-      // source list? on request, directive’s value, and policy, is "Does Not
-      // Match", return "Blocked".
-      //
-      // Step 1.5.1 is the source list matching below. With a url-hash-source,
-      // the PR falls through to step 2, Return "Allowed", which would allow
-      // any script once a url-hash-source is present. Block instead, as the
-      // explainer and Chromium do.
-      if (hasUrlHash) {
-        CSPUTILSLOG(("  Blocked, url-hash-source present (script-like)"));
-        return false;
-      }
     }
   }
 
   for (uint32_t i = 0; i < mSrcs.Length(); i++) {
-    if (mSrcs[i]->permits(aUri, !!aOriginalURIIfRedirect, aReportOnly,
+    if (mSrcs[i]->permits(aUri, aWasRedirected, aReportOnly,
                           aUpgradeInsecure)) {
       return true;
     }
@@ -1472,8 +1388,8 @@ bool nsCSPDirective::allows(enum CSPKeyword aKeyword) const {
   CSPUTILSLOG(("nsCSPDirective::allows, aKeyWord: %s",
                CSP_EnumToUTF8Keyword(aKeyword)));
 
-  for (const nsCSPBaseSrc* src : mSrcs) {
-    if (src->isKeyword(aKeyword)) {
+  for (uint32_t i = 0; i < mSrcs.Length(); i++) {
+    if (mSrcs[i]->allows(aKeyword)) {
       return true;
     }
   }
@@ -1544,14 +1460,11 @@ bool nsCSPDirective::allowsAllInlineBehavior(CSPDirective aDir) const {
     }
 
     // Step 2.2. If type is "script", "script attribute" or "navigation" and
-    // expression matches the keyword-source "'strict-dynamic'" or
-    // "'strict-dynamic-url'", return "Does Not Allow".
-    // 'strict-dynamic-url' is added by
-    // https://github.com/w3c/webappsec-csp/pull/784
+    // expression matches the keyword-source "'strict-dynamic'", return "Does
+    // Not Allow".
     if ((aDir == nsIContentSecurityPolicy::SCRIPT_SRC_ELEM_DIRECTIVE ||
          aDir == nsIContentSecurityPolicy::SCRIPT_SRC_ATTR_DIRECTIVE) &&
-        (src->isKeyword(CSP_STRICT_DYNAMIC) ||
-         src->isKeyword(CSP_STRICT_DYNAMIC_URL))) {
+        src->isKeyword(CSP_STRICT_DYNAMIC)) {
       return false;
     }
 
@@ -1961,8 +1874,8 @@ nsCSPPolicy::~nsCSPPolicy() {
 }
 
 bool nsCSPPolicy::permits(CSPDirective aDir, nsILoadInfo* aLoadInfo,
-                          nsIURI* aUri, nsIURI* aOriginalURIIfRedirect,
-                          bool aSpecific, bool aUpgradeInsecure,
+                          nsIURI* aUri, bool aWasRedirected, bool aSpecific,
+                          bool aUpgradeInsecure,
                           nsAString& outViolatedDirective,
                           nsAString& outViolatedDirectiveString) const {
   if (CSPUTILSLOGENABLED()) {
@@ -1982,9 +1895,8 @@ bool nsCSPPolicy::permits(CSPDirective aDir, nsILoadInfo* aLoadInfo,
   // hashtable.
   for (uint32_t i = 0; i < mDirectives.Length(); i++) {
     if (mDirectives[i]->equals(aDir)) {
-      if (!mDirectives[i]->permits(aDir, aLoadInfo, aUri,
-                                   aOriginalURIIfRedirect, mReportOnly,
-                                   aUpgradeInsecure)) {
+      if (!mDirectives[i]->permits(aDir, aLoadInfo, aUri, aWasRedirected,
+                                   mReportOnly, aUpgradeInsecure)) {
         mDirectives[i]->getDirName(outViolatedDirective);
         mDirectives[i]->toString(outViolatedDirectiveString);
         return false;
@@ -1999,8 +1911,8 @@ bool nsCSPPolicy::permits(CSPDirective aDir, nsILoadInfo* aLoadInfo,
   // If the above loop runs through, we haven't found a matching directive.
   // Avoid relooping, just store the result of default-src while looping.
   if (!aSpecific && defaultDir) {
-    if (!defaultDir->permits(aDir, aLoadInfo, aUri, aOriginalURIIfRedirect,
-                             mReportOnly, aUpgradeInsecure)) {
+    if (!defaultDir->permits(aDir, aLoadInfo, aUri, aWasRedirected, mReportOnly,
+                             aUpgradeInsecure)) {
       defaultDir->getDirName(outViolatedDirective);
       defaultDir->toString(outViolatedDirectiveString);
       return false;

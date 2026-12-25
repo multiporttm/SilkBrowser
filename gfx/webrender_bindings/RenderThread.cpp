@@ -704,7 +704,7 @@ void RenderThread::HandleFrameOneDocInner(wr::WindowId aWindowId,
     frame = frameInfo;
   } else {
     // Just give the frame info default values.
-    frame.mStartTime = TimeStamp::Now();
+    frame = {TimeStamp::Now(), VsyncId()};
   }
 
   // Sadly this doesn't include the lock, since we don't have the frame there
@@ -722,7 +722,7 @@ void RenderThread::HandleFrameOneDocInner(wr::WindowId aWindowId,
 
   RendererStats stats = {0};
 
-  UpdateAndRender(aWindowId, frame, aParams,
+  UpdateAndRender(aWindowId, frame.mStartId, frame.mStartTime, aParams,
                   /* aReadbackSize */ Nothing(),
                   /* aReadbackFormat */ Nothing(),
                   /* aReadbackBuffer */ Nothing(), &stats);
@@ -827,7 +827,7 @@ static void NotifyDidRender(layers::CompositorBridgeParent* aBridge,
                             VsyncId aCompositeStartId,
                             TimeStamp aCompositeStart, TimeStamp aRenderStart,
                             TimeStamp aEnd, bool aRender,
-                            TimeStamp aPresentationTime, RendererStats aStats) {
+                            RendererStats aStats) {
   if (aRender && aBridge->GetWrBridge()) {
     // We call this here to mimic the behavior in LayerManagerComposite, as to
     // not change what Talos measures. That is, we do not record an empty frame
@@ -838,13 +838,10 @@ static void NotifyDidRender(layers::CompositorBridgeParent* aBridge,
   aBridge->NotifyDidRender(aCompositeStartId, aCompositeStart, aRenderStart,
                            aEnd, &aStats);
 
-  // Transactions of older epochs that this frame superseded get the same
-  // estimate, as their content is first shown by this frame unless a later
-  // transaction removed it. Without a rendered frame nothing is presented.
   for (const auto& epoch : aInfo->Raw().epochs) {
-    aBridge->NotifyPipelineRendered(
-        epoch.pipeline_id, epoch.epoch, aCompositeStartId, aCompositeStart,
-        aRenderStart, aEnd, aPresentationTime, &aStats);
+    aBridge->NotifyPipelineRendered(epoch.pipeline_id, epoch.epoch,
+                                    aCompositeStartId, aCompositeStart,
+                                    aRenderStart, aEnd, &aStats);
   }
 
   if (aBridge->GetWrBridge()) {
@@ -873,8 +870,8 @@ void RenderThread::SetFramePublishId(wr::WindowId aWindowId,
 }
 
 void RenderThread::UpdateAndRender(
-    wr::WindowId aWindowId, const PendingFrameInfo& aFrame,
-    const wr::FrameReadyParams& aParams,
+    wr::WindowId aWindowId, const VsyncId& aStartId,
+    const TimeStamp& aStartTime, const wr::FrameReadyParams& aParams,
     const Maybe<gfx::IntSize>& aReadbackSize,
     const Maybe<wr::ImageFormat>& aReadbackFormat,
     const Maybe<Range<uint8_t>>& aReadbackBuffer, RendererStats* aStats,
@@ -925,28 +922,10 @@ void RenderThread::UpdateAndRender(
   TimeStamp end = TimeStamp::Now();
   RefPtr<const WebRenderPipelineInfo> info = renderer->GetLastPipelineInfo();
 
-  TimeStamp presentationTime;
-  if (latestFrameId.IsValid()) {
-    presentationTime = end;
-    if (!aFrame.mOutputTime.IsNull()) {
-      const TimeDuration interval = aFrame.mVsyncInterval;
-      if (end <= aFrame.mOutputTime) {
-        presentationTime = aFrame.mOutputTime;
-      } else if (interval > TimeDuration() &&
-                 interval != TimeDuration::Forever()) {
-        // Round up to the next output on the captured vsync cadence.
-        const TimeDuration late = (end - aFrame.mOutputTime) % interval;
-        if (!late.IsZero()) {
-          presentationTime = end + (interval - late);
-        }
-      }
-    }
-  }
-
-  layers::CompositorThread()->Dispatch(NewRunnableFunction(
-      "NotifyDidRenderRunnable", &NotifyDidRender,
-      renderer->GetCompositorBridge(), info, aFrame.mStartId, aFrame.mStartTime,
-      start, end, render, presentationTime, *aStats));
+  layers::CompositorThread()->Dispatch(
+      NewRunnableFunction("NotifyDidRenderRunnable", &NotifyDidRender,
+                          renderer->GetCompositorBridge(), info, aStartId,
+                          aStartTime, start, end, render, *aStats));
 
   RefPtr<layers::Fence> readFence;
 
@@ -1016,10 +995,6 @@ bool RenderThread::Resume(wr::WindowId aWindowId) {
 
   UpdateActiveRendererCount();
 
-  if (resumed) {
-    BeginShaderWarmupIfNeeded();
-  }
-
   return resumed;
 }
 
@@ -1078,7 +1053,8 @@ void RenderThread::SetDestroyed(wr::WindowId aWindowId) {
 }
 
 void RenderThread::IncPendingFrameCount(wr::WindowId aWindowId,
-                                        const PendingFrameInfo& aFrame) {
+                                        const VsyncId& aStartId,
+                                        const TimeStamp& aStartTime) {
   auto windows = mWindowInfos.Lock();
   auto it = windows->find(AsUint64(aWindowId));
   if (it == windows->end()) {
@@ -1086,7 +1062,7 @@ void RenderThread::IncPendingFrameCount(wr::WindowId aWindowId,
     return;
   }
   it->second->mPendingFrameBuild++;
-  it->second->mPendingFrames.push(aFrame);
+  it->second->mPendingFrames.push(PendingFrameInfo{aStartTime, aStartId});
 }
 
 void RenderThread::DecPendingFrameBuildCount(wr::WindowId aWindowId) {
@@ -1171,12 +1147,56 @@ void RenderThread::UnregisterExternalImage(
     // it. So, no one will access the invalid buffer in RenderTextureHost.
     RefPtr<RenderTextureHost> texture = it->second;
     mRenderTextures.erase(it);
-    mRenderTexturesDeferred.emplace_back(aExternalImageId, std::move(texture));
+    mRenderTexturesDeferred.emplace_back(std::move(texture));
     PostRunnable(NewRunnableMethod(
         "RenderThread::DeferredRenderTextureHostDestroy", this,
         &RenderThread::DeferredRenderTextureHostDestroy));
   } else {
     mRenderTextures.erase(it);
+  }
+}
+
+void RenderThread::DestroyExternalImagesSyncWait(
+    const std::vector<wr::ExternalImageId>&& aIds) {
+  if (!IsInRenderThread()) {
+    layers::SynchronousTask task("Destroy external images");
+
+    RefPtr<Runnable> runnable = NS_NewRunnableFunction(
+        "RenderThread::DestroyExternalImagesSyncWait::Runnable",
+        [&task, ids = std::move(aIds)]() {
+          layers::AutoCompleteTask complete(&task);
+          RenderThread::Get()->DestroyExternalImages(std::move(ids));
+        });
+
+    PostRunnable(runnable.forget());
+    task.Wait();
+    return;
+  }
+  DestroyExternalImages(std::move(aIds));
+}
+
+void RenderThread::DestroyExternalImages(
+    const std::vector<wr::ExternalImageId>&& aIds) {
+  MOZ_RELEASE_ASSERT(IsInRenderThread());
+
+  std::vector<RefPtr<RenderTextureHost>> hosts;
+  {
+    MutexAutoLock lock(mRenderTextureMapLock);
+    if (mHasShutdown) {
+      return;
+    }
+
+    for (auto& id : aIds) {
+      auto it = mRenderTextures.find(id);
+      if (it == mRenderTextures.end()) {
+        continue;
+      }
+      hosts.emplace_back(it->second);
+    }
+  }
+
+  for (auto& host : hosts) {
+    host->Destroy();
   }
 }
 
@@ -1280,22 +1300,6 @@ void RenderThread::DeferredRenderTextureHostDestroy() {
   mRenderTexturesDeferred.clear();
 }
 
-RenderTextureHost* RenderThread::GetRenderTextureForUnlock(
-    const wr::ExternalImageId& aExternalImageId) {
-  MOZ_ASSERT(IsInRenderThread());
-  MutexAutoLock lock(mRenderTextureMapLock);
-  auto it = mRenderTextures.find(aExternalImageId);
-  if (it != mRenderTextures.end()) {
-    return it->second;
-  }
-  for (const auto& [id, texture] : mRenderTexturesDeferred) {
-    if (id == aExternalImageId) {
-      return texture;
-    }
-  }
-  return nullptr;
-}
-
 RenderTextureHost* RenderThread::GetRenderTexture(
     const wr::ExternalImageId& aExternalImageId) {
   MutexAutoLock lock(mRenderTextureMapLock);
@@ -1367,11 +1371,9 @@ void RenderThread::InitDeviceTask() {
 }
 
 void RenderThread::BeginShaderWarmupIfNeeded() {
-  if (!mShaders || mShaderWarmupRunning) {
-    return;
+  if (mShaders && gfx::gfxVars::ShouldWarmUpWebRenderProgramBinaries()) {
+    PostResumeShaderWarmupRunnable();
   }
-  mShaderWarmupRunning = true;
-  PostResumeShaderWarmupRunnable();
 }
 
 void RenderThread::PostResumeShaderWarmupRunnable() {
@@ -1382,35 +1384,12 @@ void RenderThread::PostResumeShaderWarmupRunnable() {
 }
 
 void RenderThread::ResumeShaderWarmup() {
-  bool needAnotherWarmupStep = false;
   if (mShaders) {
-    // Renderers first compile the shaders that the first frames usually use
-    // and draw with them once, since drivers do part of the compilation at the
-    // first draw, even for programs loaded from a binary. Then the other
-    // cached program binaries are handed to the driver, so that drivers that
-    // link them in the background (ANGLE) can do it before frames need them.
-    if (RendererOGL* renderer = FindRendererWithPendingShaderWarmup()) {
-      renderer->RunShaderWarmupStep();
-      needAnotherWarmupStep = true;
-    } else if (gfx::gfxVars::ShouldWarmUpWebRenderProgramBinaries()) {
-      needAnotherWarmupStep = mShaders->ResumeWarmup();
+    bool needAnotherWarmupStep = mShaders->ResumeWarmup();
+    if (needAnotherWarmupStep) {
+      PostResumeShaderWarmupRunnable();
     }
   }
-
-  if (needAnotherWarmupStep) {
-    PostResumeShaderWarmupRunnable();
-  } else {
-    mShaderWarmupRunning = false;
-  }
-}
-
-RendererOGL* RenderThread::FindRendererWithPendingShaderWarmup() {
-  for (auto& [windowId, renderer] : mRenderers) {
-    if (!renderer->IsPaused() && renderer->HasPendingShaderWarmup()) {
-      return renderer.get();
-    }
-  }
-  return nullptr;
 }
 
 void RenderThread::PostRunnable(already_AddRefed<nsIRunnable> aRunnable) {
@@ -1840,7 +1819,9 @@ static already_AddRefed<gl::GLContext> CreateGLContext(
     gl = CreateGLContextEGL();
   }
 #elif defined(MOZ_WIDGET_GTK)
-  gl = CreateGLContextEGL();
+  if (gfx::gfxVars::UseEGL()) {
+    gl = CreateGLContextEGL();
+  }
 #elif XP_DARWIN
   if (gfx::gfxVars::UseWebRenderANGLE()) {
     gl = CreateGLContextANGLE(aError, aOutSyncObject);

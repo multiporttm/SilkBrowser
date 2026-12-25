@@ -382,7 +382,7 @@ bool FinalizationRegistryObject::register_(JSContext* cx, unsigned argc,
   bool isPermanent = false;
   if (target.isObject()) {
     // Fully unwrap the target to register it with the GC.
-    JSObject* object = CheckedUnwrapDynamic(&target.toObject(), cx);
+    RootedObject object(cx, CheckedUnwrapDynamic(&target.toObject(), cx));
     if (!object) {
       ReportAccessDenied(cx);
       return false;

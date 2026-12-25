@@ -3,7 +3,6 @@
 
 import { _lazyForTestMocking } from "chrome://global/content/ml/MLEngine.worker.mjs";
 
-/** @type {any} */
 const lazy = {};
 ChromeUtils.defineESModuleGetters(
   lazy,
@@ -13,12 +12,7 @@ ChromeUtils.defineESModuleGetters(
   { global: "current" }
 );
 
-/**
- * @param {any} mlEngineWorker
- * @param {any} backendData
- * @param {any} [options]
- */
-async function getBackend(
+_lazyForTestMocking.getBackend = async function (
   mlEngineWorker,
   backendData,
   {
@@ -37,11 +31,9 @@ async function getBackend(
     rootUrl: modelHubRootUrl,
   });
 
-  await mlEngineWorker.getModelFile(url);
+  await mlEngineWorker.getModelFile({ url });
 
   return {
     run: () => {},
   };
-}
-
-/** @type {any} */ (_lazyForTestMocking).getBackend = getBackend;
+};

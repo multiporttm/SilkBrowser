@@ -6,7 +6,10 @@ const { EnrollmentsContext } = ChromeUtils.importESModule(
 
 add_setup(async function setup() {
   await SpecialPowers.pushPrefEnv({
-    set: [["app.shield.optoutstudies.enabled", true]],
+    set: [
+      ["messaging-system.log", "all"],
+      ["app.shield.optoutstudies.enabled", true],
+    ],
   });
 
   registerCleanupFunction(async () => {

@@ -5,9 +5,6 @@
 with Files("**"):
     SCHEDULES.exclusive = ["windows"]
 
-with Files("**/gtest/**"):
-    SCHEDULES.exclusive = ["gtest"]
-
 EXPORTS += [
     "DXVA2Manager.h",
     "MFTDecoder.h",
@@ -81,6 +78,7 @@ SOURCES += [
 
 LOCAL_INCLUDES += [
     "../../ipc/",
+    "/gfx/cairo/cairo/src",
     "/media/libyuv/libyuv/include",
 ]
 

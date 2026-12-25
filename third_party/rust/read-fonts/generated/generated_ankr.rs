@@ -11,7 +11,7 @@ impl<'a> MinByteRange<'a> for Ankr<'a> {
     }
     fn min_table_bytes(&self) -> &'a [u8] {
         let range = self.min_byte_range();
-        self.offset_data().as_bytes().get(range).unwrap_or_default()
+        self.data.as_bytes().get(range).unwrap_or_default()
     }
 }
 
@@ -20,41 +20,20 @@ impl TopLevelTable for Ankr<'_> {
     const TAG: Tag = Tag::new(b"ankr");
 }
 
-impl ReadArgs for Ankr<'_> {
-    type Args = ();
-}
-
 impl<'a> FontRead<'a> for Ankr<'a> {
-    fn read_with_args(data: FontData<'a>, _: ()) -> Result<Self, ReadError> {
+    fn read(data: FontData<'a>) -> Result<Self, ReadError> {
         #[allow(clippy::absurd_extreme_comparisons)]
         if data.len() < Self::MIN_SIZE {
             return Err(ReadError::OutOfBounds);
         }
-        let Some(data) = TableDataRef::new(data.as_bytes()) else {
-            return Err(ReadError::OutOfBounds);
-        };
         Ok(Self { data })
     }
 }
 
-/// The fields at the start of the table, which are read directly.
-#[derive(Clone, Copy, bytemuck :: AnyBitPattern)]
-#[repr(C, packed)]
-#[doc(hidden)]
-pub struct AnkrFixedHeader {
-    pub version: BigEndian<u16>,
-    pub flags: BigEndian<u16>,
-    pub lookup_table_offset: BigEndian<Offset32>,
-    pub glyph_data_table_offset: BigEndian<u32>,
-}
-
-#[allow(clippy::absurd_extreme_comparisons)]
-const _: () = assert!(std::mem::size_of::<AnkrFixedHeader>() <= Ankr::MIN_SIZE);
-
 /// The [anchor point](https://developer.apple.com/fonts/TrueType-Reference-Manual/RM06/Chap6ankr.html) table.
 #[derive(Clone)]
 pub struct Ankr<'a> {
-    data: TableDataRef<'a, AnkrFixedHeader>,
+    data: FontData<'a>,
 }
 
 #[allow(clippy::needless_lifetimes)]
@@ -65,53 +44,57 @@ impl<'a> Ankr<'a> {
 
     /// Version number (set to zero).
     pub fn version(&self) -> u16 {
-        self.data.header().version.get()
+        let range = self.version_byte_range();
+        self.data.read_at(range.start).ok().unwrap()
     }
 
     /// Flags (currently unused; set to zero).
     pub fn flags(&self) -> u16 {
-        self.data.header().flags.get()
+        let range = self.flags_byte_range();
+        self.data.read_at(range.start).ok().unwrap()
     }
 
     /// Offset to the table's lookup table; currently this is always `0x0000000C`.
     ///
     /// Lookup values are two byte offsets into the glyph data table.
     pub fn lookup_table_offset(&self) -> Offset32 {
-        self.data.header().lookup_table_offset.get()
+        let range = self.lookup_table_offset_byte_range();
+        self.data.read_at(range.start).ok().unwrap()
     }
 
     /// Attempt to resolve [`lookup_table_offset`][Self::lookup_table_offset].
     pub fn lookup_table(&self) -> Result<LookupU16<'a>, ReadError> {
-        let data = self.offset_data();
+        let data = self.data;
         self.lookup_table_offset().resolve(data)
     }
 
     /// Offset to the glyph data table.
     pub fn glyph_data_table_offset(&self) -> u32 {
-        self.data.header().glyph_data_table_offset.get()
+        let range = self.glyph_data_table_offset_byte_range();
+        self.data.read_at(range.start).ok().unwrap()
     }
 
     pub fn version_byte_range(&self) -> Range<usize> {
-        let start = 0usize;
-        let end = start.saturating_add(u16::RAW_BYTE_LEN);
+        let start = 0;
+        let end = start + u16::RAW_BYTE_LEN;
         start..end
     }
 
     pub fn flags_byte_range(&self) -> Range<usize> {
         let start = self.version_byte_range().end;
-        let end = start.saturating_add(u16::RAW_BYTE_LEN);
+        let end = start + u16::RAW_BYTE_LEN;
         start..end
     }
 
     pub fn lookup_table_offset_byte_range(&self) -> Range<usize> {
         let start = self.flags_byte_range().end;
-        let end = start.saturating_add(Offset32::RAW_BYTE_LEN);
+        let end = start + Offset32::RAW_BYTE_LEN;
         start..end
     }
 
     pub fn glyph_data_table_offset_byte_range(&self) -> Range<usize> {
         let start = self.lookup_table_offset_byte_range().end;
-        let end = start.saturating_add(u32::RAW_BYTE_LEN);
+        let end = start + u32::RAW_BYTE_LEN;
         start..end
     }
 }
@@ -121,9 +104,38 @@ const _: () = assert!(FontData::default_data_long_enough(Ankr::MIN_SIZE));
 impl Default for Ankr<'_> {
     fn default() -> Self {
         Self {
-            data: TableDataRef::new(FontData::default_table_data().as_bytes())
-                .unwrap_or_else(|| unreachable!("the default data covers MIN_SIZE")),
+            data: FontData::default_table_data(),
         }
+    }
+}
+
+#[cfg(feature = "experimental_traverse")]
+impl<'a> SomeTable<'a> for Ankr<'a> {
+    fn type_name(&self) -> &str {
+        "Ankr"
+    }
+    fn get_field(&self, idx: usize) -> Option<Field<'a>> {
+        match idx {
+            0usize => Some(Field::new("version", self.version())),
+            1usize => Some(Field::new("flags", self.flags())),
+            2usize => Some(Field::new(
+                "lookup_table_offset",
+                FieldType::offset(self.lookup_table_offset(), self.lookup_table()),
+            )),
+            3usize => Some(Field::new(
+                "glyph_data_table_offset",
+                self.glyph_data_table_offset(),
+            )),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(feature = "experimental_traverse")]
+#[allow(clippy::needless_lifetimes)]
+impl<'a> std::fmt::Debug for Ankr<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (self as &dyn SomeTable<'a>).fmt(f)
     }
 }
 
@@ -133,41 +145,23 @@ impl<'a> MinByteRange<'a> for GlyphDataEntry<'a> {
     }
     fn min_table_bytes(&self) -> &'a [u8] {
         let range = self.min_byte_range();
-        self.offset_data().as_bytes().get(range).unwrap_or_default()
+        self.data.as_bytes().get(range).unwrap_or_default()
     }
 }
 
-impl ReadArgs for GlyphDataEntry<'_> {
-    type Args = ();
-}
-
 impl<'a> FontRead<'a> for GlyphDataEntry<'a> {
-    fn read_with_args(data: FontData<'a>, _: ()) -> Result<Self, ReadError> {
+    fn read(data: FontData<'a>) -> Result<Self, ReadError> {
         #[allow(clippy::absurd_extreme_comparisons)]
         if data.len() < Self::MIN_SIZE {
             return Err(ReadError::OutOfBounds);
         }
-        let Some(data) = TableDataRef::new(data.as_bytes()) else {
-            return Err(ReadError::OutOfBounds);
-        };
         Ok(Self { data })
     }
 }
 
-/// The fields at the start of the table, which are read directly.
-#[derive(Clone, Copy, bytemuck :: AnyBitPattern)]
-#[repr(C, packed)]
-#[doc(hidden)]
-pub struct GlyphDataEntryFixedHeader {
-    pub num_points: BigEndian<u32>,
-}
-
-#[allow(clippy::absurd_extreme_comparisons)]
-const _: () = assert!(std::mem::size_of::<GlyphDataEntryFixedHeader>() <= GlyphDataEntry::MIN_SIZE);
-
 #[derive(Clone)]
 pub struct GlyphDataEntry<'a> {
-    data: TableDataRef<'a, GlyphDataEntryFixedHeader>,
+    data: FontData<'a>,
 }
 
 #[allow(clippy::needless_lifetimes)]
@@ -177,30 +171,27 @@ impl<'a> GlyphDataEntry<'a> {
 
     /// Number of anchor points for this glyph.
     pub fn num_points(&self) -> u32 {
-        self.data.header().num_points.get()
+        let range = self.num_points_byte_range();
+        self.data.read_at(range.start).ok().unwrap()
     }
 
     /// Individual anchor points.
     pub fn anchor_points(&self) -> &'a [AnchorPoint] {
         let range = self.anchor_points_byte_range();
-        self.offset_data()
-            .read_array(range)
-            .ok()
-            .unwrap_or_default()
+        self.data.read_array(range).ok().unwrap_or_default()
     }
 
     pub fn num_points_byte_range(&self) -> Range<usize> {
-        let start = 0usize;
-        let end = start.saturating_add(u32::RAW_BYTE_LEN);
+        let start = 0;
+        let end = start + u32::RAW_BYTE_LEN;
         start..end
     }
 
     pub fn anchor_points_byte_range(&self) -> Range<usize> {
         let num_points = self.num_points();
         let start = self.num_points_byte_range().end;
-        let end = start.saturating_add(
-            (transforms::to_usize(num_points)).saturating_mul(AnchorPoint::RAW_BYTE_LEN),
-        );
+        let end =
+            start + (transforms::to_usize(num_points)).saturating_mul(AnchorPoint::RAW_BYTE_LEN);
         start..end
     }
 }
@@ -210,9 +201,37 @@ const _: () = assert!(FontData::default_data_long_enough(GlyphDataEntry::MIN_SIZ
 impl Default for GlyphDataEntry<'_> {
     fn default() -> Self {
         Self {
-            data: TableDataRef::new(FontData::default_table_data().as_bytes())
-                .unwrap_or_else(|| unreachable!("the default data covers MIN_SIZE")),
+            data: FontData::default_table_data(),
         }
+    }
+}
+
+#[cfg(feature = "experimental_traverse")]
+impl<'a> SomeTable<'a> for GlyphDataEntry<'a> {
+    fn type_name(&self) -> &str {
+        "GlyphDataEntry"
+    }
+    fn get_field(&self, idx: usize) -> Option<Field<'a>> {
+        match idx {
+            0usize => Some(Field::new("num_points", self.num_points())),
+            1usize => Some(Field::new(
+                "anchor_points",
+                traversal::FieldType::array_of_records(
+                    stringify!(AnchorPoint),
+                    self.anchor_points(),
+                    self.offset_data(),
+                ),
+            )),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(feature = "experimental_traverse")]
+#[allow(clippy::needless_lifetimes)]
+impl<'a> std::fmt::Debug for GlyphDataEntry<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (self as &dyn SomeTable<'a>).fmt(f)
     }
 }
 
@@ -237,4 +256,19 @@ impl AnchorPoint {
 
 impl FixedSize for AnchorPoint {
     const RAW_BYTE_LEN: usize = i16::RAW_BYTE_LEN + i16::RAW_BYTE_LEN;
+}
+
+#[cfg(feature = "experimental_traverse")]
+impl<'a> SomeRecord<'a> for AnchorPoint {
+    fn traverse(self, data: FontData<'a>) -> RecordResolver<'a> {
+        RecordResolver {
+            name: "AnchorPoint",
+            get_field: Box::new(move |idx, _data| match idx {
+                0usize => Some(Field::new("x", self.x())),
+                1usize => Some(Field::new("y", self.y())),
+                _ => None,
+            }),
+            data,
+        }
+    }
 }

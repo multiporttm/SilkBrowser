@@ -162,13 +162,13 @@ Also update `taskcluster/config.yml` to add the new module's display name to `tr
 After creating the component, verify it builds with the debug variant:
 
 ```bash
-./mach gradle :components:{category}-{name}:assembleDebug
+./mach gradle :components:{category}-{name}:buildDebug
 ```
 
 Run tests:
 
 ```bash
-./mach gradle :components:{category}-{name}:testDebugUnitTest
+./mach gradle :components:{category}-{name}:testDebug
 ```
 
 Format and lint:

@@ -774,7 +774,7 @@ bool nsXMLContentSerializer::SerializeAttributes(
   xmlnsStr.AssignLiteral(kXMLNS);
   uint32_t index, count;
 
-  NS_ENSURE_TRUE(MaybeSerializeIsValue(aElement, aStr), false);
+  MaybeSerializeIsValue(aElement, aStr);
 
   // If we had to add a new namespace declaration, serialize
   // and push it on the namespace stack
@@ -1817,12 +1817,14 @@ bool nsXMLContentSerializer::ShouldMaintainPreLevel() const {
 
 bool nsXMLContentSerializer::MaybeSerializeIsValue(Element* aElement,
                                                    nsAString& aStr) {
-  if (CustomElementData* ceData = aElement->GetCustomElementData()) {
+  CustomElementData* ceData = aElement->GetCustomElementData();
+  if (ceData) {
     nsAtom* isAttr = ceData->GetIs(aElement);
     if (isAttr && !aElement->HasAttr(nsGkAtoms::is)) {
-      return SerializeAttr(/* aPrefix */ u""_ns, u"is"_ns,
-                           nsDependentAtomString(isAttr), aStr,
-                           /* aDoEscapeEntities */ true);
+      NS_ENSURE_TRUE(aStr.AppendLiteral(" is=\"", mozilla::fallible), false);
+      NS_ENSURE_TRUE(
+          aStr.Append(nsDependentAtomString(isAttr), mozilla::fallible), false);
+      NS_ENSURE_TRUE(aStr.AppendLiteral("\"", mozilla::fallible), false);
     }
   }
 

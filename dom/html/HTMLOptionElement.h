@@ -10,7 +10,6 @@
 
 namespace mozilla::dom {
 
-enum class AltText : bool;
 class HTMLOptGroupElement;
 class HTMLSelectElement;
 
@@ -63,9 +62,6 @@ class HTMLOptionElement final : public nsGenericHTMLElement {
   nsresult BindToTree(BindContext&, nsINode& aParent) override;
   void UnbindFromTree(UnbindContext&) override;
 
-  bool IsHTMLFocusable(IsFocusableFlags, bool* aIsFocusable,
-                       int32_t* aTabIndex) override;
-
   nsresult Clone(dom::NodeInfo*, nsINode** aResult) const override;
 
   nsresult CopyInnerTo(mozilla::dom::Element* aDest);
@@ -79,8 +75,11 @@ class HTMLOptionElement final : public nsGenericHTMLElement {
   Element* GetFormForBindings();
   HTMLFormElement* GetFormInternal();
 
-  void GetRenderedLabel(nsAString& aLabel, AltText aAltText);
-  void GetRenderedLabelForBindings(nsAString& aLabel);
+  void GetRenderedLabel(nsAString& aLabel) {
+    if (!GetAttr(nsGkAtoms::label, aLabel) || aLabel.IsEmpty()) {
+      GetText(aLabel);
+    }
+  }
 
   void GetLabel(nsAString& aLabel) {
     if (!GetAttr(nsGkAtoms::label, aLabel)) {

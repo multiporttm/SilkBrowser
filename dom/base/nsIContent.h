@@ -387,8 +387,7 @@ class nsIContent : public nsINode {
   // Handles Shadow-DOM-related state tracking. Meant to be called near the
   // end of BindToTree(), only if the tree we're in actually changed, that is,
   // after the subtree has been bound to the new parent.
-  inline void HandleShadowDOMRelatedInsertionSteps(bool aHadParent,
-                                                   bool aIsMove);
+  inline void HandleShadowDOMRelatedInsertionSteps(bool aHadParent);
 
   // Handles Shadow-DOM related state tracking. Meant to be called near the
   // beginning of UnbindFromTree(), before the node has lost the reference to
@@ -469,13 +468,6 @@ class nsIContent : public nsINode {
       }
     }
     return false;
-  }
-
-  /** Same as above, but takes a NodeInfo. */
-  static inline bool RequiresDoneCreatingElement(
-      const mozilla::dom::NodeInfo* aInfo) {
-    return nsIContent::RequiresDoneCreatingElement(aInfo->NamespaceID(),
-                                                   aInfo->NameAtom());
   }
 
   /**

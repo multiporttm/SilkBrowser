@@ -9,10 +9,10 @@ import mozilla.components.compose.menu.store.CustomizableMenuAction
 import mozilla.components.compose.menu.store.CustomizableMenuAction.AttemptedRemovalOfMandatorySection
 import mozilla.components.compose.menu.store.CustomizableMenuAction.BackPressed
 import mozilla.components.compose.menu.store.CustomizableMenuAction.CustomizationStatusChanged
-import mozilla.components.compose.menu.store.CustomizableMenuAction.EditGroupItemsClicked
 import mozilla.components.compose.menu.store.CustomizableMenuAction.Init
 import mozilla.components.compose.menu.store.CustomizableMenuAction.MenuStructureChanged
 import mozilla.components.compose.menu.store.CustomizableMenuAction.PreviewClicked
+import mozilla.components.compose.menu.store.CustomizableMenuAction.ResetToDefaultClicked
 import mozilla.components.compose.menu.store.CustomizableMenuAction.ResetToDefaultConfirmed
 import mozilla.components.compose.menu.store.CustomizableMenuAction.Update
 import mozilla.components.compose.menu.store.CustomizableMenuState
@@ -49,12 +49,10 @@ class CustomizeMenuNavigationMiddleware(private val navController: NavController
                 )
             }
 
-            is EditGroupItemsClicked -> {
+            is ResetToDefaultClicked -> {
                 navController.nav(
                     R.id.customizeMenuFragment,
-                    CustomizeMenuFragmentDirections.actionCustomizeMenuFragmentToEditMenuItemsFragment(
-                        sectionId = action.groupId
-                    ),
+                    CustomizeMenuFragmentDirections.actionCustomizeMenuFragmentToResetToDefaultDialogFragment(),
                 )
             }
 

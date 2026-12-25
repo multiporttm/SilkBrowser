@@ -166,7 +166,7 @@ body.hcm .narrate-word-highlight {
     }
 
     body.hcm & {
-      border: var(--border-width) solid var(--popup-button-border);
+      border: 1px solid var(--popup-button-border);
 
       &:disabled {
         border-color: var(--icon-disabled-fill);
@@ -197,7 +197,7 @@ body.hcm .narrate-word-highlight {
 }
 
 .narrate-rate-input {
-  width: var(--size-layout-small);
+  width: 200px;
 }
 
 /* Voice selection */
@@ -210,9 +210,9 @@ body.hcm .narrate-word-highlight {
     appearance: none;
     width: 100%;
     min-height: 36px;
-    border: var(--border-width) solid transparent;
+    border: 1px solid transparent;
     color: var(--popup-button-foreground);
-    font-size: var(--font-size-root);
+    font-size: 15px;
 
     body.hcm & {
       border-color: var(--popup-button-border);
@@ -221,7 +221,6 @@ body.hcm .narrate-word-highlight {
 
   > button.select-toggle {
     display: flex;
-    gap: var(--space-small);
     align-items: center;
     padding-inline: var(--space-medium);
     border-radius: var(--border-radius-small);
@@ -240,8 +239,7 @@ body.hcm .narrate-word-highlight {
   > button.select-toggle::before,
   > button.select-toggle::after {
     content: "";
-    flex-shrink: 0;
-    width: var(--icon-size);
+    width: 24px;
     height: var(--icon-size);
     background-repeat: no-repeat;
     background-size: var(--icon-size) auto;

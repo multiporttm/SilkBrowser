@@ -49,7 +49,7 @@ WaylandSurfaceLock::~WaylandSurfaceLock() {
 #endif
 }
 
-WaylandSurface* WaylandSurfaceLock::GetSurface() const {
+WaylandSurface* WaylandSurfaceLock::GetWaylandSurface() const {
 #ifdef MOZ_WAYLAND
   return mWaylandSurface.get();
 #else

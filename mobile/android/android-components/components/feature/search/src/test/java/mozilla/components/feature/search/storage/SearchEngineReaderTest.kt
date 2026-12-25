@@ -7,7 +7,6 @@ package mozilla.components.feature.search.storage
 import android.graphics.Bitmap
 import android.util.AtomicFile
 import android.util.Base64
-import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.io.IOException
@@ -330,7 +329,7 @@ class SearchEngineReaderTest {
     fun `GIVEN a png larger than the icon size THEN readImageAPI still decodes it rather than falling back`() {
         val reader = SearchEngineReader(context = testContext, type = SearchEngine.Type.BUNDLED)
         val searchEngineDefinition = sampleSearchEngineDefinitionData()
-        val defaultIcon = createBitmap(7, 7, Bitmap.Config.ARGB_8888)
+        val defaultIcon = Bitmap.createBitmap(7, 7, Bitmap.Config.ARGB_8888)
         val icon = Base64.decode(LARGE_PNG_BASE64, Base64.DEFAULT)
 
         val searchEngine = reader.loadStreamAPI(searchEngineDefinition, icon, validMimeType, defaultIcon)
@@ -345,7 +344,7 @@ class SearchEngineReaderTest {
         val reader = SearchEngineReader(context = testContext, type = SearchEngine.Type.BUNDLED)
         val searchEngineDefinition = sampleSearchEngineDefinitionData()
 
-        val defaultIcon = createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        val defaultIcon = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
         val searchEngine = reader.loadStreamAPI(searchEngineDefinition, emptyByteArray, invalidMimeType, defaultIcon)
         assertEquals(defaultIcon, searchEngine.icon)
     }
@@ -364,7 +363,7 @@ class SearchEngineReaderTest {
                 size = 100u,
             )
 
-        val defaultIcon = createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        val defaultIcon = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
         val searchEngine = reader.loadStreamAPI(searchEngineDefinition, null, attachmentModel.mimetype, defaultIcon)
         assertEquals(defaultIcon, searchEngine.icon)
     }
@@ -382,7 +381,7 @@ class SearchEngineReaderTest {
                 size = 100u,
             )
 
-        val defaultIcon = createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        val defaultIcon = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
         val dummyIcoBytes = ByteArray(8)
         val searchEngine =
             reader.loadStreamAPI(searchEngineDefinition, dummyIcoBytes, attachmentModel.mimetype, defaultIcon)

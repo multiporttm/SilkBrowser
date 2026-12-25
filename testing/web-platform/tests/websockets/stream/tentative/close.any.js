@@ -4,7 +4,6 @@
 // META: variant=?default
 // META: variant=?wss
 // META: variant=?wpt_flags=h2
-// META: variant=?wpt_flags=websocket-h3
 
 'use strict';
 

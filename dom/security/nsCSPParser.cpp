@@ -5,6 +5,7 @@
 #include "nsCSPParser.h"
 
 #include <cstdint>
+#include <utility>
 
 #include "mozilla/Preferences.h"
 #include "mozilla/StaticPrefs_security.h"
@@ -172,11 +173,10 @@ bool nsCSPParser::atValidPathChar() {
           atValidPctEncodedChar() || peek(COLON) || peek(ATSYMBOL));
 }
 
-void nsCSPParser::logWarningErrorToConsole(
-    uint32_t aSeverityFlag, const nsACString& aL10nId,
-    const nsTArray<mozilla::intl::FluentArg>& aArgs) {
-  CSPPARSERLOG(("nsCSPParser::logWarningErrorToConsole: %s",
-                PromiseFlatCString(aL10nId).get()));
+void nsCSPParser::logWarningErrorToConsole(uint32_t aSeverityFlag,
+                                           const char* aProperty,
+                                           const nsTArray<nsString>& aParams) {
+  CSPPARSERLOG(("nsCSPParser::logWarningErrorToConsole: %s", aProperty));
 
   if (mSuppressLogMessages) {
     return;
@@ -184,7 +184,7 @@ void nsCSPParser::logWarningErrorToConsole(
 
   // send console messages off to the context and let the context
   // deal with it (potentially messages need to be queued up)
-  mCSPContext->logToConsole(aL10nId, aArgs,
+  mCSPContext->logToConsole(aProperty, aParams,
                             ""_ns,           // aSourceName
                             u""_ns,          // aSourceLine
                             0,               // aLineNumber
@@ -229,8 +229,9 @@ bool nsCSPParser::port() {
 
   // Port must start with a number
   if (!accept(isNumberToken)) {
-    logWarningErrorToConsole(nsIScriptError::warningFlag, "csp-invalid-port"_ns,
-                             {{"source"_ns, mCurToken}});
+    AutoTArray<nsString, 1> params = {mCurToken};
+    logWarningErrorToConsole(nsIScriptError::warningFlag, "couldntParsePort",
+                             params);
     return false;
   }
   // Consume more numbers and set parsed port to the nsCSPHost
@@ -248,18 +249,24 @@ bool nsCSPParser::subPath(nsCSPHostSrc* aCspHost) {
   // is longer than 512 characters, or also to avoid endless loops
   // in case we are parsing unrecognized characters in the following loop.
   uint32_t charCounter = 0;
+  nsString pctDecodedSubPath;
 
   while (!atEndOfPath()) {
     if (peek(SLASH)) {
-      aCspHost->appendPath(mCurValue);
+      // before appendig any additional portion of a subpath we have to
+      // pct-decode that portion of the subpath. atValidPathChar() already
+      // verified a correct pct-encoding, now we can safely decode and append
+      // the decoded-sub path.
+      CSP_PercentDecodeStr(mCurValue, pctDecodedSubPath);
+      aCspHost->appendPath(pctDecodedSubPath);
       // Resetting current value since we are appending parts of the path
       // to aCspHost, e.g; "http://www.example.com/path1/path2" then the
       // first part is "/path1", second part "/path2"
       resetCurValue();
     } else if (!atValidPathChar()) {
+      AutoTArray<nsString, 1> params = {mCurToken};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-invalid-source"_ns,
-                               {{"source"_ns, mCurToken}});
+                               "couldntParseInvalidSource", params);
       return false;
     }
     // potentially we have encountred a valid pct-encoded character in
@@ -274,7 +281,11 @@ bool nsCSPParser::subPath(nsCSPHostSrc* aCspHost) {
       return false;
     }
   }
-  aCspHost->appendPath(mCurValue);
+  // before appendig any additional portion of a subpath we have to pct-decode
+  // that portion of the subpath. atValidPathChar() already verified a correct
+  // pct-encoding, now we can safely decode and append the decoded-sub path.
+  CSP_PercentDecodeStr(mCurValue, pctDecodedSubPath);
+  aCspHost->appendPath(pctDecodedSubPath);
   resetCurValue();
   return true;
 }
@@ -291,9 +302,9 @@ bool nsCSPParser::path(nsCSPHostSrc* aCspHost) {
   resetCurValue();
 
   if (!accept(SLASH)) {
+    AutoTArray<nsString, 1> params = {mCurToken};
     logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-invalid-source"_ns,
-                             {{"source"_ns, mCurToken}});
+                             "couldntParseInvalidSource", params);
     return false;
   }
   if (atEndOfPath()) {
@@ -307,9 +318,9 @@ bool nsCSPParser::path(nsCSPHostSrc* aCspHost) {
   // path can begin with "/" but not "//"
   // see http://tools.ietf.org/html/rfc3986#section-3.3
   if (peek(SLASH)) {
+    AutoTArray<nsString, 1> params = {mCurToken};
     logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-invalid-source"_ns,
-                             {{"source"_ns, mCurToken}});
+                             "couldntParseInvalidSource", params);
     return false;
   }
   return subPath(aCspHost);
@@ -360,23 +371,26 @@ nsCSPHostSrc* nsCSPParser::host() {
     }
     // If the token is not only the "*", a "." must follow right after
     if (!accept(DOT)) {
+      AutoTArray<nsString, 1> params = {mCurToken};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-invalid-host"_ns, {{"host"_ns, mCurToken}});
+                               "couldntParseInvalidHost", params);
       return nullptr;
     }
   }
 
   // Expecting at least one host-char
   if (!hostChar()) {
-    logWarningErrorToConsole(nsIScriptError::warningFlag, "csp-invalid-host"_ns,
-                             {{"host"_ns, mCurToken}});
+    AutoTArray<nsString, 1> params = {mCurToken};
+    logWarningErrorToConsole(nsIScriptError::warningFlag,
+                             "couldntParseInvalidHost", params);
     return nullptr;
   }
 
   // There might be several sub hosts defined.
   if (!subHost()) {
-    logWarningErrorToConsole(nsIScriptError::warningFlag, "csp-invalid-host"_ns,
-                             {{"host"_ns, mCurToken}});
+    AutoTArray<nsString, 1> params = {mCurToken};
+    logWarningErrorToConsole(nsIScriptError::warningFlag,
+                             "couldntParseInvalidHost", params);
     return nullptr;
   }
 
@@ -384,9 +398,9 @@ nsCSPHostSrc* nsCSPParser::host() {
   if (CSP_IsQuotelessKeyword(mCurValue)) {
     nsString keyword = mCurValue;
     ToLowerCase(keyword);
-    logWarningErrorToConsole(
-        nsIScriptError::warningFlag, "csp-hostname-might-be-keyword"_ns,
-        {{"hostname"_ns, mCurToken}, {"keyword"_ns, keyword}});
+    AutoTArray<nsString, 2> params = {mCurToken, std::move(keyword)};
+    logWarningErrorToConsole(nsIScriptError::warningFlag,
+                             "hostNameMightBeKeyword", params);
   }
 
   // Create a new nsCSPHostSrc with the parsed host.
@@ -417,10 +431,7 @@ nsCSPBaseSrc* nsCSPParser::keywordSource() {
     return new nsCSPKeywordSrc(CSP_UTF16KeywordToEnum(mCurToken));
   }
 
-  // 'strict-dynamic' and 'strict-dynamic-url' only apply to script directives.
-  // See "Usage of 'strict-dynamic'" in
-  // https://github.com/w3c/webappsec-csp/pull/784
-  auto warnIfNotScriptDirective = [this](const nsAString& aKeyword) {
+  if (CSP_IsKeyword(mCurToken, CSP_STRICT_DYNAMIC)) {
     if (!CSP_IsDirective(mCurDir[0],
                          nsIContentSecurityPolicy::SCRIPT_SRC_DIRECTIVE) &&
         !CSP_IsDirective(mCurDir[0],
@@ -429,21 +440,12 @@ nsCSPBaseSrc* nsCSPParser::keywordSource() {
                          nsIContentSecurityPolicy::SCRIPT_SRC_ATTR_DIRECTIVE) &&
         !CSP_IsDirective(mCurDir[0],
                          nsIContentSecurityPolicy::DEFAULT_SRC_DIRECTIVE)) {
+      AutoTArray<nsString, 1> params = {u"strict-dynamic"_ns};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-ignoring-strict-dynamic"_ns,
-                               {{"source"_ns, nsString(aKeyword)}});
+                               "ignoringStrictDynamic", params);
     }
-  };
 
-  if (CSP_IsKeyword(mCurToken, CSP_STRICT_DYNAMIC)) {
-    warnIfNotScriptDirective(u"strict-dynamic"_ns);
     mStrictDynamic = true;
-    return new nsCSPKeywordSrc(CSP_UTF16KeywordToEnum(mCurToken));
-  }
-
-  if (StaticPrefs::security_csp_strict_dynamic_url_enabled() &&
-      CSP_IsKeyword(mCurToken, CSP_STRICT_DYNAMIC_URL)) {
-    warnIfNotScriptDirective(u"strict-dynamic-url"_ns);
     return new nsCSPKeywordSrc(CSP_UTF16KeywordToEnum(mCurToken));
   }
 
@@ -451,9 +453,9 @@ nsCSPBaseSrc* nsCSPParser::keywordSource() {
     // make sure script-src only contains 'unsafe-inline' once;
     // ignore duplicates and log warning
     if (mUnsafeInlineKeywordSrc) {
+      AutoTArray<nsString, 1> params = {mCurToken};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-ignoring-duplicate-source"_ns,
-                               {{"source"_ns, mCurToken}});
+                               "ignoringDuplicateSrc", params);
       return nullptr;
     }
     // cache if we encounter 'unsafe-inline' so we can invalidate (ignore) it in
@@ -749,9 +751,9 @@ nsCSPBaseSrc* nsCSPParser::schemeOrHostSource() {
     // If mCurToken provides not only a scheme, but also a host, we have to
     // check if two slashes follow the scheme.
     if (!accept(SLASH) || !accept(SLASH)) {
+      AutoTArray<nsString, 1> params = {mCurToken};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-unrecognized-source"_ns,
-                               {{"source"_ns, mCurToken}});
+                               "failedToParseUnrecognizedSource", params);
       return nullptr;
     }
   }
@@ -808,9 +810,10 @@ mozilla::UniquePtr<nsCSPBaseSrc> nsCSPParser::parseSingleSourceExpression(
 }
 
 void nsCSPParser::logWarningForIgnoringNoneKeywordToConsole() {
-  logWarningErrorToConsole(
-      nsIScriptError::warningFlag, "csp-ignoring-unknown-option"_ns,
-      {{"option"_ns, nsDependentString(CSP_EnumToUTF16Keyword(CSP_NONE))}});
+  AutoTArray<nsString, 1> params;
+  params.AppendElement(CSP_EnumToUTF16Keyword(CSP_NONE));
+  logWarningErrorToConsole(nsIScriptError::warningFlag, "ignoringUnknownOption",
+                           params);
 }
 
 // https://w3c.github.io/webappsec-csp/#framework-directive-source-list
@@ -884,9 +887,9 @@ void nsCSPParser::reportURIList(nsCSPDirective* aDir) {
 
     // If creating the URI casued an error, skip this URI
     if (NS_FAILED(rv)) {
+      AutoTArray<nsString, 1> params = {mCurToken};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-report-uri-parse-error"_ns,
-                               {{"uri"_ns, mCurToken}});
+                               "couldNotParseReportURI", params);
       continue;
     }
 
@@ -896,9 +899,9 @@ void nsCSPParser::reportURIList(nsCSPDirective* aDir) {
   }
 
   if (srcs.Length() == 0) {
+    AutoTArray<nsString, 1> directiveName = {mCurToken};
     logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-ignoring-directive-without-values"_ns,
-                             {{"directive"_ns, mCurToken}});
+                             "ignoringDirectiveWithNoValues", directiveName);
     delete aDir;
     return;
   }
@@ -911,9 +914,9 @@ void nsCSPParser::reportGroup(nsCSPDirective* aDir) {
   CSPPARSERLOG(("nsCSPParser::reportGroup"));
 
   if (mCurDir.Length() < 2) {
+    AutoTArray<nsString, 1> directiveName = {mCurToken};
     logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-ignoring-directive-without-values"_ns,
-                             {{"directive"_ns, mCurToken}});
+                             "ignoringDirectiveWithNoValues", directiveName);
     delete aDir;
     return;
   }
@@ -930,9 +933,9 @@ void nsCSPParser::reportGroup(nsCSPDirective* aDir) {
     if (isGroupDelim(*mCurChar) ||
         nsContentUtils::IsHTMLWhitespace(*mCurChar)) {
       nsString badChar(mozilla::Span(mCurChar, 1));
-      logWarningErrorToConsole(
-          nsIScriptError::warningFlag, "csp-ignoring-invalid-report-group"_ns,
-          {{"group"_ns, mCurToken}, {"character"_ns, badChar}});
+      AutoTArray<nsString, 2> params = {mCurToken, std::move(badChar)};
+      logWarningErrorToConsole(nsIScriptError::warningFlag,
+                               "ignoringInvalidGroupSyntax", params);
       delete aDir;
       return;
     }
@@ -964,9 +967,9 @@ void nsCSPParser::sandboxFlagList(nsCSPDirective* aDir) {
                   NS_ConvertUTF16toUTF8(mCurValue).get()));
 
     if (!nsContentUtils::IsValidSandboxFlag(mCurToken)) {
+      AutoTArray<nsString, 1> params = {mCurToken};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-invalid-sandbox-flag"_ns,
-                               {{"flag"_ns, mCurToken}});
+                               "couldntParseInvalidSandboxFlag", params);
       continue;
     }
 
@@ -1006,9 +1009,10 @@ void nsCSPParser::handleRequireTrustedTypesForDirective(nsCSPDirective* aDir) {
     // Casting is required to avoid ambiguous function calls on some platforms.
     numberOfTokensStr.AppendInt(static_cast<uint64_t>(mCurDir.Length()));
 
+    AutoTArray<nsString, 1> numberOfTokensArr = {std::move(numberOfTokensStr)};
     logWarningErrorToConsole(nsIScriptError::errorFlag,
-                             "csp-invalid-require-trusted-types-for-count"_ns,
-                             {{"count"_ns, numberOfTokensStr}});
+                             "invalidNumberOfTrustedTypesForDirectiveValues",
+                             numberOfTokensArr);
     delete aDir;
     return;
   }
@@ -1023,9 +1027,10 @@ void nsCSPParser::handleRequireTrustedTypesForDirective(nsCSPDirective* aDir) {
          NS_ConvertUTF16toUTF8(mCurToken).get()));
 
     if (!IsValidRequireTrustedTypesForDirectiveValue(mCurToken)) {
+      AutoTArray<nsString, 1> token = {mCurToken};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-invalid-require-trusted-types-for-value"_ns,
-                               {{"token"_ns, mCurToken}});
+                               "invalidRequireTrustedTypesForDirectiveValue",
+                               token);
     } else {
       foundValidTrustedTypesSinkGroupKeyword = true;
     }
@@ -1104,9 +1109,9 @@ void nsCSPParser::handleTrustedTypesDirective(nsCSPDirective* aDir) {
       trustedTypesExpressions.AppendElement(
           new nsCSPTrustedTypesDirectivePolicyName(mCurToken));
     } else {
+      AutoTArray<nsString, 1> token = {mCurToken};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-invalid-trusted-types-expression"_ns,
-                               {{"token"_ns, mCurToken}});
+                               "invalidTrustedTypesExpression", token);
       trustedTypesExpressions.AppendElement(
           new nsCSPTrustedTypesDirectiveInvalidToken(mCurToken));
     }
@@ -1143,9 +1148,9 @@ nsCSPDirective* nsCSPParser::directiveName() {
   // Check if it is a valid directive
   CSPDirective directive = CSP_StringToCSPDirective(mCurToken);
   if (directive == nsIContentSecurityPolicy::NO_DIRECTIVE) {
+    AutoTArray<nsString, 1> params = {mCurToken};
     logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-unknown-directive"_ns,
-                             {{"directive"_ns, mCurToken}});
+                             "couldNotProcessUnknownDirective", params);
     return nullptr;
   }
 
@@ -1154,18 +1159,18 @@ nsCSPDirective* nsCSPParser::directiveName() {
   // Currently we are not supporting that directive, hence we log a
   // warning to the console and ignore the directive including its values.
   if (directive == nsIContentSecurityPolicy::REFLECTED_XSS_DIRECTIVE) {
+    AutoTArray<nsString, 1> params = {mCurToken};
     logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-unsupported-directive"_ns,
-                             {{"directive"_ns, mCurToken}});
+                             "notSupportingDirective", params);
     return nullptr;
   }
 
   // Make sure the directive does not already exist
   // (see http://www.w3.org/TR/CSP11/#parsing)
   if (mPolicy->hasDirective(directive)) {
-    logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-duplicate-directive"_ns,
-                             {{"directive"_ns, mCurToken}});
+    AutoTArray<nsString, 1> params = {mCurToken};
+    logWarningErrorToConsole(nsIScriptError::warningFlag, "duplicateDirective",
+                             params);
     return nullptr;
   }
 
@@ -1177,9 +1182,9 @@ nsCSPDirective* nsCSPParser::directiveName() {
        (directive == nsIContentSecurityPolicy::FRAME_ANCESTORS_DIRECTIVE) ||
        (directive == nsIContentSecurityPolicy::SANDBOX_DIRECTIVE))) {
     // log to the console to indicate that meta CSP is ignoring the directive
+    AutoTArray<nsString, 1> params = {mCurToken};
     logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-ignoring-directive-from-meta"_ns,
-                             {{"directive"_ns, mCurToken}});
+                             "ignoringSrcFromMetaCSP", params);
     return nullptr;
   }
 
@@ -1191,9 +1196,9 @@ nsCSPDirective* nsCSPParser::directiveName() {
             security_mixed_content_upgrade_display_content()) {
       // log to the console that if mixed content display upgrading is enabled
       // block-all-mixed-content is obsolete.
+      AutoTArray<nsString, 1> params = {mCurToken};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-obsolete-block-all-mixed-content"_ns,
-                               {{"directive"_ns, mCurToken}});
+                               "obsoleteBlockAllMixedContent", params);
     }
     return new nsBlockAllMixedContentDirective(directive);
   }
@@ -1246,9 +1251,9 @@ void nsCSPParser::directive() {
   // Make sure that the directive-srcs-array contains at least
   // one directive.
   if (mCurDir.Length() == 0) {
+    AutoTArray<nsString, 1> params = {u"directive missing"_ns};
     logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-unrecognized-source"_ns,
-                             {{"source"_ns, u"directive missing"_ns}});
+                             "failedToParseUnrecognizedSource", params);
     return;
   }
 
@@ -1276,9 +1281,9 @@ void nsCSPParser::directive() {
   // by a directive name but does not include any srcs.
   if (cspDir->equals(nsIContentSecurityPolicy::BLOCK_ALL_MIXED_CONTENT)) {
     if (mCurDir.Length() > 1) {
-      logWarningErrorToConsole(
-          nsIScriptError::warningFlag, "csp-ignoring-sources-for-directive"_ns,
-          {{"directive"_ns, u"block-all-mixed-content"_ns}});
+      AutoTArray<nsString, 1> params = {u"block-all-mixed-content"_ns};
+      logWarningErrorToConsole(nsIScriptError::warningFlag,
+                               "ignoreSrcForDirective", params);
     }
     // add the directive and return
     mPolicy->addDirective(cspDir);
@@ -1289,9 +1294,9 @@ void nsCSPParser::directive() {
   // specified by a directive name but does not include any srcs.
   if (cspDir->equals(nsIContentSecurityPolicy::UPGRADE_IF_INSECURE_DIRECTIVE)) {
     if (mCurDir.Length() > 1) {
-      logWarningErrorToConsole(
-          nsIScriptError::warningFlag, "csp-ignoring-sources-for-directive"_ns,
-          {{"directive"_ns, u"upgrade-insecure-requests"_ns}});
+      AutoTArray<nsString, 1> params = {u"upgrade-insecure-requests"_ns};
+      logWarningErrorToConsole(nsIScriptError::warningFlag,
+                               "ignoreSrcForDirective", params);
     }
     // add the directive and return
     mPolicy->addDirective(cspDir);
@@ -1385,19 +1390,18 @@ void nsCSPParser::MaybeWarnAboutIgnoredSources(
           !aSrcs[i]->isKeyword(CSP_WASM_UNSAFE_EVAL) &&
           !aSrcs[i]->isKeyword(CSP_UNSAFE_HASHES) && !aSrcs[i]->isNonce() &&
           !aSrcs[i]->isHash() && !aSrcs[i]->isUrlHash()) {
-        logWarningErrorToConsole(
-            nsIScriptError::warningFlag,
-            "csp-ignoring-source-with-strict-dynamic"_ns,
-            {{"source"_ns, srcStr}, {"directive"_ns, mCurDir[0]}});
+        AutoTArray<nsString, 2> params = {std::move(srcStr), mCurDir[0]};
+        logWarningErrorToConsole(nsIScriptError::warningFlag,
+                                 "ignoringScriptSrcForStrictDynamic", params);
       }
     }
 
     // Log a warning that all scripts might be blocked because the policy
     // contains 'strict-dynamic' but no valid nonce, hash or url hash.
     if (!mHasHashOrNonce && !mHasUrlHash) {
+      AutoTArray<nsString, 1> params = {mCurDir[0]};
       logWarningErrorToConsole(nsIScriptError::warningFlag,
-                               "csp-strict-dynamic-without-hash-or-nonce"_ns,
-                               {{"directive"_ns, mCurDir[0]}});
+                               "strictDynamicButNoHashOrNonce", params);
     }
   }
 }
@@ -1415,10 +1419,9 @@ void nsCSPParser::MaybeWarnAboutUnsafeInline(const nsCSPDirective& aDirective) {
        aDirective.equals(nsIContentSecurityPolicy::STYLE_SRC_ELEM_DIRECTIVE) ||
        aDirective.equals(nsIContentSecurityPolicy::STYLE_SRC_ATTR_DIRECTIVE))) {
     // Log to the console that unsafe-inline will be ignored.
-    logWarningErrorToConsole(
-        nsIScriptError::warningFlag,
-        "csp-ignoring-source-with-nonce-or-hash"_ns,
-        {{"source"_ns, u"'unsafe-inline'"_ns}, {"directive"_ns, mCurDir[0]}});
+    AutoTArray<nsString, 2> params = {u"'unsafe-inline'"_ns, mCurDir[0]};
+    logWarningErrorToConsole(nsIScriptError::warningFlag,
+                             "ignoringSrcWithinNonceOrHashDirective", params);
   }
 }
 
@@ -1428,9 +1431,9 @@ void nsCSPParser::MaybeWarnAboutUnsafeEval(const nsCSPDirective& aDirective) {
        aDirective.equals(
            nsIContentSecurityPolicy::SCRIPT_SRC_ATTR_DIRECTIVE))) {
     // Log to the console that (wasm-)unsafe-eval will be ignored.
-    logWarningErrorToConsole(nsIScriptError::warningFlag,
-                             "csp-ignoring-unsafe-eval"_ns,
-                             {{"directive"_ns, mCurDir[0]}});
+    AutoTArray<nsString, 1> params = {mCurDir[0]};
+    logWarningErrorToConsole(nsIScriptError::warningFlag, "ignoringUnsafeEval",
+                             params);
   }
 }
 
@@ -1449,9 +1452,9 @@ nsCSPPolicy* nsCSPParser::policy() {
     bool isValid = true;
     for (const auto& token : mTokens[i]) {
       if (CSP_IsInvalidDirectiveValue(token)) {
-        logWarningErrorToConsole(
-            nsIScriptError::warningFlag, "csp-ignoring-invalid-token"_ns,
-            {{"directive"_ns, mTokens[i][0]}, {"token"_ns, token}});
+        AutoTArray<nsString, 1> params = {mTokens[i][0], token};
+        logWarningErrorToConsole(nsIScriptError::warningFlag,
+                                 "ignoringInvalidToken", params);
         isValid = false;
         break;
       }
@@ -1560,9 +1563,11 @@ nsCSPPolicy* nsCSPParser::parseContentSecurityPolicy(
       nsAutoCString prePath;
       nsresult rv = aSelfURI->GetPrePath(prePath);
       NS_ENSURE_SUCCESS(rv, policy);
-      parser.logWarningErrorToConsole(nsIScriptError::warningFlag,
-                                      "csp-report-only-without-reporting"_ns,
-                                      {{"origin"_ns, prePath}});
+      AutoTArray<nsString, 1> params;
+      CopyUTF8toUTF16(prePath, *params.AppendElement());
+      parser.logWarningErrorToConsole(
+          nsIScriptError::warningFlag,
+          "reportURINorReportToNotInReportOnlyHeader", params);
     }
   }
 

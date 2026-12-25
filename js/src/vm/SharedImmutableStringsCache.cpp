@@ -64,9 +64,6 @@ SharedImmutableString::~SharedImmutableString() {
     return;
   }
 
-  // Free the chars after releasing the lock.
-  SharedImmutableStringsCache::OwnedChars chars;
-
   auto locked = box_->cache_->lock();
 
   MOZ_ASSERT(box_->refcount > 0);
@@ -77,7 +74,6 @@ SharedImmutableString::~SharedImmutableString() {
         box_->hash(), box_->chars(), box_->length());
     auto ptr = locked->set.lookup(lookup);
     MOZ_RELEASE_ASSERT(ptr && ptr->get() == box_);
-    chars = box_->takeChars();
     locked->set.remove(ptr);
   }
 }

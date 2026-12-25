@@ -24,8 +24,6 @@
 #include "mozilla/dom/EventTarget.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/dom/VisualViewport.h"
-#include "mozilla/dom/XULButtonElement.h"
-#include "mozilla/dom/XULMenuParentElement.h"
 #include "nsAccUtils.h"
 #include "nsAccessibilityService.h"
 #include "nsCoreUtils.h"
@@ -362,14 +360,13 @@ void RootAccessible::ProcessDOMEvent(Event* aDOMEvent, nsINode* aTarget) {
 
       auto selChangeEvent = MakeRefPtr<AccSelChangeEvent>(
           treeAcc, treeItemAcc, AccSelChangeEvent::eSelectionAdd);
-      selChangeEvent->ResolveEventType();
       nsEventShell::FireEvent(selChangeEvent);
       return;
     }
   } else if (eventType.EqualsLiteral("AlertActive")) {
     nsEventShell::FireEvent(nsIAccessibleEvent::EVENT_ALERT, accessible);
   } else if (eventType.EqualsLiteral("popupshown")) {
-    HandlePopupShownEvent(accessible, aTarget);
+    HandlePopupShownEvent(accessible);
   } else if (eventType.EqualsLiteral("DOMMenuInactive")) {
     if (accessible->Role() == roles::MENUPOPUP) {
       nsEventShell::FireEvent(nsIAccessibleEvent::EVENT_MENUPOPUP_END,
@@ -513,49 +510,20 @@ Relation RootAccessible::RelationByType(RelationType aType) const {
 ////////////////////////////////////////////////////////////////////////////////
 // Protected members
 
-static void FocusActiveMenuItem(DocAccessible* aDoc, nsINode* aPopup) {
-  auto* popup = dom::XULMenuParentElement::FromNode(aPopup);
-  if (!popup) {
-    return;
-  }
-  dom::XULButtonElement* activeChild = popup->GetActiveMenuChild();
-  if (!activeChild) {
-    return;
-  }
-  if (LocalAccessible* item = aDoc->GetAccessible(activeChild)) {
-    FocusMgr()->ActiveItemChanged(item);
-#ifdef A11Y_LOG
-    if (logging::IsEnabled(logging::eFocus)) {
-      logging::ActiveItemChangeCausedBy("popupshown", item);
-    }
-#endif
-  }
-}
-
-void RootAccessible::HandlePopupShownEvent(LocalAccessible* aAccessible,
-                                           nsINode* aPopup) {
+void RootAccessible::HandlePopupShownEvent(LocalAccessible* aAccessible) {
   roles::Role role = aAccessible->Role();
 
   if (role == roles::MENUPOPUP) {
     // Don't fire menupopup events for combobox and autocomplete lists.
     nsEventShell::FireEvent(nsIAccessibleEvent::EVENT_MENUPOPUP_START,
                             aAccessible);
-    FocusActiveMenuItem(aAccessible->Document(), aPopup);
-    return;
-  }
-
-  if (role == roles::PARENT_MENUITEM) {
-    // The menupopup has no accessible on ATK, see CreateMenupopupAccessible.
-    FocusActiveMenuItem(aAccessible->Document(), aPopup);
     return;
   }
 
   if (role == roles::COMBOBOX_LIST) {
     // Fire expanded state change event for comboboxes and autocompeletes.
     LocalAccessible* combobox = aAccessible->LocalParent();
-    if (!combobox) {
-      return;
-    }
+    if (!combobox) return;
 
     if (combobox->IsCombobox()) {
       auto event =
@@ -565,12 +533,14 @@ void RootAccessible::HandlePopupShownEvent(LocalAccessible* aAccessible,
       }
     }
 
-    // Set focus now that the popup is shown. We need to handle
-    // aria-activedescendant for parent process <select> dropdowns, but also for
-    // DOMMenuItemActive events that arrive before open.
+    // If aria-activedescendant is present, redirect focus.
+    // This is needed for parent process <select> dropdowns, which use a
+    // menulist containing div elements instead of XUL menuitems. XUL menuitems
+    // fire DOMMenuItemActive events from layout instead.
     MOZ_ASSERT(aAccessible->Elm());
     if (aAccessible->Elm()->HasAttr(nsGkAtoms::aria_activedescendant)) {
-      if (LocalAccessible* activeDescendant = aAccessible->CurrentItem()) {
+      LocalAccessible* activeDescendant = aAccessible->CurrentItem();
+      if (activeDescendant) {
         FocusMgr()->ActiveItemChanged(activeDescendant, false);
 #ifdef A11Y_LOG
         if (logging::IsEnabled(logging::eFocus)) {
@@ -579,8 +549,6 @@ void RootAccessible::HandlePopupShownEvent(LocalAccessible* aAccessible,
         }
 #endif
       }
-    } else {
-      FocusActiveMenuItem(aAccessible->Document(), aPopup);
     }
   }
 }

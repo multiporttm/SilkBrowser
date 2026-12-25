@@ -18,12 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 import mozilla.components.ui.icons.R as iconsR
 
 private val borderWidthDp = 1.5.dp
@@ -99,17 +95,13 @@ data class RadioCheckmarkColors(
 }
 
 @Composable
-@Preview
-private fun SelectedRadioCheckmarkPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
-        RadioCheckmark(isSelected = true)
-    }
+@PreviewLightDark
+private fun SelectedRadioCheckmarkPreview() {
+    RadioCheckmark(isSelected = true)
 }
 
 @Composable
-@Preview
-private fun UnselectedRadioCheckmarkPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
-        RadioCheckmark(isSelected = false)
-    }
+@PreviewLightDark
+private fun UnselectedRadioCheckmarkPreview() {
+    RadioCheckmark(isSelected = false)
 }

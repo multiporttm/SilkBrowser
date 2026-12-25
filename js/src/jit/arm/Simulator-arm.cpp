@@ -1485,9 +1485,19 @@ uint64_t Simulator::readQ(int32_t addr, SimInstruction* instr,
     return UINT64_MAX;
   }
 
-  if ((addr & 3) == 0 || f == AllowUnaligned) {
+  if ((addr & 3) == 0 ||
+      (f == AllowUnaligned && !ARMFlags::HasAlignmentFault())) {
     uint64_t* ptr = reinterpret_cast<uint64_t*>(addr);
     return *ptr;
+  }
+
+  // See the comments below in readW.
+  if (ARMFlags::FixupFault() &&
+      wasm::InCompiledCode(reinterpret_cast<void*>(get_pc()))) {
+    char* ptr = reinterpret_cast<char*>(addr);
+    uint64_t value;
+    memcpy(&value, ptr, sizeof(value));
+    return value;
   }
 
   printf("Unaligned read at 0x%08x, pc=%p\n", addr, instr);
@@ -1500,9 +1510,18 @@ void Simulator::writeQ(int32_t addr, uint64_t value, SimInstruction* instr,
     return;
   }
 
-  if ((addr & 3) == 0 || f == AllowUnaligned) {
+  if ((addr & 3) == 0 ||
+      (f == AllowUnaligned && !ARMFlags::HasAlignmentFault())) {
     uint64_t* ptr = reinterpret_cast<uint64_t*>(addr);
     *ptr = value;
+    return;
+  }
+
+  // See the comments below in readW.
+  if (ARMFlags::FixupFault() &&
+      wasm::InCompiledCode(reinterpret_cast<void*>(get_pc()))) {
+    char* ptr = reinterpret_cast<char*>(addr);
+    memcpy(ptr, &value, sizeof(value));
     return;
   }
 
@@ -1515,9 +1534,22 @@ int Simulator::readW(int32_t addr, SimInstruction* instr, UnalignedPolicy f) {
     return -1;
   }
 
-  if ((addr & 3) == 0 || f == AllowUnaligned) {
+  if ((addr & 3) == 0 ||
+      (f == AllowUnaligned && !ARMFlags::HasAlignmentFault())) {
     intptr_t* ptr = reinterpret_cast<intptr_t*>(addr);
     return *ptr;
+  }
+
+  // In WebAssembly, we want unaligned accesses to either raise a signal or
+  // do the right thing. Making this simulator properly emulate the behavior
+  // of raising a signal is complex, so as a special-case, when in wasm code,
+  // we just do the right thing.
+  if (ARMFlags::FixupFault() &&
+      wasm::InCompiledCode(reinterpret_cast<void*>(get_pc()))) {
+    char* ptr = reinterpret_cast<char*>(addr);
+    int value;
+    memcpy(&value, ptr, sizeof(value));
+    return value;
   }
 
   printf("Unaligned read at 0x%08x, pc=%p\n", addr, instr);
@@ -1530,9 +1562,18 @@ void Simulator::writeW(int32_t addr, int value, SimInstruction* instr,
     return;
   }
 
-  if ((addr & 3) == 0 || f == AllowUnaligned) {
+  if ((addr & 3) == 0 ||
+      (f == AllowUnaligned && !ARMFlags::HasAlignmentFault())) {
     intptr_t* ptr = reinterpret_cast<intptr_t*>(addr);
     *ptr = value;
+    return;
+  }
+
+  // See the comments above in readW.
+  if (ARMFlags::FixupFault() &&
+      wasm::InCompiledCode(reinterpret_cast<void*>(get_pc()))) {
+    char* ptr = reinterpret_cast<char*>(addr);
+    memcpy(ptr, &value, sizeof(value));
     return;
   }
 
@@ -1596,8 +1637,25 @@ uint16_t Simulator::readHU(int32_t addr, SimInstruction* instr) {
     return UINT16_MAX;
   }
 
-  uint16_t* ptr = reinterpret_cast<uint16_t*>(addr);
-  return *ptr;
+  // The regexp engine emits unaligned loads, so we don't check for them here
+  // like most of the other methods do.
+  if ((addr & 1) == 0 || !ARMFlags::HasAlignmentFault()) {
+    uint16_t* ptr = reinterpret_cast<uint16_t*>(addr);
+    return *ptr;
+  }
+
+  // See comments above in readW.
+  if (ARMFlags::FixupFault() &&
+      wasm::InCompiledCode(reinterpret_cast<void*>(get_pc()))) {
+    char* ptr = reinterpret_cast<char*>(addr);
+    uint16_t value;
+    memcpy(&value, ptr, sizeof(value));
+    return value;
+  }
+
+  printf("Unaligned unsigned halfword read at 0x%08x, pc=%p\n", addr, instr);
+  MOZ_CRASH();
+  return 0;
 }
 
 int16_t Simulator::readH(int32_t addr, SimInstruction* instr) {
@@ -1605,8 +1663,23 @@ int16_t Simulator::readH(int32_t addr, SimInstruction* instr) {
     return -1;
   }
 
-  int16_t* ptr = reinterpret_cast<int16_t*>(addr);
-  return *ptr;
+  if ((addr & 1) == 0 || !ARMFlags::HasAlignmentFault()) {
+    int16_t* ptr = reinterpret_cast<int16_t*>(addr);
+    return *ptr;
+  }
+
+  // See comments above in readW.
+  if (ARMFlags::FixupFault() &&
+      wasm::InCompiledCode(reinterpret_cast<void*>(get_pc()))) {
+    char* ptr = reinterpret_cast<char*>(addr);
+    int16_t value;
+    memcpy(&value, ptr, sizeof(value));
+    return value;
+  }
+
+  printf("Unaligned signed halfword read at 0x%08x\n", addr);
+  MOZ_CRASH();
+  return 0;
 }
 
 void Simulator::writeH(int32_t addr, uint16_t value, SimInstruction* instr) {
@@ -1614,8 +1687,22 @@ void Simulator::writeH(int32_t addr, uint16_t value, SimInstruction* instr) {
     return;
   }
 
-  uint16_t* ptr = reinterpret_cast<uint16_t*>(addr);
-  *ptr = value;
+  if ((addr & 1) == 0 || !ARMFlags::HasAlignmentFault()) {
+    uint16_t* ptr = reinterpret_cast<uint16_t*>(addr);
+    *ptr = value;
+    return;
+  }
+
+  // See the comments above in readW.
+  if (ARMFlags::FixupFault() &&
+      wasm::InCompiledCode(reinterpret_cast<void*>(get_pc()))) {
+    char* ptr = reinterpret_cast<char*>(addr);
+    memcpy(ptr, &value, sizeof(value));
+    return;
+  }
+
+  printf("Unaligned unsigned halfword write at 0x%08x, pc=%p\n", addr, instr);
+  MOZ_CRASH();
 }
 
 void Simulator::writeH(int32_t addr, int16_t value, SimInstruction* instr) {
@@ -1623,8 +1710,22 @@ void Simulator::writeH(int32_t addr, int16_t value, SimInstruction* instr) {
     return;
   }
 
-  int16_t* ptr = reinterpret_cast<int16_t*>(addr);
-  *ptr = value;
+  if ((addr & 1) == 0 || !ARMFlags::HasAlignmentFault()) {
+    int16_t* ptr = reinterpret_cast<int16_t*>(addr);
+    *ptr = value;
+    return;
+  }
+
+  // See the comments above in readW.
+  if (ARMFlags::FixupFault() &&
+      wasm::InCompiledCode(reinterpret_cast<void*>(get_pc()))) {
+    char* ptr = reinterpret_cast<char*>(addr);
+    memcpy(ptr, &value, sizeof(value));
+    return;
+  }
+
+  printf("Unaligned halfword write at 0x%08x, pc=%p\n", addr, instr);
+  MOZ_CRASH();
 }
 
 uint16_t Simulator::readExHU(int32_t addr, SimInstruction* instr) {
@@ -1817,11 +1918,7 @@ bool Simulator::overRecursed(uintptr_t newsp) const {
 }
 
 bool Simulator::overRecursedWithExtra(uint32_t extra) const {
-  uintptr_t cursp = get_register(sp);
-  if (extra >= cursp) {
-    return true;
-  }
-  uintptr_t newsp = cursp - extra;
+  uintptr_t newsp = get_register(sp) - extra;
   return newsp <= stackLimit();
 }
 
@@ -3325,8 +3422,32 @@ void Simulator::decodeType7(SimInstruction* instr) {
 }
 
 void Simulator::decodeType7CoprocessorIns(SimInstruction* instr) {
-  // MCR, MCR2, MRC, MRC2
-  MOZ_CRASH("Coprocessor instructions not supported");
+  if (instr->bit(20) == 0) {
+    // MCR, MCR2
+    if (instr->coprocessorValue() == 15) {
+      int opc1 = instr->bits(23, 21);
+      int opc2 = instr->bits(7, 5);
+      int CRn = instr->bits(19, 16);
+      int CRm = instr->bits(3, 0);
+      if (opc1 == 0 && opc2 == 4 && CRn == 7 && CRm == 10) {
+        // ARMv6 DSB instruction.  We do not use DSB.
+        MOZ_CRASH("DSB not implemented");
+      } else if (opc1 == 0 && opc2 == 5 && CRn == 7 && CRm == 10) {
+        // ARMv6 DMB instruction.
+        AtomicOperations::fenceSeqCst();
+      } else if (opc1 == 0 && opc2 == 4 && CRn == 7 && CRm == 5) {
+        // ARMv6 ISB instruction.  We do not use ISB.
+        MOZ_CRASH("ISB not implemented");
+      } else {
+        MOZ_CRASH();
+      }
+    } else {
+      MOZ_CRASH();
+    }
+  } else {
+    // MRC, MRC2
+    MOZ_CRASH();
+  }
 }
 
 void Simulator::decodeTypeVFP(SimInstruction* instr) {

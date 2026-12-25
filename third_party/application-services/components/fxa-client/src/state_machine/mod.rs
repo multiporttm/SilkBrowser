@@ -14,7 +14,7 @@ mod display;
 mod helpers;
 mod transitions;
 
-use helpers::StateMachineErr;
+use helpers::{RetryingAccount, StateMachineErr};
 
 impl FirefoxAccount {
     /// Get the current state
@@ -30,11 +30,13 @@ impl FirefoxAccount {
         // Must run before transition() — side effects read `device_config`.
         self.handle_state_machine_initialization(&event)?;
 
+        let was_in_auth_issues = matches!(self.auth_state, FxaState::AuthIssues);
         let from_state = self.auth_state.clone();
 
         breadcrumb!("FxaStateMachine.process_event starting: {event}");
 
-        let new_state = match transitions::transition(self, from_state, event) {
+        let mut retrying = RetryingAccount::new(self);
+        let new_state = match transitions::transition(&mut retrying, from_state, event) {
             Ok(s) => {
                 breadcrumb!("FxaStateMachine.process_event finished (Done({s}))");
                 s
@@ -50,16 +52,10 @@ impl FirefoxAccount {
             }
         };
 
-        if !matches!(self.auth_state, FxaState::AuthIssues)
-            && matches!(new_state, FxaState::AuthIssues)
-        {
-            self.on_auth_issues();
-        } else if !matches!(self.auth_state, FxaState::Disconnected)
-            && matches!(new_state, FxaState::Disconnected)
-        {
-            self.on_disconnected();
-        }
         self.auth_state = new_state.clone();
+        if !was_in_auth_issues && matches!(new_state, FxaState::AuthIssues) {
+            self.on_auth_issues();
+        }
         Ok(new_state)
     }
 

@@ -23,6 +23,8 @@ prefs = [
   "media.seamless-looping-video=false",
   # Bug 2021606
   "privacy.baselineFingerprintingProtection=false",
+  # Bug 2077709
+  "dom.navigation.navigationRateLimit.count=0",
 ]
 
 ["generated/test_..__always-fail.html"]
@@ -306,7 +308,6 @@ fail-if = [
 
 ["generated/test_2_conformance2__rendering__framebuffer-texture-level1.html"]
 fail-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
   "os == 'mac' && os_version == '10.15' && arch == 'x86_64'",
 ]
 skip-if = [
@@ -899,13 +900,11 @@ skip-if = [
 
 ["generated/test_2_conformance2__textures__misc__tex-3d-mipmap-levels-intel-bug.html"]
 fail-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
   "os == 'win' && os_version == '11.26200'",
 ]
 
 ["generated/test_2_conformance2__textures__misc__tex-base-level-bug.html"]
 fail-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
   "os == 'mac' && os_version == '10.15' && arch == 'x86_64'",
 ]  # macosx1014 due to 1563418
 
@@ -933,7 +932,6 @@ skip-if = [
 
 ["generated/test_2_conformance2__textures__misc__tex-mipmap-levels.html"]
 fail-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
   "os == 'mac' && os_version == '10.15' && arch == 'x86_64'",
   "os == 'win' && os_version == '11.26200'",
 ]
@@ -2175,24 +2173,4 @@ skip-if = [
 # Timeout on Windows, crash on Android/Linux.
 skip-if = [
   "os == 'android' && os_version == '14' && arch == 'aarch64'",
-]
-
-["generated/test_2_conformance2__rendering__draw-with-integer-texture-base-level.html"]
-fail-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
-]
-
-["generated/test_2_conformance2__rendering__framebuffer-texture-changing-base-level.html"]
-fail-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
-]
-
-["generated/test_2_conformance2__textures__misc__generate-mipmap-with-large-base-level.html"]
-fail-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
-]
-
-["generated/test_2_conformance2__textures__misc__gl-get-tex-parameter.html"]
-fail-if = [
-  "os == 'linux' && os_version == '24.04' && arch == 'x86_64' && display == 'x11'",
 ]

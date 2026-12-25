@@ -30,14 +30,6 @@ internal object ServiceReducer {
                     locationState = newLocationState,
                 )
             }
-
-            is IPProtectionAction.ServiceAction.CurrentAuthProviderChanged -> {
-                val providerChanged = state.currentAuthProvider != action.authProvider
-                state.copy(
-                    currentAuthProvider = action.authProvider,
-                    usageQuota = if (providerChanged) null else state.usageQuota,
-                )
-            }
         }
 }
 

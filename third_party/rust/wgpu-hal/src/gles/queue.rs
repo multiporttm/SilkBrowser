@@ -1140,15 +1140,7 @@ impl super::Queue {
                     unsafe { gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None) };
                 } else {
                     unsafe { gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(self.draw_fbo)) };
-                    // Android Emulator's GL client tracks texture and renderbuffer attachments
-                    // separately, so detach both types before reusing the framebuffer.
                     unsafe {
-                        gl.framebuffer_renderbuffer(
-                            glow::DRAW_FRAMEBUFFER,
-                            glow::DEPTH_STENCIL_ATTACHMENT,
-                            glow::RENDERBUFFER,
-                            None,
-                        );
                         gl.framebuffer_texture_2d(
                             glow::DRAW_FRAMEBUFFER,
                             glow::DEPTH_STENCIL_ATTACHMENT,
@@ -1160,12 +1152,6 @@ impl super::Queue {
                     for i in 0..self.shared.limits.max_color_attachments {
                         let target = glow::COLOR_ATTACHMENT0 + i;
                         unsafe {
-                            gl.framebuffer_renderbuffer(
-                                glow::DRAW_FRAMEBUFFER,
-                                target,
-                                glow::RENDERBUFFER,
-                                None,
-                            );
                             gl.framebuffer_texture_2d(
                                 glow::DRAW_FRAMEBUFFER,
                                 target,
@@ -1218,9 +1204,6 @@ impl super::Queue {
                         1,
                     )
                 };
-                // The scissor test clips blits too; the pass's last scissor rect must not
-                // limit the resolve.
-                unsafe { gl.disable(glow::SCISSOR_TEST) };
                 unsafe {
                     gl.blit_framebuffer(
                         0,
@@ -1963,13 +1946,7 @@ impl crate::Queue for super::Queue {
             // Always reset the state between command_buffers to reflect this assumption. Do
             // this at the beginning of the loop in case something outside of wgpu modified
             // this state prior to commit.
-            //
-            // An empty command buffer executes no commands, so it neither depends on nor
-            // changes any GL state; the next non-empty command buffer still resets the
-            // state before running its own commands.
-            if !cmd_buf.commands.is_empty() {
-                unsafe { self.reset_state(gl) };
-            }
+            unsafe { self.reset_state(gl) };
             if let Some(ref label) = cmd_buf.label {
                 if self
                     .shared
@@ -2015,9 +1992,8 @@ impl crate::Queue for super::Queue {
         &self,
         surface: &super::Surface,
         texture: super::Texture,
-        damage_rects: &[wgt::Rect<u32>],
     ) -> Result<(), crate::SurfaceError> {
-        unsafe { surface.present(texture, &self.shared.context, damage_rects) }
+        unsafe { surface.present(texture, &self.shared.context) }
     }
 
     unsafe fn get_timestamp_period(&self) -> f32 {

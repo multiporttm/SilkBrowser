@@ -6,16 +6,14 @@
 
 use crate::color::AbsoluteColor;
 use crate::context::QuirksMode;
+use crate::substitution::env::CssEnvironment;
 use crate::font_metrics::FontMetrics;
 use crate::logical_geometry::WritingMode;
 use crate::media_queries::MediaType;
 use crate::properties::ComputedValues;
 use crate::properties::style_structs::Font;
-use crate::queries::values::{
-    PrefersColorScheme, PrefersContrast, PrefersReducedMotion, PrefersReducedTransparency,
-};
+use crate::queries::values::PrefersColorScheme;
 use crate::servo::media_features::PointerCapabilities;
-use crate::substitution::env::CssEnvironment;
 use crate::values::KeyframesName;
 use crate::values::computed::font::GenericFontFamily;
 use crate::values::computed::{
@@ -34,9 +32,8 @@ use malloc_size_of_derive::MallocSizeOf;
 use mime::Mime;
 use parking_lot::RwLock;
 use servo_arc::Arc;
-use siphasher::sip::SipHasher13;
 use std::fmt::Debug;
-use std::hash::Hasher;
+use std::hash::{DefaultHasher, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use style_traits::{CSSPixel, DevicePixel};
 
@@ -64,8 +61,6 @@ pub(super) struct ExtraDeviceData {
     /// An implementation of a trait which implements support for querying font metrics.
     #[ignore_malloc_size_of = "Owned by embedder"]
     font_metrics_provider: Box<dyn FontMetricsProvider>,
-    /// Document-scoped key for hashing the inputs of CSS `random()` functions.
-    document_random_hasher_key: (u64, u64),
 }
 
 #[derive(Debug, MallocSizeOf, Clone, PartialEq)]
@@ -85,15 +80,6 @@ pub struct MediaData {
     /// Whether the user prefers light mode or dark mode
     #[ignore_malloc_size_of = "Pure stack type"]
     pub prefers_color_scheme: PrefersColorScheme,
-    /// Whether the user prefers more or less contrast
-    #[ignore_malloc_size_of = "Pure stack type"]
-    pub prefers_contrast: PrefersContrast,
-    /// Whether the user prefers reduced motion
-    #[ignore_malloc_size_of = "Pure stack type"]
-    pub prefers_reduced_motion: PrefersReducedMotion,
-    /// Whether the user prefers reduced transparency
-    #[ignore_malloc_size_of = "Pure stack type"]
-    pub prefers_reduced_transparency: PrefersReducedTransparency,
     /// The capabilities of the primary pointer input
     #[ignore_malloc_size_of = "Pure stack type"]
     pub primary_pointer_capabilities: PointerCapabilities,
@@ -108,7 +94,6 @@ impl Device {
         default_values: Arc<ComputedValues>,
         font_metrics_provider: Box<dyn FontMetricsProvider>,
         submit_string: Box<str>,
-        document_random_hasher_key: (u64, u64),
         media_data: MediaData,
     ) -> Device {
         let root_style = RwLock::new(Arc::clone(&default_values));
@@ -133,7 +118,6 @@ impl Device {
             extra: ExtraDeviceData {
                 media_data,
                 font_metrics_provider,
-                document_random_hasher_key,
             },
         }
     }
@@ -165,8 +149,8 @@ impl Device {
     /// base values of `random()` functions between document instances.
     #[inline]
     pub fn document_random_hasher(&self) -> impl Hasher {
-        let (k0, k1) = self.extra.document_random_hasher_key;
-        SipHasher13::new_with_keys(k0, k1)
+        // TODO: Implement a document-specific hasher (like Gecko in Bug 2081781).
+        DefaultHasher::new()
     }
 
     /// Gets the base size given a generic font family.
@@ -347,51 +331,6 @@ impl Device {
     /// Returns the color scheme of this [`Device`].
     pub fn color_scheme(&self) -> PrefersColorScheme {
         self.extra.media_data.prefers_color_scheme
-    }
-
-    /// Set the [`PrefersContrast`] value on this [`Device`].
-    ///
-    /// Note that this does not update any associated `Stylist`. For this you must call
-    /// `Stylist::media_features_change_changed_style` and
-    /// `Stylist::force_stylesheet_origins_dirty`.
-    pub fn set_contrast(&mut self, new_contrast: PrefersContrast) {
-        self.extra.media_data.prefers_contrast = new_contrast;
-    }
-
-    /// Returns the preferred contrast of this [`Device`].
-    pub fn contrast(&self) -> PrefersContrast {
-        self.extra.media_data.prefers_contrast
-    }
-
-    /// Set the [`PrefersReducedMotion`] value on this [`Device`].
-    ///
-    /// Note that this does not update any associated `Stylist`. For this you must call
-    /// `Stylist::media_features_change_changed_style` and
-    /// `Stylist::force_stylesheet_origins_dirty`.
-    pub fn set_reduced_motion(&mut self, new_reduced_motion: PrefersReducedMotion) {
-        self.extra.media_data.prefers_reduced_motion = new_reduced_motion;
-    }
-
-    /// Returns the preferred reduced motion of this [`Device`].
-    pub fn reduced_motion(&self) -> PrefersReducedMotion {
-        self.extra.media_data.prefers_reduced_motion
-    }
-
-    /// Set the [`PrefersReducedTransparency`] value on this [`Device`].
-    ///
-    /// Note that this does not update any associated `Stylist`. For this you must call
-    /// `Stylist::media_features_change_changed_style` and
-    /// `Stylist::force_stylesheet_origins_dirty`.
-    pub fn set_reduced_transparency(
-        &mut self,
-        new_reduced_transparency: PrefersReducedTransparency,
-    ) {
-        self.extra.media_data.prefers_reduced_transparency = new_reduced_transparency;
-    }
-
-    /// Returns the preferred reduced transparency of this [`Device`].
-    pub fn reduced_transparency(&self) -> PrefersReducedTransparency {
-        self.extra.media_data.prefers_reduced_transparency
     }
 
     /// Set the [`PointerCapbabilities`] value for the primary pointer on this [`Device`]

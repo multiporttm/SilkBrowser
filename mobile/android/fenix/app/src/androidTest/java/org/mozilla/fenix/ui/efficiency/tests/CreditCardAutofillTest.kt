@@ -55,6 +55,7 @@ class CreditCardAutofillTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/1512798
+    // Converted from legacy CreditCardAutofillTest.deleteSavedCreditCardUsingToolbarButtonTest
     @SmokeTest
     @Test
     fun deleteSavedCreditCardUsingToolbarButtonTest() {
@@ -80,6 +81,7 @@ class CreditCardAutofillTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/2271192
+    // Converted from legacy CreditCardAutofillTest.deleteSavedCreditCardUsingMenuButtonTest
     @SmokeTest
     @Test
     fun deleteSavedCreditCardUsingMenuButtonTest() {

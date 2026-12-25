@@ -31,9 +31,7 @@ import org.mozilla.experiments.nimbus.internal.PrefEnrollmentData
 import org.mozilla.experiments.nimbus.internal.PrefUnenrollReason
 
 const val TEST_PREF = "gecko.nimbus.test"
-
-// TODO(bug 2066277): Re-add this pref when user branch prefs are fixed.
-// const val SECOND_TEST_PREF = "gecko.nimbus.test.two"
+const val SECOND_TEST_PREF = "gecko.nimbus.test.two"
 
 @OptIn(ExperimentalAndroidComponentsApi::class)
 class NimbusGeckoPrefHandlerTest {
@@ -52,15 +50,13 @@ class NimbusGeckoPrefHandlerTest {
         val handler = makeHandler()
         assertNotNull(handler.nimbusGeckoPreferences["gecko-nimbus-validation"])
         assertNotNull(handler.nimbusGeckoPreferences["gecko-nimbus-validation"]?.get("test-preference"))
-        // TODO(bug 2066277): Re-add this pref when user branch prefs are fixed.
-        // assertNotNull(handler.nimbusGeckoPreferences["gecko-nimbus-validation"]?.get("test-preference-2"))
+        assertNotNull(handler.nimbusGeckoPreferences["gecko-nimbus-validation"]?.get("test-preference-2"))
     }
 
     @Test
     fun `preferenceList has appropriate values`() {
         val handler = makeHandler()
-        // TODO(bug 2066277): Re-add this pref when user branch prefs are fixed.
-        assertTrue(handler.preferenceList.containsAll(listOf(TEST_PREF /*, SECOND_TEST_PREF */)))
+        assertTrue(handler.preferenceList.containsAll(listOf(TEST_PREF, SECOND_TEST_PREF)))
     }
 
     @Test
@@ -202,10 +198,9 @@ class NimbusGeckoPrefHandlerTest {
         handler.setGeckoPrefsState(listOf(prefState))
         testScheduler.advanceUntilIdle()
 
-        // TODO(bug 2066277): Re-add this pref when user branch prefs are fixed.
         verify {
             mockEngine.unregisterPrefsForObservation(
-                match { it.containsAll(listOf(TEST_PREF /*, SECOND_TEST_PREF */)) },
+                match { it.containsAll(listOf(TEST_PREF, SECOND_TEST_PREF)) },
                 any(),
                 any(),
             )
@@ -258,10 +253,9 @@ class NimbusGeckoPrefHandlerTest {
         handler.setGeckoPrefsState(listOf(prefState))
         testScheduler.advanceUntilIdle()
 
-        // TODO(bug 2066277): Re-add this pref when user branch prefs are fixed.
         verify {
             mockEngine.unregisterPrefsForObservation(
-                match { it.containsAll(listOf(TEST_PREF /*, SECOND_TEST_PREF */)) },
+                match { it.containsAll(listOf(TEST_PREF, SECOND_TEST_PREF)) },
                 any(),
                 any(),
             )
@@ -364,10 +358,9 @@ class NimbusGeckoPrefHandlerTest {
             BrowserPreference<String>(pref = TEST_PREF, hasUserChangedValue = false, prefType = BrowserPrefType.STRING)
         )
 
-        // TODO(bug 2066277): Re-add this pref when user branch prefs are fixed.
         verify {
             mockEngine.unregisterPrefsForObservation(
-                match { it.containsAll(listOf(TEST_PREF /*, SECOND_TEST_PREF */)) },
+                match { it.containsAll(listOf(TEST_PREF, SECOND_TEST_PREF)) },
                 any(),
                 any(),
             )
@@ -434,19 +427,17 @@ class NimbusGeckoPrefHandlerTest {
                 null,
             )
         )
-
-        // TODO(bug 2066277): Re-add this pref when user branch prefs are fixed.
-        // handler.enrollmentErrors.add(
-        //     Pair(
-        //         GeckoPrefState(
-        //             geckoPref = GeckoPref(pref = SECOND_TEST_PREF, branch = PrefBranch.DEFAULT),
-        //             geckoValue = null,
-        //             enrollmentValue = null,
-        //             isUserSet = false,
-        //         ),
-        //         null,
-        //     )
-        // )
+        handler.enrollmentErrors.add(
+            Pair(
+                GeckoPrefState(
+                    geckoPref = GeckoPref(pref = SECOND_TEST_PREF, branch = PrefBranch.DEFAULT),
+                    geckoValue = null,
+                    enrollmentValue = null,
+                    isUserSet = false,
+                ),
+                null,
+            )
+        )
 
         handler.handleErrors()
 
@@ -474,9 +465,7 @@ class NimbusGeckoPrefHandlerTest {
 
             // Checking that the engine received two distinct requests
             verify(exactly = 2) { mockEngine.getBrowserPrefs(any(), any(), any()) }
-
-            // TODO(bug 2066277): Re-add this pref when user branch prefs are fixed.
-            assertTrue(capturedPrefs[0].containsAll(listOf(TEST_PREF /*, SECOND_TEST_PREF */)))
+            assertTrue(capturedPrefs[0].containsAll(listOf(TEST_PREF, SECOND_TEST_PREF)))
             assertEquals(listOf("browser.some.other.pref"), capturedPrefs[1])
         }
 
@@ -547,9 +536,8 @@ class NimbusGeckoPrefHandlerTest {
 
         val result = handler.allExperimentPrefs(prefState)
 
-        // TODO(bug 2066277): Re-add this pref when user branch prefs are fixed.
-        assertEquals(1, result.size)
-        assertTrue(result.containsAll(listOf(TEST_PREF /*, SECOND_TEST_PREF */)))
+        assertEquals(2, result.size)
+        assertTrue(result.containsAll(listOf(TEST_PREF, SECOND_TEST_PREF)))
     }
 
     // Test for Bug 2033755: When an experiment unenrolls and a rollout

@@ -54,7 +54,8 @@ export class ASRouterChild extends JSWindowActorChild {
 
   receiveMessage({ name, data }) {
     switch (name) {
-      case "UpdateAdminState": {
+      case "UpdateAdminState":
+      case "ClearProviders": {
         this.observers.forEach(listener => {
           let result = Cu.cloneInto(
             {

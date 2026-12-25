@@ -17,14 +17,6 @@ import {
   WithDsAdmin,
 } from "content-src/components/Base/Base";
 
-jest.mock(
-  "content-src/components/ExternalComponentWrapper/ExternalComponentWrapper",
-  () => ({
-    ExternalComponentWrapper: require("test/jest/test-utils")
-      .MockExternalComponentWrapper,
-  })
-);
-
 // The legacy Enzyme suite used shallow(), which never mounted BaseContent's
 // descendants. RTL renders the full tree, so every render is wrapped in a Redux
 // Provider whose store carries safe string defaults (sectionOrder / wallpaper)
@@ -96,17 +88,17 @@ describe("<Base>", () => {
 
   it("should render Base component", () => {
     const { container } = renderBase(DEFAULT_PROPS);
-    // exists(): the Base subtree rendered (BaseContent's Nova wrapper).
-    expect(container.querySelector(".nova-outer-wrapper")).toBeInTheDocument();
+    // exists(): the Base subtree rendered (BaseContent's classic wrapper).
+    expect(container.querySelector(".outer-wrapper")).toBeInTheDocument();
   });
 
   it("should render the BaseContent component, passing through all props", () => {
     // Enzyme read wrapper.find(BaseContent).props() and deep-equaled it against
     // DEFAULT_PROPS. RTL cannot read a child component's props object, so we
     // assert the closest observable proxy: Base delegated rendering to
-    // BaseContent (its output is present).
+    // BaseContent (its classic output is present).
     const { container } = renderBase(DEFAULT_PROPS);
-    expect(container.querySelector(".nova-outer-wrapper")).toBeInTheDocument();
+    expect(container.querySelector(".outer-wrapper")).toBeInTheDocument();
   });
 
   it("should render an ErrorBoundary with class base-content-fallback", () => {
@@ -173,7 +165,6 @@ describe("<BaseContent>", () => {
     Prefs: { values: {} },
     Sections: [],
     DiscoveryStream: { config: { enabled: false }, spocs: {} },
-    ExternalComponents: { components: [] },
     dispatch: () => {},
     document: {
       visibilityState: "visible",
@@ -199,8 +190,10 @@ describe("<BaseContent>", () => {
 
     // parent().is(ErrorBoundary) has no DOM equivalent (ErrorBoundary renders
     // its children transparently). Assert the closest observable proxy: Search
-    // rendered.
-    expect(container.querySelector(".search-wrapper")).toBeInTheDocument();
+    // rendered inside the error-boundary-wrapped ".non-collapsible-section".
+    expect(
+      container.querySelector(".non-collapsible-section .search-wrapper")
+    ).toBeInTheDocument();
   });
 
   it("dispatches SHOW_PERSONALIZE on open and HIDE_PERSONALIZE with its user event on close", () => {
@@ -692,6 +685,16 @@ describe("<BaseContent>", () => {
     });
   });
 
+  it("should render only search if no Sections are enabled", () => {
+    const onlySearchProps = Object.assign({}, DEFAULT_PROPS, {
+      Sections: [{ id: "highlights", enabled: false }],
+      Prefs: { values: { showSearch: true } },
+    });
+
+    const { container } = renderBaseContent(onlySearchProps);
+    expect(container.querySelectorAll(".only-search")).toHaveLength(1);
+  });
+
   it("should not attach an event listener for visibility change if it is visible immediately", () => {
     const props = Object.assign({}, DEFAULT_PROPS, {
       document: {
@@ -778,6 +781,7 @@ describe("<BaseContent> wallpaper update logic", () => {
         "newtabWallpapers.wallpaper": "beach",
         "newtabWallpapers.initialWallpaper": "",
         "newtabWallpapers.customWallpaper.theme": "",
+        "nova.enabled": false,
         ...prefsOverride,
       },
     },
@@ -1320,64 +1324,60 @@ describe("<BaseContent> Nova layout variant class", () => {
   });
 });
 
-describe("<BaseContent> Nova top-sites-only class", () => {
-  const TOP_SITES_ONLY_PREFS = {
-    "feeds.topsites": true,
-    "feeds.section.topstories": false,
-    "feeds.section.highlights": false,
-    showSearch: false,
-    "widgets.enabled": false,
+describe("<BaseContent> non-Nova classic layout ASRouterNewTabMessage positions", () => {
+  const DOCUMENT_STUB = {
+    visibilityState: "visible",
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
   };
 
-  const containerClassList = prefs => {
-    const { container } = renderBaseContentWithFeed({
-      store: { getState: () => {} },
-      App: { initialized: true },
-      Prefs: { values: { ...TOP_SITES_ONLY_PREFS, ...prefs } },
-      ExternalComponents: { components: [] },
-      Sections: [],
-      DiscoveryStream: {
-        config: { enabled: true },
-        spocs: {},
-        feeds: { loaded: true },
-        showTopicSelection: false,
+  const NON_NOVA_BASE_PROPS = {
+    store: { getState: () => {} },
+    App: { initialized: true },
+    Prefs: {
+      values: {
+        "nova.enabled": false,
       },
-      dispatch: () => {},
-      document: {
-        visibilityState: "visible",
-        addEventListener: jest.fn(),
-        removeEventListener: jest.fn(),
-      },
-    });
-    return [...container.querySelector(".container.nova-enabled").classList];
+    },
+    Sections: [],
+    DiscoveryStream: {
+      config: { enabled: true },
+      spocs: {},
+    },
+    dispatch: () => {},
+    document: DOCUMENT_STUB,
   };
 
-  it("is added when shortcuts are the only thing on the page", () => {
-    expect(containerClassList({})).toContain("top-sites-only");
+  it("does not render ASRouterNewTabMessage when there is no message", () => {
+    const { container } = renderBaseContentWithFeed(NON_NOVA_BASE_PROPS);
+    expect(
+      container.querySelectorAll(".asrouter-newtab-message-wrapper")
+    ).toHaveLength(0);
   });
 
-  it.each([
-    ["search is on", { showSearch: true }],
-    [
-      "stories are on",
-      {
-        "feeds.section.topstories": true,
-        "feeds.system.topstories": true,
-      },
-    ],
-    ["recent activity is on", { "feeds.section.highlights": true }],
-    [
-      "a widget is on",
-      {
-        "widgets.enabled": true,
-        "widgets.system.enabled": true,
-        "widgets.system.lists.enabled": true,
-        "widgets.lists.enabled": true,
-      },
-    ],
-    ["shortcuts are off", { "feeds.topsites": false }],
-  ])("is not added when %s", (_label, prefs) => {
-    expect(containerClassList(prefs)).not.toContain("top-sites-only");
+  it("does not render ASRouterNewTabMessage when isVisible is false", () => {
+    const { container } = renderBaseContentWithFeed({
+      ...NON_NOVA_BASE_PROPS,
+      Messages: makeASRouterMessages({ isVisible: false }),
+    });
+    expect(
+      container.querySelectorAll(".asrouter-newtab-message-wrapper")
+    ).toHaveLength(0);
+  });
+
+  it("renders ASRouterNewTabMessage before the content area for ABOVE_TOPSITES", () => {
+    const { container } = renderBaseContentWithFeed({
+      ...NON_NOVA_BASE_PROPS,
+      Messages: makeASRouterMessages({ position: "ABOVE_TOPSITES" }),
+    });
+    const { messageIdx, contentFeedIdx } = findASRouterMessagePositionIndices(
+      container,
+      ".body-wrapper"
+    );
+
+    expect(messageIdx).toBeGreaterThan(-1);
+    expect(contentFeedIdx).toBeGreaterThan(-1);
+    expect(messageIdx).toBeLessThan(contentFeedIdx);
   });
 });
 
@@ -1412,8 +1412,8 @@ describe("WithDsAdmin", () => {
       expect(
         container.querySelector(".discoverystream-admin-toggle.expanded")
       ).toBeInTheDocument();
-      // find(BaseContent).length === 1 -> BaseContent's output is present.
-      expect(container.querySelectorAll(".nova-outer-wrapper")).toHaveLength(1);
+      // find(BaseContent).length === 1 -> BaseContent's classic output is present.
+      expect(container.querySelectorAll(".outer-wrapper")).toHaveLength(1);
     });
 
     it("should set devtoolsCollapsed state for about:newtab#devtools", () => {
@@ -2110,6 +2110,15 @@ describe("<Base> Nova logo placement with the search bar in variant B", () => {
     },
   });
 
+  // The component has no module to load here, which the wrapper reports.
+  let consoleErrorSpy;
+  beforeEach(() => {
+    consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    consoleErrorSpy.mockRestore();
+  });
+
   it("anchors the Logo to the sidebar when the search bar is in variant B", () => {
     const { container, unmount } = renderNova(
       { showSearch: true },
@@ -2207,6 +2216,16 @@ describe("<Base> Nova layout with a multistage message", () => {
     messageData: { content: { messageType: "ASRouterMultistageMessage" } },
   };
 
+  // The message and search components have no module to load here,
+  // which the wrapper reports.
+  let consoleErrorSpy;
+  beforeEach(() => {
+    consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    consoleErrorSpy.mockRestore();
+  });
+
   it.each([
     ["the default search", []],
     [
@@ -2288,6 +2307,36 @@ describe("<BaseContent> weather opt-in dialog trigger", () => {
       App: { isForStartupCache: {} },
     };
   }
+
+  it("triggers weather.optInDisplayed in classic mode when showWeather transitions to true", () => {
+    const { inst, dispatch } = makeInstance({
+      "nova.enabled": false,
+      showWeather: true,
+    });
+
+    inst.componentDidUpdate(
+      makePrevProps({ "nova.enabled": false, showWeather: false })
+    );
+
+    expect(dispatch).toHaveBeenCalledWith(
+      ac.SetPref("weather.optInDisplayed", true)
+    );
+  });
+
+  it("does not trigger weather.optInDisplayed in classic mode when showWeather was already true", () => {
+    const { inst, dispatch } = makeInstance({
+      "nova.enabled": false,
+      showWeather: true,
+    });
+
+    inst.componentDidUpdate(
+      makePrevProps({ "nova.enabled": false, showWeather: true })
+    );
+
+    expect(dispatch).not.toHaveBeenCalledWith(
+      ac.SetPref("weather.optInDisplayed", true)
+    );
+  });
 
   it("triggers weather.optInDisplayed in Nova mode when widgets.weather.enabled transitions to true", () => {
     const { inst, dispatch } = makeInstance({
@@ -2866,5 +2915,27 @@ describe("<Base> wallpaper attribution", () => {
     expect(
       container.querySelector(".wallpaper-attribution")
     ).not.toBeInTheDocument();
+  });
+
+  it("still renders the attribution in the classic layout", () => {
+    const { container } = renderWithWallpaper({
+      prefs: { "nova.enabled": false },
+    });
+
+    expect(
+      container.querySelector("main.newtab-main .wallpaper-attribution")
+    ).toBeInTheDocument();
+  });
+
+  // The user pref applies to Nova only; classic checks newtabWallpapers.enabled
+  // on its own.
+  it("still renders the attribution in classic when the user pref is off", () => {
+    const { container } = renderWithWallpaper({
+      prefs: { "nova.enabled": false, "newtabWallpapers.user.enabled": false },
+    });
+
+    expect(
+      container.querySelector("main.newtab-main .wallpaper-attribution")
+    ).toBeInTheDocument();
   });
 });

@@ -313,6 +313,9 @@ pref("network.buffer.cache.size",  16384);
 // Set HPACK receive buffer size appropriately for Android (bug 1296280)
 pref("network.http.http2.default-hpack-buffer", 4096);
 
+// HTTP/2 Server Push (bug 790388)
+pref("network.http.http2.push-allowance", 32768);
+
 // Reduce HTTP Idle connection timeout on Android to improve battery life (bug 1007959)
 pref("network.http.keep-alive.timeout", 109);
 
@@ -328,6 +331,11 @@ pref("network.protocol-handler.warn-external.sms", false);
 
 // Do not warn when opening YouTube (bug 630364)
 pref("network.protocol-handler.warn-external.vnd.youtube", false);
+
+// Transmit UDP busy-work to the LAN when anticipating low latency
+// network reads and on wifi to mitigate 802.11 Power Save Polling delays
+// (bug 888268)
+pref("network.tickle-wifi.enabled", true);
 
 // Controls OHTTP config URL
 pref("network.ohttp.configURL", "https://prod.ohttp-gateway.prod.webservices.mozgcp.net/ohttp-configs");
@@ -378,3 +386,4 @@ pref("xpinstall.whitelist.fileRequest", false);
 // Pref to enable the IP protection feature
 pref("browser.ipProtection.enabled", true);
 pref("browser.ipProtection.guardian.endpoint", "https://vpn.mozilla.org/");
+pref("toolkit.ipProtection.android.authProvider", "fxa");

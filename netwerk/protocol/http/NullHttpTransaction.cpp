@@ -73,7 +73,7 @@ bool NullHttpTransaction::Claim() {
 
 void NullHttpTransaction::Unclaim() { mClaimed = false; }
 
-void NullHttpTransaction::SetConnection(nsAHttpConnection* conn, const char*) {
+void NullHttpTransaction::SetConnection(nsAHttpConnection* conn) {
   mConnection = conn;
 }
 

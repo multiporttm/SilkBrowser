@@ -4,7 +4,7 @@
 
 import os
 
-VENV_PATH = f"{os.getcwd()}/build/venv"
+VENV_PATH = "%s/build/venv" % os.getcwd()
 
 config = {
     "log_name": "raptor",

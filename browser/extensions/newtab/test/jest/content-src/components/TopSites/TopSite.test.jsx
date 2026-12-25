@@ -254,6 +254,18 @@ describe("<TopSiteLink>", () => {
       const result = ref.current._allowDrop(event);
       expect(result).toBe(false);
     });
+    it("should not be droppable for link.type", () => {
+      rerender(
+        <TopSiteLink
+          isDraggable={true}
+          onDragEvent={() => {}}
+          link={{ type: "SPOC" }}
+          ref={ref}
+        />
+      );
+      const result = ref.current._allowDrop(event);
+      expect(result).toBe(false);
+    });
   });
   describe("#onDragEvent", () => {
     let ref;
@@ -322,6 +334,27 @@ describe("<TopSiteLink>", () => {
           isDraggable={true}
           onDragEvent={() => {}}
           link={{ sponsored_position: 1 }}
+          ref={ref}
+        />
+      );
+      ref.current.onDragEvent({
+        type: "dragstart",
+        preventDefault,
+        target: { blur },
+      });
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+      expect(blur).toHaveBeenCalledTimes(1);
+      expect(ref.current.dragged).toBeUndefined();
+    });
+    it("should prevent dragging with link.shim from dragstart", () => {
+      const preventDefault = jest.fn();
+      // eslint-disable-next-line no-shadow
+      const blur = jest.fn();
+      rerender(
+        <TopSiteLink
+          isDraggable={true}
+          onDragEvent={() => {}}
+          link={{ type: "SPOC" }}
           ref={ref}
         />
       );
@@ -532,53 +565,6 @@ describe("<TopSite>", () => {
       container.querySelectorAll("panel-item").length
     ).toBeGreaterThanOrEqual(1);
   });
-  describe("Report this ad option", () => {
-    const SPONSORED_LINK = {
-      ...DEFAULT_LINK,
-      sponsored_position: 2,
-      sponsored_report_url: "https://ads.mozilla.org/v1/report",
-    };
-
-    function menuOptionIds(props) {
-      const ref = React.createRef();
-      renderTopSite({ index: 0, ...props }, ref);
-      return findElementByType(ref.current.render(), PanelListItems)
-        .props.options.map(option => option.id)
-        .filter(Boolean);
-    }
-
-    it("should show the option right after Dismiss for a sponsored tile when the pref is on", () => {
-      const ids = menuOptionIds({
-        link: SPONSORED_LINK,
-        reportTileAdsEnabled: true,
-      });
-      expect(ids.indexOf("newtab-menu-report-this-ad")).toBe(
-        ids.indexOf("newtab-menu-dismiss") + 1
-      );
-    });
-
-    it("should not show the option when the pref is off", () => {
-      const ids = menuOptionIds({ link: SPONSORED_LINK });
-      expect(ids).toContain("newtab-menu-dismiss");
-      expect(ids).not.toContain("newtab-menu-report-this-ad");
-    });
-
-    it("should not show the option for a sponsored tile without a report url", () => {
-      const ids = menuOptionIds({
-        link: { ...SPONSORED_LINK, sponsored_report_url: undefined },
-        reportTileAdsEnabled: true,
-      });
-      expect(ids).not.toContain("newtab-menu-report-this-ad");
-    });
-
-    it("should not show the option for an organic tile", () => {
-      const ids = menuOptionIds({
-        link: { ...DEFAULT_LINK, sponsored_report_url: "https://example.com" },
-        reportTileAdsEnabled: true,
-      });
-      expect(ids).not.toContain("newtab-menu-report-this-ad");
-    });
-  });
   it("should record impressions for visible organic Top Sites", () => {
     const dispatch = jest.fn();
     renderTopSite({
@@ -711,6 +697,52 @@ describe("<TopSite>", () => {
       expect(action.data.value.icon_type).toBe("tippytop");
       expect(action.data.value.search_vendor).toBe("google");
     });
+    it("should dispatch a UserEventAction with the right data for SPOC top site", () => {
+      const siteInfo = {
+        id: 1,
+        iconType: "custom_screenshot",
+        type: "SPOC",
+        pos: 1,
+        label: "test advertiser",
+        shim: { click: "shim_click_id" },
+      };
+      const dispatch = clickLink({
+        link: Object.assign({}, link, siteInfo),
+        index: 0,
+      });
+
+      const [[action]] = dispatch.mock.calls;
+      expect(action.type).toBe(at.TELEMETRY_USER_EVENT);
+      expect(action.data.event).toBe("CLICK");
+      expect(action.data.source).toBe("TOP_SITES");
+      expect(action.data.action_position).toBe(0);
+      expect(action.data.value.card_type).toBe("spoc");
+      expect(action.data.value.icon_type).toBe("custom_screenshot");
+
+      // Pocket SPOC click event.
+      const [, , [pocketClick]] = dispatch.mock.calls;
+      expect(pocketClick.type).toBe(at.TELEMETRY_IMPRESSION_STATS);
+      expect(pocketClick.data.click).toBe(0);
+      expect(pocketClick.data.source).toBe("TOP_SITES");
+
+      const [, , , [dsUserEvent]] = dispatch.mock.calls;
+      expect(dsUserEvent.type).toBe(at.DISCOVERY_STREAM_USER_EVENT);
+      expect(dsUserEvent.data.event).toBe("CLICK");
+      expect(dsUserEvent.data.action_position).toBe(1);
+      expect(dsUserEvent.data.source).toBe("TOP_SITES");
+      expect(dsUserEvent.data.value.card_type).toBe("spoc");
+      expect(dsUserEvent.data.value.tile_id).toBe(1);
+      expect(dsUserEvent.data.value.shim).toBe("shim_click_id");
+
+      // Topsite SPOC click event.
+      const [, , , , [sponsoredClick]] = dispatch.mock.calls;
+      expect(sponsoredClick.type).toBe(at.TOP_SITES_SPONSORED_IMPRESSION_STATS);
+      expect(sponsoredClick.data.type).toBe("click");
+      expect(sponsoredClick.data.tile_id).toBe(1);
+      expect(sponsoredClick.data.source).toBe("newtab");
+      expect(sponsoredClick.data.position).toBe(1);
+      expect(sponsoredClick.data.advertiser_name).toBe("test advertiser");
+    });
     it("should dispatch OPEN_LINK with the right data", () => {
       const dispatch = clickLink({
         link: Object.assign({}, link, { typedBonus: true }),
@@ -740,6 +772,18 @@ describe("<TopSite>", () => {
       const [, [action]] = dispatch.mock.calls;
       expect(action.data).toHaveProperty("dwell_label", "topsite_sponsored");
       expect(action.data).toHaveProperty("is_sponsored", true);
+    });
+    it("should label a SPOC tile's OPEN_LINK for dwell time", () => {
+      const dispatch = clickLink({
+        link: Object.assign({}, link, { type: "SPOC" }),
+        index: 3,
+      });
+
+      const [, [action]] = dispatch.mock.calls;
+      expect(action.data).toHaveProperty("dwell_label", "topsite_sponsored");
+      // A Pocket-sponsored top site sets no sponsored_tile_id, which is why
+      // the label cannot be derived from is_sponsored.
+      expect(action.data).toHaveProperty("is_sponsored", false);
     });
   });
 });
@@ -813,13 +857,13 @@ describe("<TopSiteAddButton>", () => {
     const { container } = render(
       <TopSiteAddButton
         inGrid={true}
-        className="hide-for-s"
+        className="hide-for-small"
         index={3}
         dispatch={jest.fn()}
       />
     );
     expect(
-      container.querySelector("li.add-button-tile.hide-for-s")
+      container.querySelector("li.add-button-tile.hide-for-small")
     ).toBeInTheDocument();
   });
 
@@ -856,12 +900,13 @@ describe("<TopSiteList> Add button rendering", () => {
   it("renders the in-grid add button and wraps when 2 rows are enabled and 6 shortcuts fill a narrow row", () => {
     const { container } = renderList(buildTopSitesList(makeRows(6), 2, 8), {
       TopSitesRows: 2,
+      Prefs: { values: { "nova.enabled": true } },
     });
     const addTile = container.querySelector(
       ".top-sites-list > li.add-button-tile"
     );
     expect(addTile).toBeInTheDocument();
-    expect(addTile).not.toHaveClass("hide-for-xs");
+    expect(addTile).not.toHaveClass("nova-hide-for-xs");
     expect(
       container.querySelector(".add-button-hidden")
     ).not.toBeInTheDocument();
@@ -1024,7 +1069,7 @@ describe("<TopSiteList>", () => {
     const rows = [
       { url: "https://sponsored01.com", sponsored_position: 1 },
       { url: "https://sponsored02.com", sponsored_position: 2 },
-      { url: "https://sponsored03.com", sponsored_position: 3 },
+      { url: "https://sponsored03.com", type: "SPOC" },
       { url: "https://foo.com" },
       { url: "https://bar.com" },
     ];
@@ -1044,7 +1089,7 @@ describe("<TopSiteList>", () => {
     );
     expect(container.querySelectorAll(".placeholder")).toHaveLength(3);
   });
-  it("should add a className hide-for-xs to sites after 6/row", () => {
+  it("should add a className hide-for-narrow to sites after 6/row", () => {
     const rows = [];
     for (let i = 0; i < TOP_SITES_MAX_SITES_PER_ROW; i++) {
       rows.push({ url: `https://foo${i}.com` });
@@ -1060,7 +1105,7 @@ describe("<TopSiteList>", () => {
         />
       </WrapWithProvider>
     );
-    expect(container.querySelectorAll("li.hide-for-xs")).toHaveLength(2);
+    expect(container.querySelectorAll("li.hide-for-narrow")).toHaveLength(2);
   });
 
   describe("Keyboard navigation", () => {

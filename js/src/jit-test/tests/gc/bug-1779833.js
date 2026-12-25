@@ -1,8 +1,5 @@
 // This failed when run under ASAN.
 
-// Nursery allocation is disabled while pre-barriers are being verified.
-unsetgczeal("VerifierPre");
-
 let size = 6;
 
 let map = new Map();

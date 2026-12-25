@@ -50,9 +50,9 @@ bool UnscaledFontFreeType::GetFontFileData(FontFileDataOutput aDataCallback,
     if (fontData == MAP_FAILED) {
       return false;
     }
-    bool success = aDataCallback(fontData, length, mIndex, aBaton);
+    aDataCallback(fontData, length, mIndex, aBaton);
     munmap(fontData, length);
-    return success;
+    return true;
   }
 
   bool success = false;
@@ -63,7 +63,8 @@ bool UnscaledFontFreeType::GetFontFileData(FontFileDataOutput aDataCallback,
     uint8_t* fontData = new uint8_t[length];
     if (FT_Load_Sfnt_Table(mFace->GetFace(), 0, 0, fontData, &length) ==
         FT_Err_Ok) {
-      success = aDataCallback(fontData, length, 0, aBaton);
+      aDataCallback(fontData, length, 0, aBaton);
+      success = true;
     }
     delete[] fontData;
   }
@@ -76,8 +77,9 @@ bool UnscaledFontFreeType::GetFontDescriptor(FontDescriptorOutput aCb,
     return false;
   }
 
-  return aCb(reinterpret_cast<const uint8_t*>(mFile.data()), mFile.size(),
-             mIndex, aBaton);
+  aCb(reinterpret_cast<const uint8_t*>(mFile.data()), mFile.size(), mIndex,
+      aBaton);
+  return true;
 }
 
 RefPtr<SharedFTFace> UnscaledFontFreeType::InitFace() {

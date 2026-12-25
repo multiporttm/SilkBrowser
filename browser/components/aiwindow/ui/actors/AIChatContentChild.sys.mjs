@@ -5,12 +5,15 @@
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { serializeClientErrorDetail } from "chrome://browser/content/aiwindow/modules/ClientErrorTelemetry.mjs";
 
-const lazy = XPCOMUtils.declareLazy({
-  ClipboardHelper: {
-    service: "@mozilla.org/widget/clipboardhelper;1",
-    iid: Ci.nsIClipboardHelper,
-  },
-});
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {});
+
+XPCOMUtils.defineLazyServiceGetter(
+  lazy,
+  "ClipboardHelper",
+  "@mozilla.org/widget/clipboardhelper;1",
+  Ci.nsIClipboardHelper
+);
 
 /**
  * Represents a child actor for getting page data from the browser.
@@ -22,9 +25,6 @@ export class AIChatContentChild extends JSWindowActorChild {
     },
     "AIChatContent:TruncateConversation": {
       event: "aiChatContentActor:truncate",
-    },
-    "AIChatContent:RemoveMessage": {
-      event: "aiChatContentActor:remove-message",
     },
     "AIChatContent:RemoveAppliedMemory": {
       event: "aiChatContentActor:remove-applied-memory",
@@ -40,9 +40,6 @@ export class AIChatContentChild extends JSWindowActorChild {
     },
     "AIChatContent:SetMode": {
       event: "aiChatContentActor:set-mode",
-    },
-    "AIChatContent:ScrollToMessage": {
-      event: "aiChatContentActor:scroll-to-message",
     },
   };
 
@@ -96,16 +93,6 @@ export class AIChatContentChild extends JSWindowActorChild {
   }
 
   async receiveMessage(message) {
-    if (message.name === "AIChatContent:TakeMaxReplyTextUpdateGap") {
-      const chatContent = this.document.querySelector("ai-chat-content");
-
-      return chatContent
-        ? Cu.waiveXrays(chatContent).takeMaxReplyTextUpdateGap(
-            message.data.requestId
-          )
-        : null;
-    }
-
     const mapping =
       AIChatContentChild.#EVENT_MAPPINGS_FROM_PARENT[message.name];
 

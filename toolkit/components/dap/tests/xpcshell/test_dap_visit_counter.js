@@ -124,8 +124,8 @@ async function getFreqCapCount(db) {
 
 add_task(
   {
-    // Requires Nimbus.
-    skip_if: () => AppConstants.MOZ_BUILD_APP !== "browser",
+    // Requires Normandy.
+    skip_if: () => !AppConstants.MOZ_NORMANDY,
   },
   async function testVisitCounterNimbus() {
     const { cleanup } = await NimbusTestUtils.setupTest();

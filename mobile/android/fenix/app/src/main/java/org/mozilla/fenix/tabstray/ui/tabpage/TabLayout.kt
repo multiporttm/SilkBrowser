@@ -111,8 +111,6 @@ import org.mozilla.fenix.tabstray.data.TabsTrayItem
 import org.mozilla.fenix.tabstray.data.createTab
 import org.mozilla.fenix.tabstray.data.createTabGroup
 import org.mozilla.fenix.tabstray.redux.state.TabsTrayState
-import org.mozilla.fenix.tabstray.telemetry.OnTabClose
-import org.mozilla.fenix.tabstray.telemetry.TabCloseType
 import org.mozilla.fenix.tabstray.ui.tabitems.TabGridTabItem
 import org.mozilla.fenix.tabstray.ui.tabitems.TabGroupMenuButton
 import org.mozilla.fenix.tabstray.ui.tabitems.TabGroupOnboardingGridItem
@@ -179,7 +177,7 @@ private val ignoredItems = setOf(HEADER_ITEM_KEY, SPAN_ITEM_KEY, TAB_GROUP_ONBOA
  * @param reorderingEnabled Whether tabs can be reordered by dragging.
  * @param trackersBlockedCount The number of trackers blocked to display in the footer card.
  * @param dragProcessingState The lifecycle state of tab-group drag handling
- * @param onTabClose Invoked when the user closes a tab, with the [TabCloseType] of the interaction.
+ * @param onTabClose Invoked when the user clicks to close a tab.
  * @param onItemClick Invoked when the user clicks on a tab.
  * @param onItemLongClick Invoked when the user long clicks a tab.
  * @param onEditTabGroupClick Invoked when the user clicks to edit a tab group.
@@ -212,7 +210,7 @@ fun TabLayout(
     reorderingEnabled: Boolean = true,
     trackersBlockedCount: Int? = null,
     dragProcessingState: TabsTrayState.DragProcessingState = TabsTrayState.DragProcessingState.UNINITIALIZED,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onItemLongClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -307,7 +305,7 @@ private fun TabList(
     modifier: Modifier = Modifier,
     reorderingEnabled: Boolean = true,
     trackersBlockedCount: Int? = null,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onItemLongClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -394,7 +392,7 @@ private fun TabGrid(
     modifier: Modifier = Modifier,
     reorderingEnabled: Boolean = true,
     trackersBlockedCount: Int? = null,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onItemLongClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -539,7 +537,7 @@ private fun ReorderableTabGrid(
     modifier: Modifier = Modifier,
     reorderingEnabled: Boolean = true,
     contentPadding: PaddingValues,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onItemLongClick: (TabsTrayItem) -> Unit,
     itemInteractionHandler: ItemInteractionHandler,
@@ -672,7 +670,7 @@ private fun InteractableTabGrid(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues,
     trackersBlockedCount: Int? = null,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onItemLongClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -896,7 +894,7 @@ private fun LazyGridScope.tabGridFooter(
                     trackersBlockedCount = trackersBlockedCount,
                     onPrivacyReportTapped = onPrivacyReportTapped,
                 )
-                Spacer(modifier = Modifier.height(bottomBarHeight + FirefoxTheme.layout.space.static200))
+                Spacer(modifier = Modifier.height(bottomBarHeight + 16.dp))
             } else {
                 Spacer(modifier = Modifier.height(tabGridBottomPadding))
             }
@@ -915,7 +913,7 @@ private fun LazyGridItemScope.ReorderableTabGridItemContent(
     focusEnabled: Boolean,
     isMultiSelected: Boolean,
     reorderState: GridReorderState,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
     onCloseTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -952,7 +950,7 @@ private fun LazyGridItemScope.ReorderableTabGridItemContent(
                     swipeToDismissBoxState = swipeToDismissBoxState,
                     swipingEnabled = !isInMultiSelectMode,
                     interactionState = interactionState,
-                    onTabClose = onTabClose,
+                    onCloseClick = onTabClose,
                     onClick = onItemClick,
                     thumbnailSizePx = thumbnailSizePx,
                     selectionState = selectionState,
@@ -992,7 +990,7 @@ private fun LazyGridItemScope.InteractableTabGridItemContent(
     focusEnabled: Boolean,
     isMultiSelected: Boolean,
     reorderState: GridInteractionState,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
     onCloseTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -1041,7 +1039,7 @@ private fun LazyGridItemScope.InteractableTabGridItemContent(
                     swipeToDismissBoxState = swipeToDismissBoxState,
                     swipingEnabled = !isInMultiSelectMode,
                     interactionState = interactionState,
-                    onTabClose = onTabClose,
+                    onCloseClick = onTabClose,
                     onClick = onItemClick,
                     thumbnailSizePx = thumbnailSizePx,
                     selectionState = selectionState,
@@ -1099,7 +1097,7 @@ private fun TabListItemContent(
     selectionState: TabsTrayItemSelectionState,
     itemInteractionState: ItemInteractionState,
     listInteractionState: ListInteractionState,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
     onCloseTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -1122,7 +1120,7 @@ private fun TabListItemContent(
                 selectionState = selectionState,
                 interactionState = itemInteractionState,
                 shouldClickListen = shouldClickListen,
-                onTabClose = onTabClose,
+                onCloseClick = onTabClose,
                 onClick = onItemClick,
             )
         }
@@ -1186,7 +1184,7 @@ private fun InteractableTabList(
     selectionMode: TabsTrayState.Mode,
     itemInteractionHandler: ItemInteractionHandler,
     modifier: Modifier = Modifier,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onItemLongClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -1330,7 +1328,7 @@ private fun LazyListScope.interactableTabListContent(
     tabCollectionSemantics: TabCollectionSemantics,
     tabReorderGeometry: TabReorderGeometry,
     itemInteractionHandler: ItemInteractionHandler,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
     onCloseTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -1521,7 +1519,7 @@ private fun ReorderableTabList(
     selectionMode: TabsTrayState.Mode,
     itemInteractionHandler: ItemInteractionHandler,
     modifier: Modifier = Modifier,
-    onTabClose: OnTabClose,
+    onTabClose: (TabsTrayItem.Tab) -> Unit,
     onItemClick: (TabsTrayItem) -> Unit,
     onItemLongClick: (TabsTrayItem) -> Unit,
     onEditTabGroupClick: (TabsTrayItem.TabGroup) -> Unit,
@@ -1640,7 +1638,7 @@ private fun ReorderableTabList(
                                     ),
                                 selectionState = selectionState,
                                 shouldClickListen = shouldClickListen,
-                                onTabClose = onTabClose,
+                                onCloseClick = onTabClose,
                                 onClick = onItemClick,
                             )
                         }
@@ -1812,7 +1810,7 @@ private fun TabListPreview(
                 dragAndDropEnabled = false,
                 displayTabGroupOnboarding = false,
                 liveReorderEnabled = false,
-                onTabClose = { tab, _ -> tabs.remove(tab) },
+                onTabClose = tabs::remove,
                 onItemClick = {},
                 onItemLongClick = {},
                 onEditTabGroupClick = {},
@@ -1855,7 +1853,7 @@ private fun TabGridPreview(
             dragAndDropEnabled = false,
             displayTabGroupOnboarding = false,
             liveReorderEnabled = false,
-            onTabClose = { tab, _ -> tabs.remove(tab) },
+            onTabClose = tabs::remove,
             onItemClick = {},
             onItemLongClick = {},
             onEditTabGroupClick = {},
@@ -1895,7 +1893,7 @@ private fun TabListWindowSizePreview() {
                 dragAndDropEnabled = false,
                 displayTabGroupOnboarding = false,
                 liveReorderEnabled = false,
-                onTabClose = { tab, _ -> tabs.remove(tab) },
+                onTabClose = tabs::remove,
                 onItemClick = {},
                 onItemLongClick = {},
                 onEditTabGroupClick = {},
@@ -1936,7 +1934,7 @@ private fun TabGridWindowSizePreview() {
             dragAndDropEnabled = false,
             displayTabGroupOnboarding = false,
             liveReorderEnabled = false,
-            onTabClose = { tab, _ -> tabs.remove(tab) },
+            onTabClose = tabs::remove,
             onItemClick = {},
             onItemLongClick = {},
             onEditTabGroupClick = {},
@@ -2009,7 +2007,7 @@ private fun MultiSelectPreview(
             displayTabsInGrid = displayTabsInGrid,
             dragAndDropEnabled = false,
             displayTabGroupOnboarding = false,
-            onTabClose = { _, _ -> },
+            onTabClose = {},
             onItemClick = { tab ->
                 when (tab) {
                     is TabsTrayItem.Tab ->

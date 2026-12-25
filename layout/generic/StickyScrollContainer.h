@@ -26,56 +26,33 @@ enum class ScrollDirection : uint8_t;
 namespace mozilla {
 
 class ScrollContainerFrame;
-class ViewportFrame;
 
 class StickyScrollContainer final {
  public:
-  // Whether GetOrCreateForFrame() and GetForFrame() also look for the
-  // StickyScrollContainer of the fixed-pos containing block (a ViewportFrame or
-  // nsPageContentFrame).
-  enum class IncludeFixedPosCB : bool { No, Yes };
-
   /**
    * Find (and create if necessary) the StickyScrollContainer associated with
    * the scroll container of the given frame, if a scroll container exists.
-   *
-   * If there is no scroll container, aIncludeFixedPosCB is Yes, and the given
-   * frame is inside a fixed-pos subtree, find (and create if necessary) the
-   * StickyScrollContainer of the fixed-pos containing block.
-   *
-   * Callers that need a scroll container, like painting code that creates
-   * sticky ASRs, should pass IncludeFixedPosCB::No, since a fixed-pos
-   * containing block never scrolls.
    */
-  static StickyScrollContainer* GetOrCreateForFrame(
-      nsIFrame*, IncludeFixedPosCB aIncludeFixedPosCB = IncludeFixedPosCB::No);
+  static StickyScrollContainer* GetOrCreateForFrame(nsIFrame*);
 
   /**
-   * As GetOrCreateForFrame, but returning null if the scroll container (or the
-   * fixed-pos containing block) lacks a StickyScrollContainer (instead of
-   * creating one). Use this flavor for read-only queries, such as from view
-   * timeline code: if no StickyScrollContainer exists there is no sticking to
-   * report, and creating one would needlessly mutate layout state.
+   * As GetOrCreateForFrame, but returning null if the scroll container lacks
+   * a StickyScrollContainer (instead of creating one). Use this flavor for
+   * read-only queries, such as from view timeline code: if no
+   * StickyScrollContainer exists there is no sticking to report, and creating
+   * one would needlessly mutate layout state.
    */
-  static StickyScrollContainer* GetForFrame(
-      const nsIFrame*,
-      IncludeFixedPosCB aIncludeFixedPosCB = IncludeFixedPosCB::No);
-
-  /**
-   * Return whether sticky positioning can apply to aFrame, regardless of its
-   * position value.
-   */
-  static bool CanBeStickyPositioned(const nsIFrame* aFrame);
+  static StickyScrollContainer* GetForFrame(const nsIFrame*);
 
   void AddFrame(nsIFrame* aFrame);
   void RemoveFrame(nsIFrame* aFrame) { mFrames.Remove(aFrame); }
 
-  // Return null if a fixed-pos containing block owns this
-  // StickyScrollContainer.
-  ScrollContainerFrame* ScrollContainer() const;
+  ScrollContainerFrame* ScrollContainer() const {
+    return mScrollContainerFrame;
+  }
 
   // Compute the offsets for a sticky position element
-  void ComputeStickyOffsets(nsIFrame* aFrame) const;
+  static void ComputeStickyOffsets(nsIFrame* aFrame);
 
   /**
    * Compute the position of a sticky positioned frame, based on information
@@ -170,15 +147,12 @@ class StickyScrollContainer final {
    */
   void MarkFramesForReflow();
 
+  void SetShouldFlatten(bool aShouldFlatten) {
+    mShouldFlatten = aShouldFlatten;
+  }
   bool ShouldFlattenAway() const { return mShouldFlatten; }
 
-  bool UpdateShouldFlatten(bool aInViewTransitionCapture);
-
   explicit StickyScrollContainer(ScrollContainerFrame* aScrollContainerFrame);
-
-  // aViewportFrame is a ViewportFrame, or an nsPageContentFrame (a subclass of
-  // ViewportFrame) in paginated documents.
-  explicit StickyScrollContainer(ViewportFrame* aViewportFrame);
 
  private:
   /**
@@ -210,17 +184,7 @@ class StickyScrollContainer final {
 
   nsPoint DoComputePosition(nsIFrame* aFrame, StickyLimitSpace aSpace) const;
 
-  struct StickyScrollport {
-    // The frame that mRect is relative to.
-    const nsIFrame* mFrame;
-    // The scrollport that our sticky frames' insets are relative to, ignoring
-    // the scroll position. The sticky view rectangle is mRect reduced by the
-    // insets.
-    nsRect mRect;
-  };
-  StickyScrollport GetStickyScrollport() const;
-
-  nsIFrame* const mOwnerFrame;
+  ScrollContainerFrame* const mScrollContainerFrame;
   DepthOrderedFrameList mFrames;
   nsPoint mScrollPosition;
   bool mShouldFlatten = false;

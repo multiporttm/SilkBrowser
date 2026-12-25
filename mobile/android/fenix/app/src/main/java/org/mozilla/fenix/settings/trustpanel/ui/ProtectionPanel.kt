@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
-import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.compose.base.LinkText
 import mozilla.components.compose.base.LinkTextState
 import mozilla.components.compose.base.menu.DropdownMenu
@@ -319,14 +318,7 @@ private fun WebsitePermissionsMenuGroup(
     onToggleablePermissionClick: (WebsitePermission.Toggleable) -> Unit,
 ) {
     Column {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .padding(
-                        horizontal = FirefoxTheme.layout.space.static200,
-                        vertical = FirefoxTheme.layout.space.static100,
-                    )
-        ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
                 text = stringResource(id = R.string.protection_panel_permissions_title),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -436,7 +428,7 @@ private fun AutoplayDropdownMenu(
                 style = FirefoxTheme.typography.body1,
             )
 
-            Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static50))
+            Spacer(modifier = Modifier.width(4.dp))
 
             Box {
                 Icon(
@@ -485,7 +477,6 @@ private fun ProtectionPanelCertificateDetailsLinkPreview() {
     )
 }
 
-@OptIn(ExperimentalAndroidComponentsApi::class) // ipProtectionMenuState
 @Composable
 private fun ProtectionPanelPreviewContent(
     isSecured: Boolean,

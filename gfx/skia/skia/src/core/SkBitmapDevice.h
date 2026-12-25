@@ -11,16 +11,14 @@
 #include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
-#include "include/core/SkRasterHandleAllocator.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkSamplingOptions.h"
 #include "include/core/SkSpan.h"
+#include "src/core/SkCPURecorderImpl.h"
 #include "src/core/SkDevice.h"
 #include "src/core/SkGlyphRunPainter.h"
 #include "src/core/SkRasterClipStack.h"
-#include "src/partition_alloc/raw_ptr.h"
-#include "src/partition_alloc/raw_ptr_exclusion.h"
 
 class SkBlender;
 class SkImage;
@@ -31,6 +29,7 @@ class SkPaint;
 class SkPath;
 class SkPixmap;
 class SkRRect;
+class SkRasterHandleAllocator;
 class SkRecorder;
 class SkRegion;
 class SkShader;
@@ -42,9 +41,6 @@ enum class SkClipOp;
 struct SkImageInfo;
 struct SkPoint;
 struct SkRSXform;
-namespace skcpu {
-class Recorder;
-}
 namespace sktext { class GlyphRunList; }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -62,12 +58,11 @@ public:
      *  valid for the bitmap to have no pixels associated with it. In that case,
      *  any drawing to this device will have no effect.
      */
-    SkBitmapDevice(const SkBitmap& bitmap,
-                   const SkSurfaceProps& surfaceProps,
+    SkBitmapDevice(const SkBitmap& bitmap, const SkSurfaceProps& surfaceProps,
                    void* externalHandle = nullptr);
 
-    SkBitmapDevice(skcpu::Recorder* recorder, const SkBitmap& bitmap);
-    SkBitmapDevice(skcpu::Recorder* recorder,
+    SkBitmapDevice(skcpu::RecorderImpl*, const SkBitmap& bitmap);
+    SkBitmapDevice(skcpu::RecorderImpl*,
                    const SkBitmap& bitmap,
                    const SkSurfaceProps& surfaceProps,
                    void* externalHandle = nullptr);
@@ -118,8 +113,7 @@ public:
     void drawCoverageMask(const SkSpecialImage*, const SkMatrix&, const SkSamplingOptions&,
                           const SkPaint&) override;
 
-    bool drawBlurredRRect(const SkRRect&, const SkPaint&,
-                          SkV2 localSigma, float deviceSigma) override;
+    bool drawBlurredRRect(const SkRRect&, const SkPaint&, float) override;
 
     sk_sp<SkSpecialImage> snapSpecial(const SkIRect&, bool forceCopy = false) override;
 
@@ -131,7 +125,7 @@ public:
 
     void* getRasterHandle() const override { return fRasterHandle; }
 
-    SkRecorder* baseRecorder() const override;
+    SkRecorder* baseRecorder() const override { return fRecorder; }
 
 private:
     friend class SkDrawTiler;
@@ -159,10 +153,8 @@ private:
                     const SkPaint&,
                     sk_sp<SkMipmap>);
 
-    // RAW_PTR_EXCLUSION: Handle is an opaque client token (e.g. a Windows GDI HDC), not
-    // necessarily a heap pointer.
-    RAW_PTR_EXCLUSION SkRasterHandleAllocator::Handle fRasterHandle = nullptr;
-    raw_ptr<skcpu::Recorder> fRecorder;
+    void* fRasterHandle = nullptr;
+    skcpu::RecorderImpl* fRecorder = nullptr;
     SkBitmap fBitmap;
     SkRasterClipStack fRCStack;
     skcpu::GlyphRunListPainter fGlyphPainter;

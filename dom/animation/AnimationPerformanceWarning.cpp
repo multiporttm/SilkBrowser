@@ -4,75 +4,70 @@
 
 #include "AnimationPerformanceWarning.h"
 
-#include "mozilla/Span.h"
 #include "nsContentUtils.h"
 
 namespace mozilla {
 
+template <uint32_t N>
+nsresult AnimationPerformanceWarning::ToLocalizedStringWithIntParams(
+    const char* aKey, nsAString& aLocalizedString) const {
+  AutoTArray<nsString, N> strings;
+
+  MOZ_DIAGNOSTIC_ASSERT(mParams->Length() == N);
+  for (size_t i = 0, n = mParams->Length(); i < n; i++) {
+    strings.AppendElement()->AppendInt((*mParams)[i]);
+  }
+
+  return nsContentUtils::FormatLocalizedString(
+      PropertiesFile::LAYOUT_PROPERTIES, aKey, strings, aLocalizedString);
+}
+
 bool AnimationPerformanceWarning::ToLocalizedString(
     nsAString& aLocalizedString) const {
-  const char* l10nId = nullptr;
-  // Names of the Fluent arguments for the values in mParams, in order.
-  Span<const char* const> argNames;
+  const char* key = nullptr;
 
   switch (mType) {
-    case Type::ContentTooLarge: {
-      static constexpr const char* kArgNames[] = {
-          "frameWidth",          "frameHeight",        "viewportLimitWidth",
-          "viewportLimitHeight", "absoluteLimitWidth", "absoluteLimitHeight"};
-      l10nId = "layout-compositor-animation-warning-content-too-large";
-      argNames = kArgNames;
-      break;
-    }
-    case Type::ContentTooLargeArea: {
-      static constexpr const char* kArgNames[] = {"frameArea", "limitArea"};
-      l10nId = "layout-compositor-animation-warning-content-too-large-area";
-      argNames = kArgNames;
-      break;
-    }
+    case Type::ContentTooLarge:
+      MOZ_ASSERT(mParams && mParams->Length() == 6,
+                 "Parameter's length should be 6 for ContentTooLarge2");
+
+      return NS_SUCCEEDED(ToLocalizedStringWithIntParams<6>(
+          "CompositorAnimationWarningContentTooLarge2", aLocalizedString));
+    case Type::ContentTooLargeArea:
+      MOZ_ASSERT(mParams && mParams->Length() == 2,
+                 "Parameter's length should be 2 for ContentTooLargeArea");
+
+      return NS_SUCCEEDED(ToLocalizedStringWithIntParams<2>(
+          "CompositorAnimationWarningContentTooLargeArea", aLocalizedString));
     case Type::NonScalingStroke:
-      l10nId = "layout-compositor-animation-warning-non-scaling-stroke";
+      key = "CompositorAnimationWarningNonScalingStroke";
       break;
     case Type::TransformSVG:
-      l10nId = "layout-compositor-animation-warning-transform-svg";
+      key = "CompositorAnimationWarningTransformSVG";
       break;
     case Type::TransformFrameInactive:
-      l10nId = "layout-compositor-animation-warning-transform-frame-inactive";
+      key = "CompositorAnimationWarningTransformFrameInactive";
       break;
     case Type::TransformIsBlockedByImportantRules:
-      l10nId =
-          "layout-compositor-animation-warning-transform-blocked-by-important-"
-          "rules";
+      key = "CompositorAnimationWarningTransformIsBlockedByImportantRules";
       break;
     case Type::OpacityFrameInactive:
-      l10nId = "layout-compositor-animation-warning-opacity-frame-inactive";
+      key = "CompositorAnimationWarningOpacityFrameInactive";
       break;
     case Type::HasRenderingObserver:
-      l10nId = "layout-compositor-animation-warning-has-rendering-observer";
+      key = "CompositorAnimationWarningHasRenderingObserver";
       break;
     case Type::HasCurrentColor:
-      l10nId = "layout-compositor-animation-warning-has-current-color";
-      break;
-    case Type::MaybeAnchorOrAncestorOf:
-      l10nId =
-          "layout-compositor-animation-warning-maybe-anchor-or-ancestor-of";
+      key = "CompositorAnimationWarningHasCurrentColor";
       break;
     case Type::None:
       MOZ_ASSERT_UNREACHABLE("Uninitialized type shouldn't be used");
       return false;
   }
 
-  MOZ_DIAGNOSTIC_ASSERT(argNames.Length() == (mParams ? mParams->Length() : 0),
-                        "Unexpected number of parameters");
-  AutoTArray<intl::FluentArg, 6> args;
-  for (size_t i = 0; i < argNames.Length() && mParams && i < mParams->Length();
-       ++i) {
-    args.EmplaceBack(nsDependentCString(argNames[i]), (*mParams)[i]);
-  }
-
-  return NS_SUCCEEDED(nsContentUtils::FormatFluentString(
-      dom::FluentResourceFile::LAYOUT, nsDependentCString(l10nId), args,
-      aLocalizedString));
+  nsresult rv = nsContentUtils::GetLocalizedString(
+      PropertiesFile::LAYOUT_PROPERTIES, key, aLocalizedString);
+  return NS_SUCCEEDED(rv);
 }
 
 }  // namespace mozilla

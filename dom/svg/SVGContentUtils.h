@@ -13,7 +13,6 @@
 #include "mozilla/dom/SVGLength.h"
 #include "mozilla/gfx/2D.h"  // for StrokeOptions
 #include "mozilla/gfx/Matrix.h"
-#include "mozilla/intl/FluentArg.h"
 #include "nsDependentSubstring.h"
 #include "nsError.h"
 #include "nsStringFwd.h"
@@ -171,8 +170,8 @@ class SVGContentUtils {
    * Report a localized error message to the error console.
    */
   static nsresult ReportToConsole(const dom::Document* doc,
-                                  const nsACString& aL10nId,
-                                  const nsTArray<intl::FluentArg>& aArgs);
+                                  const char* aWarning,
+                                  const nsTArray<nsString>& aParams);
 
   static Matrix GetCTM(dom::SVGElement* aElement);
 
@@ -221,15 +220,6 @@ class SVGContentUtils {
       float aViewportWidth, float aViewportHeight, float aViewboxX,
       float aViewboxY, float aViewboxWidth, float aViewboxHeight,
       const SVGPreserveAspectRatio& aPreserveAspectRatio);
-
-  /**
-   * Convert -0.0 to 0.0, otherwise leave the number unchanged.
-   */
-  static void NormalizeFloat(float& aValue) {
-    if (IsNegativeZero(aValue)) {
-      aValue = 0.0f;
-    }
-  }
 
   /**
    * Parses the sign (+ or -) of a number and moves aIter to the next

@@ -359,14 +359,25 @@ function fillBookmarkTextField(id, text, win, blur = true) {
  */
 var withSidebarTree = async function (type, taskFn, win = window) {
   let sidebar = win.document.getElementById("sidebar");
-  info("withSidebarTree: waiting for the sidebar to show");
+  info("withSidebarTree: waiting sidebar load");
+  let sidebarLoadedPromise = new Promise(resolve => {
+    sidebar.addEventListener(
+      "load",
+      function () {
+        executeSoon(resolve);
+      },
+      { capture: true, once: true }
+    );
+  });
   let sidebarId =
     type == "bookmarks" ? "viewBookmarksSidebar" : "viewHistorySidebar";
-  await win.SidebarController.show(sidebarId);
+  win.SidebarController.show(sidebarId);
+  await sidebarLoadedPromise;
 
   let treeId = type == "bookmarks" ? "bookmarks-view" : "historyTree";
   let tree = sidebar.contentDocument.getElementById(treeId);
 
+  // Need to executeSoon since the tree is initialized on sidebar load.
   info("withSidebarTree: executing the task");
   try {
     await taskFn(tree);

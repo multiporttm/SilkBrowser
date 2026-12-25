@@ -21,10 +21,6 @@ struct wl_egl_window;
 
 class MessageLoop;
 
-namespace mozilla::gfx {
-struct DisplayPrimaries;
-}
-
 namespace mozilla::widget {
 
 class WaylandBuffer;
@@ -375,11 +371,6 @@ class WaylandSurface final {
   static bool SetTransferFunction(
       wp_image_description_creator_params_v1* aParams,
       gfx::TransferFunction aTransferFunction);
-  static void SetExplicitPrimaries(
-      wp_image_description_creator_params_v1* aParams,
-      const gfx::DisplayPrimaries& aPrimaries);
-  static bool SetTransferPower(wp_image_description_creator_params_v1* aParams,
-                               float aExponent);
 
   void SetHDRMetadata(wp_image_description_creator_params_v1* aParams,
                       gfx::TransferFunction aTransferFunction,

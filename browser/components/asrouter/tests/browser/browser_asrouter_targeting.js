@@ -8,7 +8,6 @@ ChromeUtils.defineESModuleGetters(this, {
   ASRouterTargeting: "resource:///modules/asrouter/ASRouterTargeting.sys.mjs",
   AttributionCode:
     "moz-src:///browser/components/attribution/AttributionCode.sys.mjs",
-  BackupService: "moz-src:///browser/components/backup/BackupService.sys.mjs",
   BrowserInitState: "moz-src:///browser/components/BrowserGlue.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   BuiltInThemes: "resource:///modules/BuiltInThemes.sys.mjs",
@@ -226,10 +225,13 @@ add_task(async function check_other_error_handling() {
 
 // ASRouterTargeting.Environment
 add_task(async function check_locale() {
-  ok(Services.locale.appLocale, "Services.locale.appLocale exists");
+  ok(
+    Services.locale.appLocaleAsBCP47,
+    "Services.locale.appLocaleAsBCP47 exists"
+  );
   const message = {
     id: "foo",
-    targeting: `locale == "${Services.locale.appLocale}"`,
+    targeting: `locale == "${Services.locale.appLocaleAsBCP47}"`,
   };
   is(
     await ASRouterTargeting.findMatchingMessage({ messages: [message] }),
@@ -238,13 +240,13 @@ add_task(async function check_locale() {
   );
 });
 add_task(async function check_localeLanguageCode() {
-  const currentLanguageCode = Services.locale.appLocale.substr(0, 2);
+  const currentLanguageCode = Services.locale.appLocaleAsBCP47.substr(0, 2);
   is(
     Services.locale.negotiateLanguages(
       [currentLanguageCode],
-      [Services.locale.appLocale]
+      [Services.locale.appLocaleAsBCP47]
     )[0],
-    Services.locale.appLocale,
+    Services.locale.appLocaleAsBCP47,
     "currentLanguageCode should resolve to the current locale (e.g en => en-US)"
   );
   const message = {
@@ -294,39 +296,6 @@ add_task(async function checkProfileAgeReset() {
     message,
     "should select correct item by profile age reset"
   );
-});
-
-add_task(async function checkProfileSource() {
-  let profileAccessor = await ProfileAge();
-  let originalSource = profileAccessor._times.source;
-
-  try {
-    profileAccessor._times.source = "backup";
-    is(
-      await ASRouterTargeting.Environment.profileSource,
-      "backup",
-      "should return correct profile source"
-    );
-
-    const message = {
-      id: "foo",
-      targeting: "profileSource == 'backup'",
-    };
-    is(
-      await ASRouterTargeting.findMatchingMessage({ messages: [message] }),
-      message,
-      "should select message based on profile source == backup"
-    );
-
-    delete profileAccessor._times.source;
-    is(
-      await ASRouterTargeting.Environment.profileSource,
-      undefined,
-      "should be undefined for profiles created before source was recorded"
-    );
-  } finally {
-    profileAccessor._times.source = originalSource;
-  }
 });
 
 add_task(async function checkCurrentDate() {
@@ -1767,10 +1736,7 @@ add_task(async function check_is_auto_tab_grouping_available() {
       ["browser.ml.enable", true],
       ["browser.ml.checkForMemory", false],
       ["browser.smartwindow.autoTabGrouping.enabled", true],
-      [
-        "browser.smartwindow.autoTabGrouping.supportedRegions",
-        '[["*",["en-*"]]]',
-      ],
+      ["browser.smartwindow.autoTabGrouping.supportedLocales", "en"],
     ],
   });
   is(
@@ -1782,12 +1748,7 @@ add_task(async function check_is_auto_tab_grouping_available() {
   // Only French is supported here, and tests run in en-US, so the feature is
   // unavailable.
   await SpecialPowers.pushPrefEnv({
-    set: [
-      [
-        "browser.smartwindow.autoTabGrouping.supportedRegions",
-        '[["*",["fr-*"]]]',
-      ],
-    ],
+    set: [["browser.smartwindow.autoTabGrouping.supportedLocales", "fr"]],
   });
   is(
     await ASRouterTargeting.Environment.isAutoTabGroupingAvailable,
@@ -3307,29 +3268,22 @@ add_task(async function check_backupsInfo() {
   }
 
   const sandbox = sinon.createSandbox();
-  registerCleanupFunction(() => {
-    sandbox.restore();
-    QueryCache.getters.backupsInfo.expire();
-  });
-  QueryCache.getters.backupsInfo.expire();
+  registerCleanupFunction(() => sandbox.restore());
+
+  const testBackupResponse = {
+    found: true,
+    backupFileToRestore: "/tmp/profile-backup.jsonlz4",
+    multipleBackupsFound: false,
+  };
 
   const stub = sandbox
-    .stub(BackupService.prototype, "findBackupsInWellKnownLocations")
-    .resolves({
-      found: true,
-      backupFileToRestore: "/backups/backup.html",
-      multipleBackupsFound: false,
-    });
+    .stub(QueryCache.getters.backupsInfo, "get")
+    .resolves(testBackupResponse);
 
   Assert.deepEqual(
     await ASRouterTargeting.Environment.backupsInfo,
-    { found: true, backupFileToRestore: true, multipleBackupsFound: false },
-    "Should convert the BackupService result to booleans"
-  );
-  Assert.deepEqual(
-    stub.firstCall.args,
-    [{ source: "onboarding" }],
-    "Should search for backups for onboarding"
+    testBackupResponse,
+    "Should return structured backup info from the cached getter"
   );
 
   const message = { id: "foo", targeting: "backupsInfo.found" };
@@ -3339,8 +3293,7 @@ add_task(async function check_backupsInfo() {
     "Should select message when a backup was found"
   );
 
-  sandbox.restore();
-  QueryCache.getters.backupsInfo.expire();
+  Assert.ok(stub.called, "backupsInfo getter was called");
 });
 
 add_task(async function check_isEncryptedBackup() {
@@ -3760,45 +3713,4 @@ add_task(async function check_isLaunchOnLogin() {
     message.id,
     "should select message matching current isLaunchOnLogin value"
   );
-});
-
-add_task(async function check_isFullScreen() {
-  is(
-    ASRouterTargeting.Environment.isFullScreen,
-    false,
-    "isFullScreen should be false when the window is not fullscreen"
-  );
-
-  const message = { id: "check_isFullScreen", targeting: "!isFullScreen" };
-  is(
-    await ASRouterTargeting.findMatchingMessage({ messages: [message] }),
-    message,
-    "should select message targeting !isFullScreen when not fullscreen"
-  );
-
-  const sandbox = sinon.createSandbox();
-  try {
-    sandbox
-      .stub(BrowserWindowTracker, "getTopWindow")
-      .returns({ fullScreen: true });
-    is(
-      ASRouterTargeting.Environment.isFullScreen,
-      true,
-      "isFullScreen should be true when the top window is fullscreen"
-    );
-    is(
-      await ASRouterTargeting.findMatchingMessage({ messages: [message] }),
-      null,
-      "should not select message targeting !isFullScreen when fullscreen"
-    );
-
-    BrowserWindowTracker.getTopWindow.returns(null);
-    is(
-      ASRouterTargeting.Environment.isFullScreen,
-      false,
-      "isFullScreen should be false when there is no window"
-    );
-  } finally {
-    sandbox.restore();
-  }
 });

@@ -1,6 +1,3 @@
-//! Font types supplied by `read-fonts`.
+//! Basic representation of an in-memory font resource.
 
-pub use read_fonts::model::*;
-
-#[doc(hidden)]
 pub use read_fonts::FontRef;

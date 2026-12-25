@@ -25,11 +25,6 @@
     :exclude-members: NetworkError
 ```
 
-```{js:autoclass} RustViaduct.sys.NetworkTimeoutError
-    :members:
-    :exclude-members: NetworkTimeoutError
-```
-
 ```{js:autoclass} RustViaduct.sys.NonTlsUrl
     :members:
     :exclude-members: NonTlsUrl
@@ -63,11 +58,6 @@
 ```{js:autoclass} RustViaduct.sys.OhttpResponseError
     :members:
     :exclude-members: OhttpResponseError
-```
-
-```{js:autoclass} RustViaduct.sys.OhttpResponseHttpError
-    :members:
-    :exclude-members: OhttpResponseHttpError
 ```
 
 ```{js:autoclass} RustViaduct.sys.RequestHeaderError

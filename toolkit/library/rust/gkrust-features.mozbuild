@@ -18,9 +18,6 @@ if CONFIG["MOZ_TSAN"]:
 if CONFIG["MOZ_WEBRENDER_DEBUGGER"]:
     gkrust_features += ["webrender_debugger"]
 
-if CONFIG["NIGHTLY_BUILD"]:
-    gkrust_features += ["gecko_nightly"]
-
 if CONFIG["MOZ_PULSEAUDIO"]:
     gkrust_features += ["cubeb_pulse_rust"]
 
@@ -68,6 +65,8 @@ if CONFIG["MOZ_ENABLE_DBUS"]:
 
 if CONFIG["MOZ_CRASHREPORTER"]:
     gkrust_features += ["crashreporter"]
+    if CONFIG["MOZ_OXIDIZED_BREAKPAD"]:
+        gkrust_features += ["oxidized_breakpad"]
 
 if CONFIG["MOZ_WEBMIDI_MIDIR_IMPL"]:
     gkrust_features += ["webmidi_midir_impl"]

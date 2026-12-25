@@ -27,7 +27,6 @@ export function setupWorkerEnvironment(ctsOptions) {
   if (ctsOptions.casesBetweenReplacingDevice) {
     globalTestConfig.casesBetweenReplacingDevice = Number(ctsOptions.casesBetweenReplacingDevice);
   }
-  globalTestConfig.oneDevice = ctsOptions.oneDevice;
   globalTestConfig.logToWebSocket = ctsOptions.logToWebSocket;
 
   const log = new Logger();

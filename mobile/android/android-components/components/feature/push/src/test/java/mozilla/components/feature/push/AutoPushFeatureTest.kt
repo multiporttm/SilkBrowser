@@ -6,7 +6,6 @@ package mozilla.components.feature.push
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -70,7 +69,7 @@ class AutoPushFeatureTest {
 
     @Test
     fun `updateToken called if token is in prefs`() = runTest {
-        preference(testContext).edit { putString(PREF_TOKEN, "token") }
+        preference(testContext).edit().putString(PREF_TOKEN, "token").apply()
 
         val feature =
             AutoPushFeature(

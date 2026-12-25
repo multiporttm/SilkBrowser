@@ -439,10 +439,6 @@ void nsRFPService::PrefChanged(const char* aPref) {
       NS_WARNING_ASSERTION(NS_SUCCEEDED(rv),
                            "Failed to refresh the fingerprinting overrides");
     }
-    // nsContentUtils' RFP pref callback may run before this one and see the
-    // stale override list, so refresh the sandboxes again now that it's
-    // updated.
-    xpc::RefreshSandboxesRTPCallerType();
   } else if (pref.EqualsLiteral(GLEAN_DATA_SUBMISSION_PREF)) {
     if (XRE_IsParentProcess() &&
         !Preferences::GetBool(GLEAN_DATA_SUBMISSION_PREF, false)) {
@@ -824,16 +820,6 @@ double nsRFPService::ReduceTimePrecisionImpl(double aTime, TimeScale aTimeScale,
        aContextMixin, midpoint, clampedAndJittered, DBL_DIG - 1, ret));
 
   return ret;
-}
-
-/* static */
-void nsRFPService::InitTimePrecisionReduction() {
-  MOZ_ASSERT(NS_IsMainThread());
-  // Seed the midpoint and the log module now, so that the real-time audio
-  // thread doesn't lazily initialize them in ReduceTimePrecision*.
-  long long midpoint;
-  (void)NS_WARN_IF(NS_FAILED(RandomMidpoint(0, 1, 0, &midpoint)));
-  (void)MOZ_LOG_TEST(gTimestamps, LogLevel::Verbose);
 }
 
 /* static */
@@ -1359,6 +1345,9 @@ nsresult nsRFPService::GetBrowsingSessionKey(
           RFPTarget::CanvasRandomization) &&
       !nsContentUtils::ShouldResistFingerprinting(
           "Checking the target activation globally without local context",
+          RFPTarget::WebGLRandomization) &&
+      !nsContentUtils::ShouldResistFingerprinting(
+          "Checking the target activation globally without local context",
           RFPTarget::EfficientCanvasRandomization)) {
     return NS_ERROR_NOT_AVAILABLE;
   }
@@ -1460,6 +1449,8 @@ Maybe<nsTArray<uint8_t>> nsRFPService::GenerateKey(nsIChannel* aChannel) {
   // protection currently.
   if (!nsContentUtils::ShouldResistFingerprinting(
           aChannel, RFPTarget::CanvasRandomization) &&
+      !nsContentUtils::ShouldResistFingerprinting(
+          aChannel, RFPTarget::WebGLRandomization) &&
       !nsContentUtils::ShouldResistFingerprinting(
           aChannel, RFPTarget::EfficientCanvasRandomization)) {
     return Nothing();
@@ -1696,7 +1687,7 @@ nsresult nsRFPService::GenerateCanvasKeyFromImageData(
   // There is no random key for this cookieJarSettings. This means that the
   // randomization is disabled. So, we can bail out from here without doing
   // anything.
-  if (NS_FAILED(rv) || randomKey.Length() != 32) {
+  if (NS_FAILED(rv)) {
     return NS_ERROR_FAILURE;
   }
 
@@ -3358,7 +3349,7 @@ nsresult nsRFPService::GenerateRandomizationKeyFromHash(
     nsACString& aHex) {
   MOZ_ASSERT(aHex.IsEmpty(), "aHex should be empty");
 
-  if (aRandomizationKeyStr.Length() != 32) {
+  if (aRandomizationKeyStr.IsEmpty()) {
     return NS_ERROR_INVALID_ARG;
   }
 
@@ -3455,12 +3446,15 @@ void nsRFPService::CalculateFontLocaleAllowlist() {
       sAllowedFonts->ClearAndRetainStorage();
     }
 
-    nsTArray<nsCString> acceptLangs;
+    nsAutoCString acceptLang;
     nsresult rv =
-        intl::LocaleService::GetInstance()->GetAcceptLanguages(acceptLangs);
+        intl::LocaleService::GetInstance()->GetAcceptLanguages(acceptLang);
     NS_ENSURE_SUCCESS_VOID(rv);
 
-    for (const auto& locale : acceptLangs) {
+    ToLowerCase(acceptLang);
+
+    for (const nsDependentCSubstring& locale :
+         nsCCharSeparatedTokenizer(acceptLang, ',').ToRange()) {
       for (const FontInclusionRule& fontRules : fontInclusionRules) {
         for (const LocaleMatchingRule* localeRule = fontRules.langs;
              localeRule->lang != nullptr; localeRule++) {

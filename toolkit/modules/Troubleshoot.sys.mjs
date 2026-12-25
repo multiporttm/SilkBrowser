@@ -987,8 +987,8 @@ var dataProviders = {
       localeService: {
         requested: Services.locale.requestedLocales,
         available: Services.locale.availableLocales,
-        supported: Services.locale.appLocales,
-        regionalPrefs: Services.locale.regionalPrefsLocale,
+        supported: Services.locale.appLocalesAsBCP47,
+        regionalPrefs: Services.locale.regionalPrefsLocales,
         defaultLocale: Services.locale.defaultLocale,
       },
       osPrefs: {
@@ -1017,7 +1017,7 @@ var dataProviders = {
   },
 
   async normandy(done) {
-    if (AppConstants.MOZ_BUILD_APP !== "browser") {
+    if (!AppConstants.MOZ_NORMANDY) {
       done();
       return;
     }
@@ -1026,7 +1026,7 @@ var dataProviders = {
       "resource://nimbus/ExperimentAPI.sys.mjs"
     );
 
-    // Get Nimbus data in parallel, and sort each group by slug.
+    // Get Normandy data in parallel, and sort each group by slug.
     const [nimbusExperiments, nimbusRollouts] = await Promise.all(
       [
         ExperimentAPI.manager.store

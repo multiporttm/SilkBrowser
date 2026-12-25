@@ -33,6 +33,7 @@
 
     <script src="chrome://browser/content/utilityOverlay.js" />
     <script src="chrome://global/content/preferencesBindings.js" />
+    <script src="chrome://browser/content/preferences/extensionControlled.js" />
 
     <keyset>
       <key
@@ -44,15 +45,26 @@
 
     <script src="chrome://browser/content/preferences/dialogs/connection.js" />
 
-    <html:extension-message id="proxyExtensionMessage" />
+    <hbox
+      id="proxyExtensionContent"
+      align="start"
+      hidden="true"
+      class="extension-controlled"
+    >
+      <description control="disableProxyExtension" flex="1" />
+      <button
+        id="disableProxyExtension"
+        class="extension-controlled-button accessory-button"
+        data-l10n-id="connection-disable-extension"
+      />
+    </hbox>
 
-    <html:fieldset class="plain">
-      <html:legend
-        ><label
-          ><html:h2
-            class="heading-medium"
-            data-l10n-id="connection-proxy-configure" /></label
-      ></html:legend>
+    <groupbox>
+      <label
+        ><html:h2
+          class="heading-medium"
+          data-l10n-id="connection-proxy-configure"
+      /></label>
 
       <radiogroup id="networkProxyType" preference="network.proxy.type">
         <radio value="0" data-l10n-id="connection-proxy-option-no" />
@@ -215,7 +227,7 @@
           />
         </hbox>
       </radiogroup>
-    </html:fieldset>
+    </groupbox>
     <separator class="thin" />
     <label data-l10n-id="connection-proxy-noproxy" control="networkProxyNone" />
     <html:textarea

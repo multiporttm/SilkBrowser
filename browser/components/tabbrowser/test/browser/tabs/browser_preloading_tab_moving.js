@@ -3,11 +3,6 @@
 
 "use strict";
 
-ChromeUtils.defineESModuleGetters(this, {
-  NewTabPagePreloading:
-    "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs",
-});
-
 var gOldCount = NewTabPagePreloading.MAX_COUNT;
 registerCleanupFunction(() => {
   NewTabPagePreloading.MAX_COUNT = gOldCount;
@@ -30,7 +25,25 @@ async function promiseNewTabLoadedInBrowser(browser) {
   let url = browser.documentGlobal.BROWSER_NEW_TAB_URL;
   if (browser.currentURI.spec != url) {
     info(`Waiting for ${url} to be the location for the browser.`);
-    await BrowserTestUtils.waitForLocationChange(browser.getTabBrowser(), url);
+    await new Promise(resolve => {
+      let progressListener = {
+        onLocationChange(aWebProgress, aRequest, aLocationURI) {
+          if (!url || aLocationURI.spec == url) {
+            browser.removeProgressListener(progressListener);
+            resolve();
+          }
+        },
+        QueryInterface: ChromeUtils.generateQI([
+          Ci.nsISupportsWeakReference,
+          Ci.nsIWebProgressListener2,
+          Ci.nsIWebProgressListener,
+        ]),
+      };
+      browser.addProgressListener(
+        progressListener,
+        Ci.nsIWebProgress.NOTIFY_ALL
+      );
+    });
   } else {
     info(`${url} already the current URI for the browser.`);
   }

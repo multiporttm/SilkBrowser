@@ -4,7 +4,6 @@ https://creativecommons.org/publicdomain/zero/1.0/ */
 "use strict";
 
 const SCHEDULED_BACKUPS_ENABLED_PREF = "browser.backup.scheduled.enabled";
-const BACKUP_LOCATION_PREF = "browser.backup.location";
 
 /**
  * Verifies the turn off button and the turn-off dialog in the settings page.
@@ -62,16 +61,10 @@ add_setup(async () => {
 
 /**
  * Tests that the turn off scheduled backups dialog can set
- * browser.backup.scheduled.enabled to false from the settings page,
- * that the most recent backup is deleted and that the backup location
- * pref is cleared once confirmed.
+ * browser.backup.scheduled.enabled to false from the settings page
+ * and that the most recent backup is deleted once confirmed.
  */
 add_task(async function test_turn_off_scheduled_backups_confirm() {
-  Services.prefs.setStringPref(
-    BACKUP_LOCATION_PREF,
-    PathUtils.join(PathUtils.tempDir, "custom backup dir")
-  );
-
   await BrowserTestUtils.withNewTab("about:preferences#sync", async browser => {
     Services.telemetry.clearEvents();
     Services.fog.testResetFOG();
@@ -92,11 +85,6 @@ add_task(async function test_turn_off_scheduled_backups_confirm() {
         "BackupService was called to delete the latest backup file"
       );
     });
-
-    await TestUtils.waitForCondition(
-      () => !Services.prefs.prefHasUserValue(BACKUP_LOCATION_PREF),
-      "Backup location pref should be cleared"
-    );
 
     let events = Glean.browserBackup.toggleOff.testGetValue();
     Assert.equal(events.length, 1, "Found the toggleOff Glean event.");

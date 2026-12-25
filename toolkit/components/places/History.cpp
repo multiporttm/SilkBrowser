@@ -53,7 +53,6 @@
 #include "mozilla/dom/PlacesVisitTitle.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/glean/PlacesMetrics.h"
-#include "mozilla/places/INativePlacesEventCallback.h"
 
 #include "nsIBrowserWindowTracker.h"
 #include "nsImportModule.h"
@@ -397,34 +396,6 @@ nsresult GetJSObjectFromArray(JSContext* aCtx, JS::Handle<JSObject*> aArray,
 
 }  // namespace
 
-class HistoryClearedListener final : public INativePlacesEventCallback {
- public:
-  NS_INLINE_DECL_REFCOUNTING(HistoryClearedListener, override)
-
-  HistoryClearedListener() {
-    AutoTArray<PlacesEventType, 1> events;
-    events.AppendElement(PlacesEventType::History_cleared);
-    PlacesObservers::AddListener(events, this);
-  }
-
-  void HandlePlacesEvent(const PlacesEventSequence& aEvents) override {
-    for (const auto& event : aEvents) {
-      if (event->Type() == PlacesEventType::History_cleared) {
-        // The History service owns this listener, so it is still alive.
-        History* history = History::GetService();
-        // Reloads of recently visited URIs are not stored, so forget the
-        // visits that were just cleared.
-        history->ClearRecentlyVisitedURIs();
-        history->OnHistoryCleared();
-        return;
-      }
-    }
-  }
-
- private:
-  ~HistoryClearedListener() = default;
-};
-
 class VisitedQuery final : public PendingStatementCallback {
  public:
   NS_DECL_ISUPPORTS_INHERITED
@@ -462,7 +433,7 @@ class VisitedQuery final : public PendingStatementCallback {
         urls.InsertOrUpdate(spec, std::move(info));
       }
     }
-    RefPtr<VisitedQuery> query = new VisitedQuery(history, std::move(urls));
+    RefPtr<VisitedQuery> query = new VisitedQuery(std::move(urls));
     return history->QueueVisitedStatement(std::move(query));
   }
 
@@ -486,8 +457,7 @@ class VisitedQuery final : public PendingStatementCallback {
           VisitedUrlInfo(std::move(uri), History::ContentParentSet());
       urls.InsertOrUpdate(spec, std::move(info));
     }
-    RefPtr<VisitedQuery> query =
-        new VisitedQuery(history, std::move(urls), callback);
+    RefPtr<VisitedQuery> query = new VisitedQuery(std::move(urls), callback);
     return history->QueueVisitedStatement(std::move(query));
   }
 
@@ -514,21 +484,9 @@ class VisitedQuery final : public PendingStatementCallback {
   }
 
   NS_IMETHOD HandleCompletion(uint16_t aReason) override {
-    if (aReason != mozIStorageStatementCallback::REASON_FINISHED) {
-      return NS_OK;
+    if (aReason == mozIStorageStatementCallback::REASON_FINISHED) {
+      NotifyVisitedStatus();
     }
-    History* history = History::GetService();
-    if (history && history->HistoryClearedCount() != mHistoryClearedCount) {
-      // History was cleared while this query ran, its results may be stale.
-      for (auto& entry : mUrlsToContentParentSet) {
-        entry.GetModifiableData()->mIsVisited = false;
-      }
-      RefPtr<VisitedQuery> query = new VisitedQuery(
-          history, std::move(mUrlsToContentParentSet), mCallback);
-      (void)history->QueueVisitedStatement(std::move(query));
-      return NS_OK;
-    }
-    NotifyVisitedStatus();
     return NS_OK;
   }
 
@@ -569,19 +527,16 @@ class VisitedQuery final : public PendingStatementCallback {
   }
 
  private:
-  VisitedQuery(History* aHistory,
-               VisitedUrlsToContentParentSet&& aUrlsToContentParentSet,
-               const nsMainThreadPtrHandle<mozIVisitedStatusCallback>&
-                   aCallback = nullptr)
+  explicit VisitedQuery(VisitedUrlsToContentParentSet&& aUrlsToContentParentSet,
+                        const nsMainThreadPtrHandle<mozIVisitedStatusCallback>&
+                            aCallback = nullptr)
       : mUrlsToContentParentSet(std::move(aUrlsToContentParentSet)),
-        mCallback(aCallback),
-        mHistoryClearedCount(aHistory->HistoryClearedCount()) {}
+        mCallback(aCallback) {}
 
   ~VisitedQuery() = default;
 
   VisitedUrlsToContentParentSet mUrlsToContentParentSet;
   nsMainThreadPtrHandle<mozIVisitedStatusCallback> mCallback;
-  uint32_t mHistoryClearedCount;
 };
 
 NS_IMPL_ISUPPORTS_INHERITED0(VisitedQuery, PendingStatementCallback)
@@ -1076,24 +1031,20 @@ class InsertVisitedURIs final : public Runnable {
       mSuccessfulUpdatedCount++;
     }
 
-    bool frecencyUpdated = false;
     if (shouldUpdateFrecency) {
       VisitData& place = mPlaces.ElementAt(0);
-      frecencyUpdated = NS_SUCCEEDED(UpdateFrecency(
-          place.placeId,
-          place.useFrecencyRedirectBonus && mPlaces.Length() == 1));
+      if (NS_SUCCEEDED(UpdateFrecency(
+              place.placeId,
+              place.useFrecencyRedirectBonus && mPlaces.Length() == 1))) {
+        // Notifying a new visit should be sufficient to know that frecency
+        // changed, but since historically we notified a frecency change, for
+        // now we'll continue doing it, and re-evaluate in the future.
+        NS_DispatchToMainThread(new NotifyRankingChanged());
+      }
     }
 
     nsresult rv = transaction.Commit();
     NS_ENSURE_SUCCESS(rv, rv);
-
-    if (frecencyUpdated) {
-      // Listeners may read the new frecency from another connection.
-      // Notifying a new visit should be sufficient to know that frecency
-      // changed, but since historically we notified a frecency change, for
-      // now we'll continue doing it, and re-evaluate in the future.
-      NS_DispatchToMainThread(new NotifyRankingChanged());
-    }
 
     // If we don't need to chunk the notifications, just notify using the
     // original mPlaces array.
@@ -1582,10 +1533,6 @@ History::History()
   NS_WARNING_ASSERTION(os, "Observer service was not found!");
   if (os) {
     (void)os->AddObserver(this, TOPIC_PLACES_SHUTDOWN, false);
-  }
-
-  if (XRE_IsParentProcess()) {
-    mHistoryClearedListener = new HistoryClearedListener();
   }
 }
 

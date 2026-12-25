@@ -108,8 +108,8 @@ export class ContextMenuParent extends JSWindowActorParent {
     return this.sendQuery("ContextMenu:Canvas:ToBlobURL", { targetIdentifier });
   }
 
-  copyCanvasImage(targetIdentifier) {
-    return this.sendQuery("ContextMenu:Canvas:Copy", { targetIdentifier });
+  canvasToBlob(targetIdentifier) {
+    return this.sendQuery("ContextMenu:Canvas:ToBlob", { targetIdentifier });
   }
 
   saveVideoFrameAsImage(targetIdentifier) {
@@ -128,10 +128,6 @@ export class ContextMenuParent extends JSWindowActorParent {
     return this.sendQuery("ContextMenu:SearchFieldEngineData", {
       targetIdentifier,
     });
-  }
-
-  lookUpDictionary() {
-    this.sendAsyncMessage("ContextMenu:LookUpDictionary", {});
   }
 
   getTextDirective() {

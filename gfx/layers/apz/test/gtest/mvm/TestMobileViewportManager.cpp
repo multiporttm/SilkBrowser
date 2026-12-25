@@ -140,7 +140,7 @@ class MVMTester : public ::testing::Test {
       : mMVMContext(new MockMVMContext()),
         mMVM(new MobileViewportManager(
             mMVMContext,
-            MobileViewportManager::ManagerType::VisualAndLayoutViewport)) {
+            MobileViewportManager::ManagerType::VisualAndMetaViewport)) {
     mMVMContext->SetMVM(mMVM.get());
   }
 

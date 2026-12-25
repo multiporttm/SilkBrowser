@@ -5,20 +5,19 @@
       "extraAdServersRegexps": [
         "^https?://www\\.baidu\\.com/baidu\\.php?"
       ],
-      "filter_expression": "env.version|versionCompare(\"160.0a1\")<0",
       "followOnParamNames": [
         "oq"
       ],
       "id": "19c434a3-d173-4871-9743-290ac92a3f6a",
       "impressionAttributes": [],
-      "last_modified": 1795641662183,
+      "last_modified": 1774283138103,
       "organicCodes": [],
       "queryParamName": "wd",
       "queryParamNames": [
         "wd",
         "word"
       ],
-      "schema": 1795623901999,
+      "schema": 1774280723741,
       "searchPageMatches": [
         "https://m.baidu.com/s*",
         "https://m.baidu.com/baidu*",
@@ -31,8 +30,7 @@
         "monline_dg",
         "monline_3_dg",
         "monline_4_dg",
-        "monline_7_dg",
-        "07175415_dg"
+        "monline_7_dg"
       ],
       "telemetryId": "baidu"
     },
@@ -469,7 +467,7 @@
           "key": "has_ai_summary"
         }
       ],
-      "last_modified": 1795641662178,
+      "last_modified": 1786632246774,
       "nonAdsLinkRegexps": [
         "^https://(?:cn|www).bing.com/ck/a"
       ],
@@ -492,9 +490,9 @@
         "q"
       ],
       "requireTopLevelImpressionOrigin": true,
-      "schema": 1795623904279,
+      "schema": 1786612555420,
       "searchPageMatches": [
-        "https://*/search*"
+        "https://(?:cn|www).bing.com/search*"
       ],
       "searchPageRegexp": "^https://(?:cn|www)\\.bing\\.com/search",
       "shoppingTab": {
@@ -526,157 +524,6 @@
         "MZSL03"
       ],
       "telemetryId": "bing"
-    },
-    {
-      "codeParamName": "tn",
-      "components": [
-        {
-          "included": {
-            "parent": {
-              "selector": "#top-ad"
-            }
-          },
-          "type": "ad_brand_zone"
-        },
-        {
-          "included": {
-            "children": [
-              {
-                "selector": "a.c-img img",
-                "type": "ad_sitelink"
-              }
-            ],
-            "parent": {
-              "selector": ".EC_result"
-            }
-          },
-          "type": "ad_link"
-        },
-        {
-          "included": {
-            "children": [
-              {
-                "countChildren": true,
-                "selector": ".c-row"
-              }
-            ],
-            "parent": {
-              "selector": "#content_right"
-            }
-          },
-          "type": "ad_sidebar"
-        },
-        {
-          "included": {
-            "children": [
-              {
-                "eventListeners": [
-                  {
-                    "action": "submitted",
-                    "eventType": "click"
-                  },
-                  {
-                    "action": "submitted",
-                    "condition": "keydownEnter",
-                    "eventType": "keydown"
-                  }
-                ],
-                "selector": "#chat-submit-button"
-              },
-              {
-                "eventListeners": [
-                  {
-                    "action": "submitted",
-                    "eventType": "click"
-                  },
-                  {
-                    "action": "submitted",
-                    "condition": "keydownEnter",
-                    "eventType": "keydown"
-                  }
-                ],
-                "selector": "#chat-input-panel"
-              }
-            ],
-            "parent": {
-              "selector": "#chat-input-main"
-            }
-          },
-          "topDown": true,
-          "type": "incontent_searchbox"
-        },
-        {
-          "default": true,
-          "type": "ad_link"
-        }
-      ],
-      "extraAdServersRegexps": [
-        "^https?://www\\.baidu\\.com/(?:baidu|other)\\.php\\?"
-      ],
-      "filter_expression": "env.version|versionCompare(\"160.0a1\")>=0",
-      "followOnParamNames": [
-        "oq"
-      ],
-      "id": "6246ef57-9e8f-405b-9154-693ac84e9929",
-      "ignoredQueryParamNames": [
-        "ck"
-      ],
-      "impressionAttributes": [],
-      "last_modified": 1795641662198,
-      "organicCodes": [],
-      "pageTypeParam": {
-        "enableSPAHandling": true,
-        "keys": [
-          "tn",
-          "pd"
-        ],
-        "pageTypes": [
-          {
-            "enabled": true,
-            "isDefault": true,
-            "name": "web",
-            "target": "default_tab",
-            "values": []
-          },
-          {
-            "enabled": false,
-            "name": "notes",
-            "values": [
-              "note"
-            ]
-          },
-          {
-            "enabled": false,
-            "name": "news",
-            "values": [
-              "news"
-            ]
-          }
-        ]
-      },
-      "queryParamName": "wd",
-      "queryParamNames": [
-        "wd",
-        "word"
-      ],
-      "requireDocumentLoadForAdClick": true,
-      "schema": 1795623901562,
-      "searchPageMatches": [
-        "https://m.baidu.com/s*",
-        "https://m.baidu.com/baidu*",
-        "https://www.baidu.com/s*",
-        "https://www.baidu.com/baidu*"
-      ],
-      "searchPageRegexp": "^https://(?:m|www)\\.baidu\\.com/(?:s|baidu)",
-      "subframes": [],
-      "taggedCodes": [
-        "monline_dg",
-        "monline_3_dg",
-        "monline_4_dg",
-        "monline_7_dg",
-        "07175415_dg"
-      ],
-      "telemetryId": "baidu"
     },
     {
       "adServerAttributes": [
@@ -943,12 +790,12 @@
         },
         {
           "element": {
-            "selector": "div[data-aioc]"
+            "selector": ".OZ9ddf.WAUd4"
           },
           "key": "has_ai_summary"
         }
       ],
-      "last_modified": 1796311483865,
+      "last_modified": 1790262186651,
       "nonAdsLinkQueryParamNames": [
         "url"
       ],
@@ -961,12 +808,12 @@
         "q",
         "lns_mode"
       ],
-      "schema": 1796145746616,
+      "schema": 1790260928016,
       "searchMode": {
         "lns_mode": "image_search"
       },
       "searchPageMatches": [
-        "https://*/search*"
+        "https://{host}/search*"
       ],
       "searchPageRegexp": "^https://www\\.google\\.(?:.+)/search",
       "shoppingTab": {
@@ -1014,27 +861,7 @@
         "firefox-b-vv",
         "lens-firefox-fcm",
         "ubuntu",
-        "ubuntu-sn",
-        "windows-firefox-o-re",
-        "windows-firefox-ntp-re",
-        "windows-firefox-cm-re",
-        "macos-firefox-o-re",
-        "macos-firefox-ntp-re",
-        "macos-firefox-cm-re",
-        "linux-firefox-o-re",
-        "linux-firefox-ntp-re",
-        "linux-firefox-cm-re",
-        "linux-firefoxmnt-o-re",
-        "linux-firefoxmnt-ntp-re",
-        "linux-firefoxmnt-cm-re",
-        "android-firefox-o-re",
-        "android-firefox-b-re",
-        "android-firefox-cm-re",
-        "android-firefox-msw-re",
-        "ios-firefox-o-re",
-        "ios-firefox-b-re",
-        "ios-firefox-cm-re",
-        "ios-firefox-msw-re"
+        "ubuntu-sn"
       ],
       "telemetryId": "google"
     },
@@ -1574,7 +1401,7 @@
           "key": "has_ai_summary"
         }
       ],
-      "last_modified": 1795641662187,
+      "last_modified": 1786632246769,
       "nonAdsLinkRegexps": [
         "^https://(?:cn|www).bing.com/ck/a"
       ],
@@ -1583,9 +1410,9 @@
       "queryParamNames": [
         "q"
       ],
-      "schema": 1795623907648,
+      "schema": 1786611457004,
       "searchPageMatches": [
-        "https://*/search*"
+        "https://(?:cn|www).bing.com/search*"
       ],
       "searchPageRegexp": "^https://(?:cn|www)\\.bing\\.com/search",
       "shoppingTab": {
@@ -1619,5 +1446,5 @@
       "telemetryId": "bing"
     }
   ],
-  "timestamp": 1796311483865
+  "timestamp": 1790262186651
 }

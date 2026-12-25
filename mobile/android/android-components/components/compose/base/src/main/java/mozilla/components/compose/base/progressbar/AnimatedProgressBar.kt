@@ -4,6 +4,8 @@
 
 package mozilla.components.compose.base.progressbar
 
+import android.content.res.Configuration.UI_MODE_NIGHT_YES
+import android.content.res.Configuration.UI_MODE_TYPE_NORMAL
 import android.view.View
 import androidx.annotation.IntRange
 import androidx.compose.animation.core.AnimationSpec
@@ -47,7 +49,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -55,8 +57,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import mozilla.components.compose.base.R
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 import mozilla.components.support.utils.ColorUtils.lighten
 
 // Implementation based on
@@ -232,8 +232,8 @@ private fun View.announceProgressForAccessibility(progress: Int) {
 
 @Composable
 @Suppress("MagicNumber")
-private fun AnimatedProgressBarPreviewContent(theme: Theme) {
-    AcornTheme(theme) {
+private fun AnimatedProgressBarPreviewContent() {
+    AcornTheme {
         Surface {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(AcornTheme.layout.size.static200),
@@ -250,22 +250,23 @@ private fun AnimatedProgressBarPreviewContent(theme: Theme) {
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun AnimatedProgressBarPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AnimatedProgressBarPreviewContent(theme)
+private fun AnimatedProgressBarPreview() {
+    AnimatedProgressBarPreviewContent()
 }
 
+@Preview(locale = "ar", uiMode = UI_MODE_NIGHT_YES or UI_MODE_TYPE_NORMAL)
 @Preview(locale = "ar")
 @Composable
-private fun AnimatedProgressBarRTLPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AnimatedProgressBarPreviewContent(theme)
+private fun AnimatedProgressBarRTLPreview() {
+    AnimatedProgressBarPreviewContent()
 }
 
-@Preview
+@PreviewLightDark
 @Composable
 @Suppress("MagicNumber")
-private fun AnimatedProgressBarAnimatedPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun AnimatedProgressBarAnimatedPreview() {
     val transition = rememberInfiniteTransition(label = "AnimatedProgressBarPreview")
     val progress by
         transition.animateFloat(
@@ -279,7 +280,7 @@ private fun AnimatedProgressBarAnimatedPreview(@PreviewParameter(PreviewThemePro
             label = "progress",
         )
 
-    AcornTheme(theme) {
+    AcornTheme {
         Surface {
             Column(modifier = Modifier.padding(AcornTheme.layout.size.static200)) {
                 AnimatedProgressBar(

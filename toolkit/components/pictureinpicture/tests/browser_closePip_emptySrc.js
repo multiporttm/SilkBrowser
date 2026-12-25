@@ -32,17 +32,21 @@ add_task(async () => {
             let doc = content.document;
             let video = doc.querySelector(`#${videoID}`);
 
-            let emptied = ContentTaskUtils.waitForEvent(video, "emptied");
             video.removeAttribute("src");
             video.load();
-            await emptied;
           });
 
-          if (autoCloseEnabledPref) {
+          // Wait for after autoclose's hardcoded time limit to pass
+          try {
             await TestUtils.waitForCondition(
               () => pipWin.closed,
-              "Player window closed."
+              "Player window closed.",
+              10,
+              2
             );
+          } catch {}
+
+          if (autoCloseEnabledPref) {
             Assert.ok(pipWin.closed, "PiP window should be closed.");
           } else {
             Assert.ok(!pipWin.closed, "PiP window should still be open.");

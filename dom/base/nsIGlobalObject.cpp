@@ -169,7 +169,7 @@ void nsIGlobalObject::TraverseObjectsInGlobal(
   NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mWebTaskSchedulingState)
 }
 
-void nsIGlobalObject::ChangeWebTaskSchedulingState(
+void nsIGlobalObject::SetWebTaskSchedulingState(
     mozilla::dom::WebTaskSchedulingState* aState) {
   // Keep CycleCollectedJSContext count of the globals that have a
   // WebTaskSchedulingState in sync. The context is null at thread shutdown, in
@@ -551,15 +551,6 @@ void nsIGlobalObject::ReportToConsole(
   // override.
   nsContentUtils::ReportToConsole(aErrorFlags, aCategory, nullptr, aFile,
                                   aMessageName.get(), aParams, aLocation);
-}
-
-void nsIGlobalObject::ReportToConsole(
-    uint32_t aErrorFlags, const nsCString& aCategory,
-    mozilla::dom::FluentResourceFile aFile, const nsCString& aL10nId,
-    const nsTArray<mozilla::intl::FluentArg>& aArgs,
-    const mozilla::SourceLocation& aLocation) {
-  nsContentUtils::ReportToConsole(aErrorFlags, aCategory, nullptr, aFile,
-                                  aL10nId, aArgs, aLocation);
 }
 
 void nsIGlobalObject::ClearReports() {

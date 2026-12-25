@@ -120,10 +120,6 @@ void MacroAssembler::load32SignExtendToPtr(const Address& src, Register dest) {
   load32(src, dest);
 }
 
-void MacroAssembler::load32ZeroExtendToPtr(const Address& src, Register dest) {
-  load32(src, dest);
-}
-
 // ===============================================================
 // Logical functions
 
@@ -206,13 +202,6 @@ void MacroAssembler::xorPtr(Imm32 imm, Register src, Register dest) {
     movl(src, dest);
   }
   xorl(imm, dest);
-}
-
-void MacroAssembler::andNot64(Register64 lhs, Register64 rhs, Register64 dest) {
-  MOZ_ASSERT(dest.low != rhs.high);
-  MOZ_ASSERT(dest.low != lhs.high);
-  andNot32(lhs.low, rhs.low, dest.low);
-  andNot32(lhs.high, rhs.high, dest.high);
 }
 
 // ===============================================================
@@ -875,7 +864,6 @@ void MacroAssembler::cmp64Set(Condition cond, Address lhs, Imm64 rhs,
 
 template <typename T1, typename T2>
 void MacroAssembler::cmpPtrSet(Condition cond, T1 lhs, T2 rhs, Register dest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   bool destIsZero = maybeEmitSetZeroByteRegister(lhs, rhs, dest);
   cmpPtr(lhs, rhs);
   emitSet(cond, dest, destIsZero);
@@ -1180,14 +1168,12 @@ void MacroAssembler::branchToComputedAddress(const BaseIndex& addr) {
 
 void MacroAssembler::cmp32MovePtr(Condition cond, Register lhs, Imm32 rhs,
                                   Register src, Register dest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   cmp32(lhs, rhs);
   cmovCCl(cond, Operand(src), dest);
 }
 
 void MacroAssembler::cmp32LoadPtr(Condition cond, const Address& lhs, Imm32 rhs,
                                   const Address& src, Register dest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   cmp32(lhs, rhs);
   cmovCCl(cond, Operand(src), dest);
 }

@@ -55,7 +55,6 @@ function PageError(props) {
     inWarningGroup,
   } = props;
   const {
-    targetFront,
     id: messageId,
     source,
     type,
@@ -87,7 +86,6 @@ function PageError(props) {
         key: "body",
         dispatch,
         messageId,
-        targetFront,
         grip: parameters[0],
         serviceContainer,
         type,

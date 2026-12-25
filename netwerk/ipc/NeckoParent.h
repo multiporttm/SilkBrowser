@@ -141,12 +141,14 @@ class NeckoParent : public PNeckoParent {
       nsIURI* aURI, nsIPrincipal* aPrincipal,
       Maybe<OriginAttributes>&& aOriginAttributes, const bool& aAnonymous);
   mozilla::ipc::IPCResult RecvHTMLDNSPrefetch(
-      const nsACString& hostname, const OriginAttributes& aOriginAttributes,
+      const nsAString& hostname, const bool& isHttps,
+      const OriginAttributes& aOriginAttributes,
       const nsIDNSService::DNSFlags& flags);
   mozilla::ipc::IPCResult RecvHTMLDNSPrefetchBatch(
       nsTArray<HTMLDNSPrefetchArgs>&& aPrefetches);
   mozilla::ipc::IPCResult RecvCancelHTMLDNSPrefetch(
-      const nsACString& hostname, const OriginAttributes& aOriginAttributes,
+      const nsAString& hostname, const bool& isHttps,
+      const OriginAttributes& aOriginAttributes,
       const nsIDNSService::DNSFlags& flags, const nsresult& reason);
   PWebSocketEventListenerParent* AllocPWebSocketEventListenerParent(
       const uint64_t& aInnerWindowID);
@@ -201,11 +203,6 @@ class NeckoParent : public PNeckoParent {
   mozilla::ipc::IPCResult RecvGetMozNewTabWallpaperStream(
       nsIURI* aURI, const LoadInfoArgs& aLoadInfoArgs,
       GetMozNewTabWallpaperStreamResolver&& aResolve);
-
-  /* ai: remote resource loading */
-  mozilla::ipc::IPCResult RecvGetAIStream(nsIURI* aURI,
-                                          const LoadInfoArgs& aLoadInfoArgs,
-                                          GetAIStreamResolver&& aResolve);
 
 #ifdef MOZ_THUNDERBIRD
   mozilla::ipc::IPCResult RecvGetMailMessageStream(

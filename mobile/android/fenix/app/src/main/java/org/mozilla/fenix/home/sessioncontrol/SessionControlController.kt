@@ -11,6 +11,7 @@ import androidx.navigation.NavDirections
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import mozilla.components.browser.state.selector.getNormalOrPrivateTabs
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.engine.Engine
 import mozilla.components.concept.engine.prompt.ShareData
@@ -19,12 +20,13 @@ import mozilla.components.feature.tab.collections.Tab as ComponentTab
 import mozilla.components.feature.tab.collections.TabCollection
 import mozilla.components.feature.tab.collections.ext.invoke
 import mozilla.components.feature.tabs.TabsUseCases
-import mozilla.components.service.nimbus.messaging.MessageAction
+import mozilla.components.service.nimbus.messaging.Message
 import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.fenix.GleanMetrics.Collections
 import org.mozilla.fenix.GleanMetrics.HomeBookmarks
 import org.mozilla.fenix.GleanMetrics.RecentTabs
 import org.mozilla.fenix.R
+import org.mozilla.fenix.collections.SaveCollectionStep
 import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.TabCollectionStorage
 import org.mozilla.fenix.components.accounts.FenixFxAEntryPoint
@@ -48,6 +50,9 @@ import org.mozilla.fenix.wallpapers.WallpaperState
  */
 @Suppress("TooManyFunctions")
 interface SessionControlController {
+    /** @see [CollectionInteractor.onCollectionAddTabTapped] */
+    fun handleCollectionAddTabTapped(collection: TabCollection)
+
     /** @see [CollectionInteractor.onCollectionOpenTabClicked] */
     fun handleCollectionOpenTabClicked(tab: ComponentTab)
 
@@ -63,17 +68,20 @@ interface SessionControlController {
     /** @see [CollectionInteractor.onDeleteCollectionTapped] */
     fun handleDeleteCollectionTapped(collection: TabCollection)
 
+    /** @see [CollectionInteractor.onRenameCollectionTapped] */
+    fun handleRenameCollectionTapped(collection: TabCollection)
+
     /** @see [CollectionInteractor.onToggleCollectionExpanded] */
     fun handleToggleCollectionExpanded(collection: TabCollection, expand: Boolean)
 
-    /** @see [MessageCardInteractor.onMessageDisplayed] */
-    fun handleMessageDisplayed(id: String)
+    /** @see [CollectionInteractor.onAddTabsToCollectionTapped] */
+    fun handleCreateCollection()
 
     /** @see [MessageCardInteractor.onMessageClicked] */
-    fun handleMessageClicked(id: String, actionName: MessageController.ActionName, messageAction: MessageAction)
+    fun handleMessageClicked(message: Message)
 
     /** @see [MessageCardInteractor.onMessageClosedClicked] */
-    fun handleMessageClosed(id: String)
+    fun handleMessageClosed(message: Message)
 
     /** @see [WallpaperInteractor.showWallpapersOnboardingDialog] */
     fun handleShowWallpapersOnboardingDialog(state: WallpaperState): Boolean
@@ -96,6 +104,9 @@ interface SessionControlController {
 
 /** Interface for [SessionControlController] callbacks that are implemented in the UI. */
 interface SessionControlControllerCallback {
+
+    /** Callback to register the [TabCollectionStorage.Observer]. */
+    fun registerCollectionStorageObserver()
 
     /** Callback to remove collection. */
     fun removeCollection(tabCollection: TabCollection)
@@ -139,6 +150,14 @@ class DefaultSessionControlController(
 
     override fun unregisterCallback() {
         this.callback = null
+    }
+
+    override fun handleCollectionAddTabTapped(collection: TabCollection) {
+        Collections.addTabButton.record(NoExtras())
+        showCollectionCreationFragment(
+            step = SaveCollectionStep.SelectTabs,
+            selectedTabCollectionId = collection.id,
+        )
     }
 
     override fun handleCollectionOpenTabClicked(tab: ComponentTab) {
@@ -212,6 +231,14 @@ class DefaultSessionControlController(
         Collections.removed.record(NoExtras())
     }
 
+    override fun handleRenameCollectionTapped(collection: TabCollection) {
+        showCollectionCreationFragment(
+            step = SaveCollectionStep.RenameCollection,
+            selectedTabCollectionId = collection.id,
+        )
+        Collections.renameButton.record(NoExtras())
+    }
+
     override fun handleShowWallpapersOnboardingDialog(state: WallpaperState): Boolean {
         return if (appStore.state.mode.isPrivate) {
             false
@@ -240,6 +267,41 @@ class DefaultSessionControlController(
         appStore.dispatch(AppAction.CollectionExpanded(collection, expand))
     }
 
+    private fun showTabTrayCollectionCreation() {
+        val directions = HomeFragmentDirections.actionGlobalTabManagementFragment(enterMultiselect = true)
+        navController.nav(R.id.homeFragment, directions)
+    }
+
+    private fun showCollectionCreationFragment(
+        step: SaveCollectionStep,
+        selectedTabIds: Array<String>? = null,
+        selectedTabCollectionId: Long? = null,
+    ) {
+        if (navController.currentDestination?.id == R.id.collectionCreationFragment) return
+
+        // Only register the observer right before moving to collection creation
+        callback?.registerCollectionStorageObserver()
+
+        val tabIds =
+            store.state
+                .getNormalOrPrivateTabs(private = appStore.state.mode.isPrivate)
+                .map { session -> session.id }
+                .toList()
+                .toTypedArray()
+        val directions =
+            HomeFragmentDirections.actionGlobalCollectionCreationFragment(
+                tabIds = tabIds,
+                saveCollectionStep = step,
+                selectedTabIds = selectedTabIds,
+                selectedTabCollectionId = selectedTabCollectionId ?: -1,
+            )
+        navController.nav(R.id.homeFragment, directions)
+    }
+
+    override fun handleCreateCollection() {
+        showTabTrayCollectionCreation()
+    }
+
     private fun showShareFragment(shareSubject: String, data: List<ShareData>) {
         shareUseCases.shareItems(
             items = data,
@@ -257,20 +319,12 @@ class DefaultSessionControlController(
         )
     }
 
-    override fun handleMessageDisplayed(id: String) {
-        messageController.onMessageDisplayed(id)
+    override fun handleMessageClicked(message: Message) {
+        messageController.onMessagePressed(message)
     }
 
-    override fun handleMessageClicked(
-        id: String,
-        actionName: MessageController.ActionName,
-        messageAction: MessageAction,
-    ) {
-        messageController.onMessagePressed(id, actionName, messageAction)
-    }
-
-    override fun handleMessageClosed(id: String) {
-        messageController.onMessageDismissed(id)
+    override fun handleMessageClosed(message: Message) {
+        messageController.onMessageDismissed(message)
     }
 
     override fun handleReportSessionMetrics(state: AppState) {
@@ -280,7 +334,7 @@ class DefaultSessionControlController(
             RecentTabs.sectionVisible.set(true)
         }
 
-        HomeBookmarks.bookmarksCount.set(state.bookmarks.size.toULong())
+        HomeBookmarks.bookmarksCount.set(state.bookmarks.size.toLong())
     }
 
     override fun onChecklistItemClicked(item: ChecklistItem) {

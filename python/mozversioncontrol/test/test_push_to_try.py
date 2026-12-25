@@ -22,9 +22,6 @@ def test_push_to_try(repo, monkeypatch):
 
     captured_commands = []
     captured_inputs = []
-    fake_original = "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
-    fake_head = "llllllllllllllllllllllllllllllll"
-    fake_changes = iter([fake_original, fake_head])
 
     def fake_run(*args, **kwargs):
         cmd = args[0]
@@ -39,8 +36,6 @@ def test_push_to_try(repo, monkeypatch):
             return "1234567890123456789012345678901234567890"
         if os.path.basename(cmd[0]).startswith("hg") and cmd[1] == "--version":
             return "version 6.7"
-        if cmd[-2:] == ("--template", "change_id"):
-            return next(fake_changes)
         return ""
 
     def fake_subprocess_run(*args, **kwargs):
@@ -147,20 +142,18 @@ def test_push_to_try(repo, monkeypatch):
         ]
     else:
         assert repo.vcs == "jj"
-        resolve_change = (
-            str(tool),
-            "--quiet",
-            "--ignore-working-copy",
-            "log",
-            "--no-graph",
-            "--limit=1",
-            "--revisions",
-            "@",
-            "--template",
-            "change_id",
-        )
         expected = [
             (str(vcs._git._tool), "cinnabar", "--version"),
+            (
+                str(tool),
+                "--quiet",
+                "operation",
+                "log",
+                "--limit=1",
+                "--no-graph",
+                "--template",
+                "id.short(16)",
+            ),
             (
                 str(tool),
                 "--quiet",
@@ -179,7 +172,16 @@ def test_push_to_try(repo, monkeypatch):
                 "--template",
                 '"snapshot: prepare_try_push"',
             ),
-            resolve_change,
+            (
+                str(tool),
+                "--quiet",
+                "operation",
+                "log",
+                "--limit=1",
+                "--no-graph",
+                "--template",
+                "id.short(16)",
+            ),
             (
                 str(tool),
                 "--quiet",
@@ -188,7 +190,6 @@ def test_push_to_try(repo, monkeypatch):
                 "commit message",
                 'coalesce(@ ~ (empty() & description(exact:"") ~ bookmarks()), @-)',
             ),
-            resolve_change,
             (str(tool), "--quiet", "file", "track", "extra-file"),
             (str(tool), "--quiet", "file", "track", "other/extra-file"),
             (
@@ -198,6 +199,28 @@ def test_push_to_try(repo, monkeypatch):
                 "--limit=0",
                 "--template",
                 '"snapshot: prepare_try_push"',
+            ),
+            (
+                str(tool),
+                "--quiet",
+                "bookmark",
+                "move",
+                "--from",
+                "heads(@- & bookmarks())",
+                "--to",
+                "@",
+            ),
+            (
+                str(tool),
+                "--quiet",
+                "--ignore-working-copy",
+                "log",
+                "--no-graph",
+                "--limit=1",
+                "--revisions",
+                "@",
+                "--template",
+                "change_id.short()",
             ),
             (str(vcs._git._tool), "remote"),
             (
@@ -216,23 +239,10 @@ def test_push_to_try(repo, monkeypatch):
                 "--remote",
                 "mach_tryserver",
                 "--change",
-                fake_head,
+                None,
                 "--allow-empty-description",
             ),
-            (
-                str(tool),
-                "--quiet",
-                "--ignore-immutable",
-                "edit",
-                f"coalesce(present(change_id({fake_original})) & change_id({fake_head})- & mutable(), change_id({fake_head}))",
-            ),
-            (
-                str(tool),
-                "--quiet",
-                "--ignore-immutable",
-                "abandon",
-                f"change_id({fake_head})",
-            ),
+            (str(tool), "--quiet", "operation", "restore", ""),
             (str(tool), "--quiet", "git", "remote", "remove", "mach_tryserver"),
         ]
         expected_inputs = []
@@ -257,55 +267,18 @@ def test_push_to_git_try(repo, mocker):
 
     mock_try_commit = mocker.patch.object(vcs, "try_commit")
     mock_try_commit.return_value.__enter__.return_value = "fakehead"
-    mocker.patch.object(vcs, "_try_head_to_commit", side_effect=lambda h: f"{h}-sha")
     mock_push = mocker.patch.object(vcs, "push")
 
-    assert vcs.push_to_try("msg", remote=remote) == "fakehead-sha"
+    vcs.push_to_try("msg", remote=remote)
 
     mock_push.assert_called_once_with(
-        remote, ref="fakehead-sha", dest_branch="user/test/master", force=True
+        remote, ref="fakehead", dest_branch="user/test/master", force=True
     )
 
 
-def test_push_to_git_try_jj_cleanup(repo):
+def test_push_to_git_try_creates_bookmark(repo, mocker):
     if repo.vcs != "jj":
-        pytest.skip("cleanup after a pushed try commit only applies to jj")
-
-    vcs = get_repository_object(repo.dir)
-    head_rev = vcs.head_rev
-
-    vcs.push_to_try("msg", {"try_task_config.json": "{}"}, remote="upstream")
-
-    assert vcs.head_rev == head_rev
-    assert vcs.get_changed_files(rev="@") == []
-
-
-def test_push_to_git_try_detached_head(repo, mocker):
-    if repo.vcs != "git":
-        pytest.skip("detached HEAD only applies to git")
-
-    vcs = get_repository_object(repo.dir)
-    head = vcs.head_rev
-    subprocess.check_call(["git", "checkout", "--detach", head], cwd=repo.dir)
-    assert vcs.branch is None
-
-    mock_try_commit = mocker.patch.object(vcs, "try_commit")
-    mock_try_commit.return_value.__enter__.return_value = "fakehead"
-    mock_push = mocker.patch.object(vcs, "push")
-
-    vcs.push_to_try("msg", remote="upstream")
-
-    mock_push.assert_called_once_with(
-        "upstream",
-        ref="fakehead",
-        dest_branch=f"user/test/push-{head[:12]}",
-        force=True,
-    )
-
-
-def test_push_to_git_try_derives_branch_name(repo, mocker):
-    if repo.vcs != "jj":
-        pytest.skip("branch name derivation only applies to jj")
+        pytest.skip("bookmark creation only applies to jj")
 
     vcs = get_repository_object(repo.dir)
     remote = "upstream"
@@ -327,20 +300,21 @@ def test_push_to_git_try_derives_branch_name(repo, mocker):
     mock_run = mocker.patch.object(vcs, "_run")
     mock_try_commit = mocker.patch.object(vcs, "try_commit")
     mock_try_commit.return_value.__enter__.return_value = "fakehead"
-    mocker.patch.object(vcs, "_try_head_to_commit", side_effect=lambda h: h)
     mock_push = mocker.patch.object(vcs, "push")
 
     vcs.push_to_try("msg", remote=remote)
 
-    mock_run.assert_not_called()
+    mock_run.assert_called_once_with(
+        "bookmark", "create", "push-abc123", "--revision", vcs.HEAD_REVSET
+    )
     mock_push.assert_called_once_with(
         remote, ref="fakehead", dest_branch="user/test/push-abc123", force=True
     )
 
 
-def test_push_to_git_try_leaves_no_bookmark(repo, mocker):
+def test_push_to_git_try_bookmark_persists(repo, mocker):
     if repo.vcs != "jj":
-        pytest.skip("bookmark cleanup only applies to jj")
+        pytest.skip("bookmark persistence only applies to jj")
 
     subprocess.check_call(
         ["jj", "new", "--message", "test commit"],
@@ -351,22 +325,21 @@ def test_push_to_git_try_leaves_no_bookmark(repo, mocker):
     vcs = get_repository_object(repo.dir)
     assert vcs.branch is None
 
-    def list_bookmarks():
-        return vcs._run_read_only(
-            "bookmark", "list", "--all", "--template", 'name ++ "\n"'
-        )
+    mocker.patch.object(vcs, "push")
 
-    change_id = vcs._run_read_only(
-        "log", "--no-graph", "--revisions", "@", "--template", "change_id.short()"
-    ).strip()
-    before = list_bookmarks()
-
-    mock_push = mocker.patch.object(vcs, "push")
     vcs._push_to_git_try("msg", {}, "upstream")
 
-    assert list_bookmarks() == before
-    assert vcs.branch is None
-    assert mock_push.call_args.kwargs["dest_branch"] == f"user/test/push-{change_id}"
+    output = vcs._run_read_only(
+        "log",
+        "--no-graph",
+        "--limit=1",
+        "--revisions",
+        "@",
+        "--template",
+        'local_bookmarks.join("\n")',
+    )
+    bookmark = output.split("\n")[0].strip()
+    assert bookmark.startswith("push-")
 
 
 def test_push_to_try_missing_extensions(repo, monkeypatch):

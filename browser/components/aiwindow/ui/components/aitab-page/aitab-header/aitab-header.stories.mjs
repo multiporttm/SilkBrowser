@@ -14,6 +14,7 @@ export default {
   argTypes: {
     createdAt: { control: { type: "text" } },
     title: { control: { type: "text" } },
+    subhead: { control: { type: "text" } },
     refreshing: { control: { type: "boolean" } },
   },
   parameters: {
@@ -29,6 +30,12 @@ aitab-page-refreshing-sources =
 aitab-page-delete =
     .aria-label = Delete page
     .title = Delete page
+aitab-page-delete-dialog-title = Delete this [Smart Page]?
+aitab-page-delete-dialog-message = This generated page will be removed. The sources it was built from aren't affected.
+aitab-page-delete-dialog-cancel =
+    .label = Cancel
+aitab-page-delete-dialog-confirm =
+    .label = Delete
     `,
   },
 };
@@ -56,10 +63,17 @@ const REFERENCES = [
   },
 ];
 
-const Template = ({ createdAt, title, references, refreshing }) => html`
+const Template = ({
+  createdAt,
+  title,
+  subhead,
+  references,
+  refreshing,
+}) => html`
   <aitab-header
     .createdAt=${createdAt}
     .title=${title}
+    subhead=${subhead}
     .references=${references}
     ?refreshing=${refreshing}
   ></aitab-header>
@@ -69,6 +83,8 @@ export const Default = Template.bind({});
 Default.args = {
   createdAt: "Created today",
   title: "Three days in Kanazawa",
+  subhead:
+    "Travel research: short names, tidy numbers, real photography. The comfortable case for all six blocks.",
   references: REFERENCES,
   refreshing: false,
 };
@@ -83,6 +99,7 @@ export const NoReferences = Template.bind({});
 NoReferences.args = {
   createdAt: "Created today",
   title: "Heat Pump for a 1940s House",
+  subhead: "What nine sources agree on — and where they don't",
   references: [],
   refreshing: false,
 };
@@ -91,6 +108,7 @@ export const HeadingOnly = Template.bind({});
 HeadingOnly.args = {
   createdAt: "",
   title: "Places to Stay on Niijima",
+  subhead: "",
   references: [],
   refreshing: false,
 };

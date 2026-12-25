@@ -8,12 +8,25 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 /** @typedef {import("moz-src:///browser/components/aiwindow/ui/actors/SmartFormFillParent.sys.mjs").SmartFormFillParent} SmartFormFillParent */
 
-const lazy = XPCOMUtils.declareLazy({
-  l10n: () => new Localization(["browser/aiWindow.ftl"], true),
+const lazy = {};
+
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "l10n",
+  () => new Localization(["preview/aiWindow.ftl"], true)
+);
+
+ChromeUtils.defineESModuleGetters(lazy, {
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
-  SFF_ENABLED: { pref: "browser.smartwindow.smartformfill.enabled" },
 });
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "SFF_ENABLED",
+  "browser.smartwindow.smartformfill.enabled",
+  false
+);
 
 const AUTOFILL_ICON = "chrome://browser/skin/smart-window-simplified.svg";
 
@@ -52,7 +65,6 @@ const AUTOFILL_ICON = "chrome://browser/skin/smart-window-simplified.svg";
  *   Accessible label for the entry. The entry is an ARIA option, so this
  *   replaces its whole subtree and has to carry the state shown visually.
  * @property {number} availableTabs Number of open tabs available
- * @property {boolean} hasSavedAddresses Whether an address can be chosen
  */
 
 /**
@@ -80,7 +92,6 @@ class SmartFormFillAutocompleteItem {
     secondaryActionLabel,
     ariaLabel,
     availableTabs,
-    hasSavedAddresses,
   }) {
     const comment = {
       type: "smartFormFill",
@@ -100,7 +111,7 @@ class SmartFormFillAutocompleteItem {
       },
     };
 
-    if (availableTabs > 1 || hasSavedAddresses) {
+    if (availableTabs > 1) {
       comment.secondaryAction = {
         type: "edit",
         fillMessageName: "SmartFormFill:EditSources",
@@ -181,23 +192,10 @@ export const SmartFormFillAutocomplete = {
    * @param {string} [options.focusElementId]
    *   Identifier for the field associated with the autocomplete search.
    * @param {number} options.availableTabs Number of current open tabs available
-   * @param {boolean} options.hasSavedAddresses Whether an address can be chosen
-   * @param {boolean} options.hasSelectedAddress Whether an address is selected
    * @returns {Promise<Array<SmartFormFillAutocompleteItem>>}
    *   An array containing the Smart Form Fill entry.
    */
-  async createItemsAsync({
-    sffActor,
-    formId,
-    focusElementId,
-    availableTabs,
-    hasSavedAddresses,
-    hasSelectedAddress,
-  }) {
-    const sourceCount =
-      sffActor.getSelectedTabSources(formId).length +
-      Number(hasSelectedAddress);
-    const relevantTabsReady = sffActor.areRelevantTabsReady(formId);
+  async createItemsAsync({ sffActor, formId, focusElementId, availableTabs }) {
     const [
       label,
       loadingLabel,
@@ -209,14 +207,18 @@ export const SmartFormFillAutocomplete = {
       { id: "ai-smart-form-fill-autocomplete-loading" },
       { id: "ai-smart-form-fill-autocomplete-sources-label" },
       {
-        id: "ai-smart-form-fill-autocomplete-source-count",
-        args: { count: sourceCount },
+        id: "ai-smart-form-fill-autocomplete-tabs-count",
+        args: { tabs: sffActor.getSelectedTabSources(formId).length },
       },
-      { id: "ai-smart-form-fill-edit-sources-button" },
+      { id: "ai-smart-form-fill-edit-sources" },
     ]);
+    const relevantTabsReady = sffActor.areRelevantTabsReady(formId);
+    const hasSources =
+      relevantTabsReady && sffActor.getSelectedTabSources(formId).length;
+
     const loading = !relevantTabsReady;
     const emptySourcesLabel =
-      relevantTabsReady && sourceCount === 0
+      relevantTabsReady && !hasSources
         ? await lazy.l10n.formatValue(
             sffActor.hasSourceTabs
               ? "ai-smart-form-fill-autocomplete-choose-tabs"
@@ -244,7 +246,6 @@ export const SmartFormFillAutocomplete = {
       secondaryActionLabel: editSourcesLabel,
       ariaLabel,
       availableTabs,
-      hasSavedAddresses,
     });
 
     return [item];

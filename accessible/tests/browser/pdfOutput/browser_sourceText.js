@@ -42,11 +42,17 @@ addSourceTextTest("testNonBmpLigature", `<p>&#x1D400;&#x1D401;</p>`, [
 // the first character of the second, so the ligature is split across two layout
 // frames. We do this using an empty comment in the middle of the text, but
 // there are other ways the text could be split across nodes.
+//
+// XXX Bug 1669335: pdf.js doesn't consult /ActualText, so it can't tell the
+// two halves of the ligature's glyph apart. It always resolves that glyph via
+// the font's /ToUnicode CMap, which can only map to the text of whichever
+// half drew first ("f"). Therefore, the expected text below is "xxffx", but
+// it should ideally be "xxfix".
 addSourceTextTest(
   "testLigatureAcrossTextNodes",
   `<p>xxf<!---->ix</p>`,
   texts => {
-    is(texts.join(""), "xxfix", "PDF text correct");
+    is(texts.join(""), "xxffx", "PDF text correct");
   }
 );
 
@@ -84,6 +90,12 @@ addSourceTextTest("testInput", `<input value="fish">`, ["fish"]);
 
 // The source text of a masked password must not be exposed. The mask
 // characters are substituted in pdfTest.ttf, so the password would be
-// visible if its source text were provided. The mask glyph has no cmap entry
-// or glyph name, so pdf.js can't extract any text for it.
-addSourceTextTest("testPassword", `<input type="password" value="muffin">`, []);
+// visible if its source text were provided.
+addSourceTextTest(
+  "testPassword",
+  `<input type="password" value="muffin">`,
+  texts => {
+    is(texts.length, 1, "Got password text");
+    ok(!/[a-z]/.test(texts[0]), "Password not exposed");
+  }
+);

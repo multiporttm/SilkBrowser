@@ -3,6 +3,7 @@
    - You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Import globals from the files imported by the .xul files.
+/* import-globals-from main.js */
 /* import-globals-from findInPage.js */
 /* import-globals-from /browser/base/content/utilityOverlay.js */
 /* import-globals-from /toolkit/content/preferencesBindings.js */
@@ -104,6 +105,8 @@ ChromeUtils.defineESModuleGetters(this, {
   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
+  SelectionChangedMenulist:
+    "resource:///modules/SelectionChangedMenulist.sys.mjs",
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
   SiteDataManager: "resource:///modules/SiteDataManager.sys.mjs",
   TransientPrefs: "resource:///modules/TransientPrefs.sys.mjs",
@@ -326,6 +329,11 @@ const CONFIG_PANES = Object.freeze({
     groupIds: ["firefoxLabsFeatures"],
     module: "chrome://browser/content/preferences/config/firefoxLabs.mjs",
   },
+  general: {
+    l10nId: "pane-general-title",
+    groupIds: [],
+    visible: () => !srdSectionPrefs.all,
+  },
   history: {
     parent: "privacy",
     l10nId: "history-header2",
@@ -383,7 +391,7 @@ const CONFIG_PANES = Object.freeze({
       "chrome://browser/content/preferences/config/passwords-autofill.mjs",
   },
   profiles: {
-    parent: "sync",
+    parent: srdSectionEnabled("sync") ? "sync" : "general",
     l10nId: "preferences-profiles-group-header",
     groupIds: ["profilePane"],
   },
@@ -498,7 +506,7 @@ const CONFIG_PANES = Object.freeze({
     visible: () => srdSectionEnabled("tabsBrowsing"),
   },
   translations: {
-    parent: "languages",
+    parent: srdSectionEnabled("languages") ? "languages" : "general",
     l10nId: "settings-translations-subpage-header",
     groupIds: [
       "translationsAutomaticTranslation",
@@ -511,10 +519,10 @@ const CONFIG_PANES = Object.freeze({
   vpnSiteRules: {
     parent: "privacy",
     l10nId: "ip-protection-site-rules-header-1",
-    groupIds: ["vpnSiteRules", "vpnBrowserRules"],
+    groupIds: ["vpnSiteRules"],
   },
   containers: {
-    parent: "tabsBrowsing",
+    parent: srdSectionEnabled("tabsBrowsing") ? "tabsBrowsing" : "general",
     l10nId: "containers-section-header2",
     groupIds: ["containers", "siteContainers"],
     module: "chrome://browser/content/preferences/config/containers.mjs",
@@ -526,32 +534,6 @@ const gXULDOMParser = new DOMParser();
 var gCategoryModules = new Map();
 var gCategoryInits = new Map();
 
-/**
- * @param {string} id - ID of {@link SettingGroup} custom element.
- */
-function initSettingGroup(id) {
-  /** @type {SettingGroup[]} */
-  let groups = document.querySelectorAll(`setting-group[groupid=${id}]`);
-  let config;
-  try {
-    config = SettingGroupManager.get(id);
-  } catch (e) {
-    // Downstream browsers (e.g. Tor) may exclude extensions that
-    // register some setting groups. Treat missing as no-op, not error.
-    config = null;
-  }
-  for (let group of groups) {
-    if (group && config) {
-      if (config.inProgress && !srdSectionEnabled(id)) {
-        group.remove();
-      }
-      group.config = config;
-      group.getSetting = Preferences.getSetting.bind(Preferences);
-      group.srdEnabled = srdSectionPrefs.all;
-    }
-  }
-}
-
 function register_module(categoryName, categoryObject) {
   gCategoryModules.set(categoryName, categoryObject);
   gCategoryInits.set(categoryName, {
@@ -562,6 +544,18 @@ function register_module(categoryName, categoryObject) {
         return;
       }
       this._initted = true;
+      let template = document.getElementById("template-" + categoryName);
+      if (template && !srdSectionPrefs.all) {
+        // Replace the template element with the nodes inside of it.
+        template.replaceWith(template.content);
+
+        // We've inserted elements that rely on 'preference' attributes.
+        // So we need to update those by reading from the prefs.
+        // The bindings will do this using idle dispatch and avoid
+        // repeated runs if called multiple times before the task runs.
+        Preferences.queueUpdateOfAllElements();
+      }
+
       categoryObject.init();
       ChromeUtils.addProfilerMarker(
         "Preferences",
@@ -571,10 +565,6 @@ function register_module(categoryName, categoryObject) {
     },
   });
 }
-
-// Some settings, like the Home ones, read the store synchronously, so start
-// loading it while the page is still parsing, before any pane is initialized.
-ExtensionSettingsStore.initialize();
 
 document.addEventListener("DOMContentLoaded", init_all, { once: true });
 
@@ -590,6 +580,12 @@ function init_all() {
   );
 
   let redesignEnabled = srdSectionPrefs.all;
+
+  if (!redesignEnabled) {
+    register_module("paneGeneral", gMainPane);
+    document.getElementById("category-general").hidden = false;
+    document.getElementById("nav-separator").hidden = true;
+  }
 
   // Restore the cached Firefox Labs nav button visibility so it shows
   // immediately when recipes are expected to be available, before
@@ -721,7 +717,7 @@ function recordSettingChangeTelemetry(id) {
 }
 
 /**
- * @param {string} [aCategory] The pane to show, defaults to the hash of URL or sync
+ * @param {string} [aCategory] The pane to show, defaults to the hash of URL or general
  * @param {"Click"|"Initial"|"Hash"} [aShowReason]
  *   What triggered the navigation. Defaults to "Click" if aCategory is provided,
  *   otherwise "Initial".
@@ -730,9 +726,12 @@ async function gotoPref(
   aCategory,
   aShowReason = aCategory ? "Click" : "Initial"
 ) {
+  let redesignEnabled = srdSectionPrefs.all;
   let categories = document.getElementById("categories");
-  const kDefaultCategoryInternalName = "paneSync";
-  const kDefaultCategory = "sync";
+  const kDefaultCategoryInternalName = redesignEnabled
+    ? "paneSync"
+    : "paneGeneral";
+  const kDefaultCategory = redesignEnabled ? "sync" : "general";
   let hash = document.location.hash;
   let category = aCategory || hash.substring(1) || kDefaultCategoryInternalName;
 
@@ -761,7 +760,7 @@ async function gotoPref(
     gSearchResultsPane.removeAllSearchIndicators(window, true);
   } else if (!gSearchResultsPane.searchInput.value) {
     // Something tried to send us to the search results pane without
-    // a query string. Default to the Account and sync pane instead.
+    // a query string. Default to the General pane instead.
     category = kDefaultCategoryInternalName;
     document.location.hash = kDefaultCategory;
     gSearchResultsPane.query = null;
@@ -788,6 +787,11 @@ async function gotoPref(
   let item;
   let unknownCategory = false;
   if (category != "paneSearchResults") {
+    // Hide second level headers in normal view
+    for (let element of document.querySelectorAll(".search-header")) {
+      element.hidden = true;
+    }
+
     item = /** @type {HTMLElement} */ (
       categories.querySelector(
         'moz-page-nav-button[view="' + CSS.escape(category) + '"]'
@@ -1143,7 +1147,15 @@ async function confirmRestartPrompt(
   // If we have the second confirmation dialog for restart, see if the user
   // cancels out at that point.
   if (buttonIndex == CONFIRM_RESTART_PROMPT_RESTART_NOW) {
-    if (!Services.startup.canQuit("restart")) {
+    let cancelQuit = Cc["@mozilla.org/supports-PRBool;1"].createInstance(
+      Ci.nsISupportsPRBool
+    );
+    Services.obs.notifyObservers(
+      cancelQuit,
+      "quit-application-requested",
+      "restart"
+    );
+    if (cancelQuit.data) {
       buttonIndex = CONFIRM_RESTART_PROMPT_CANCEL;
     }
   }

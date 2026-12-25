@@ -9,11 +9,7 @@ import { bindActionCreators } from "devtools/client/shared/vendor/redux";
 import ReactDOM from "devtools/client/shared/vendor/react-dom";
 import { connect } from "devtools/client/shared/vendor/react-redux";
 
-import {
-  getLineText,
-  isLineBlackboxed,
-  isVueSingleFileComponent,
-} from "./../../utils/source";
+import { getLineText, isLineBlackboxed } from "./../../utils/source";
 import { createLocation } from "./../../utils/location";
 import { asSettled, isFulfilled, isRejected } from "../../utils/async-value";
 
@@ -745,32 +741,15 @@ class Editor extends PureComponent {
       return;
     }
 
-    // The mode has to be set on every source selection, as the editor keeps the
-    // mode of the previously selected source otherwise. Fallback to javascript.
-    let mode;
     if (selectedSource.isStyleSheet) {
-      mode = SourceEditor.modes.css;
-    } else if (
-      selectedSource.isHTML ||
-      selectedSource.isNonFrameTargetInlineSource
-    ) {
-      mode = SourceEditor.modes.html;
-    } else if (isVueSingleFileComponent(selectedSourceTextContent.value)) {
-      mode = SourceEditor.modes.vue;
-    } else {
-      mode = SourceEditor.modes.javascript;
+      await editor.setMode(SourceEditor.modes.css);
     }
     await editor.setText(selectedSourceTextContent.value.value, {
       documentId: selectedSource.id,
-      mode,
     });
     const isReadOnly =
-      // Non-stylesheet sources are always readonly, as we don't support editing them yet.
       !selectedSource.isStyleSheet ||
-      // Sourcemapped original stylesheets are read-only
-      (selectedSource.isOriginal && !selectedSource.isPrettyPrinted) ||
-      // User agent stylesheets are read-only.
-      selectedSource.isSystem;
+      (selectedSource.isOriginal && !selectedSource.isPrettyPrinted);
     await editor.setReadOnly(isReadOnly);
   }
 

@@ -8,7 +8,6 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
-  UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
   UrlbarResult: "chrome://browser/content/urlbar/UrlbarResult.mjs",
   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
 });
@@ -55,33 +54,17 @@ export class WikipediaSuggestions extends SuggestProvider {
       return null;
     }
 
-    if (!lazy.UrlbarPrefs.get("uiImprovements2098337.featureGate")) {
-      return new lazy.UrlbarResult({
-        type: lazy.UrlbarShared.RESULT_TYPE.URL,
-        source: lazy.UrlbarShared.RESULT_SOURCE.SEARCH,
-        isBottomUrlSuggestion: true,
-        richSuggestionIconSize: 16,
-        payload: {
-          url: suggestion.url,
-          title: suggestion.fullKeyword ?? suggestion.full_keyword,
-          subtitle: suggestion.title,
-          bottomTextL10n: {
-            id: "urlbar-result-suggestion-recommended",
-          },
-        },
-      });
-    }
-
+    // Note that Rust uses camelCase, Merino uses snake_case.
     return new lazy.UrlbarResult({
       type: lazy.UrlbarShared.RESULT_TYPE.URL,
       source: lazy.UrlbarShared.RESULT_SOURCE.SEARCH,
-      showUrlOnHover: true,
+      isBottomUrlSuggestion: true,
+      richSuggestionIconSize: 16,
       payload: {
         url: suggestion.url,
-        // Note that Rust uses camelCase, Merino uses snake_case.
         title: suggestion.fullKeyword ?? suggestion.full_keyword,
         subtitle: suggestion.title,
-        reasonL10n: {
+        bottomTextL10n: {
           id: "urlbar-result-suggestion-recommended",
         },
       },

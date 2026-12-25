@@ -11,11 +11,6 @@ import {
 
 import { migrations } from "moz-src:///browser/components/aiwindow/ui/modules/AITabMigrations.sys.mjs";
 import {
-  DEFAULT_AITAB_PAGE_TYPE,
-  getAITabPageType,
-  isAITabPageEditable,
-} from "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs";
-import {
   AITAB_PAGES_TABLE,
   AITAB_PAGES_SLUG_VERSION_INDEX,
   AITAB_PAGE_INSERT,
@@ -29,7 +24,6 @@ import {
   DELETE_AITAB_VERSIONS_BEFORE,
 } from "moz-src:///browser/components/aiwindow/ui/modules/AITabSql.sys.mjs";
 import { SQLiteStoreBase } from "moz-src:///browser/components/aiwindow/ui/modules/SQLiteStoreBase.sys.mjs";
-import { isTaskHost } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
 import {
   parseJSONOrNull,
   toJSONOrNull,
@@ -45,7 +39,6 @@ import {
  * @property {string|null} toolConvId - Conversation used to generate the page.
  * @property {string} slug - URL identifier shared across versions.
  * @property {number} version - Sequential version number.
- * @property {number} pageType - One of AITAB_PAGE_TYPES.
  * @property {string} title - Page title.
  * @property {number} createdAt - Creation time in microseconds since the Unix epoch.
  * @property {number} updatedAt - Update time in microseconds since the Unix epoch.
@@ -77,11 +70,8 @@ class AITabStore extends SQLiteStoreBase {
     return "AITabStore";
   }
 
-  createLog() {
-    return console.createInstance({
-      logModule: "AITabStore",
-      maxLogLevelPref: "browser.smartwindow.aiTabStore.logLevel",
-    });
+  get logLevelPref() {
+    return "browser.smartwindow.aiTabStore.logLevel";
   }
 
   get shutdownBlockerName() {
@@ -108,10 +98,6 @@ class AITabStore extends SQLiteStoreBase {
     return migrations;
   }
 
-  // Slugs handed out by reserveSlug for pages that are still being generated.
-  // Held in memory only: no generation outlives the session that started it.
-  #reservedSlugs = new Set();
-
   /**
    * Creates a new tab at version 1.
    *
@@ -121,8 +107,7 @@ class AITabStore extends SQLiteStoreBase {
    * titles, which repeat, so this is the layer that settles who holds one.
    *
    * @param {object} page - Page fields: convId, slug, title, and optional
-   *   pageType (DEFAULT_AITAB_PAGE_TYPE when omitted), toolConvId, context,
-   *   components, localState
+   *   toolConvId, context, components, localState
    * @returns {Promise<object>} The persisted page (with the slug it was
    *   stored under, plus generated uuid, version, and timestamps)
    */
@@ -132,60 +117,15 @@ class AITabStore extends SQLiteStoreBase {
 
   /**
    * Persists an edit as a new version of an existing tab. The version is the
-   * current highest version for the slug plus one, and it keeps the page type
-   * of the version before it. Rejects if the slug has no existing version
-   * (use create instead), or if its page type cannot be edited.
+   * current highest version for the slug plus one. Rejects if the slug has no
+   * existing version (use create instead).
    *
    * @param {object} page - Page fields: convId, slug, title, and optional
-   *   toolConvId, context, components, localState. A pageType is ignored.
+   *   toolConvId, context, components, localState
    * @returns {Promise<object>} The newly persisted version
    */
   async edit(page) {
     return this.#insertNextVersion(page, { expectNew: false });
-  }
-
-  /**
-   * Reserves a slug for a page that is still being generated, without storing
-   * anything. A page is later be saved under exactly this slug with createReserved.
-   * Slug reservations are released with releaseSlug either when the page is
-   * finally saved or generation hits an error.
-   *
-   * @param {string} slug - The slug the caller would like. The reserved slug is
-   *   derived from it.
-   * @returns {Promise<string>} The reserved slug.
-   */
-  async reserveSlug(slug) {
-    await this.ensureDatabase();
-
-    // In a transaction so a create cannot take the slug between the check and
-    // the reservation.
-    return this.connection.executeTransaction(async () => {
-      const reserved = await this.#mintSlug(slug);
-      this.#reservedSlugs.add(reserved);
-      return reserved;
-    });
-  }
-
-  /**
-   * Releases a slug reserved with reserveSlug.
-   *
-   * @param {string} slug
-   */
-  releaseSlug(slug) {
-    this.#reservedSlugs.delete(slug);
-  }
-
-  /**
-   * Creates a new tab at version 1 under a slug reserved with reserveSlug.
-   * Rejects if the slug is not reserved. The slug stays reserved until
-   * releaseSlug is called.
-   *
-   * @param {object} page - Page fields as for create, with `page.slug` the
-   *   reserved slug.
-   * @returns {Promise<object>} The persisted page.
-   */
-  async createReserved(page) {
-    return this.#insertNextVersion(page, { expectNew: true, reserved: true });
   }
 
   /**
@@ -314,7 +254,6 @@ class AITabStore extends SQLiteStoreBase {
       toolConvId: row.getResultByName("tool_conv_id"),
       slug: row.getResultByName("slug"),
       version: row.getResultByName("version"),
-      pageType: row.getResultByName("page_type"),
       title: row.getResultByName("title"),
       createdAt: row.getResultByName("created_at"),
       updatedAt: row.getResultByName("updated_at"),
@@ -341,8 +280,6 @@ class AITabStore extends SQLiteStoreBase {
    *   composed in, in the ConversationStore. Null when it is not known, which
    *   is the case for every page stored before the column existed.
    * @param {string} page.slug - Opaque URL token supplied by the caller
-   * @param {number} [page.pageType] - One of AITAB_PAGE_TYPES, for a create.
-   *   An edit keeps the type already stored for the slug.
    * @param {string} page.title - Human-readable title of the page
    * @param {*} [page.context] - Context describing how the page was created
    * @param {*} [page.components] - Component list describing how the page renders
@@ -350,7 +287,6 @@ class AITabStore extends SQLiteStoreBase {
    * @param {object} opts
    * @param {boolean} opts.expectNew - True for create (mint a free slug and
    *   store version 1); false for edit (a prior version must exist).
-   * @param {boolean} [opts.reserved] - True if `page.slug` contains a reserved slug.
    * @returns {Promise<object>}
    */
   async #insertNextVersion(
@@ -358,21 +294,13 @@ class AITabStore extends SQLiteStoreBase {
       convId,
       toolConvId = null,
       slug,
-      pageType = DEFAULT_AITAB_PAGE_TYPE,
       title,
       context = null,
       components = null,
       localState = null,
     },
-    { expectNew, reserved = false }
+    { expectNew }
   ) {
-    if (expectNew && !getAITabPageType(pageType)) {
-      throw new Error(`create() called with unknown page type ${pageType}`);
-    }
-    if (reserved && !this.#reservedSlugs.has(slug)) {
-      throw new Error(`createReserved() called for unreserved slug "${slug}"`);
-    }
-
     await this.ensureDatabase();
 
     const uuid = crypto.randomUUID();
@@ -381,14 +309,11 @@ class AITabStore extends SQLiteStoreBase {
     // A create can be moved off the slug it asked for; an edit names a page
     // that already exists and has to keep it.
     let storedSlug = slug;
-    let storedPageType = pageType;
 
     await this.connection
       .executeTransaction(async () => {
         if (expectNew) {
-          if (!reserved) {
-            storedSlug = await this.#mintSlug(slug);
-          }
+          storedSlug = await this.#mintSlug(slug);
           version = 1;
         } else {
           const rows = await this.connection.execute(GET_NEXT_VERSION, {
@@ -402,13 +327,6 @@ class AITabStore extends SQLiteStoreBase {
               `edit() called for unknown tab "${slug}"; use create()`
             );
           }
-
-          storedPageType = rows[0].getResultByName("page_type");
-          if (!isAITabPageEditable(storedPageType)) {
-            throw new Error(
-              `edit() called for tab "${slug}", whose page type ${storedPageType} cannot be edited`
-            );
-          }
         }
 
         await this.connection.executeCached(AITAB_PAGE_INSERT, {
@@ -417,7 +335,6 @@ class AITabStore extends SQLiteStoreBase {
           tool_conv_id: toolConvId,
           slug: storedSlug,
           version,
-          page_type: storedPageType,
           title,
           created_at: now,
           updated_at: now,
@@ -441,7 +358,6 @@ class AITabStore extends SQLiteStoreBase {
       toolConvId,
       slug: storedSlug,
       version,
-      pageType: storedPageType,
       title,
       createdAt: now,
       updatedAt: now,
@@ -452,7 +368,7 @@ class AITabStore extends SQLiteStoreBase {
   }
 
   /**
-   * A slug no tab holds or has reserved yet, derived from `base`.
+   * A slug no tab holds yet, derived from `base`.
    *
    * Titles repeat. A taken slug gets today's date, then a counter:
    * `base`, `base_YYYY-MM-DD`, `base_YYYY-MM-DD_1`, ...
@@ -466,18 +382,12 @@ class AITabStore extends SQLiteStoreBase {
    */
   async #mintSlug(base) {
     const dated = `${base}_${formatLocalDate(new Date())}`;
-    // The slug is the host of the page's ai: origin, and UUID-shaped hosts
-    // are reserved for AI tasks.
-    const candidates = isTaskHost(base) ? [dated] : [base, dated];
+    const candidates = [base, dated];
     for (let suffix = 1; suffix <= MAX_SLUG_SUFFIX; suffix++) {
       candidates.push(`${dated}_${suffix}`);
     }
 
     for (const candidate of candidates) {
-      // Candidate is already reserved by another page in generation
-      if (this.#reservedSlugs.has(candidate)) {
-        continue;
-      }
       const rows = await this.connection.execute(SLUG_EXISTS, {
         slug: candidate,
       });

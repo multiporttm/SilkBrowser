@@ -723,25 +723,6 @@ static bool ShouldUseNativeContextMenus() {
 #endif
 }
 
-void nsXULPopupManager::ClearNativeMenuState() {
-  bool shouldHideChain =
-      mNativeMenuActivatedItemCloseMenuMode == Some(CloseMenuMode_Auto);
-
-  mNativeMenu = nullptr;
-  mNativeMenuActivatedItemCloseMenuMode.reset();
-  mNativeMenuSubmenuStates.Clear();
-
-  if (shouldHideChain && mPopups &&
-      mPopups->GetPopupType() == PopupType::Menu) {
-    // A menu item was activated before this menu closed, and the item requested
-    // the entire popup chain to be closed, which includes any open non-native
-    // menus.
-    // Close the non-native menus now. This matches the HidePopup call in
-    // nsXULMenuCommandEvent::Run.
-    HidePopup(mPopups->Element(), {HidePopupOption::HideChain});
-  }
-}
-
 void nsXULPopupManager::ShowMenu(nsIContent* aMenu, bool aSelectFirstItem) {
   auto mayShowResult = MayShowMenu(aMenu);
   if (NS_WARN_IF(!mayShowResult)) {
@@ -802,19 +783,12 @@ bool nsXULPopupManager::ShowNativeMenuInternal(
     return false;
   }
 
-  // Close any existing native menu. Loop in case a popuphidden handler opens
-  // another native menu.
-  while (mNativeMenu) {
+  // Close any existing native menu
+  if (mNativeMenu) {
     NS_WARNING("Native menu still open when trying to open another");
     RefPtr<NativeMenu> menu = mNativeMenu;
-
-    RollupNativeMenu();
-
-    // A reentrant menu opening may have replaced mNativeMenu. Only clear the
-    // state of the original menu.
-    if (mNativeMenu == menu) {
-      ClearNativeMenuState();
-    }
+    (void)menu->Close();
+    mNativeMenu = nullptr;
   }
 
   RefPtr<NativeMenu> menu;
@@ -1012,11 +986,16 @@ void nsXULPopupManager::OnNativeMenuOpened(NativeMenu* aMenu) {
 }
 
 void nsXULPopupManager::OnNativeMenuClosed(NativeMenu* aMenu) {
-  MOZ_ASSERT(aMenu);
+  if (NS_WARN_IF(mNativeMenu != aMenu)) {
+    return;
+  }
 
   RefPtr<nsXULPopupManager> kungFuDeathGrip(this);
 
-  nsCOMPtr<nsIContent> popup = aMenu->Element();
+  bool shouldHideChain =
+      mNativeMenuActivatedItemCloseMenuMode == Some(CloseMenuMode_Auto);
+
+  nsCOMPtr<nsIContent> popup = mNativeMenu->Element();
   nsMenuPopupFrame* popupFrame = GetPopupFrameForContent(popup, true);
   if (popupFrame) {
     if (RefPtr menu = popupFrame->PopupElement().GetContainingMenu()) {
@@ -1026,14 +1005,24 @@ void nsXULPopupManager::OnNativeMenuClosed(NativeMenu* aMenu) {
     popupFrame->ClearAnchorContent();
     popupFrame->SetPopupState(ePopupClosed);
   }
-  if (mNativeMenu == aMenu) {
-    ClearNativeMenuState();
-  }
+  mNativeMenu = nullptr;
+  mNativeMenuActivatedItemCloseMenuMode = Nothing();
+  mNativeMenuSubmenuStates.Clear();
 
   // Stop hiding the menu from accessibility code, in case it gets opened as a
   // non-native menu in the future.
   popup->AsElement()->UnsetAttr(kNameSpaceID_None, nsGkAtoms::aria_hidden,
                                 true);
+
+  if (shouldHideChain && mPopups &&
+      mPopups->GetPopupType() == PopupType::Menu) {
+    // A menu item was activated before this menu closed, and the item requested
+    // the entire popup chain to be closed, which includes any open non-native
+    // menus.
+    // Close the non-native menus now. This matches the HidePopup call in
+    // nsXULMenuCommandEvent::Run.
+    HidePopup(mPopups->Element(), {HidePopupOption::HideChain});
+  }
 }
 
 void nsXULPopupManager::OnNativeSubMenuWillOpen(NativeMenu* aMenu,
@@ -1233,6 +1222,10 @@ void nsXULPopupManager::ShowPopupCallback(Element* aPopup,
 
   RefPtr popup = &aPopupFrame->PopupElement();
   popup->PopupOpened(aSelectFirstItem);
+
+  if (isMenu) {
+    UpdateMenuItems(aPopup);
+  }
 
   // Caret visibility may have been affected, ensure that
   // the caret isn't now drawn when it shouldn't be.
@@ -1796,11 +1789,6 @@ void nsXULPopupManager::BeginShowingPopup(const PendingPopup& aPendingPopup,
     }
   }
 
-  if (popupType == PopupType::Menu &&
-      status != nsEventStatus_eConsumeNoDefault) {
-    UpdateMenuItems(popup);
-  }
-
   popup->OwnerDoc()->FlushPendingNotifications(FlushType::Frames);
 
   // get the frame again in case it went away
@@ -1817,11 +1805,17 @@ void nsXULPopupManager::BeginShowingPopup(const PendingPopup& aPendingPopup,
     popupFrame->ClearTriggerContent();
     return;
   }
-
-  // The popup finishes opening from the popuppositioned event.
-  popupFrame->ShowWithPositionedEvent(aIsContextMenu, aSelectFirstItem);
-  presShell->FrameNeedsReflow(popupFrame, IntrinsicDirty::FrameAndAncestors,
-                              NS_FRAME_HAS_DIRTY_CHILDREN);
+  // Now check if we need to fire the popuppositioned event. If not, call
+  // ShowPopupCallback directly.
+  // The popuppositioned event only fires on arrow panels for now.
+  if (popup->AttrValueIs(kNameSpaceID_None, nsGkAtoms::type, nsGkAtoms::arrow,
+                         eCaseMatters)) {
+    popupFrame->ShowWithPositionedEvent();
+    presShell->FrameNeedsReflow(popupFrame, IntrinsicDirty::FrameAndAncestors,
+                                NS_FRAME_HAS_DIRTY_CHILDREN);
+  } else {
+    ShowPopupCallback(popup, popupFrame, aIsContextMenu, aSelectFirstItem);
+  }
 }
 
 void nsXULPopupManager::FirePopupHidingEvent(Element* aPopup,
@@ -2241,9 +2235,10 @@ void nsXULPopupManager::UpdateKeyboardListeners() {
 }
 
 void nsXULPopupManager::UpdateMenuItems(Element* aPopup) {
-  // Walk all of the menupopup's children, checking to see if any of them has a
+  // Walk all of the menu's children, checking to see if any of them has a
   // command attribute. If so, then several attributes must potentially be
   // updated.
+
   nsCOMPtr<Document> document = aPopup->GetUncomposedDoc();
   if (!document) {
     return;
@@ -2887,10 +2882,17 @@ nsXULPopupHidingEvent::Run() {
   return NS_OK;
 }
 
-void nsXULPopupPositionedEvent::Dispatch(Element* aPopup) {
-  nsCOMPtr<nsIRunnable> event =
-      MakeAndAddRef<nsXULPopupPositionedEvent>(aPopup);
-  aPopup->OwnerDoc()->Dispatch(event.forget());
+bool nsXULPopupPositionedEvent::DispatchIfNeeded(Element* aPopup) {
+  // The popuppositioned event only fires on arrow panels for now.
+  if (aPopup->AttrValueIs(kNameSpaceID_None, nsGkAtoms::type, nsGkAtoms::arrow,
+                          eCaseMatters)) {
+    nsCOMPtr<nsIRunnable> event =
+        MakeAndAddRef<nsXULPopupPositionedEvent>(aPopup);
+    aPopup->OwnerDoc()->Dispatch(event.forget());
+    return true;
+  }
+
+  return false;
 }
 
 static void AlignmentPositionToString(nsMenuPopupFrame* aFrame,
@@ -2965,8 +2967,7 @@ nsXULPopupPositionedEvent::Run() {
     return NS_OK;
   }
 
-  const nsMenuPopupFrame::PendingShowArgs showArgs =
-      popupFrame->WillDispatchPopupPositioned();
+  popupFrame->WillDispatchPopupPositioned();
 
   // At this point, hidePopup may have been called but it currently has no
   // way to stop this event. However, if hidePopup was called, the popup
@@ -3004,8 +3005,7 @@ nsXULPopupPositionedEvent::Run() {
   // popup rather than opening it. In that case, we are done.
   popupFrame = do_QueryFrame(mPopup->GetPrimaryFrame());
   if (popupFrame && popupFrame->PopupState() == ePopupPositioning) {
-    pm->ShowPopupCallback(mPopup, popupFrame, showArgs.mIsContextMenu,
-                          showArgs.mSelectFirstItem);
+    pm->ShowPopupCallback(mPopup, popupFrame, false, false);
   }
 
   return NS_OK;

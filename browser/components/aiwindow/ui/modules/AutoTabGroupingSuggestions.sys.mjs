@@ -4,15 +4,9 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-// Dedicated topic-model slot so the SW naming model can be updated independently
-// of the shared Smart Tab Grouping model. The model + revision resolve from the
-// smart-window-tab-topic Remote Settings inference-options record.
-const SW_TOPIC_FEATURE_ID = "smart-window-tab-topic";
-const SW_TOPIC_ENGINE_ID = "smart-window-tab-topic-engine";
+const lazy = {};
 
-const ONE_GIB = 1024 ** 3;
-
-const lazy = XPCOMUtils.declareLazy({
+ChromeUtils.defineESModuleGetters(lazy, {
   AuthProvider:
     "moz-src:///browser/components/aiwindow/models/AuthProvider.sys.mjs",
   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
@@ -28,44 +22,105 @@ const lazy = XPCOMUtils.declareLazy({
   renderPrompt: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   sanitizeUntrustedContent:
     "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs",
-  SmartWindowAvailability:
-    "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
-  mlUtils: { service: "@mozilla.org/ml-utils;1", iid: Ci.nsIMLUtils },
-  console: () =>
-    console.createInstance({
-      logModule: "AutoTabGrouping",
-      maxLogLevelPref: "browser.smartwindow.autoTabGrouping.logLevel",
-    }),
-  maxGroups: { pref: "browser.smartwindow.autoTabGrouping.maxGroups" },
-  minTabsPerGroup: {
-    pref: "browser.smartwindow.autoTabGrouping.minTabsPerGroup",
-  },
-  maxCandidateTabs: {
-    pref: "browser.smartwindow.autoTabGrouping.maxCandidateTabs",
-  },
-  preloadEnabled: { pref: "browser.smartwindow.autoTabGrouping.preloadModels" },
-  checkForMemory: { pref: "browser.ml.checkForMemory" },
-  minimumPhysicalMemoryGiB: { pref: "browser.ml.minimumPhysicalMemory" },
-  // Drop clusters whose cohesion (average pairwise cosine similarity of the tabs'
-  // embeddings, 0..1, set by SmartTabGrouping) is below this, so weakly-related
-  // tabs are not offered as a group. See SmartTabGroupingResult.getCohesion.
-  minCohesion: {
-    pref: "browser.smartwindow.autoTabGrouping.minCohesion",
-    transform: value => parseFloat(value),
-  },
-  // Clustering cutoff, in thousandths (650 => 0.65). Nimbus can change these after
-  // the manager is built, so they are re-applied whenever they change.
-  thresholdInt: {
-    pref: "browser.tabs.groups.smart.agglomerativeThresholdInt",
-    onUpdate: () => AutoTabGroupingSuggestions._applyClusteringThreshold(),
-  },
-  // Clustering cutoff for non-English locales, in thousandths (550 => 0.55).
-  // 0 keeps the shared browser.tabs.groups.smart.agglomerativeThresholdInt.
-  nonEnglishThresholdInt: {
-    pref: "browser.smartwindow.autoTabGrouping.nonEnglishThresholdInt",
-    onUpdate: () => AutoTabGroupingSuggestions._applyClusteringThreshold(),
-  },
 });
+
+// Dedicated topic-model slot so the SW naming model can be updated independently
+// of the shared Smart Tab Grouping model. The model + revision resolve from the
+// smart-window-tab-topic Remote Settings inference-options record.
+const SW_TOPIC_FEATURE_ID = "smart-window-tab-topic";
+const SW_TOPIC_ENGINE_ID = "smart-window-tab-topic-engine";
+
+XPCOMUtils.defineLazyServiceGetter(
+  lazy,
+  "mlUtils",
+  "@mozilla.org/ml-utils;1",
+  Ci.nsIMLUtils
+);
+
+ChromeUtils.defineLazyGetter(lazy, "console", () =>
+  console.createInstance({
+    logModule: "AutoTabGrouping",
+    maxLogLevelPref: "browser.smartwindow.autoTabGrouping.logLevel",
+  })
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "maxGroups",
+  "browser.smartwindow.autoTabGrouping.maxGroups"
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "minTabsPerGroup",
+  "browser.smartwindow.autoTabGrouping.minTabsPerGroup"
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "maxCandidateTabs",
+  "browser.smartwindow.autoTabGrouping.maxCandidateTabs"
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "preloadEnabled",
+  "browser.smartwindow.autoTabGrouping.preloadModels"
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "checkForMemory",
+  "browser.ml.checkForMemory"
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "minimumPhysicalMemoryGiB",
+  "browser.ml.minimumPhysicalMemory"
+);
+
+const ONE_GIB = 1024 ** 3;
+
+// Drop clusters whose cohesion (average pairwise cosine similarity of the tabs'
+// embeddings, 0..1, set by SmartTabGrouping) is below this, so weakly-related
+// tabs are not offered as a group. See SmartTabGroupingResult.getCohesion.
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "minCohesion",
+  "browser.smartwindow.autoTabGrouping.minCohesion",
+  null,
+  null,
+  value => parseFloat(value)
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "supportedLocales",
+  "browser.smartwindow.autoTabGrouping.supportedLocales",
+  null,
+  null,
+  value =>
+    value
+      .split(",")
+      .map(locale => locale.trim().toLowerCase())
+      .filter(Boolean)
+);
+
+// Clustering cutoff, in thousandths (650 => 0.65). Nimbus can change these after
+// the manager is built, so they are re-applied whenever they change.
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "thresholdInt",
+  "browser.tabs.groups.smart.agglomerativeThresholdInt",
+  null,
+  () => AutoTabGroupingSuggestions._applyClusteringThreshold()
+);
+
+// Clustering cutoff for non-English locales, in thousandths (550 => 0.55).
+// 0 keeps the shared browser.tabs.groups.smart.agglomerativeThresholdInt.
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "nonEnglishThresholdInt",
+  "browser.smartwindow.autoTabGrouping.nonEnglishThresholdInt",
+  null,
+  () => AutoTabGroupingSuggestions._applyClusteringThreshold()
+);
 
 // Tab-group color names, mirroring MozTabbrowserTabGroupMenu.COLORS. Each name
 // resolves to the themed --tab-group-<name> custom property (defined on :root),
@@ -124,13 +179,30 @@ export const AutoTabGroupingSuggestions = {
   get isAvailable() {
     return (
       Services.prefs.getBoolPref("browser.ml.enable", false) &&
-      lazy.SmartWindowAvailability.isAvailable("autoTabGrouping") &&
+      Services.prefs.getBoolPref(
+        "browser.smartwindow.autoTabGrouping.enabled",
+        false
+      ) &&
+      this.isLocaleSupported &&
       this.hasEnoughMemory
     );
   },
 
+  /**
+   * Whether the app locale is in supportedLocales, matched by language, so "fr"
+   * allows both fr and fr-CA.
+   *
+   * @returns {boolean}
+   */
+  get isLocaleSupported() {
+    const locale = Services.locale.appLocaleAsBCP47.toLowerCase();
+    return lazy.supportedLocales.some(
+      supported => locale === supported || locale.startsWith(`${supported}-`)
+    );
+  },
+
   get isEnglishLocale() {
-    return Services.locale.appLocale.startsWith("en");
+    return Services.locale.appLocaleAsBCP47.startsWith("en");
   },
 
   /**
@@ -303,31 +375,6 @@ export const AutoTabGroupingSuggestions = {
   },
 
   /**
-   * Names a new group the way the suggestions are named, apart from the
-   * window's other groups.
-   *
-   * @param {MozTabbrowserTabGroup} group
-   * @returns {Promise<string>} The name, or "" when the model gives none.
-   */
-  async nameGroup(group) {
-    const win = group.documentGlobal;
-    // Grouped tabs aren't candidates, so these are the window's others.
-    const label = await this._labelForGroup(
-      group.tabs,
-      this.getCandidateTabs(win)
-    );
-    if (!label?.trim()) {
-      return "";
-    }
-    const taken = new Set(
-      win.gBrowser.tabGroups
-        .filter(other => other != group)
-        .map(other => normalizeLabel(other.label))
-    );
-    return this.uniqueLabel(label.trim(), taken);
-  },
-
-  /**
    * Predicted label for a group, cached by its source tabs' URLs.
    *
    * @param {MozTabbrowserTab[]} tabs
@@ -396,7 +443,7 @@ export const AutoTabGroupingSuggestions = {
       ]);
     conversation.setSystemMessage(
       lazy.renderPrompt(systemPrompt, {
-        locale: Services.locale.appLocale,
+        locale: Services.locale.appLocaleAsBCP47,
       })
     );
     conversation.addUserMessage(lazy.renderPrompt(userTemplate, { titles }));

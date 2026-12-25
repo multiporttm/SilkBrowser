@@ -19,7 +19,6 @@ import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.helpers.AppAndSystemHelper
 import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
 import org.mozilla.fenix.helpers.MockBrowserDataHelper
-import org.mozilla.fenix.helpers.SearchDispatcher
 import org.mozilla.fenix.helpers.SearchMockServerRule
 import org.mozilla.fenix.helpers.TestAssetHelper.getGenericAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
@@ -173,7 +172,6 @@ class SearchTest : BaseTest(LaunchConfig(isPocketEnabled = false)) {
                 .mozVerify(ToolbarSelectors.SEARCH_ENGINE_SELECTOR_ICON(searchEngine))
                 .mozEnterText("mozilla ", SearchBarSelectors.TOOLBAR_IN_EDIT_MODE)
                 .mozPressEnter(SearchBarSelectors.TOOLBAR_IN_EDIT_MODE)
-                .mozWaitUntilAbsent(SearchBarSelectors.TOOLBAR_IN_EDIT_MODE)
 
             on.browserPage.navigateToPage().verifyUrl("mozilla")
 
@@ -201,10 +199,10 @@ class SearchTest : BaseTest(LaunchConfig(isPocketEnabled = false)) {
 
         on.mainMenu.navigateToPage().mozClick(MainMenuSelectors.BOOKMARK_THIS_PAGE_BUTTON)
 
-        // Bookmarking drops back onto the browser, but PageStateTracker still reads MainMenuPage,
-        // so navigateToPage() would flake on a stale start state. Click the menu button directly.
-        on.browserPage.mozClick(HomeSelectors.MAIN_MENU_BUTTON_UIAUTOMATOR)
+        on.browserPage.navigateToPage()
+
         on.mainMenu
+            .navigateToPage()
             .mozClick(MainMenuSelectors.BOOKMARKS_BUTTON)
             .mozVerify(BookmarksSelectors.BOOKMARK_ITEM_URL("https://duckduckgo.com/?t=fpas&q=firefox"))
     }
@@ -265,14 +263,13 @@ class SearchTest : BaseTest(LaunchConfig(isPocketEnabled = false)) {
             .mozVerifyAnyContainsText(SearchBarSelectors.SEARCH_SUGGESTION, secondPageUrl)
             .mozClick(SearchBarSelectors.SEARCH_SUGGESTION_WITH_TEXT(firstPageUrl))
 
-        // Clicking a suggestion opens the tab in the browser but leaves PageStateTracker on SearchBarComponent,
-        // so navigateToPage() would flake gating readiness on the gone edit-mode toolbar. Verify the counter
-        // (which waits for the browser) and open the tray by clicking the counter directly, as the edge does.
-        on.browserPage
-            .mozVerify(ToolbarSelectors.TAB_COUNTER_WITH_COUNT("2"))
-            .mozClick(ToolbarSelectors.TAB_COUNTER_ANY_LAYOUT)
+        // Settle on the browser page before asserting: clicking a suggestion leaves the page tracker on
+        // SearchBarComponent, so the later tab-drawer hop would otherwise be routed through the edit-mode
+        // toolbar, which no longer exists once the tab is showing.
+        on.browserPage.navigateToPage().mozVerify(ToolbarSelectors.TAB_COUNTER_WITH_COUNT("2"))
 
         on.tabDrawer
+            .navigateToPage()
             .verifyOpenTabsOrder(position = 1, tabTitle = firstPageUrl)
             .verifyOpenTabsOrder(position = 2, tabTitle = secondPageUrl)
     }
@@ -538,107 +535,5 @@ class SearchTest : BaseTest(LaunchConfig(isPocketEnabled = false)) {
         on.settingsTurnOnSync.returnFromSystemSettings().mozClick(SettingsTurnOnSyncSelectors.READY_TO_SCAN_BUTTON)
 
         on.searchBar.verifyScannerOpen()
-    }
-
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/4363237
-    @Critical
-    @Test
-    fun verifyTheUIOfTheAddressBarInFocusModeTest() {
-        val searchTerm = "android"
-        val searchEngineName = "TestSearchEngine"
-
-        setUpMockTrendingSearchEngine(searchEngineName)
-
-        composeRule.activityRule.applySettingsExceptions {
-            it.showAddressBarInFocusMode = true
-            it.isTrendingSearchSuggestionsEnabled = true
-        }
-
-        // Seed the recent search directly: a live search only registers as "recent" once its tab accrues view
-        // time (recorded when the tab is backgrounded), so driving it through navigateToPage races the moment
-        // we open the search bar on the same tab. This records the history-metadata entry the provider reads.
-        MockBrowserDataHelper.createRecentSearch(searchTerm)
-
-        on.browserPage.navigateToPage(searchTerm)
-        on.searchBar
-            .navigateToPage()
-            .mozVerify(SearchBarSelectors.SEARCH_BAR_PLACEHOLDER)
-            .mozVerifyElementsByGroup(SearchBarSelectors.Group.AWESOME_BAR_CURRENT_SITE_ITEMS)
-            .mozVerify(SearchBarSelectors.RECENT_SEARCHES_HEADER)
-            .mozVerifyAnyContainsText(SearchBarSelectors.SEARCH_SUGGESTION, searchTerm)
-            .mozVerify(SearchBarSelectors.TRENDING_SEARCHES_HEADER(searchEngineName))
-            .mozVerifyAnyContainsText(SearchBarSelectors.SEARCH_SUGGESTION, SearchDispatcher.TRENDING_SEARCHES.first())
-            .mozVerifyAnyContainsText(SearchBarSelectors.SEARCH_SUGGESTION, SearchDispatcher.TRENDING_SEARCHES.last())
-    }
-
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/4349538
-    @Critical
-    @Test
-    fun verifyHomepageItemSelectionFromTrendingViewTest() {
-        val searchEngineName = "TestSearchEngine"
-        val trendingSearch = SearchDispatcher.TRENDING_SEARCHES.first()
-
-        setUpMockTrendingSearchEngine(searchEngineName)
-
-        composeRule.activityRule.applySettingsExceptions {
-            it.isTrendingSearchSuggestionsEnabled = true
-            it.isHomepageTrendingRecentSearchEnabled = true
-        }
-
-        on.searchBar
-            .navigateToPage()
-            .mozVerify(SearchBarSelectors.TRENDING_SEARCHES_HEADER(searchEngineName))
-            .mozVerifyAnyContainsText(SearchBarSelectors.SEARCH_SUGGESTION, trendingSearch)
-            .mozClick(SearchBarSelectors.SEARCH_SUGGESTION_WITH_TEXT(trendingSearch))
-        on.browserPage.verifyUrl(trendingSearch).verifyPageContent("Page content: 4")
-    }
-
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/4349552
-    @Critical
-    @Test
-    fun verifyHomepageItemSelectionFromTrendingViewInPrivateModeTest() {
-        val searchEngineName = "TestSearchEngine"
-        val trendingSearch = SearchDispatcher.TRENDING_SEARCHES.first()
-
-        setUpMockTrendingSearchEngine(searchEngineName)
-
-        composeRule.activityRule.applySettingsExceptions {
-            it.isTrendingSearchSuggestionsEnabled = true
-            it.shouldShowSearchSuggestionsInPrivate = true
-            it.isHomepageTrendingRecentSearchEnabled = true
-        }
-
-        on.home.navigateToPage()
-        on.home.mozClick(HomeSelectors.PRIVATE_BROWSING_BUTTON)
-
-        on.searchBar
-            .navigateToPage()
-            .mozVerify(SearchBarSelectors.TRENDING_SEARCHES_HEADER(searchEngineName))
-            .mozVerifyAnyContainsText(SearchBarSelectors.SEARCH_SUGGESTION, trendingSearch)
-            .mozClick(SearchBarSelectors.SEARCH_SUGGESTION_WITH_TEXT(trendingSearch))
-        on.browserPage
-            .verifyUrl(trendingSearch)
-            .verifyTabCounter("1", isPrivateBrowsingEnabled = true)
-            .verifyPageContent("Page content: 4")
-    }
-
-    /**
-     * Sets [name] as a custom general search engine whose trending-suggestions endpoint points at the mock server.
-     *
-     * Trending suggestions are fetched live from the engine, so the real default (Google) returns non-deterministic
-     * content — and an empty list on any fetch miss. Pointing the trending endpoint at the mock server, which returns a
-     * fixed set, is what makes the trending rows assertable. isGeneral = true so the engine stands in for the general
-     * default: it keeps the unified URL-bar placeholder and the recent-search suggestions that a topic-specific engine
-     * would otherwise suppress.
-     */
-    private fun setUpMockTrendingSearchEngine(name: String) {
-        val trendingUrl =
-            "http://localhost:${searchMockServerRule.server.port}/${SearchDispatcher.TRENDING_SEARCHES_PATH}"
-        MockBrowserDataHelper.setCustomSearchEngine(
-            searchMockServerRule.server,
-            name,
-            trendingUrl = trendingUrl,
-            isGeneral = true,
-        )
     }
 }

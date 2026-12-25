@@ -34,14 +34,6 @@ function moduleEnvVarPresent() {
   return Services.env.get("MOZ_LOG") || Services.env.get("NSPR_LOG");
 }
 
-function logModulesFromEnv() {
-  return (
-    Services.env.get("MOZ_LOG") ||
-    Services.env.get("MOZ_LOG_MODULES") ||
-    Services.env.get("NSPR_LOG_MODULES")
-  );
-}
-
 /**
  * All the information associated with a logging presets:
  * - `modules` is the list of log modules and option, the same that would have
@@ -210,13 +202,6 @@ const gLoggingPresets = {
     profilerPreset: "firefox-platform",
     javascriptTracing: true,
   },
-  ime: {
-    modules: "IMEHandler:4,KeyboardHandler:4",
-    l10nIds: {
-      label: "about-logging-preset-ime-label",
-      description: "about-logging-preset-ime-description",
-    },
-  },
   ...gOsSpecificLoggingPresets,
   custom: {
     modules: "",
@@ -248,10 +233,6 @@ const gLoggingSettings = {
   profilerStacks: null,
 };
 
-// True when logging is configured via environment variables, in which case
-// the page can't start or stop logging.
-let gDynamicConfigurationUnavailable = false;
-
 // When the profiler has been started, this holds the promise the
 // Services.profiler.StartProfiler returns, to ensure the profiler has
 // effectively started.
@@ -270,8 +251,10 @@ function populatePresets() {
     document.l10n.setAttributes(option, preset.l10nIds.label);
     option.value = presetName;
     dropdown.appendChild(option);
+    if (option.value === gLoggingSettings.loggingPreset) {
+      option.setAttribute("selected", true);
+    }
   }
-  dropdown.value = "custom";
 
   function setPresetAndDescription(preset) {
     document.l10n.setAttributes(
@@ -288,8 +271,8 @@ function populatePresets() {
       $("#log-modules").value = gLoggingPresets[dropdown.value].modules;
     }
     setPresetAndDescription(dropdown.value);
+    Services.prefs.setCharPref("logging.config.preset", dropdown.value);
     updateJavascriptTracing();
-    updateToggleLoggingButton();
   };
 
   $("#log-modules").value = gLoggingPresets[dropdown.value].modules;
@@ -297,17 +280,7 @@ function populatePresets() {
   // When changing the list switch to custom.
   $("#log-modules").oninput = () => {
     dropdown.value = "custom";
-    updateToggleLoggingButton();
   };
-}
-
-function updateToggleLoggingButton() {
-  const missingLogModules =
-    !isLogging() && !$("#log-modules").value.trim() && !logModulesFromEnv();
-  $("#log-modules-required").hidden =
-    !missingLogModules || gDynamicConfigurationUnavailable;
-  $("#toggle-logging-button").disabled =
-    missingLogModules || gDynamicConfigurationUnavailable;
 }
 
 function updateJavascriptTracing() {
@@ -566,6 +539,15 @@ function init() {
   gDashboard.enableLogging = true;
 
   populatePresets();
+
+  // This must happen before parseURL, otherwise it would clobber the logging
+  // preset the URL parameters have selected: setting the module list from the
+  // URL switches the dropdown to "custom", which writes "custom" to this pref.
+  try {
+    let loggingPreset = Services.prefs.getCharPref("logging.config.preset");
+    gLoggingSettings.loggingPreset = loggingPreset;
+  } catch {}
+
   parseURL();
 
   $("#log-file-configuration").addEventListener("submit", e => {
@@ -642,12 +624,6 @@ function init() {
   // Update the active log modules
   updateLogModules();
 
-  // When opened while logging, show what is being logged, so that the button
-  // doesn't disable itself, and lose focus, after stopping.
-  if (isLogging() && !$("#log-modules").value) {
-    $("#log-modules").value = $("#current-log-modules").textContent;
-  }
-
   // If we can't set the file and the modules at runtime,
   // the start and stop buttons wouldn't really do anything.
   if (
@@ -656,15 +632,8 @@ function init() {
     moduleEnvVarPresent()
   ) {
     $("#buttons-disabled").hidden = false;
-    gDynamicConfigurationUnavailable = true;
+    toggleLoggingButton.disabled = true;
   }
-  updateToggleLoggingButton();
-  // Logging may have been started or stopped from another about:logging page.
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      updateToggleLoggingButton();
-    }
-  });
 
   // Initialize the uploaded profiles manager if profile uploading is enabled
   const shouldUpload = Services.prefs.getBoolPref(
@@ -764,7 +733,11 @@ function updateLogFile(file) {
 }
 
 function updateLogModules() {
-  let logModules = logModulesFromEnv();
+  // Try to get the environment variable for the log file
+  let logModules =
+    Services.env.get("MOZ_LOG") ||
+    Services.env.get("MOZ_LOG_MODULES") ||
+    Services.env.get("NSPR_LOG_MODULES");
   let currentLogModules = $("#current-log-modules");
   let setLogModulesButton = $("#set-log-modules-button");
   if (logModules.length) {
@@ -981,7 +954,6 @@ async function stopLogging() {
     }
     Services.prefs.setBoolPref("logging.config.running", false);
     clearLogModules();
-    updateToggleLoggingButton();
   } catch (e) {
     console.error("Unknown error when stopping the logging", e);
     displayErrorMessage(e);

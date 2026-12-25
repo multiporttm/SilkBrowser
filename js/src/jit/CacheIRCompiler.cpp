@@ -1298,9 +1298,8 @@ void GetCacheIROpsFunctor::operator()(JS::TracingContext* tcx, const char* name,
                                       char* buf, size_t bufsize) {
   CacheIRReader reader(stubInfo);
 
-  int nameWritten =
-      snprintf(buf, bufsize,
-               "%s [kind: %s, ops:", CacheKindName(stubInfo->kind()), name);
+  int nameWritten = snprintf(buf, bufsize, "%s [kind: %s, ops:",
+                             CacheKindNames[uint8_t(stubInfo->kind())], name);
   if (nameWritten < 0 || size_t(nameWritten) >= bufsize) {
     return;
   }
@@ -1591,11 +1590,6 @@ bool CacheIRStubKey::match(const CacheIRStubKey& entry,
     return false;
   }
 
-  if (entry.stubInfo->recordsProfilerCallSites() !=
-      l.recordsProfilerCallSites) {
-    return false;
-  }
-
   if (entry.stubInfo->codeLength() != l.length) {
     return false;
   }
@@ -1614,8 +1608,7 @@ CacheIRReader::CacheIRReader(const CacheIRStubInfo* stubInfo)
 CacheIRStubInfo* CacheIRStubInfo::New(CacheKind kind, ICStubEngine engine,
                                       bool makesGCCalls,
                                       uint32_t stubDataOffset,
-                                      const CacheIRWriter& writer,
-                                      bool recordsProfilerCallSites) {
+                                      const CacheIRWriter& writer) {
   size_t numStubFields = writer.numStubFields();
   size_t bytesNeeded =
       sizeof(CacheIRStubInfo) + writer.codeLength() +
@@ -1640,7 +1633,7 @@ CacheIRStubInfo* CacheIRStubInfo::New(CacheKind kind, ICStubEngine engine,
   fieldTypes[numStubFields] = uint8_t(StubField::Type::Limit);
 
   return new (p) CacheIRStubInfo(kind, engine, makesGCCalls, stubDataOffset,
-                                 writer.codeLength(), recordsProfilerCallSites);
+                                 writer.codeLength());
 }
 
 bool OperandLocation::operator==(const OperandLocation& other) const {
@@ -7421,7 +7414,7 @@ bool CacheIRCompiler::emitStoreDenseElementHole(ObjOperandId objId,
   // slightly less efficient code on x86.
   Register spectreTemp = InvalidReg;
 
-  Label done;
+  Label storeSkipPreBarrier;
   if (handleAdd) {
     // Bounds check.
     Label inBounds, outOfBounds;
@@ -7429,11 +7422,11 @@ bool CacheIRCompiler::emitStoreDenseElementHole(ObjOperandId objId,
     masm.jump(&inBounds);
 
     masm.bind(&outOfBounds);
+    masm.prepareOOBStoreElement(obj, index, scratch, spectreTemp,
+                                failure->label(), liveVolatileRegs());
 
     // Skip EmitPreBarrier as the memory is uninitialized.
-    masm.storeOOBElement(obj, index, scratch, val, spectreTemp,
-                         failure->label(), liveVolatileRegs());
-    masm.jump(&done);
+    masm.jump(&storeSkipPreBarrier);
 
     masm.bind(&inBounds);
   } else {
@@ -7442,9 +7435,10 @@ bool CacheIRCompiler::emitStoreDenseElementHole(ObjOperandId objId,
   }
 
   EmitPreBarrier(masm, element, MIRType::Value);
+
+  masm.bind(&storeSkipPreBarrier);
   EmitStoreDenseElement(masm, val, element);
 
-  masm.bind(&done);
   emitPostBarrierElement(obj, val, scratch, index);
   return true;
 }
@@ -7508,16 +7502,13 @@ bool CacheIRCompiler::emitArrayPush(ObjOperandId objId, ValOperandId rhsId) {
 
   masm.bind(&addNewElement);
 
-  // Store the value. This must happen before we increment initLength so that
-  // concurrent marking cannot observe an uninitialized element.
-  BaseObjectElementIndex element(scratch, scratchLength);
-  masm.storeValue(val, element);
-  masm.maybeSleepForConcurrentMarkingMutatorDelays(liveVolatileRegs(), scratch);
-
   // Increment initLength and length.
   masm.add32(Imm32(1), elementsInitLength);
   masm.add32(Imm32(1), elementsLength);
 
+  // Store the value.
+  BaseObjectElementIndex element(scratch, scratchLength);
+  masm.storeValue(val, element);
   emitPostBarrierElement(obj, val, scratch, scratchLength);
 
   // Return value is new length.
@@ -9185,7 +9176,7 @@ bool CacheIRCompiler::emitCallPrintString(const char* str) {
 
 bool CacheIRCompiler::emitBreakpoint() {
   JitSpew(JitSpew_Codegen, "%s", __FUNCTION__);
-  masm.resumableBreakpoint();
+  masm.breakpoint();
   return true;
 }
 
@@ -10333,13 +10324,10 @@ bool CacheIRCompiler::emitConcatStringsResult(StringOperandId lhsId,
     liveRegs.add(CallTempReg3);
     liveRegs.add(CallTempReg4);
     liveRegs.add(CallTempReg5);
-    liveRegs.takeUnchecked(output.valueReg());
 #ifdef JS_USE_LINK_REGISTER
-    // Preserve the return address. It is pushed separately from liveRegs so
-    // that it is signed, which PushRegsInMask doesn't do.
-    masm.stripReturnAddress();
-    masm.Push(ICTailCallReg);
+    liveRegs.add(ICTailCallReg);
 #endif
+    liveRegs.takeUnchecked(output.valueReg());
     masm.PushRegsInMask(liveRegs);
 
     // The stub expects lhs in CallTempReg0 and rhs in CallTempReg1.
@@ -10360,17 +10348,11 @@ bool CacheIRCompiler::emitConcatStringsResult(StringOperandId lhsId,
     masm.branchTestPtr(Assembler::Zero, CallTempReg5, CallTempReg5, &vmCall);
     masm.tagValue(JSVAL_TYPE_STRING, CallTempReg5, output.valueReg());
     masm.PopRegsInMask(liveRegs);
-#ifdef JS_USE_LINK_REGISTER
-    masm.Pop(ICTailCallReg);
-#endif
     masm.jump(&done);
 
     masm.bind(&vmCall);
     masm.setFramePushed(framePushed);
     masm.PopRegsInMask(liveRegs);
-#ifdef JS_USE_LINK_REGISTER
-    masm.Pop(ICTailCallReg);
-#endif
   }
 
   {

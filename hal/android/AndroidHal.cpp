@@ -73,7 +73,7 @@ void DisableNetworkNotifications() {
 }
 
 void GetCurrentNetworkInformation(hal::NetworkInformation* aNetworkInfo) {
-  aNetworkInfo->type() = java::GeckoAppShell::GetCurrentConnectionType();
+  AndroidBridge::Bridge()->GetCurrentNetworkInformation(aNetworkInfo);
 }
 
 static bool IsSupportedScreenOrientation(hal::ScreenOrientation aOrientation) {

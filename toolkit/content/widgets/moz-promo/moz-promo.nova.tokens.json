@@ -12,5 +12,12 @@
         }
       }
     }
+  },
+  "border": {
+    "color": {
+      "vibrant": {
+        "value": "{promo.border.color.@base}"
+      }
+    }
   }
 }

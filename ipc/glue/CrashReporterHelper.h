@@ -58,11 +58,10 @@ class CrashReporterHelper {
     } else if (mCrashReporter->GenerateCrashReport()) {
       minidumpId = mCrashReporter->MinidumpID();
     } else {
-      NS_WARNING(
-          nsPrintfCString(
-              "child process id = %d crashed but no minidump could be taken",
-              static_cast<Derived*>(this)->OtherChildID())
-              .get());
+      NS_WARNING(nsPrintfCString("child process pid = %" PRIPID
+                                 " crashed but no minidump could be taken",
+                                 static_cast<Derived*>(this)->OtherPid())
+                     .get());
     }
 
     if (aMinidumpId) {
@@ -103,8 +102,9 @@ class CrashReporterHelper {
                                      nsICrashService::CRASH_TYPE_CRASH,
                                      aMinidumpId);
     } else {
-      NS_WARNING(nsPrintfCString("child process id = %d"
+      NS_WARNING(nsPrintfCString("child process pid = %" PRIPID " id = %d"
                                  " crashed without leaving a minidump behind",
+                                 static_cast<Derived*>(this)->OtherPid(),
                                  child_id)
                      .get());
     }

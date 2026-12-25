@@ -336,7 +336,6 @@ def _load_module(modulepath, roots):
     spec = importlib.util.spec_from_file_location(
         name, location, submodule_search_locations=search_locations
     )
-    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     try:

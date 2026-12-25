@@ -9,7 +9,7 @@
 #define SkXmp_DEFINED
 
 #include "include/core/SkRefCnt.h"
-#include "include/private/SkAPI.h"
+#include "include/private/base/SkAPI.h"
 
 class SkData;
 struct SkGainmapInfo;

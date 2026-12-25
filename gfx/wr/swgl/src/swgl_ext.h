@@ -46,52 +46,6 @@ static ALWAYS_INLINE void commit_aa_solid_span(P* buf, R r, int len) {
   }
 }
 
-// Restricts a span to the pixels whose centers are inside of the clip rect
-// (x0, y0, x1, y1), which is in the same space as gl_FragCoord. Returns the
-// number of pixels skipped at the start of the span and updates span to the
-// number of pixels to draw after them.
-static ALWAYS_INLINE int clipSpanToRect(const vec4_scalar& clipRect,
-                                        const vec4& fragCoord, int& span) {
-  float x = fragCoord.x.x;
-  float y = fragCoord.y.x;
-  if (y < clipRect.y || y >= clipRect.w) {
-    span = 0;
-    return 0;
-  }
-  int start = clamp(int(ceil(clipRect.x - x)), 0, span);
-  span = clamp(int(ceil(clipRect.z - x)), start, span) - start;
-  return start;
-}
-
-// A clip rect for the span commits that doesn't clip anything.
-static const vec4_scalar swgl_NoClipRect = vec4_scalar(-1.0e9f, -1.0e9f,
-                                                       1.0e9f, 1.0e9f);
-
-// Used by the span commits that take a clip rect. Skips the pixels before the
-// clip rect, and restricts len to the pixels inside of it. If the clip rect
-// shortens the span, len is rounded down to whole chunks, leaving the last
-// partial chunk to the fragment shader.
-#define SWGL_CLIP_SPAN_BEGIN(format, clip_rect, len)              \
-  int clip_total = len;                                           \
-  int clip_start = clipSpanToRect(clip_rect, gl_FragCoord, len);  \
-  int clip_len = len;                                             \
-  if (clip_len != clip_total) len &= ~3;                          \
-  swgl_Out##format += clip_start;                                 \
-  swgl_SpanLength -= clip_start
-
-// A varying at the first pixel inside of the clip rect.
-#define SWGL_CLIP_SPAN_VARYING(p) \
-  (clip_start ? (p) + dFdx(p) * float(clip_start) : (p))
-
-// Consumes the drawn pixels, and the pixels after the clip rect if all of the
-// pixels inside of it were drawn.
-#define SWGL_CLIP_SPAN_END(format, drawn)                    \
-  do {                                                       \
-    int consumed = drawn == clip_len ? clip_total - clip_start : drawn; \
-    swgl_Out##format += consumed;                            \
-    swgl_SpanLength -= consumed;                             \
-  } while (0)
-
 // Forces a value with vector run-class to have scalar run-class.
 template <typename T>
 static ALWAYS_INLINE auto swgl_forceScalar(T v) -> decltype(force_scalar(v)) {
@@ -106,10 +60,9 @@ static ALWAYS_INLINE auto swgl_forceScalar(T v) -> decltype(force_scalar(v)) {
 
 // Commit an entire span of a solid color. This dispatches to clip-masked and
 // anti-aliased fast-paths as appropriate.
-#define swgl_commitSolid(format, v, n, clip_rect)                        \
+#define swgl_commitSolid(format, v, n)                                   \
   do {                                                                   \
     int len = (n);                                                       \
-    SWGL_CLIP_SPAN_BEGIN(format, clip_rect, len);                        \
     if (blend_key) {                                                     \
       if (swgl_ClipFlags & SWGL_CLIP_FLAG_MASK) {                        \
         commit_masked_solid_span(swgl_Out##format,                       \
@@ -125,16 +78,15 @@ static ALWAYS_INLINE auto swgl_forceScalar(T v) -> decltype(force_scalar(v)) {
       commit_solid_span<false>(swgl_Out##format,                         \
                                pack_span(swgl_Out##format, (v)), len);   \
     }                                                                    \
-    SWGL_CLIP_SPAN_END(format, len);                                     \
+    swgl_Out##format += len;                                             \
+    swgl_SpanLength -= len;                                              \
   } while (0)
-#define swgl_commitSolidRGBA8(v, clip_rect) \
-  swgl_commitSolid(RGBA8, v, swgl_SpanLength, clip_rect)
-#define swgl_commitSolidR8(v) \
-  swgl_commitSolid(R8, v, swgl_SpanLength, swgl_NoClipRect)
+#define swgl_commitSolidRGBA8(v) swgl_commitSolid(RGBA8, v, swgl_SpanLength)
+#define swgl_commitSolidR8(v) swgl_commitSolid(R8, v, swgl_SpanLength)
 #define swgl_commitPartialSolidRGBA8(len, v) \
-  swgl_commitSolid(RGBA8, v, min(int(len), swgl_SpanLength), swgl_NoClipRect)
+  swgl_commitSolid(RGBA8, v, min(int(len), swgl_SpanLength))
 #define swgl_commitPartialSolidR8(len, v) \
-  swgl_commitSolid(R8, v, min(int(len), swgl_SpanLength), swgl_NoClipRect)
+  swgl_commitSolid(R8, v, min(int(len), swgl_SpanLength))
 
 #define swgl_commitChunk(format, chunk)                 \
   do {                                                  \
@@ -654,55 +606,47 @@ static inline LinearFilter needsTextureLinear(S sampler, T P, int span) {
 }
 
 // Commit an entire span with linear filtering
-#define swgl_commitTextureLinear(format, s, p, uv_rect, color, n,         \
-                                 clip_rect)                                \
-  do {                                                                     \
-    auto packed_color = packColor(swgl_Out##format, color);                \
-    int len = (n);                                                         \
-    SWGL_CLIP_SPAN_BEGIN(format, clip_rect, len);                          \
-    auto clip_p = SWGL_CLIP_SPAN_VARYING(p);                               \
-    int drawn = 0;                                                         \
-    if (LinearFilter filter = needsTextureLinear(s, clip_p, len)) {        \
-      if (blend_key) {                                                     \
-        drawn = blendTextureLinear<true>(s, clip_p, len, uv_rect,          \
-                                         packed_color, swgl_Out##format,   \
-                                         filter);                          \
-      } else {                                                             \
-        drawn = blendTextureLinear<false>(s, clip_p, len, uv_rect,         \
-                                          packed_color, swgl_Out##format,  \
-                                          filter);                         \
-      }                                                                    \
-    } else if (blend_key) {                                                \
-      drawn = blendTextureNearestFast<true>(s, clip_p, len, uv_rect,       \
-                                            packed_color, swgl_Out##format); \
-    } else {                                                               \
-      drawn = blendTextureNearestFast<false>(s, clip_p, len, uv_rect,      \
-                                             packed_color, swgl_Out##format); \
-    }                                                                      \
-    SWGL_CLIP_SPAN_END(format, drawn);                                     \
+#define swgl_commitTextureLinear(format, s, p, uv_rect, color, n)              \
+  do {                                                                         \
+    auto packed_color = packColor(swgl_Out##format, color);                    \
+    int len = (n);                                                             \
+    int drawn = 0;                                                             \
+    if (LinearFilter filter = needsTextureLinear(s, p, len)) {                 \
+      if (blend_key) {                                                         \
+        drawn = blendTextureLinear<true>(s, p, len, uv_rect, packed_color,     \
+                                         swgl_Out##format, filter);            \
+      } else {                                                                 \
+        drawn = blendTextureLinear<false>(s, p, len, uv_rect, packed_color,    \
+                                          swgl_Out##format, filter);           \
+      }                                                                        \
+    } else if (blend_key) {                                                    \
+      drawn = blendTextureNearestFast<true>(s, p, len, uv_rect, packed_color,  \
+                                            swgl_Out##format);                 \
+    } else {                                                                   \
+      drawn = blendTextureNearestFast<false>(s, p, len, uv_rect, packed_color, \
+                                             swgl_Out##format);                \
+    }                                                                          \
+    swgl_Out##format += drawn;                                                 \
+    swgl_SpanLength -= drawn;                                                  \
   } while (0)
-#define swgl_commitTextureLinearRGBA8(s, p, uv_rect, clip_rect)          \
-  swgl_commitTextureLinear(RGBA8, s, p, uv_rect, NoColor(), swgl_SpanLength, \
-                           clip_rect)
-#define swgl_commitTextureLinearR8(s, p, uv_rect)                      \
-  swgl_commitTextureLinear(R8, s, p, uv_rect, NoColor(), swgl_SpanLength, \
-                           swgl_NoClipRect)
+#define swgl_commitTextureLinearRGBA8(s, p, uv_rect) \
+  swgl_commitTextureLinear(RGBA8, s, p, uv_rect, NoColor(), swgl_SpanLength)
+#define swgl_commitTextureLinearR8(s, p, uv_rect) \
+  swgl_commitTextureLinear(R8, s, p, uv_rect, NoColor(), swgl_SpanLength)
 
 // Commit a partial span with linear filtering, optionally inverting the color
 #define swgl_commitPartialTextureLinearR8(len, s, p, uv_rect) \
   swgl_commitTextureLinear(R8, s, p, uv_rect, NoColor(),      \
-                           min(int(len), swgl_SpanLength), swgl_NoClipRect)
+                           min(int(len), swgl_SpanLength))
 #define swgl_commitPartialTextureLinearInvertR8(len, s, p, uv_rect) \
   swgl_commitTextureLinear(R8, s, p, uv_rect, InvertColor(),        \
-                           min(int(len), swgl_SpanLength), swgl_NoClipRect)
+                           min(int(len), swgl_SpanLength))
 
 // Commit an entire span with linear filtering that is scaled by a color
-#define swgl_commitTextureLinearColorRGBA8(s, p, uv_rect, color, clip_rect) \
-  swgl_commitTextureLinear(RGBA8, s, p, uv_rect, color, swgl_SpanLength,    \
-                           clip_rect)
-#define swgl_commitTextureLinearColorR8(s, p, uv_rect, color)            \
-  swgl_commitTextureLinear(R8, s, p, uv_rect, color, swgl_SpanLength,    \
-                           swgl_NoClipRect)
+#define swgl_commitTextureLinearColorRGBA8(s, p, uv_rect, color) \
+  swgl_commitTextureLinear(RGBA8, s, p, uv_rect, color, swgl_SpanLength)
+#define swgl_commitTextureLinearColorR8(s, p, uv_rect, color) \
+  swgl_commitTextureLinear(R8, s, p, uv_rect, color, swgl_SpanLength)
 
 // Helper function that samples from an R8 texture while expanding it to support
 // a differing framebuffer format.
@@ -725,25 +669,22 @@ static inline int blendTextureLinearR8(S sampler, vec2 uv, int span,
 }
 
 // Commit an entire span with linear filtering while expanding from R8 to RGBA8
-#define swgl_commitTextureLinearColorR8ToRGBA8(s, p, uv_rect, color,      \
-                                               clip_rect)                 \
+#define swgl_commitTextureLinearColorR8ToRGBA8(s, p, uv_rect, color)      \
   do {                                                                    \
     auto packed_color = packColor(swgl_OutRGBA8, color);                  \
-    int len = swgl_SpanLength;                                            \
-    SWGL_CLIP_SPAN_BEGIN(RGBA8, clip_rect, len);                          \
-    auto clip_p = SWGL_CLIP_SPAN_VARYING(p);                              \
     int drawn = 0;                                                        \
     if (blend_key) {                                                      \
-      drawn = blendTextureLinearR8<true>(s, clip_p, len, uv_rect,         \
+      drawn = blendTextureLinearR8<true>(s, p, swgl_SpanLength, uv_rect,  \
                                          packed_color, swgl_OutRGBA8);    \
     } else {                                                              \
-      drawn = blendTextureLinearR8<false>(s, clip_p, len, uv_rect,        \
+      drawn = blendTextureLinearR8<false>(s, p, swgl_SpanLength, uv_rect, \
                                           packed_color, swgl_OutRGBA8);   \
     }                                                                     \
-    SWGL_CLIP_SPAN_END(RGBA8, drawn);                                     \
+    swgl_OutRGBA8 += drawn;                                               \
+    swgl_SpanLength -= drawn;                                             \
   } while (0)
-#define swgl_commitTextureLinearR8ToRGBA8(s, p, uv_rect, clip_rect) \
-  swgl_commitTextureLinearColorR8ToRGBA8(s, p, uv_rect, NoColor(), clip_rect)
+#define swgl_commitTextureLinearR8ToRGBA8(s, p, uv_rect) \
+  swgl_commitTextureLinearColorR8ToRGBA8(s, p, uv_rect, NoColor())
 
 // Compute repeating UVs, possibly constrained by tile repeat limits
 static inline vec2 tileRepeatUV(vec2 uv, const vec2_scalar& tile_repeat) {
@@ -831,32 +772,30 @@ static int blendTextureLinearRepeat(S sampler, vec2 uv, int span,
 
 // Commit an entire span with linear filtering and repeating UVs
 #define swgl_commitTextureLinearRepeat(format, s, p, tile_repeat, uv_repeat,   \
-                                       uv_rect, color, clip_rect)              \
+                                       uv_rect, color)                         \
   do {                                                                         \
     auto packed_color = packColor(swgl_Out##format, color);                    \
-    int len = swgl_SpanLength;                                                 \
-    SWGL_CLIP_SPAN_BEGIN(format, clip_rect, len);                              \
-    auto clip_p = SWGL_CLIP_SPAN_VARYING(p);                                   \
     int drawn = 0;                                                             \
     if (blend_key) {                                                           \
-      drawn = blendTextureLinearRepeat<true>(s, clip_p, len,                   \
+      drawn = blendTextureLinearRepeat<true>(s, p, swgl_SpanLength,            \
                                              tile_repeat, uv_repeat, uv_rect,  \
                                              packed_color, swgl_Out##format);  \
     } else {                                                                   \
-      drawn = blendTextureLinearRepeat<false>(s, clip_p, len,                  \
+      drawn = blendTextureLinearRepeat<false>(s, p, swgl_SpanLength,           \
                                               tile_repeat, uv_repeat, uv_rect, \
                                               packed_color, swgl_Out##format); \
     }                                                                          \
-    SWGL_CLIP_SPAN_END(format, drawn);                                         \
+    swgl_Out##format += drawn;                                                 \
+    swgl_SpanLength -= drawn;                                                  \
   } while (0)
 #define swgl_commitTextureLinearRepeatRGBA8(s, p, tile_repeat, uv_repeat,      \
-                                            uv_rect, clip_rect)                \
+                                            uv_rect)                           \
   swgl_commitTextureLinearRepeat(RGBA8, s, p, tile_repeat, uv_repeat, uv_rect, \
-                                 NoColor(), clip_rect)
+                                 NoColor())
 #define swgl_commitTextureLinearRepeatColorRGBA8(s, p, tile_repeat, uv_repeat, \
-                                                 uv_rect, color, clip_rect)    \
+                                                 uv_rect, color)               \
   swgl_commitTextureLinearRepeat(RGBA8, s, p, tile_repeat, uv_repeat, uv_rect, \
-                                 color, clip_rect)
+                                 color)
 
 template <typename S>
 static ALWAYS_INLINE PackedRGBA8 textureNearestPacked(UNUSED uint32_t* buf,
@@ -953,62 +892,59 @@ static ALWAYS_INLINE bool needsNearestFallback(S sampler, T P, int span) {
 
 // Commit an entire span with nearest filtering and either clamped or repeating
 // UVs
-#define swgl_commitTextureNearest(format, s, p, uv_rect, color, clip_rect)    \
+#define swgl_commitTextureNearest(format, s, p, uv_rect, color)               \
   do {                                                                        \
     auto packed_color = packColor(swgl_Out##format, color);                   \
-    int len = swgl_SpanLength;                                                \
-    SWGL_CLIP_SPAN_BEGIN(format, clip_rect, len);                             \
-    auto clip_p = SWGL_CLIP_SPAN_VARYING(p);                                  \
     int drawn = 0;                                                            \
-    if (needsNearestFallback(s, clip_p, len)) {                               \
+    if (needsNearestFallback(s, p, swgl_SpanLength)) {                        \
       if (blend_key) {                                                        \
         drawn = blendTextureNearestRepeat<true, false>(                       \
-            s, clip_p, len, 0.0f, uv_rect, packed_color, swgl_Out##format);   \
+            s, p, swgl_SpanLength, 0.0f, uv_rect, packed_color,               \
+            swgl_Out##format);                                                \
       } else {                                                                \
         drawn = blendTextureNearestRepeat<false, false>(                      \
-            s, clip_p, len, 0.0f, uv_rect, packed_color, swgl_Out##format);   \
+            s, p, swgl_SpanLength, 0.0f, uv_rect, packed_color,               \
+            swgl_Out##format);                                                \
       }                                                                       \
     } else if (blend_key) {                                                   \
-      drawn = blendTextureNearestFast<true>(s, clip_p, len, uv_rect,          \
+      drawn = blendTextureNearestFast<true>(s, p, swgl_SpanLength, uv_rect,   \
                                             packed_color, swgl_Out##format);  \
     } else {                                                                  \
-      drawn = blendTextureNearestFast<false>(s, clip_p, len, uv_rect,         \
+      drawn = blendTextureNearestFast<false>(s, p, swgl_SpanLength, uv_rect,  \
                                              packed_color, swgl_Out##format); \
     }                                                                         \
-    SWGL_CLIP_SPAN_END(format, drawn);                                        \
+    swgl_Out##format += drawn;                                                \
+    swgl_SpanLength -= drawn;                                                 \
   } while (0)
-#define swgl_commitTextureNearestRGBA8(s, p, uv_rect, clip_rect) \
-  swgl_commitTextureNearest(RGBA8, s, p, uv_rect, NoColor(), clip_rect)
-#define swgl_commitTextureNearestColorRGBA8(s, p, uv_rect, color, clip_rect) \
-  swgl_commitTextureNearest(RGBA8, s, p, uv_rect, color, clip_rect)
+#define swgl_commitTextureNearestRGBA8(s, p, uv_rect) \
+  swgl_commitTextureNearest(RGBA8, s, p, uv_rect, NoColor())
+#define swgl_commitTextureNearestColorRGBA8(s, p, uv_rect, color) \
+  swgl_commitTextureNearest(RGBA8, s, p, uv_rect, color)
 
 #define swgl_commitTextureNearestRepeat(format, s, p, tile_repeat, uv_rect, \
-                                        color, clip_rect)                   \
+                                        color)                              \
   do {                                                                      \
     auto packed_color = packColor(swgl_Out##format, color);                 \
-    int len = swgl_SpanLength;                                              \
-    SWGL_CLIP_SPAN_BEGIN(format, clip_rect, len);                           \
-    auto clip_p = SWGL_CLIP_SPAN_VARYING(p);                                \
     int drawn = 0;                                                          \
     if (blend_key) {                                                        \
       drawn = blendTextureNearestRepeat<true, true>(                        \
-          s, clip_p, len, tile_repeat, uv_rect, packed_color,               \
+          s, p, swgl_SpanLength, tile_repeat, uv_rect, packed_color,        \
           swgl_Out##format);                                                \
     } else {                                                                \
       drawn = blendTextureNearestRepeat<false, true>(                       \
-          s, clip_p, len, tile_repeat, uv_rect, packed_color,               \
+          s, p, swgl_SpanLength, tile_repeat, uv_rect, packed_color,        \
           swgl_Out##format);                                                \
     }                                                                       \
-    SWGL_CLIP_SPAN_END(format, drawn);                                      \
+    swgl_Out##format += drawn;                                              \
+    swgl_SpanLength -= drawn;                                               \
   } while (0)
 #define swgl_commitTextureNearestRepeatRGBA8(s, p, tile_repeat, uv_repeat, \
-                                             uv_rect, clip_rect)           \
+                                             uv_rect)                      \
   swgl_commitTextureNearestRepeat(RGBA8, s, p, tile_repeat, uv_repeat,     \
-                                  NoColor(), clip_rect)
-#define swgl_commitTextureNearestRepeatColorRGBA8(                         \
-    s, p, tile_repeat, uv_repeat, uv_rect, color, clip_rect)               \
-  swgl_commitTextureNearestRepeat(RGBA8, s, p, tile_repeat, uv_repeat,     \
-                                  color, clip_rect)
+                                  NoColor())
+#define swgl_commitTextureNearestRepeatColorRGBA8(s, p, tile_repeat,         \
+                                                  uv_repeat, uv_rect, color) \
+  swgl_commitTextureNearestRepeat(RGBA8, s, p, tile_repeat, uv_repeat, color)
 
 // Commit an entire span of texture with filtering determined by sampler state.
 #define swgl_commitTexture(format, s, ...)               \
@@ -1102,15 +1038,8 @@ static ALWAYS_INLINE WideRGBA8 pathTileOutput(uint32_t*, Float mask) {
   return pack_pixels_RGBA8(vec4(inv, inv, inv, mask));
 }
 
-// The output of ps_path_tile: the premultiplied color scaled by the coverage.
-static ALWAYS_INLINE WideRGBA8 pathTileColorOutput(const vec4_scalar& color,
-                                                   Float mask) {
-  return pack_pixels_RGBA8(
-      vec4(color.x * mask, color.y * mask, color.z * mask, color.w * mask));
-}
-
 // Commits a span of a row of a path tile, with the same output as the
-// fragment shader of cs_path_tile, or of ps_path_tile if COLOR is true.
+// fragment shader of cs_path_tile.
 //
 // Instead of testing every sample against every edge, each row of samples is
 // treated as a scanline: an edge changes the winding number of the samples of
@@ -1120,11 +1049,10 @@ static ALWAYS_INLINE WideRGBA8 pathTileColorOutput(const vec4_scalar& color,
 // affects a sample are the same as in path_tile.glsl.
 //
 // tile holds the first and end edge, the backdrop and the fill rule, as in the
-// vTileData varying of cs_path_tile and ps_path_tile. color is the
-// premultiplied fill color, only used if COLOR is true.
-template <int SAMPLES, bool BLEND, bool COLOR, typename S, typename P>
-static int blendPathTile(S sampler, vec2 uv, ivec4_scalar tile,
-                         const vec4_scalar& color, P* buf, int span) {
+// vTileData varying of cs_path_tile.
+template <int SAMPLES, bool BLEND, typename S, typename P>
+static int blendPathTile(S sampler, vec2 uv, ivec4_scalar tile, P* buf,
+                         int span) {
   const vec2_scalar* samples =
       SAMPLES == 8 ? pathTileSamples8 : pathTileSamples4;
   constexpr int MAX_LEN = 32;
@@ -1134,41 +1062,15 @@ static int blendPathTile(S sampler, vec2 uv, ivec4_scalar tile,
   int endEdge = tile.y;
   bool nonZero = (tile.w & 1) != 0;
   bool inverted = (tile.w & 2) != 0;
-  // The vast majority of pixels touched by this shader are either fully
-  // covered or not covered at all. Taking advantage of that and skipping
-  // blending whenever possible makes a big difference for performance.
-  //
   // The blend modes of clip masks (see cs_path_tile) leave the destination
   // unchanged where the coverage is zero and set it to zero where the coverage
   // is one.
+  // The vast majority of pixels touched by this shader are either fully opaque
+  // or fully transparent. Taking advantage of that and skipping blending whenever
+  // possible makes a big difference for performance.
   bool destOutOrMultiply =
-      !COLOR && BLEND &&
-      (blend_key == BLEND_KEY(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA) ||
-       blend_key == BLEND_KEY(GL_ZERO, GL_SRC_COLOR));
-  // With the premultiplied alpha blend mode, color fills leave the destination
-  // unchanged where the coverage is zero, and replace it with the color where
-  // the coverage is one if the color is opaque.
-  bool colorOver =
-      COLOR && BLEND && blend_key == BLEND_KEY(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-  bool skipUncovered = destOutOrMultiply || colorOver;
-  bool replaceCovered = colorOver && color.w >= 1.0f;
-
-  auto output = [&](Float mask) {
-    if constexpr (COLOR) {
-      return pathTileColorOutput(color, mask);
-    } else {
-      return pathTileOutput(buf, mask);
-    }
-  };
-  auto commitCovered = [&](P* dst, int len) {
-    if (destOutOrMultiply) {
-      memset(dst, 0, len * sizeof(P));
-    } else if (replaceCovered) {
-      commit_solid_span<false>(dst, output(Float(1.0f)), len);
-    } else {
-      commit_solid_span<BLEND>(dst, output(Float(1.0f)), len);
-    }
-  };
+      BLEND && (blend_key == BLEND_KEY(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA) ||
+                blend_key == BLEND_KEY(GL_ZERO, GL_SRC_COLOR));
 
   // If the tile has no edges it is either fully in or fully out. Skip the complex
   // parts of the shader. Most pixels take this fast path.
@@ -1176,9 +1078,13 @@ static int blendPathTile(S sampler, vec2 uv, ivec4_scalar tile,
   if (tileHasNoEdges) {
     bool inside = nonZero ? tile.z != 0 : (tile.z & 1) != 0;
     if (inside != inverted) {
-      commitCovered(buf, span);
-    } else if (!skipUncovered) {
-      commit_solid_span<BLEND>(buf, output(Float(0.0f)), span);
+      if (destOutOrMultiply) {
+        memset(buf, 0, span * sizeof(P));
+      } else {
+        commit_solid_span<BLEND>(buf, pathTileOutput(buf, Float{1.0f, 1.0f, 1.0f, 1.0f}), span);
+      }
+    } else if (!destOutOrMultiply) {
+      commit_solid_span<BLEND>(buf, pathTileOutput(buf, Float{0.0f, 0.0f, 0.0f, 0.0f}), span);
     }
     return span;
   }
@@ -1274,13 +1180,12 @@ static int blendPathTile(S sampler, vec2 uv, ivec4_scalar tile,
         total += covered;
         mask[j] = float(covered) * (1.0f / SAMPLES);
       }
-      if (skipUncovered && total == 0) {
+      if (destOutOrMultiply && total == 0) {
         // The destination is left unchanged.
-      } else if ((destOutOrMultiply || replaceCovered) &&
-                 total == 4 * SAMPLES) {
-        commitCovered(buf, 4);
+      } else if (destOutOrMultiply && total == 4 * SAMPLES) {
+        memset(buf, 0, 4 * sizeof(P));
       } else {
-        commit_blend_span<BLEND>(buf, output(mask));
+        commit_blend_span<BLEND>(buf, pathTileOutput(buf, mask));
       }
       buf += 4;
     }
@@ -1291,32 +1196,29 @@ static int blendPathTile(S sampler, vec2 uv, ivec4_scalar tile,
 
 // Commit an entire span of a path tile with the given number of samples per
 // pixel (4 or 8).
-#define swgl_commitPathTileImpl(format, s, p, tile, samples, is_color, color)  \
-  do {                                                                         \
-    int drawn = 0;                                                             \
-    vec4_scalar c = force_scalar(color);                                       \
-    if (samples == 8) {                                                        \
-      drawn = blend_key ? blendPathTile<8, true, is_color>(                    \
-                              s, p, tile, c, swgl_Out##format, swgl_SpanLength) \
-                        : blendPathTile<8, false, is_color>(                   \
-                              s, p, tile, c, swgl_Out##format, swgl_SpanLength); \
-    } else {                                                                   \
-      drawn = blend_key ? blendPathTile<4, true, is_color>(                    \
-                              s, p, tile, c, swgl_Out##format, swgl_SpanLength) \
-                        : blendPathTile<4, false, is_color>(                   \
-                              s, p, tile, c, swgl_Out##format, swgl_SpanLength); \
-    }                                                                          \
-    swgl_Out##format += drawn;                                                 \
-    swgl_SpanLength -= drawn;                                                  \
+#define swgl_commitPathTile(format, s, p, tile, samples)                   \
+  do {                                                                     \
+    int drawn = 0;                                                         \
+    if (samples == 8) {                                                    \
+      drawn = blend_key                                                    \
+                  ? blendPathTile<8, true>(s, p, tile, swgl_Out##format,   \
+                                           swgl_SpanLength)                \
+                  : blendPathTile<8, false>(s, p, tile, swgl_Out##format,  \
+                                            swgl_SpanLength);              \
+    } else {                                                               \
+      drawn = blend_key                                                    \
+                  ? blendPathTile<4, true>(s, p, tile, swgl_Out##format,   \
+                                           swgl_SpanLength)                \
+                  : blendPathTile<4, false>(s, p, tile, swgl_Out##format,  \
+                                            swgl_SpanLength);              \
+    }                                                                      \
+    swgl_Out##format += drawn;                                             \
+    swgl_SpanLength -= drawn;                                              \
   } while (0)
 #define swgl_commitPathTileRGBA8(s, p, tile, samples) \
-  swgl_commitPathTileImpl(RGBA8, s, p, tile, samples, false, vec4_scalar(0.0f))
+  swgl_commitPathTile(RGBA8, s, p, tile, samples)
 #define swgl_commitPathTileR8(s, p, tile, samples) \
-  swgl_commitPathTileImpl(R8, s, p, tile, samples, false, vec4_scalar(0.0f))
-// Commit an entire span of a path tile filled with the given premultiplied
-// color, with the same output as the fragment shader of ps_path_tile.
-#define swgl_commitPathTileColorRGBA8(s, p, tile, samples, color) \
-  swgl_commitPathTileImpl(RGBA8, s, p, tile, samples, true, color)
+  swgl_commitPathTile(R8, s, p, tile, samples)
 
 // Convert and pack planar YUV samples to RGB output using a color space
 static ALWAYS_INLINE PackedRGBA8 convertYUV(const YUVMatrix& rgb_from_ycbcr,
@@ -1590,7 +1492,6 @@ static int blendYUV(uint32_t* buf, int span, sampler2DRect sampler0, vec2 uv0,
   // change in row across the entire span.
   if (sampler0->format == sampler1->format &&
       sampler1->format == sampler2->format &&
-      sampler1->stride == sampler2->stride &&
       sampler1->width == sampler2->width &&
       sampler1->height == sampler2->height && uv_step0.y == 0 &&
       uv_step0.x > 0 && uv_step1.y == 0 && uv_step1.x > 0 &&
@@ -1906,16 +1807,14 @@ static ALWAYS_INLINE WideRGBA8 premultiplyGradientPixels(WideRGBA8 pixels) {
   return set_alphas(muldiv255(pixels, alphas(pixels)), pixels);
 }
 
-// Samples the pixels of a span of a linear gradient that are inside of
-// clipRect.
+// Samples an entire span of a linear gradient.
 template <bool BLEND, bool DITHER, bool PREMULTIPLY>
 static bool commitLinearGradientFromStops(sampler2D sampler, int offsetsAddress,
                                           int colorsAddress, float stopCount,
                                           bool gradientRepeat, vec2 pos,
                                           const vec2_scalar& scaleDir,
                                           float startOffset, uint32_t* buf,
-                                          int span, vec4 fragCoord,
-                                          const vec4_scalar& clipRect) {
+                                          int span, vec4 fragCoord = vec4()) {
   assert(sampler->format == TextureFormat::RGBA32F);
   // Stop offsets are expected to be stored just after the colors.
   assert(colorsAddress >= 0 && colorsAddress < offsetsAddress);
@@ -1927,6 +1826,12 @@ static bool commitLinearGradientFromStops(sampler2D sampler, int offsetsAddress,
   // Number of pixels per chunks.
   const float CHUNK_SIZE = 4.0f;
 
+  // Only incremented in the case of dithering
+  // Only incremented in the case of dithering
+  int32_t currentFragCoordX = int32_t(fragCoord.x.x);
+  const auto* ditherNoiseYIndexed =
+      DITHER ? getDitherNoise(int32_t(fragCoord.y.x)) : nullptr;
+
   // Get the pixel delta from the difference in offset steps. This represents
   // how far within the gradient offset range we advance for every step in
   // output.
@@ -1935,15 +1840,6 @@ static bool commitLinearGradientFromStops(sampler2D sampler, int offsetsAddress,
   if (!isfinite(delta)) {
     return false;
   }
-
-  int clipStart = clipSpanToRect(clipRect, fragCoord, span);
-  buf += clipStart;
-  pos += posStep * float(clipStart);
-
-  // Only incremented in the case of dithering
-  int32_t currentFragCoordX = int32_t(fragCoord.x.x) + clipStart;
-  const auto* ditherNoiseYIndexed =
-      DITHER ? getDitherNoise(int32_t(fragCoord.y.x)) : nullptr;
 
   for (; span > 0;) {
     // The number of pixels that are affected by the current gradient stop pair.
@@ -2089,7 +1985,7 @@ static bool commitLinearGradientFromStops(sampler2D sampler, int offsetsAddress,
 
 #define swgl_commitLinearGradientFromStopsRGBA8(                              \
     sampler, offsetsAddress, colorsAddress, size, gradientRepeat, pos,        \
-    scaleDir, startOffset, premultiply, clipRect)                             \
+    scaleDir, startOffset, premultiply)                                       \
   do {                                                                        \
     bool drawn = false;                                                       \
     if (blend_key) {                                                          \
@@ -2097,21 +1993,21 @@ static bool commitLinearGradientFromStops(sampler2D sampler, int offsetsAddress,
                   ? commitLinearGradientFromStops<true, false, true>(         \
                         sampler, offsetsAddress, colorsAddress, size,         \
                         gradientRepeat, pos, scaleDir, startOffset,           \
-                        swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord, clipRect)\
+                        swgl_OutRGBA8, swgl_SpanLength)                       \
                   : commitLinearGradientFromStops<true, false, false>(        \
                         sampler, offsetsAddress, colorsAddress, size,         \
                         gradientRepeat, pos, scaleDir, startOffset,           \
-                        swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord, clipRect);\
+                        swgl_OutRGBA8, swgl_SpanLength);                      \
     } else {                                                                  \
       drawn = premultiply                                                     \
                   ? commitLinearGradientFromStops<false, false, true>(        \
                         sampler, offsetsAddress, colorsAddress, size,         \
                         gradientRepeat, pos, scaleDir, startOffset,           \
-                        swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord, clipRect)\
+                        swgl_OutRGBA8, swgl_SpanLength)                       \
                   : commitLinearGradientFromStops<false, false, false>(       \
                         sampler, offsetsAddress, colorsAddress, size,         \
                         gradientRepeat, pos, scaleDir, startOffset,           \
-                        swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord, clipRect);\
+                        swgl_OutRGBA8, swgl_SpanLength);                      \
     }                                                                         \
     if (drawn) {                                                             \
       swgl_OutRGBA8 += swgl_SpanLength;                                      \
@@ -2120,8 +2016,8 @@ static bool commitLinearGradientFromStops(sampler2D sampler, int offsetsAddress,
   } while (0)
 
 #define swgl_commitDitheredLinearGradientFromStopsRGBA8(                      \
-    sampler, offsetsAddress, colorsAddress, size, gradientRepeat, pos,        \
-    scaleDir, startOffset, fragCoord, premultiply, clipRect)                  \
+    sampler, offsetsAddress, colorsAddress, size, tileRepeat, gradientRepeat, \
+    pos, scaleDir, startOffset, premultiply)                                  \
   do {                                                                        \
     bool drawn = false;                                                       \
     if (blend_key) {                                                          \
@@ -2129,21 +2025,21 @@ static bool commitLinearGradientFromStops(sampler2D sampler, int offsetsAddress,
                   ? commitLinearGradientFromStops<true, true, true>(          \
                         sampler, offsetsAddress, colorsAddress, size,         \
                         gradientRepeat, pos, scaleDir, startOffset,           \
-                        swgl_OutRGBA8, swgl_SpanLength, fragCoord, clipRect)  \
+                        swgl_OutRGBA8, swgl_SpanLength, fragCoord)            \
                   : commitLinearGradientFromStops<true, true, false>(         \
                         sampler, offsetsAddress, colorsAddress, size,         \
                         gradientRepeat, pos, scaleDir, startOffset,           \
-                        swgl_OutRGBA8, swgl_SpanLength, fragCoord, clipRect); \
+                        swgl_OutRGBA8, swgl_SpanLength, fragCoord);           \
     } else {                                                                  \
       drawn = premultiply                                                     \
                   ? commitLinearGradientFromStops<false, true, true>(         \
                         sampler, offsetsAddress, colorsAddress, size,         \
                         gradientRepeat, pos, scaleDir, startOffset,           \
-                        swgl_OutRGBA8, swgl_SpanLength, fragCoord, clipRect)  \
+                        swgl_OutRGBA8, swgl_SpanLength, fragCoord)            \
                   : commitLinearGradientFromStops<false, true, false>(        \
                         sampler, offsetsAddress, colorsAddress, size,         \
                         gradientRepeat, pos, scaleDir, startOffset,           \
-                        swgl_OutRGBA8, swgl_SpanLength, fragCoord, clipRect); \
+                        swgl_OutRGBA8, swgl_SpanLength, fragCoord);           \
     }                                                                         \
     if (drawn) {                                                              \
       swgl_OutRGBA8 += swgl_SpanLength;                                       \
@@ -2165,15 +2061,13 @@ static ALWAYS_INLINE V fastSqrt(V v) {
 #endif
 }
 
-// Samples the pixels of a span of a radial gradient that are inside of
-// clipRect.
+// Samples an entire span of a radial gradient.
 template <bool BLEND, bool DITHER, bool PREMULTIPLY>
 static bool commitRadialGradientFromStops(sampler2D sampler, int offsetsAddress,
                                           int colorsAddress, float stopCount,
                                           bool repeat, vec2 pos,
                                           float startRadius, uint32_t* buf,
-                                          int span, vec4 fragCoord,
-                                          const vec4_scalar& clipRect) {
+                                          int span, vec4 fragCoord = vec4()) {
   assert(sampler->format == TextureFormat::RGBA32F);
   // Stop offsets are expected to be stored just after the colors.
   assert(colorsAddress >= 0 && colorsAddress < offsetsAddress);
@@ -2201,10 +2095,6 @@ static bool commitRadialGradientFromStops(sampler2D sampler, int offsetsAddress,
   // before it, we walk down the gradient ramp, and after it, we walk up the
   // ramp.
   // clang-format on
-  int clipStart = clipSpanToRect(clipRect, fragCoord, span);
-  buf += clipStart;
-  pos += dFdx(pos) * float(clipStart);
-
   vec2_scalar pos0 = {pos.x.x, pos.y.x};
   vec2_scalar delta = {pos.x.y - pos.x.x, pos.y.y - pos.y.x};
   float deltaDelta = dot(delta, delta);
@@ -2213,7 +2103,7 @@ static bool commitRadialGradientFromStops(sampler2D sampler, int offsetsAddress,
   }
 
   // Only incremented in the case of dithering
-  int32_t currentFragCoordX = int32_t(fragCoord.x.x) + clipStart;
+  int32_t currentFragCoordX = int32_t(fragCoord.x.x);
   const auto* ditherNoiseYIndexed =
       DITHER ? getDitherNoise(int32_t(fragCoord.y.x)) : nullptr;
 
@@ -2442,29 +2332,25 @@ static bool commitRadialGradientFromStops(sampler2D sampler, int offsetsAddress,
 // maps to the start of the gradient.
 #define swgl_commitRadialGradientFromStopsRGBA8(                              \
     sampler, offsetsAddress, colorsAddress, size, repeat, pos, startRadius,   \
-    premultiply, clipRect)                                                    \
+    premultiply)                                                              \
   do {                                                                        \
     bool drawn = false;                                                       \
     if (blend_key) {                                                          \
       drawn = premultiply                                                     \
                   ? commitRadialGradientFromStops<true, false, true>(         \
                         sampler, offsetsAddress, colorsAddress, size, repeat, \
-                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength,     \
-                        gl_FragCoord, clipRect)                               \
+                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength)     \
                   : commitRadialGradientFromStops<true, false, false>(        \
                         sampler, offsetsAddress, colorsAddress, size, repeat, \
-                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength,     \
-                        gl_FragCoord, clipRect);                              \
+                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength);    \
     } else {                                                                  \
       drawn = premultiply                                                     \
                   ? commitRadialGradientFromStops<false, false, true>(        \
                         sampler, offsetsAddress, colorsAddress, size, repeat, \
-                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength,     \
-                        gl_FragCoord, clipRect)                               \
+                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength)     \
                   : commitRadialGradientFromStops<false, false, false>(       \
                         sampler, offsetsAddress, colorsAddress, size, repeat, \
-                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength,     \
-                        gl_FragCoord, clipRect);                              \
+                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength);    \
     }                                                                         \
     if (drawn) {                                                              \
       swgl_OutRGBA8 += swgl_SpanLength;                                       \
@@ -2474,25 +2360,25 @@ static bool commitRadialGradientFromStops(sampler2D sampler, int offsetsAddress,
 
 #define swgl_commitDitheredRadialGradientFromStopsRGBA8(                      \
     sampler, offsetsAddress, colorsAddress, size, repeat, pos, startRadius,   \
-    premultiply, clipRect)                                                    \
+    premultiply)                                                              \
   do {                                                                        \
     bool drawn = false;                                                       \
     if (blend_key) {                                                          \
       drawn = premultiply                                                     \
                   ? commitRadialGradientFromStops<true, true, true>(          \
                         sampler, offsetsAddress, colorsAddress, size, repeat, \
-                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord, clipRect)\
+                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord)\
                   : commitRadialGradientFromStops<true, true, false>(         \
                         sampler, offsetsAddress, colorsAddress, size, repeat, \
-                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord, clipRect);\
+                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord);\
     } else {                                                                  \
       drawn = premultiply                                                     \
                   ? commitRadialGradientFromStops<false, true, true>(         \
                         sampler, offsetsAddress, colorsAddress, size, repeat, \
-                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord, clipRect)\
+                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord)\
                   : commitRadialGradientFromStops<false, true, false>(        \
                         sampler, offsetsAddress, colorsAddress, size, repeat, \
-                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord, clipRect);\
+                        pos, startRadius, swgl_OutRGBA8, swgl_SpanLength, gl_FragCoord);\
     }                                                                         \
     if (drawn) {                                                              \
       swgl_OutRGBA8 += swgl_SpanLength;                                       \

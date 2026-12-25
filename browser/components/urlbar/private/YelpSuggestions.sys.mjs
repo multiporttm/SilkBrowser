@@ -28,6 +28,7 @@ const RESULT_MENU_COMMAND = {
   HELP: "help",
   INACCURATE_LOCATION: "inaccurate_location",
   MANAGE: "manage",
+  NOT_INTERESTED: "not_interested",
   SHOW_LESS_FREQUENTLY: "show_less_frequently",
 };
 
@@ -184,6 +185,7 @@ export class YelpSuggestions extends SuggestProvider {
     let resultProperties = {
       type: lazy.UrlbarShared.RESULT_TYPE.URL,
       source: lazy.UrlbarShared.RESULT_SOURCE.SEARCH,
+      isBottomUrlSuggestion: true,
       isBestMatch: lazy.UrlbarPrefs.get("yelpSuggestPriority"),
     };
 
@@ -199,6 +201,9 @@ export class YelpSuggestions extends SuggestProvider {
       url: url.toString(),
       originalUrl: suggestion.url,
       subtitleL10n: { id: "urlbar-result-yelp-subtitle" },
+      bottomTextL10n: {
+        id: "urlbar-result-action-sponsored",
+      },
       iconBlob: suggestion.icon_blob,
     };
 
@@ -216,14 +221,10 @@ export class YelpSuggestions extends SuggestProvider {
       payload.title = title;
     }
 
-    if (lazy.UrlbarPrefs.get("uiImprovements2098337.featureGate")) {
-      payload.reasonL10n = { id: "urlbar-result-action-sponsored" };
-    } else {
-      payload.bottomTextL10n = { id: "urlbar-result-action-sponsored" };
-      resultProperties.isBottomUrlSuggestion = true;
-    }
-
-    return new lazy.UrlbarResult({ ...resultProperties, payload });
+    return new lazy.UrlbarResult({
+      ...resultProperties,
+      payload,
+    });
   }
 
   /**
@@ -309,7 +310,19 @@ export class YelpSuggestions extends SuggestProvider {
       // selType == "dismiss" when the user presses the dismiss key shortcut.
       case RESULT_MENU_COMMAND.DISMISS:
         lazy.QuickSuggest.dismissResult(result);
-        controller.removeResult(result);
+        controller.removeResult(result, {
+          acknowledgeDismissalL10n: {
+            id: "firefox-suggest-dismissal-acknowledgment-one-yelp",
+          },
+        });
+        break;
+      case RESULT_MENU_COMMAND.NOT_INTERESTED:
+        lazy.UrlbarPrefs.set("suggest.yelp", false);
+        controller.removeResult(result, {
+          acknowledgeDismissalL10n: {
+            id: "firefox-suggest-dismissal-acknowledgment-all-yelp",
+          },
+        });
         break;
       case RESULT_MENU_COMMAND.SHOW_LESS_FREQUENTLY:
         this.handleShowLessFrequently(controller, result);

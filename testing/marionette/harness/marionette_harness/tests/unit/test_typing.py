@@ -17,7 +17,7 @@ def inline(doc):
 
 class TypingTestCase(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TypingTestCase, self).setUp()
 
         if self.marionette.session_capabilities["platformName"] == "mac":
             self.mod_key = Keys.META
@@ -27,7 +27,7 @@ class TypingTestCase(MarionetteTestCase):
 
 class TestTypingChrome(TypingTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestTypingChrome, self).setUp()
         self.marionette.set_context("chrome")
 
     def test_cut_and_paste_shortcuts(self):
@@ -368,7 +368,7 @@ class TestTypingContent(TypingTestCase):
 
 class TestTypingContentLegacy(TestTypingContent):
     def setUp(self):
-        super().setUp()
+        super(TestTypingContent, self).setUp()
 
         self.marionette.delete_session()
         self.marionette.start_session({"moz:webdriverClick": False})

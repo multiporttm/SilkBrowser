@@ -14,6 +14,7 @@ import shutil
 import mozversioncontrol
 from mach.decorators import Command, CommandArgument, SubCommand
 
+from mozbuild.artifact_builds import JOB_CHOICES
 from mozbuild.base import MachCommandConditions as conditions
 from mozbuild.dirutils import ensureParentDir
 from mozbuild.util import get_root_url, get_taskcluster_client
@@ -42,10 +43,7 @@ class ArtifactSubCommand(SubCommand):
         args = [
             CommandArgument("--tree", metavar="TREE", type=str, help="Firefox tree."),
             CommandArgument(
-                "--job",
-                metavar="JOB",
-                help="Build job for artifacts. Overrides --with-artifact-job, "
-                "which defaults to the build target's job.",
+                "--job", metavar="JOB", choices=JOB_CHOICES, help="Build job."
             ),
             CommandArgument(
                 "--verbose", "-v", action="store_true", help="Print verbose output."
@@ -182,7 +180,7 @@ def _make_artifacts(
     action="append",
     help="Filter artifacts by full path (e.g., 'public/build/target.maven.zip'). Can specify multiple times.",
 )
-def artifact_install(  # noqa: PLR0913
+def artifact_install(
     command_context,
     source=None,
     skip_cache=False,
@@ -293,7 +291,7 @@ def artifact_clear_cache(command_context, tree=None, job=None, verbose=False):
     metavar="FILE",
     help="Store a manifest about the downloaded taskcluster artifacts",
 )
-def artifact_toolchain(  # noqa: PLR0912, PLR0913, PLR0915
+def artifact_toolchain(
     command_context,
     verbose=False,
     cache_dir=None,

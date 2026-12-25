@@ -53,13 +53,15 @@ static constexpr int VIDEO_HEIGHT_DEFAULT =
 #endif
 static constexpr int VIDEO_HEIGHT_MAX = 2160;
 
-static nsString DeviceNameFromPref(const char* aPref,
-                                   const nsAString& aDefault) {
+static nsString FakeVideoName() {
   // For the purpose of testing we allow to change the name of the fake device
   // by pref.
-  nsAutoString nameFromPref;
+  nsAutoString cameraNameFromPref;
   nsresult rv;
-  auto getPref = [&]() { rv = Preferences::GetString(aPref, nameFromPref); };
+  auto getPref = [&]() {
+    rv = Preferences::GetString("media.getusermedia.fake-camera-name",
+                                cameraNameFromPref);
+  };
   if (NS_IsMainThread()) {
     getPref();
   } else {
@@ -72,9 +74,9 @@ static nsString DeviceNameFromPref(const char* aPref,
   }
 
   if (NS_SUCCEEDED(rv)) {
-    return std::move(nameFromPref);
+    return std::move(cameraNameFromPref);
   }
-  return nsString(aDefault);
+  return u"Default Video Device"_ns;
 }
 
 /**
@@ -395,6 +397,7 @@ class MediaEngineFakeAudioSource : public MediaEngineSource {
  public:
   MediaEngineFakeAudioSource() = default;
 
+  static nsString GetUUID();
   static nsString GetGroupId();
 
   nsresult Allocate(const dom::MediaTrackConstraints& aConstraints,
@@ -426,6 +429,10 @@ class MediaEngineFakeAudioSource : public MediaEngineSource {
   uint32_t mFrequency = 1000;
   RefPtr<AudioSourcePullListener> mPullListener;
 };
+
+nsString MediaEngineFakeAudioSource::GetUUID() {
+  return u"B7CBD7C1-53EF-42F9-8353-73F61C70C092"_ns;
+}
 
 nsString MediaEngineFakeAudioSource::GetGroupId() {
   return u"Fake Audio Group"_ns;
@@ -589,24 +596,20 @@ void MediaEngineFake::EnumerateDevices(
 
   switch (aMediaSource) {
     case MediaSourceEnum::Camera: {
-      nsString name = DeviceNameFromPref("media.getusermedia.fake-camera-name",
-                                         u"Default Video Device"_ns);
+      nsString name = FakeVideoName();
       aDevices->EmplaceBack(
           new MediaDevice(this, aMediaSource, name, /*aRawId=*/name,
                           MediaEngineFakeVideoSource::GetGroupId(), IsScary::No,
                           OsPromptable::No));
       return;
     }
-    case MediaSourceEnum::Microphone: {
-      nsString name =
-          DeviceNameFromPref("media.getusermedia.fake-microphone-name",
-                             u"Default Audio Device"_ns);
+    case MediaSourceEnum::Microphone:
       aDevices->EmplaceBack(
-          new MediaDevice(this, aMediaSource, name, /*aRawId=*/name,
+          new MediaDevice(this, aMediaSource, u"Default Audio Device"_ns,
+                          MediaEngineFakeAudioSource::GetUUID(),
                           MediaEngineFakeAudioSource::GetGroupId(), IsScary::No,
                           OsPromptable::No));
       return;
-    }
     default:
       MOZ_ASSERT_UNREACHABLE("Unsupported source type");
       return;

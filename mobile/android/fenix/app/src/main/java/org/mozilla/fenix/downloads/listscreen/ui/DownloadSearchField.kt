@@ -67,10 +67,7 @@ fun DownloadSearchField(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier =
-                Modifier.padding(
-                        horizontal = FirefoxTheme.layout.space.static100,
-                        vertical = FirefoxTheme.layout.space.static100,
-                    )
+                Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small)
                     .fillMaxWidth(),
         ) {

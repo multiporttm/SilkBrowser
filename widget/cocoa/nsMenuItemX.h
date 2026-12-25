@@ -76,7 +76,6 @@ class nsMenuItemX final : public nsChangeObserver,
                             bool* preventDefaultCalled);
   void SetupIcon();
   bool HasDeferredIconLoad() const { return mIcon->HasDeferredLoad(); }
-  void TruncateDeferredTitle();
   nsMenuX* ParentMenu() { return mMenuParent; }
   nsIContent* Content() { return mContent; }
   NSMenuItem* NativeNSMenuItem() { return mNativeMenuItem; }
@@ -109,7 +108,6 @@ class nsMenuItemX final : public nsChangeObserver,
   void SetBadge();
   void SetTitle();
   void SetAttributedTitle();
-  void SetAlternate();
   void SetChecked();
   void SetEnabled();
   void SetIndentationLevel();
@@ -134,7 +132,6 @@ class nsMenuItemX final : public nsChangeObserver,
   mozilla::UniquePtr<nsMenuItemIconX> mIcon;  // always non-null
   bool mIsChecked = false;
   bool mIsVisible = false;
-  bool mHasDeferredTitleTruncation = false;
 };
 
 #endif  // nsMenuItemX_h_

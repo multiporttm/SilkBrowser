@@ -35,7 +35,7 @@ constructor(
     init {
         gravity = Gravity.CENTER_VERTICAL
         orientation = HORIZONTAL
-        visibility = GONE
+        visibility = View.GONE
 
         context.withStyledAttributes(
             attrs,
@@ -53,7 +53,7 @@ constructor(
         val wrapper = ActionWrapper(action)
 
         if (action.visible()) {
-            visibility = VISIBLE
+            visibility = View.VISIBLE
 
             action.createView(this).let {
                 wrapper.view = it
@@ -122,13 +122,13 @@ constructor(
     @VisibleForTesting
     internal fun updateView() {
         TransitionManager.beginDelayedTransition(this, CustomTransition())
-        var updatedVisibility = GONE
+        var updatedVisibility = View.GONE
 
         for (action in actions) {
             val visible = action.actual.visible()
 
             if (visible) {
-                updatedVisibility = VISIBLE
+                updatedVisibility = View.VISIBLE
             }
 
             if (!visible && action.view != null) {

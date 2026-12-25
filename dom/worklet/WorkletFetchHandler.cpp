@@ -5,19 +5,16 @@
 
 #include "js/ContextOptions.h"
 #include "js/loader/ModuleLoadRequest.h"
-#include "jsfriendapi.h"
 #include "mozilla/CycleCollectedJSContext.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/StaticPrefs_javascript.h"
 #include "mozilla/TaskQueue.h"
 #include "mozilla/dom/Document.h"
-#include "mozilla/dom/FetchDriver.h"
-#include "mozilla/dom/InternalHeaders.h"
-#include "mozilla/dom/InternalRequest.h"
-#include "mozilla/dom/InternalResponse.h"
+#include "mozilla/dom/Fetch.h"
 #include "mozilla/dom/MimeType.h"
 #include "mozilla/dom/Request.h"
 #include "mozilla/dom/RequestBinding.h"
+#include "mozilla/dom/Response.h"
 #include "mozilla/dom/RootedDictionary.h"
 #include "mozilla/dom/ScriptLoadHandler.h"  // ScriptDecoder
 #include "mozilla/dom/ScriptLoader.h"
@@ -124,7 +121,7 @@ NS_IMETHODIMP StartModuleLoadRunnable::RunOnWorkletThread() {
 
   // Part of Step 2. This sets the Top-level flag to true
   RefPtr<ModuleLoadRequest> request = new ModuleLoadRequest(
-      JS::ModuleType::JavaScriptOrWasm, SRIMetadata(), mReferrer, loadContext,
+      JS::ModuleType::JavaScript, SRIMetadata(), mReferrer, loadContext,
       ModuleLoadRequest::Kind::TopLevel, moduleLoader, nullptr);
 
   request->mURL = mURI->GetSpecOrDefault();
@@ -258,30 +255,6 @@ NS_IMETHODIMP FetchCompleteRunnable::RunOnWorkletThread() {
   moduleLoader->RemoveRequest(mURI, mModuleType);
   return NS_OK;
 }
-
-class WorkletFetchObserver final : public FetchDriverObserver {
- public:
-  WorkletFetchObserver(WorkletScriptHandler* aHandler,
-                       nsILoadGroup* aLoadGroup);
-
-  void OnResponseEnd(EndReason aReason,
-                     JS::Handle<JS::Value> aReasonDetails) override;
-
-  bool NeedOnDataAvailable() override { return false; }
-
-  void OnDataAvailable() override {}
-
- private:
-  ~WorkletFetchObserver() = default;
-
-  void OnResponseAvailableInternal(
-      SafeRefPtr<InternalResponse> aResponse) override;
-
-  void FlushConsoleReport() override;
-
-  RefPtr<WorkletScriptHandler> mHandler;
-  nsCOMPtr<nsILoadGroup> mLoadGroup;
-};
 
 //////////////////////////////////////////////////////////////
 // WorkletFetchHandler
@@ -521,9 +494,8 @@ nsresult WorkletFetchHandler::StartFetch(JSContext* aCx, nsIURI* aURI,
     }
   }
 
-  nsCOMPtr<nsPIDOMWindowInner> window = mWorklet->GetParentObject();
-  MOZ_ASSERT(window);
-  nsCOMPtr<nsIGlobalObject> global = window->AsGlobal();
+  nsCOMPtr<nsIGlobalObject> global =
+      do_QueryInterface(mWorklet->GetParentObject());
   MOZ_ASSERT(global);
 
   // Note: added to infer a default credentials mode in the Request setup,
@@ -542,38 +514,19 @@ nsresult WorkletFetchHandler::StartFetch(JSContext* aCx, nsIURI* aURI,
 
   request->OverrideContentPolicyType(mWorklet->Impl()->ContentPolicyType());
 
-  SafeRefPtr<InternalRequest> internalRequest = request->GetInternalRequest();
+  RequestOrUTF8String finalRequestInput;
+  finalRequestInput.SetAsRequest() = request.unsafeGetRawPtr();
 
-  JS::Realm* realm = JS::GetCurrentRealmOrNull(aCx);
-  if (realm && JS::GetDebuggerObservesWasm(realm)) {
-    internalRequest->SetSkipWasmCaching();
-  }
-
-  RefPtr<Document> doc = window->GetExtantDoc();
-  if (!doc) {
+  RefPtr<Promise> fetchPromise = FetchRequest(
+      global, finalRequestInput, requestInit, CallerType::System, rv);
+  if (NS_WARN_IF(rv.Failed())) {
     return NS_ERROR_FAILURE;
-  }
-
-  nsCOMPtr<nsILoadGroup> loadGroup = doc->GetDocumentLoadGroup();
-  if (!loadGroup) {
-    res = NS_NewLoadGroup(getter_AddRefs(loadGroup), doc->NodePrincipal());
-    if (NS_WARN_IF(NS_FAILED(res))) {
-      return res;
-    }
   }
 
   RefPtr<WorkletScriptHandler> scriptHandler =
       new WorkletScriptHandler(mWorklet, aURI, aModuleType);
-  RefPtr<WorkletFetchObserver> observer =
-      new WorkletFetchObserver(scriptHandler, loadGroup);
-
-  RefPtr<FetchDriver> fetch = new FetchDriver(
-      std::move(internalRequest), doc->NodePrincipal(), loadGroup,
-      global->SerialEventTarget(), doc->CookieJarSettings(),
-      nullptr,  // PerformanceStorage
-      doc->GetScriptTrackingFlags());
-  fetch->SetDocument(doc);
-  return fetch->Fetch(nullptr, observer);
+  fetchPromise->AppendNativeHandler(scriptHandler);
+  return NS_OK;
 }
 
 void WorkletFetchHandler::HandleFetchFailed(nsIURI* aURI,
@@ -589,31 +542,6 @@ void WorkletFetchHandler::HandleFetchFailed(nsIURI* aURI,
           NS_FAILED(mWorklet->mImpl->SendControlMessage(runnable.forget())))) {
     NS_WARNING("Failed to dispatch FetchCompleteRunnable to a worklet thread.");
   }
-}
-
-//////////////////////////////////////////////////////////////
-// WorkletFetchObserver
-//////////////////////////////////////////////////////////////
-WorkletFetchObserver::WorkletFetchObserver(WorkletScriptHandler* aHandler,
-                                           nsILoadGroup* aLoadGroup)
-    : mHandler(aHandler), mLoadGroup(aLoadGroup) {
-  MOZ_ASSERT(NS_IsMainThread());
-  MOZ_ASSERT(aHandler);
-}
-
-void WorkletFetchObserver::OnResponseAvailableInternal(
-    SafeRefPtr<InternalResponse> aResponse) {
-  MOZ_ASSERT(NS_IsMainThread());
-  mHandler->OnResponseAvailable(std::move(aResponse));
-}
-
-void WorkletFetchObserver::OnResponseEnd(EndReason aReason,
-                                         JS::Handle<JS::Value> aReasonDetails) {
-  FlushConsoleReport();
-}
-
-void WorkletFetchObserver::FlushConsoleReport() {
-  mReporter->FlushConsoleReports(mLoadGroup);
 }
 
 //////////////////////////////////////////////////////////////
@@ -659,29 +587,39 @@ static bool IsMimeTypeAllowedForModuleType(const nsAString& aEssence,
   MOZ_CRASH("Unhandled module type");
 }
 
-void WorkletScriptHandler::OnResponseAvailable(
-    SafeRefPtr<InternalResponse> aResponse) {
+void WorkletScriptHandler::ResolvedCallback(JSContext* aCx,
+                                            JS::Handle<JS::Value> aValue,
+                                            ErrorResult& aRv) {
   MOZ_ASSERT(NS_IsMainThread());
+
+  if (!aValue.isObject()) {
+    HandleFailure(NS_ERROR_FAILURE);
+    return;
+  }
+
+  RefPtr<Response> response;
+  nsresult rv = UNWRAP_OBJECT(Response, &aValue.toObject(), response);
+  if (NS_WARN_IF(NS_FAILED(rv))) {
+    HandleFailure(NS_ERROR_FAILURE);
+    return;
+  }
 
   // https://html.spec.whatwg.org/multipage/worklets.html#dom-worklet-addmodule
   // Step 6.4.1. If script is null, then:
   //   Step 1.1.2. Reject promise with an "AbortError" DOMException.
-  if (!aResponse->IsOK()) {
+  if (!response->Ok()) {
     HandleFailure(NS_ERROR_DOM_ABORT_ERR);
     return;
   }
 
-  nsAutoCString contentType, essence, charset;
-  if (aResponse->Headers()) {
-    IgnoredErrorResult result;
-    aResponse->Headers()->Get("Content-Type"_ns, contentType, result);
-  }
-  (void)CMimeType::Parse(contentType, essence, charset);
+  nsAutoCString mimeType, mixedCaseMimeType, essence, charset;
+  response->GetMimeType(mimeType, mixedCaseMimeType);
+  (void)CMimeType::Parse(mimeType, essence, charset);
   NS_ConvertUTF8toUTF16 essence16(essence);
   if (!IsMimeTypeAllowedForModuleType(essence16, mModuleType)) {
     AutoTArray<nsString, 2> params = {
         NS_ConvertUTF8toUTF16(mURI->GetSpecOrDefault()),
-        NS_ConvertUTF8toUTF16(contentType)};
+        NS_ConvertUTF8toUTF16(mixedCaseMimeType)};
     nsContentUtils::ReportToConsole(nsIScriptError::errorFlag,
                                     "MIMEMISMATCH"_ns,
                                     mWorklet->GetParentObject()->GetExtantDoc(),
@@ -696,9 +634,8 @@ void WorkletScriptHandler::OnResponseAvailable(
                             nsContentUtils::HasWasmMimeTypeEssence(essence16);
 #endif
 
-  nsresult rv;
   nsCOMPtr<nsIInputStream> inputStream;
-  aResponse->GetBody(getter_AddRefs(inputStream));
+  response->GetBody(getter_AddRefs(inputStream));
   if (!inputStream) {
     HandleFailure(NS_ERROR_DOM_NETWORK_ERR);
     return;
@@ -766,6 +703,17 @@ NS_IMETHODIMP WorkletScriptHandler::OnStreamComplete(nsIStreamLoader* aLoader,
   }
 
   return NS_OK;
+}
+
+void WorkletScriptHandler::RejectedCallback(JSContext* aCx,
+                                            JS::Handle<JS::Value> aValue,
+                                            ErrorResult& aRv) {
+  MOZ_ASSERT(NS_IsMainThread());
+
+  // https://html.spec.whatwg.org/multipage/worklets.html#dom-worklet-addmodule
+  // Step 6.4.1. If script is null, then:
+  //   Step 1.1.2. Reject promise with an "AbortError" DOMException.
+  HandleFailure(NS_ERROR_DOM_ABORT_ERR);
 }
 
 void WorkletScriptHandler::HandleFailure(nsresult aResult) {

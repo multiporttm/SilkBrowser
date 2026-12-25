@@ -34,23 +34,30 @@ namespace mozilla {
 class TextInputProcessorNotification final
     : public nsITextInputProcessorNotification {
   using SelectionChangeData = IMENotification::SelectionChangeData;
+  using SelectionChangeDataBase = IMENotification::SelectionChangeDataBase;
   using TextChangeData = IMENotification::TextChangeData;
+  using TextChangeDataBase = IMENotification::TextChangeDataBase;
 
  public:
-  explicit TextInputProcessorNotification(const char* aType) : mType(aType) {}
-
-  explicit TextInputProcessorNotification(const TextChangeData& aTextChangeData)
-      : mType("notify-text-change"), mTextChangeData(Some(aTextChangeData)) {}
+  explicit TextInputProcessorNotification(const char* aType)
+      : mType(aType), mTextChangeData() {}
 
   explicit TextInputProcessorNotification(
-      const Maybe<TextChangeData>& aTextChangeData,
-      const Maybe<SelectionChangeData>& aSelectionChangeData,
-      bool aLayoutChanged)
-      : mType("notify-content-change"),
-        mTextChangeData(aTextChangeData),
-        mSelectionChangeData(aSelectionChangeData),
-        mLayoutChanged(aLayoutChanged) {
-    MOZ_ASSERT(mTextChangeData || mSelectionChangeData || mLayoutChanged);
+      const TextChangeDataBase& aTextChangeData)
+      : mType("notify-text-change"), mTextChangeData(aTextChangeData) {}
+
+  explicit TextInputProcessorNotification(
+      const SelectionChangeDataBase& aSelectionChangeData)
+      : mType("notify-selection-change"),
+        mSelectionChangeData(aSelectionChangeData) {
+    // SelectionChangeDataBase::mString still refers nsString instance owned
+    // by aSelectionChangeData.  So, this needs to copy the instance.
+    if (aSelectionChangeData.HasRange()) {
+      mSelectionChangeData.mString =
+          new nsString(aSelectionChangeData.String());
+    } else {
+      mSelectionChangeData.mString = nullptr;
+    }
   }
 
   NS_DECL_ISUPPORTS
@@ -60,115 +67,86 @@ class TextInputProcessorNotification final
     return NS_OK;
   }
 
-  NS_IMETHOD GetTextChanged(bool* aChanged) final {
-    if (NS_WARN_IF(!aChanged)) {
-      return NS_ERROR_INVALID_ARG;
-    }
-    *aChanged = HasTextChange();
-    return NS_OK;
-  }
-
-  NS_IMETHOD GetSelectionChanged(bool* aChanged) final {
-    if (NS_WARN_IF(!aChanged)) {
-      return NS_ERROR_INVALID_ARG;
-    }
-    *aChanged = HasSelectionChange();
-    return NS_OK;
-  }
-
-  NS_IMETHOD GetLayoutChanged(bool* aChanged) final {
-    if (NS_WARN_IF(!aChanged)) {
-      return NS_ERROR_INVALID_ARG;
-    }
-    *aChanged = mLayoutChanged;
-    return NS_OK;
-  }
-
-  NS_IMETHOD GetTextChangeOffset(uint32_t* aOffset) final {
+  // "notify-text-change" and "notify-selection-change"
+  NS_IMETHOD GetOffset(uint32_t* aOffset) final {
     if (NS_WARN_IF(!aOffset)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasTextChange()) {
-      *aOffset = mTextChangeData->mStartOffset;
-      return NS_OK;
-    }
-    return NS_ERROR_NOT_AVAILABLE;
-  }
-
-  NS_IMETHOD GetSelectionOffset(uint32_t* aOffset) final {
-    if (NS_WARN_IF(!aOffset)) {
-      return NS_ERROR_INVALID_ARG;
-    }
-    if (HasSelectionChange()) {
-      if (!mSelectionChangeData->HasRange()) {
+    if (IsSelectionChange()) {
+      if (!mSelectionChangeData.HasRange()) {
         return NS_ERROR_NOT_AVAILABLE;
       }
-      *aOffset = mSelectionChangeData->mOffset;
+      *aOffset = mSelectionChangeData.mOffset;
+      return NS_OK;
+    }
+    if (IsTextChange()) {
+      *aOffset = mTextChangeData.mStartOffset;
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
   }
 
-  NS_IMETHOD GetHasSelectionRange(bool* aHasRange) final {
-    if (HasSelectionChange()) {
-      *aHasRange = mSelectionChangeData->HasRange();
+  // "notify-selection-change"
+  NS_IMETHOD GetHasRange(bool* aHasRange) final {
+    if (IsSelectionChange()) {
+      *aHasRange = mSelectionChangeData.HasRange();
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
   }
-  NS_IMETHOD GetSelectedText(nsAString& aText) final {
-    if (HasSelectionChange()) {
-      if (!mSelectionChangeData->HasRange()) {
+  NS_IMETHOD GetText(nsAString& aText) final {
+    if (IsSelectionChange()) {
+      if (!mSelectionChangeData.HasRange()) {
         return NS_ERROR_NOT_AVAILABLE;
       }
-      aText = mSelectionChangeData->String();
+      aText = mSelectionChangeData.String();
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
   }
 
-  NS_IMETHOD GetSelectionCollapsed(bool* aCollapsed) final {
+  NS_IMETHOD GetCollapsed(bool* aCollapsed) final {
     if (NS_WARN_IF(!aCollapsed)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasSelectionChange()) {
-      *aCollapsed = mSelectionChangeData->IsCollapsed();
+    if (IsSelectionChange()) {
+      *aCollapsed = mSelectionChangeData.IsCollapsed();
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
   }
 
-  NS_IMETHOD GetSelectionLength(uint32_t* aLength) final {
+  NS_IMETHOD GetLength(uint32_t* aLength) final {
     if (NS_WARN_IF(!aLength)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasSelectionChange()) {
-      if (!mSelectionChangeData->HasRange()) {
+    if (IsSelectionChange()) {
+      if (!mSelectionChangeData.HasRange()) {
         return NS_ERROR_NOT_AVAILABLE;
       }
-      *aLength = mSelectionChangeData->Length();
+      *aLength = mSelectionChangeData.Length();
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
   }
 
-  NS_IMETHOD GetSelectionRangeReversed(bool* aReversed) final {
+  NS_IMETHOD GetReversed(bool* aReversed) final {
     if (NS_WARN_IF(!aReversed)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasSelectionChange()) {
-      if (!mSelectionChangeData->HasRange()) {
+    if (IsSelectionChange()) {
+      if (!mSelectionChangeData.HasRange()) {
         return NS_ERROR_NOT_AVAILABLE;
       }
-      *aReversed = mSelectionChangeData->mReversed;
+      *aReversed = mSelectionChangeData.mReversed;
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
   }
 
   NS_IMETHOD GetWritingMode(nsACString& aWritingMode) final {
-    if (HasSelectionChange()) {
-      WritingMode writingMode = mSelectionChangeData->GetWritingMode();
+    if (IsSelectionChange()) {
+      WritingMode writingMode = mSelectionChangeData.GetWritingMode();
       if (!writingMode.IsVertical()) {
         aWritingMode.AssignLiteral("horizontal-tb");
       } else if (writingMode.IsVerticalLR()) {
@@ -185,8 +163,8 @@ class TextInputProcessorNotification final
     if (NS_WARN_IF(!aCausedByComposition)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasSelectionChange()) {
-      *aCausedByComposition = mSelectionChangeData->mCausedByComposition;
+    if (IsSelectionChange()) {
+      *aCausedByComposition = mSelectionChangeData.mCausedByComposition;
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
@@ -196,8 +174,8 @@ class TextInputProcessorNotification final
     if (NS_WARN_IF(!aCausedBySelectionEvent)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasSelectionChange()) {
-      *aCausedBySelectionEvent = mSelectionChangeData->mCausedBySelectionEvent;
+    if (IsSelectionChange()) {
+      *aCausedBySelectionEvent = mSelectionChangeData.mCausedBySelectionEvent;
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
@@ -208,20 +186,21 @@ class TextInputProcessorNotification final
     if (NS_WARN_IF(!aOccurredDuringComposition)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasSelectionChange()) {
+    if (IsSelectionChange()) {
       *aOccurredDuringComposition =
-          mSelectionChangeData->mOccurredDuringComposition;
+          mSelectionChangeData.mOccurredDuringComposition;
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
   }
 
+  // "notify-text-change"
   NS_IMETHOD GetRemovedLength(uint32_t* aLength) final {
     if (NS_WARN_IF(!aLength)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasTextChange()) {
-      *aLength = mTextChangeData->OldLength();
+    if (IsTextChange()) {
+      *aLength = mTextChangeData.OldLength();
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
@@ -231,8 +210,8 @@ class TextInputProcessorNotification final
     if (NS_WARN_IF(!aLength)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasTextChange()) {
-      *aLength = mTextChangeData->NewLength();
+    if (IsTextChange()) {
+      *aLength = mTextChangeData.NewLength();
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
@@ -242,8 +221,8 @@ class TextInputProcessorNotification final
     if (NS_WARN_IF(!aCausedOnlyByComposition)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasTextChange()) {
-      *aCausedOnlyByComposition = mTextChangeData->mCausedOnlyByComposition;
+    if (IsTextChange()) {
+      *aCausedOnlyByComposition = mTextChangeData.mCausedOnlyByComposition;
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
@@ -254,9 +233,9 @@ class TextInputProcessorNotification final
     if (NS_WARN_IF(!aIncludingChangesDuringComposition)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasTextChange()) {
+    if (IsTextChange()) {
       *aIncludingChangesDuringComposition =
-          mTextChangeData->mIncludingChangesDuringComposition;
+          mTextChangeData.mIncludingChangesDuringComposition;
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
@@ -267,29 +246,38 @@ class TextInputProcessorNotification final
     if (NS_WARN_IF(!aIncludingChangesWithoutComposition)) {
       return NS_ERROR_INVALID_ARG;
     }
-    if (HasTextChange()) {
+    if (IsTextChange()) {
       *aIncludingChangesWithoutComposition =
-          mTextChangeData->mIncludingChangesWithoutComposition;
+          mTextChangeData.mIncludingChangesWithoutComposition;
       return NS_OK;
     }
     return NS_ERROR_NOT_AVAILABLE;
   }
 
  protected:
-  [[nodiscard]] bool HasTextChange() const { return mTextChangeData.isSome(); }
+  virtual ~TextInputProcessorNotification() {
+    if (IsSelectionChange() && mSelectionChangeData.mString) {
+      delete mSelectionChangeData.mString;
+      mSelectionChangeData.mString = nullptr;
+    }
+  }
 
-  [[nodiscard]] bool HasSelectionChange() const {
-    return mSelectionChangeData.isSome();
+  bool IsTextChange() const {
+    return mType.EqualsLiteral("notify-text-change");
+  }
+
+  bool IsSelectionChange() const {
+    return mType.EqualsLiteral("notify-selection-change");
   }
 
  private:
   nsAutoCString mType;
-  Maybe<TextChangeData> mTextChangeData;
-  Maybe<SelectionChangeData> mSelectionChangeData;
-  bool mLayoutChanged = false;
+  union {
+    TextChangeDataBase mTextChangeData;
+    SelectionChangeDataBase mSelectionChangeData;
+  };
 
-  TextInputProcessorNotification() = default;
-  virtual ~TextInputProcessorNotification() = default;
+  TextInputProcessorNotification() : mTextChangeData() {}
 };
 
 NS_IMPL_ISUPPORTS(TextInputProcessorNotification,
@@ -906,10 +894,17 @@ TextInputProcessor::NotifyIME(TextEventDispatcher* aTextEventDispatcher,
       case NOTIFY_IME_OF_BLUR:
         notification = new TextInputProcessorNotification("notify-blur");
         break;
-      case NOTIFY_IME_OF_CONTENT_CHANGE:
+      case NOTIFY_IME_OF_TEXT_CHANGE:
+        notification =
+            new TextInputProcessorNotification(aNotification.mTextChangeData);
+        break;
+      case NOTIFY_IME_OF_SELECTION_CHANGE:
         notification = new TextInputProcessorNotification(
-            aNotification.mTextChangeData, aNotification.mSelectionChangeData,
-            aNotification.mLayoutChanged);
+            aNotification.mSelectionChangeData);
+        break;
+      case NOTIFY_IME_OF_POSITION_CHANGE:
+        notification =
+            new TextInputProcessorNotification("notify-position-change");
         break;
       default:
         return NS_ERROR_NOT_IMPLEMENTED;
@@ -946,7 +941,7 @@ NS_IMETHODIMP_(IMENotificationRequests)
 TextInputProcessor::GetIMENotificationRequests() {
   // TextInputProcessor should support all change notifications.
   return {IMENotificationRequest::TextChange,
-          IMENotificationRequest::LayoutChange};
+          IMENotificationRequest::PositionChange};
 }
 
 NS_IMETHODIMP_(void)

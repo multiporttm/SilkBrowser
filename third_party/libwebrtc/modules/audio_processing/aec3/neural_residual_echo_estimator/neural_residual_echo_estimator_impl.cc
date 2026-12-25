@@ -512,7 +512,7 @@ NeuralResidualEchoEstimatorImpl::NeuralResidualEchoEstimatorImpl(
   output_mask_unbounded_.fill(0.0f);
 
   init_queue_ = env.task_queue_factory().CreateTaskQueue(
-      "ReeInit", TaskQueueFactory::Priority::kNormal);
+      "ReeInit", TaskQueueFactory::Priority::kLow);
 
   const Timestamp post_time = env.clock().CurrentTime();
 

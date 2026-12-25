@@ -451,18 +451,18 @@ class MockEventTarget final : public nsIEventTarget {
   }
 
   // other nsIEventTarget methods (that we don't actually use)
-  NS_IMETHOD_(bool) IsOnCurrentThreadInfallible(void) override { return false; }
-  NS_IMETHOD IsOnCurrentThread(bool* _retval) override {
+  NS_IMETHOD_(bool) IsOnCurrentThreadInfallible(void) { return false; }
+  NS_IMETHOD IsOnCurrentThread(bool* _retval) {
     *_retval = false;
     return NS_OK;
   }
-  NS_IMETHOD Dispatch(already_AddRefed<nsIRunnable>, DispatchFlags) override {
+  NS_IMETHOD Dispatch(already_AddRefed<nsIRunnable>, DispatchFlags) {
     return NS_ERROR_NOT_IMPLEMENTED;
   }
-  NS_IMETHOD DispatchFromScript(nsIRunnable*, DispatchFlags) override {
+  NS_IMETHOD DispatchFromScript(nsIRunnable*, DispatchFlags) {
     return NS_ERROR_NOT_IMPLEMENTED;
   }
-  NS_IMETHOD DelayedDispatch(already_AddRefed<nsIRunnable>, uint32_t) override {
+  NS_IMETHOD DelayedDispatch(already_AddRefed<nsIRunnable>, uint32_t) {
     return NS_ERROR_NOT_IMPLEMENTED;
   }
 };

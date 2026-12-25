@@ -7,8 +7,6 @@
 #ifndef vm_CommonPropertyNames_h
 #define vm_CommonPropertyNames_h
 
-#include "frontend/TokenKind.h"  // IF_DECORATORS
-
 // The following common atoms are reserved by the js::StaticStrigs /
 // js::frontend::WellKnownParserAtoms{,_ROM} mechanisms. We still use a named
 // reference for the parser and VM to use.
@@ -185,7 +183,6 @@
   MACRO_(fractionalSecond, "fractionalSecond")                                 \
   MACRO_(fractionalSecondDigits, "fractionalSecondDigits")                     \
   MACRO_(frame, "frame")                                                       \
-  MACRO_(freeze, "freeze")                                                     \
   MACRO_(from, "from")                                                         \
   MACRO_(fromBase64, "fromBase64")                                             \
   MACRO_(fromHex, "fromHex")                                                   \
@@ -264,7 +261,6 @@
   MACRO_(isNaN, "isNaN")                                                       \
   MACRO_(IsNullOrUndefined, "IsNullOrUndefined")                               \
   MACRO_(iso8601, "iso8601")                                                   \
-  MACRO_(isPromise, "isPromise")                                               \
   MACRO_(isRawJSON, "isRawJSON")                                               \
   MACRO_(isStepStart, "isStepStart")                                           \
   MACRO_(IterableToList, "IterableToList")                                     \
@@ -277,7 +273,7 @@
   MACRO_(jsStringModule, "js-string")                                          \
   MACRO_(json, "json")                                                         \
   MACRO_(keys, "keys")                                                         \
-  MACRO_(kind, "kind")                                                         \
+  IF_DECORATORS(MACRO_(kind, "kind"))                                          \
   MACRO_(label, "label")                                                       \
   MACRO_(language, "language")                                                 \
   MACRO_(languageDisplay, "languageDisplay")                                   \
@@ -359,7 +355,6 @@
   MACRO_(notes, "notes")                                                       \
   MACRO_(Now, "Now")                                                           \
   MACRO_(null, "null")                                                         \
-  MACRO_(nullPrototypeObjects, "nullPrototypeObjects")                         \
   MACRO_(numberingSystem, "numberingSystem")                                   \
   MACRO_(numeric, "numeric")                                                   \
   MACRO_(object_Arguments_, "[object Arguments]")                              \

@@ -14,13 +14,6 @@ const ReactDOM = require("resource://devtools/client/shared/vendor/react-dom.mjs
 const {
   Provider,
 } = require("resource://devtools/client/shared/vendor/react-redux.js");
-const {
-  LocalizationProvider,
-} = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const {
-  l10n,
-  MEMORY_FTL_RESOURCES,
-} = require("resource://devtools/client/memory/l10n.js");
 const App = createFactory(require("resource://devtools/client/memory/app.js"));
 const Store = require("resource://devtools/client/memory/store.js");
 const { assert } = require("resource://devtools/shared/DevToolsUtils.js");
@@ -39,8 +32,6 @@ const initialize = async function (commands) {
   // Exposed by panel.js
   const { gToolbox, gHeapAnalysesClient } = window;
 
-  await l10n.init(MEMORY_FTL_RESOURCES);
-
   root = document.querySelector("#app");
   store = Store();
   const app = createElement(App, {
@@ -48,11 +39,7 @@ const initialize = async function (commands) {
     commands,
     heapWorker: gHeapAnalysesClient,
   });
-  const provider = createElement(
-    Provider,
-    { store },
-    createElement(LocalizationProvider, { bundles: l10n.getBundles() }, app)
-  );
+  const provider = createElement(Provider, { store }, app);
   ReactDOM.render(provider, root);
   unsubscribe = store.subscribe(onStateChange);
 

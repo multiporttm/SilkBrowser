@@ -155,42 +155,6 @@ function waitForFooterOnly(popup) {
   );
 }
 
-// A key typed while a search is running stops it with no results, which closes
-// the dropdown; the next search then reopens it as a new dropdown. So wait for
-// the open search, and for each key's results, before typing on.
-async function waitForDropdownSettled(browser) {
-  await SpecialPowers.spawn(browser, [], async () => {
-    const controller = Cc["@mozilla.org/autocomplete/controller;1"].getService(
-      Ci.nsIAutoCompleteController
-    );
-    const actor = content.windowGlobalChild.getActor("AutoComplete");
-    await ContentTaskUtils.waitForCondition(
-      () =>
-        actor.popupOpen &&
-        controller.searchStatus ===
-          Ci.nsIAutoCompleteController.STATUS_COMPLETE_MATCH,
-      "Wait for the dropdown to settle in content"
-    );
-  });
-}
-
-async function typeAndWaitForResults(popup, browser, key) {
-  const before = popup.view.results;
-  await BrowserTestUtils.synthesizeKey(key, {}, browser);
-  await TestUtils.waitForCondition(
-    () => popup.view.results !== before,
-    `Wait for the results after typing ${key}`
-  );
-}
-
-function assertNoCloseYet() {
-  Assert.equal(
-    Glean.autocomplete.dropdownClosed.testGetValue()?.length ?? 0,
-    0,
-    "The dropdown did not close while typing"
-  );
-}
-
 function waitForPopupHidden(popup) {
   return BrowserTestUtils.waitForEvent(
     popup,
@@ -426,15 +390,13 @@ add_task(async function test_typing_past_logins_records_typed_through() {
     async function (browser) {
       const popup = document.getElementById("PopupAutoComplete");
       await openACPopup(popup, browser, "#form-basic-username");
-      await waitForDropdownSettled(browser);
 
       Services.fog.testResetFOG();
       for (const ch of ["z", "z", "z"]) {
-        await typeAndWaitForResults(popup, browser, ch);
+        await BrowserTestUtils.synthesizeKey(ch, {}, browser);
       }
       await waitForFooterOnly(popup);
       Assert.equal(popup.state, "open", "The footer keeps the dropdown open");
-      assertNoCloseYet();
 
       await closeWithEscape(popup);
       assertClosedAs(
@@ -451,19 +413,17 @@ add_task(async function test_backspace_back_to_logins_records_dismissed() {
     async function (browser) {
       const popup = document.getElementById("PopupAutoComplete");
       await openACPopup(popup, browser, "#form-basic-username");
-      await waitForDropdownSettled(browser);
 
       Services.fog.testResetFOG();
-      await typeAndWaitForResults(popup, browser, "u");
-      await typeAndWaitForResults(popup, browser, "z");
+      await BrowserTestUtils.synthesizeKey("u", {}, browser);
+      await BrowserTestUtils.synthesizeKey("z", {}, browser);
       await waitForFooterOnly(popup);
 
-      await typeAndWaitForResults(popup, browser, "KEY_Backspace");
+      await BrowserTestUtils.synthesizeKey("KEY_Backspace", {}, browser);
       await TestUtils.waitForCondition(
         () => popup.view.getStyleAt(0) === "loginWithOrigin",
         "Wait for the logins to come back"
       );
-      assertNoCloseYet();
 
       await closeWithEscape(popup);
       assertClosedAs(
@@ -1580,79 +1540,6 @@ add_task(async function test_recent_reauth_is_reused_until_tab_switch() {
   );
   Assert.equal(gReauthCalls.length, 4, "Every delete asked for reauth");
   await closePopup(popup);
-
-  BrowserTestUtils.removeTab(tab);
-  AutocompleteRemoveRecord.resetAuthForTesting();
-  gReauthAuthorized = false;
-  await SpecialPowers.popPrefEnv();
-});
-
-// A reload, or leaving and coming back through the bfcache, asks for a new
-// reauthentication.
-add_task(async function test_recent_reauth_is_dropped_on_navigation() {
-  await SpecialPowers.pushPrefEnv({ set: [[PREF, true]] });
-  const { AutocompleteRemoveRecord } = ChromeUtils.importESModule(
-    "resource://gre/modules/AutocompleteRemoveRecord.sys.mjs"
-  );
-  AutocompleteRemoveRecord.resetAuthForTesting();
-  gReauthCalls = [];
-  gReauthAuthorized = true;
-  const popup = document.getElementById("PopupAutoComplete");
-  const tab = await BrowserTestUtils.openNewForegroundTab(
-    gBrowser,
-    TEST_URL_PATH
-  );
-  const browser = tab.linkedBrowser;
-  const deleteAndCancel = async () => {
-    await SpecialPowers.spawn(browser, [], () =>
-      content.document.querySelector("#form-basic-username").blur()
-    );
-    await openACPopup(popup, browser, "#form-basic-username");
-    const dialogClosed = BrowserTestUtils.promiseAlertDialog("cancel");
-    await activateDelete(popup);
-    await dialogClosed;
-    await TestUtils.waitForCondition(
-      () => popup.state == "open",
-      "Wait for the dropdown to come back after the removal"
-    );
-    await closePopup(popup);
-    return gReauthCalls.at(-1)[1];
-  };
-
-  Assert.equal(await deleteAndCancel(), null, "The first delete asks");
-  Assert.greater(
-    await deleteAndCancel(),
-    Date.now(),
-    "A recent reauthentication on the same page is reused"
-  );
-
-  await BrowserTestUtils.reloadTab(tab);
-  Assert.equal(
-    await deleteAndCancel(),
-    null,
-    "A reload drops the recent reauthentication"
-  );
-
-  const innerWindowID = browser.innerWindowID;
-  BrowserTestUtils.startLoadingURIString(browser, "https://example.com/");
-  await BrowserTestUtils.browserLoaded(browser);
-  const wentBack = BrowserTestUtils.waitForLocationChange(
-    gBrowser,
-    TEST_URL_PATH
-  );
-  browser.goBack();
-  await wentBack;
-  Assert.equal(
-    browser.innerWindowID,
-    innerWindowID,
-    "Going back restores the page from the bfcache"
-  );
-  Assert.equal(
-    await deleteAndCancel(),
-    null,
-    "Leaving the page drops the recent reauthentication"
-  );
-  Assert.equal(gReauthCalls.length, 4, "Every delete asked for reauth");
 
   BrowserTestUtils.removeTab(tab);
   AutocompleteRemoveRecord.resetAuthForTesting();

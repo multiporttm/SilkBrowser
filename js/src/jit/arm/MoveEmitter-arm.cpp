@@ -25,10 +25,10 @@ void MoveEmitterARM::emit(const MoveResolver& moves) {
   }
 }
 
-Address MoveEmitterARM::cycleSlot(uint32_t slot) const {
+Address MoveEmitterARM::cycleSlot(uint32_t slot, uint32_t subslot) const {
   int32_t offset = masm.framePushed() - pushedAtCycle_;
   MOZ_ASSERT(offset < 4096 && offset > -4096);
-  return Address(StackPointer, offset + slot * sizeof(double));
+  return Address(StackPointer, offset + slot * sizeof(double) + subslot);
 }
 
 Address MoveEmitterARM::spillSlot() const {
@@ -89,26 +89,34 @@ void MoveEmitterARM::breakCycle(const MoveOperand& to, MoveOp::Type type,
       if (to.isMemory()) {
         ScratchFloat32Scope scratchFloat32(masm);
         masm.ma_vldr(toAddress(to), scratchFloat32, scratch);
-        masm.ma_vstr(scratchFloat32, cycleSlot(slotId), scratch);
+        // Since it is uncertain if the load will be aligned or not
+        // just fill both of them with the same value.
+        masm.ma_vstr(scratchFloat32, cycleSlot(slotId, 0), scratch);
+        masm.ma_vstr(scratchFloat32, cycleSlot(slotId, 4), scratch);
       } else if (to.isGeneralReg()) {
-        masm.ma_str(to.reg(), cycleSlot(slotId), scratch);
+        // Since it is uncertain if the load will be aligned or not
+        // just fill both of them with the same value.
+        masm.ma_str(to.reg(), cycleSlot(slotId, 0), scratch);
+        masm.ma_str(to.reg(), cycleSlot(slotId, 4), scratch);
       } else {
-        MOZ_RELEASE_ASSERT(to.floatReg().isSingle());
-        masm.ma_vstr(to.floatReg(), cycleSlot(slotId), scratch);
+        FloatRegister src = to.floatReg();
+        // Just always store the largest possible size. Currently, this is
+        // a double. When SIMD is added, two doubles will need to be stored.
+        masm.ma_vstr(src.doubleOverlay(), cycleSlot(slotId, 0), scratch);
       }
       break;
     case MoveOp::DOUBLE:
       if (to.isMemory()) {
         ScratchDoubleScope scratchDouble(masm);
         masm.ma_vldr(toAddress(to), scratchDouble, scratch);
-        masm.ma_vstr(scratchDouble, cycleSlot(slotId), scratch);
+        masm.ma_vstr(scratchDouble, cycleSlot(slotId, 0), scratch);
       } else if (to.isGeneralRegPair()) {
         ScratchDoubleScope scratchDouble(masm);
         masm.ma_vxfer(to.evenReg(), to.oddReg(), scratchDouble);
-        masm.ma_vstr(scratchDouble, cycleSlot(slotId), scratch);
+        masm.ma_vstr(scratchDouble, cycleSlot(slotId, 0), scratch);
       } else {
-        MOZ_RELEASE_ASSERT(to.floatReg().isDouble());
-        masm.ma_vstr(to.floatReg(), cycleSlot(slotId), scratch);
+        masm.ma_vstr(to.floatReg().doubleOverlay(), cycleSlot(slotId, 0),
+                     scratch);
       }
       break;
     case MoveOp::INT32:
@@ -117,14 +125,14 @@ void MoveEmitterARM::breakCycle(const MoveOperand& to, MoveOp::Type type,
       if (to.isMemory()) {
         Register temp = tempReg();
         masm.ma_ldr(toAddress(to), temp, scratch);
-        masm.ma_str(temp, cycleSlot(slotId), scratch);
+        masm.ma_str(temp, cycleSlot(0, 0), scratch);
       } else {
         if (to.reg() == spilledReg_) {
           // If the destination was spilled, restore it first.
           masm.ma_ldr(spillSlot(), spilledReg_, scratch);
           spilledReg_ = InvalidReg;
         }
-        masm.ma_str(to.reg(), cycleSlot(slotId), scratch);
+        masm.ma_str(to.reg(), cycleSlot(0, 0), scratch);
       }
       break;
     default:
@@ -132,7 +140,8 @@ void MoveEmitterARM::breakCycle(const MoveOperand& to, MoveOp::Type type,
   }
 }
 
-void MoveEmitterARM::completeCycle(const MoveOperand& to, MoveOp::Type type,
+void MoveEmitterARM::completeCycle(const MoveOperand& from,
+                                   const MoveOperand& to, MoveOp::Type type,
                                    uint32_t slotId) {
   // There is some pattern:
   //   (A -> B)
@@ -148,30 +157,36 @@ void MoveEmitterARM::completeCycle(const MoveOperand& to, MoveOp::Type type,
       MOZ_ASSERT(!to.isGeneralRegPair());
       if (to.isMemory()) {
         ScratchFloat32Scope scratchFloat32(masm);
-        masm.ma_vldr(cycleSlot(slotId), scratchFloat32, scratch);
+        masm.ma_vldr(cycleSlot(slotId, 0), scratchFloat32, scratch);
         masm.ma_vstr(scratchFloat32, toAddress(to), scratch);
       } else if (to.isGeneralReg()) {
         MOZ_ASSERT(type == MoveOp::FLOAT32);
-        masm.ma_ldr(cycleSlot(slotId), to.reg(), scratch);
+        masm.ma_ldr(toAddress(from), to.reg(), scratch);
       } else {
-        MOZ_RELEASE_ASSERT(to.floatReg().isSingle());
-        masm.ma_vldr(cycleSlot(slotId), to.floatReg(), scratch);
+        uint32_t offset = 0;
+        if ((!from.isMemory()) && from.floatReg().numAlignedAliased() == 1) {
+          offset = sizeof(float);
+        }
+        masm.ma_vldr(cycleSlot(slotId, offset), to.floatReg(), scratch);
       }
       break;
     case MoveOp::DOUBLE:
       MOZ_ASSERT(!to.isGeneralReg());
       if (to.isMemory()) {
         ScratchDoubleScope scratchDouble(masm);
-        masm.ma_vldr(cycleSlot(slotId), scratchDouble, scratch);
+        masm.ma_vldr(cycleSlot(slotId, 0), scratchDouble, scratch);
         masm.ma_vstr(scratchDouble, toAddress(to), scratch);
       } else if (to.isGeneralRegPair()) {
         MOZ_ASSERT(type == MoveOp::DOUBLE);
         ScratchDoubleScope scratchDouble(masm);
-        masm.ma_vldr(cycleSlot(slotId), scratchDouble, scratch);
+        masm.ma_vldr(toAddress(from), scratchDouble, scratch);
         masm.ma_vxfer(scratchDouble, to.evenReg(), to.oddReg());
       } else {
-        MOZ_RELEASE_ASSERT(to.floatReg().isDouble());
-        masm.ma_vldr(cycleSlot(slotId), to.floatReg(), scratch);
+        uint32_t offset = 0;
+        if ((!from.isMemory()) && from.floatReg().numAlignedAliased() == 1) {
+          offset = sizeof(float);
+        }
+        masm.ma_vldr(cycleSlot(slotId, offset), to.floatReg(), scratch);
       }
       break;
     case MoveOp::INT32:
@@ -179,14 +194,14 @@ void MoveEmitterARM::completeCycle(const MoveOperand& to, MoveOp::Type type,
       MOZ_ASSERT(slotId == 0);
       if (to.isMemory()) {
         Register temp = tempReg();
-        masm.ma_ldr(cycleSlot(slotId), temp, scratch);
+        masm.ma_ldr(cycleSlot(slotId, 0), temp, scratch);
         masm.ma_str(temp, toAddress(to), scratch);
       } else {
         if (to.reg() == spilledReg_) {
           // Make sure we don't re-clobber the spilled register later.
           spilledReg_ = InvalidReg;
         }
-        masm.ma_ldr(cycleSlot(slotId), to.reg(), scratch);
+        masm.ma_ldr(cycleSlot(slotId, 0), to.reg(), scratch);
       }
       break;
     default:
@@ -199,6 +214,8 @@ void MoveEmitterARM::emitMove(const MoveOperand& from, const MoveOperand& to) {
   MOZ_ASSERT(!from.isGeneralRegPair());
   MOZ_ASSERT(!to.isGeneralRegPair());
 
+  ScratchRegisterScope scratch(masm);
+
   if (to.isGeneralReg() && to.reg() == spilledReg_) {
     // If the destination is the spilled register, make sure we
     // don't re-clobber its value.
@@ -206,7 +223,6 @@ void MoveEmitterARM::emitMove(const MoveOperand& from, const MoveOperand& to) {
   }
 
   if (from.isGeneralReg()) {
-    ScratchRegisterScope scratch(masm);
     if (from.reg() == spilledReg_) {
       // If the source is a register that has been spilled, make sure
       // to load the source back into that register.
@@ -221,10 +237,9 @@ void MoveEmitterARM::emitMove(const MoveOperand& from, const MoveOperand& to) {
   } else if (to.isGeneralReg()) {
     MOZ_ASSERT(from.isMemoryOrEffectiveAddress());
     if (from.isMemory()) {
-      ScratchRegisterScope scratch(masm);
       masm.ma_ldr(toAddress(from), to.reg(), scratch);
     } else {
-      masm.computeEffectiveAddress(toAddress(from), to.reg());
+      masm.ma_add(from.base(), Imm32(from.disp()), to.reg(), scratch);
     }
   } else {
     // Memory to memory gpr move.
@@ -232,13 +247,11 @@ void MoveEmitterARM::emitMove(const MoveOperand& from, const MoveOperand& to) {
 
     MOZ_ASSERT(from.isMemoryOrEffectiveAddress());
     if (from.isMemory()) {
-      ScratchRegisterScope scratch(masm);
       masm.ma_ldr(toAddress(from), reg, scratch);
     } else {
-      masm.computeEffectiveAddress(toAddress(from), reg);
+      masm.ma_add(from.base(), Imm32(from.disp()), reg, scratch);
     }
     MOZ_ASSERT(to.base() != reg);
-    ScratchRegisterScope scratch(masm);
     masm.ma_str(reg, toAddress(to), scratch);
   }
 }
@@ -343,13 +356,13 @@ void MoveEmitterARM::emit(const MoveOp& move) {
     // A fun consequence of aliased registers is you can have multiple
     // cycles at once, and one can end exactly where another begins.
     breakCycle(to, move.endCycleType(), move.cycleBeginSlot());
-    completeCycle(to, move.type(), move.cycleEndSlot());
+    completeCycle(from, to, move.type(), move.cycleEndSlot());
     return;
   }
 
   if (move.isCycleEnd()) {
     MOZ_ASSERT(inCycle_);
-    completeCycle(to, move.type(), move.cycleEndSlot());
+    completeCycle(from, to, move.type(), move.cycleEndSlot());
     MOZ_ASSERT(inCycle_ > 0);
     inCycle_--;
     return;

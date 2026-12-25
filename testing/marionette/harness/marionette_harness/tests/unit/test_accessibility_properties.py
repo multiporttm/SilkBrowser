@@ -29,7 +29,7 @@ class TestGetAccessibilityPropertiesForElement(MarionetteTestCase):
 
 class TestGetAccessibilityPropertiesForAccessibilityNode(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestGetAccessibilityPropertiesForAccessibilityNode, self).setUp()
         self.marionette.navigate(
             inline('<div id="listbox" role="listbox"><div role="option">a</div></div>')
         )

@@ -9,14 +9,13 @@
 #include "include/core/SkRect.h"
 #include "include/core/SkRegion.h"
 #include "include/core/SkScalar.h"
-#include "include/private/SkAssert.h"
-#include "include/private/SkCPUTypes.h"
-#include "include/private/SkDebug.h"
-#include "include/private/SkFixed.h"
-#include "include/private/SkMath.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "include/private/SkSafe32.h"
-#include "include/private/SkTo.h"
+#include "include/private/base/SkAssert.h"
+#include "include/private/base/SkCPUTypes.h"
+#include "include/private/base/SkDebug.h"
+#include "include/private/base/SkFixed.h"
+#include "include/private/base/SkMath.h"
+#include "include/private/base/SkSafe32.h"
+#include "include/private/base/SkTo.h"
 #include "src/core/SkBlitter.h"
 #include "src/core/SkColorPriv.h"
 #include "src/core/SkFDot6.h"
@@ -74,8 +73,6 @@ static void call_hline_blitter(SkBlitter* blitter, int x, int y, int count,
 // implementation based on the line's slope.
 class SkAntiHairBlitter {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     SkAntiHairBlitter() : fBlitter(nullptr) {}
     virtual ~SkAntiHairBlitter() {}
 
@@ -930,8 +927,8 @@ void SkScan::AntiFrameRect(const SkRect& r, const SkPoint& strokeSize,
                            const SkRegion* clip, SkBlitter* blitter) {
     SkASSERT(strokeSize.fX >= 0 && strokeSize.fY >= 0);
 
-    float rx = strokeSize.fX / 2.f;
-    float ry = strokeSize.fY / 2.f;
+    SkScalar rx = SkScalarHalf(strokeSize.fX);
+    SkScalar ry = SkScalarHalf(strokeSize.fY);
 
     // If we're empty on either axis, we remove the outset amount, to be sure
     // we stroke the same way a polygon would (i.e. it would just see a "line"

@@ -100,7 +100,6 @@ class WebConsoleWrapper extends EventEmitter {
     this.telemetry = this.hud.telemetry;
   }
 
-  #destroyed = false;
   #serviceContainer;
 
   async init() {
@@ -175,7 +174,6 @@ class WebConsoleWrapper extends EventEmitter {
   }
 
   destroy() {
-    this.#destroyed = true;
     // This component can be instantiated from jest test, in which case we don't have
     // a parentNode reference.
     if (this.parentNode) {
@@ -405,11 +403,6 @@ class WebConsoleWrapper extends EventEmitter {
     this.throttledDispatchPromise = new Promise(done => {
       setTimeout(async () => {
         this.throttledDispatchPromise = null;
-
-        if (this.#destroyed) {
-          done();
-          return;
-        }
 
         if (!store) {
           // The store is not initialized yet, we can call setTimeoutIfNeeded so the

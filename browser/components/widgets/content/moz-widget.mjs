@@ -19,9 +19,6 @@ const FRAME_SLOT = "frame";
  * If `src` is set, the widget content is loaded in a `<browser>` child in chrome documents and an `<iframe>` in content documents.
  * Otherwise the default slot is used.
  *
- * A host sets `loading` while it waits for the widget and clears it when the
- * widget reports ready or error.
- *
  * In its error state it draws the error slot over the content and fires
  * `widget-error`. A ready widget fires `widget-ready`, whether it recovered or
  * has just loaded. A host should always slot error content, or
@@ -42,13 +39,10 @@ const FRAME_SLOT = "frame";
  * @property {string} remoteType - The remote type a `<browser>` frame loads in.
  * @property {number} browsingContextGroupId - The browsing context group a `<browser>` frame's initial load joins.
  * @property {boolean} error - Whether the widget failed. Covers the content with the error content.
- * @property {boolean} collapsed - Whether the widget draws only its header and menu button. Removes the content and the frame.
- * @property {boolean} loading - Covers the content with the loading content while the host waits for the widget. When `error` is also set, the error content is shown instead.
  * @slot header - A `moz-widget-header` shown above the content.
  * @slot menu - A `panel-list`, opened by the header's menu button, or by a menu button over the content without a header.
  * @slot default - Widget content used when `src` is not set.
  * @slot error - Error content shown over the widget content while `error` is set.
- * @slot loading - Loading content shown over the widget content while `loading` is set and `error` is not. It is inside the busy region, so it should be decorative.
  */
 export class MozWidget extends MozLitElement {
   static properties = {
@@ -62,8 +56,6 @@ export class MozWidget extends MozLitElement {
     src: { reflect: true },
     readyOnLoad: { type: Boolean, attribute: "ready-on-load" },
     error: { type: Boolean, reflect: true },
-    collapsed: { type: Boolean, reflect: true },
-    loading: { type: Boolean, reflect: true },
     _menuId: { state: true },
     _hasHeader: { state: true },
   };
@@ -77,12 +69,8 @@ export class MozWidget extends MozLitElement {
 
   #readyReported = false;
 
-  /** @type {ElementInternals} Holds the `focus-visible` custom state. */
-  #internals = this.attachInternals();
-
   constructor() {
     super();
-    this.addEventListener("focusin", this.#onFocusIn);
     this.widgetId = null;
     this.title = null;
     this.size = null;
@@ -91,8 +79,6 @@ export class MozWidget extends MozLitElement {
     this.src = null;
     this.readyOnLoad = false;
     this.error = false;
-    this.collapsed = false;
-    this.loading = false;
     this.remoteType = null;
     this.browsingContextGroupId = null;
     this._menuId = null;
@@ -144,7 +130,7 @@ export class MozWidget extends MozLitElement {
    * @returns {HTMLIFrameElement|MozBrowser|null}
    */
   get frame() {
-    if (!this.src || this.collapsed) {
+    if (!this.src) {
       return null;
     }
     if (this.#browser) {
@@ -170,17 +156,14 @@ export class MozWidget extends MozLitElement {
     if (!this.hasUpdated || changes.has("_menuId")) {
       this.#updateHeader();
     }
-    // A different document or a new frame gets a fresh go.
-    if (
-      this.hasUpdated &&
-      (changes.has("src") || (changes.has("collapsed") && !this.collapsed))
-    ) {
+    // A different document gets a fresh go.
+    if (changes.has("src") && this.hasUpdated) {
       this.error = false;
     }
 
     this.#setupIframe();
 
-    if (!this.src || this.collapsed) {
+    if (!this.src) {
       this.#setBrowser(null);
       return;
     }
@@ -208,37 +191,12 @@ export class MozWidget extends MozLitElement {
           this.dispatchEvent(
             new CustomEvent("widget-error", { detail: { reason } })
           );
-        } else if (
-          !readyReported &&
-          !changes.has("src") &&
-          !(changes.has("collapsed") && !this.collapsed)
-        ) {
+        } else if (!readyReported && !changes.has("src")) {
           this.dispatchEvent(new CustomEvent("widget-ready"));
         }
       }
     }
   }
-
-  /**
-   * Sets the `focus-visible` state when focus inside the widget would show a
-   * focus ring. `:focus-visible` itself stays on the focused element, which is
-   * usually in another shadow tree, such as the header's menu button, so the
-   * stylesheet pairs this state with `:focus-within`. Focus inside the menu
-   * doesn't count, so arrowing through the menu items doesn't outline the card.
-   *
-   * @param {FocusEvent} event - a focusin event from inside the widget
-   */
-  #onFocusIn = event => {
-    const menu = this.querySelector(':scope > [slot="menu"]');
-    if (
-      !menu?.contains(event.target) &&
-      event.composedPath()[0].matches(":focus-visible")
-    ) {
-      this.#internals.states.add("focus-visible");
-    } else {
-      this.#internals.states.delete("focus-visible");
-    }
-  };
 
   #onMenuSlotChange(event) {
     this.#setMenu(event.target.assignedElements()[0]);
@@ -260,7 +218,7 @@ export class MozWidget extends MozLitElement {
   }
 
   #setupIframe() {
-    if (this.supportsXULElements || !this.src || this.collapsed) {
+    if (this.supportsXULElements || !this.src) {
       this.#iframe?.remove();
       this.#iframe = null;
       return;
@@ -337,16 +295,9 @@ export class MozWidget extends MozLitElement {
     // inert is an HTML attribute and the frame can be a XUL browser, so the
     // wrapper carries it.
     return html`
-      <div class="content" ?inert=${this.error || this.loading}>
-        ${this.#renderFrame()}
-      </div>
+      <div class="content" ?inert=${this.error}>${this.#renderFrame()}</div>
       ${this.error
         ? html`<div class="error-overlay"><slot name="error"></slot></div>`
-        : nothing}
-      ${this.loading && !this.error
-        ? html`<div class="loading-overlay">
-            <slot name="loading"></slot>
-          </div>`
         : nothing}
     `;
   }
@@ -366,16 +317,14 @@ export class MozWidget extends MozLitElement {
       iconsrc="chrome://global/skin/icons/more.svg"
       .menuId=${this._menuId}
       data-l10n-id=${this.menuLabel ? nothing : "moz-button-more-options"}
-      aria-label=${this.menuLabel || nothing}
-      title=${this.menuLabel || nothing}
+      .ariaLabel=${this.menuLabel}
+      .title=${this.menuLabel}
     ></moz-button>`;
   }
 
   render() {
-    const usesIframe = this.src && !this.collapsed && !this.#browser;
-    // A covered iframe is inert, so its title no longer names the widget.
-    const covered = this.error || this.loading;
-    const label = this.title && (!usesIframe || covered) ? this.title : nothing;
+    const usesIframe = this.src && !this.#browser;
+    const label = this.title && !usesIframe ? this.title : nothing;
     return html`
       <link
         rel="stylesheet"
@@ -384,14 +333,7 @@ export class MozWidget extends MozLitElement {
       <article class="widget" aria-label=${label}>
         <slot name="header" @slotchange=${this.#updateHeader}></slot>
         ${this._menuId && !this._hasHeader ? this.#renderMenuButton() : nothing}
-        ${this.collapsed
-          ? nothing
-          : html`<div
-              class="widget-content"
-              aria-busy=${this.loading && !this.error ? "true" : nothing}
-            >
-              ${this.#renderContent()}
-            </div>`}
+        <div class="widget-content">${this.#renderContent()}</div>
         <slot name="menu" @slotchange=${this.#onMenuSlotChange}></slot>
       </article>
     `;

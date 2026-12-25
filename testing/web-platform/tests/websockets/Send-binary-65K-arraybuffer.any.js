@@ -2,7 +2,6 @@
 // META: variant=?default
 // META: variant=?wpt_flags=h2
 // META: variant=?wss
-// META: variant=?wpt_flags=websocket-h3
 
 var test = async_test("Send 65K binary data on a WebSocket - ArrayBuffer - Connection should be closed");
 

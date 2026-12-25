@@ -104,16 +104,14 @@ add_task(async function test_modal_ui() {
   );
   gPermissionPanel._identityPermissionBox.click();
   await shown;
+  let labelText = SitePermissions.getPermissionLabel("focus-tab-by-prompt");
   let permissionsList = document.getElementById(
     "permission-popup-permission-list"
   );
   let label = permissionsList.querySelector(
     ".permission-popup-permission-label"
   );
-  is(
-    document.l10n.getAttributes(label).id,
-    SitePermissions.getPermissionL10nId("focus-tab-by-prompt")
-  );
+  is(label.textContent, labelText);
   gPermissionPanel.hidePopup();
 
   // Check if the identity icon signals granted permission.

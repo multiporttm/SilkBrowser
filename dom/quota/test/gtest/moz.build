@@ -42,7 +42,6 @@ UNIFIED_SOURCES = [
     "TestQMResult.cpp",
     "TestQuotaCommon.cpp",
     "TestQuotaManager.cpp",
-    "TestQuotaReservations.cpp",
     "TestResultExtensions.cpp",
     "TestScopedLogExtraInfo.cpp",
     "TestStorageConnection.cpp",

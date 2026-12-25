@@ -4,7 +4,6 @@
 
 package mozilla.components.support.ktx.android.view
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.os.Looper.getMainLooper
@@ -201,8 +200,6 @@ class ViewTest {
     }
 
     @Test
-    // Checks pixelSizeFor against the call it replaces.
-    @SuppressLint("Resources.GetDimensionPixelSizeInsteadOfPixelSizeFor")
     fun `pixelSizeFor returns the same as getDimensionPixelSize`() {
         val view = View(testContext)
 

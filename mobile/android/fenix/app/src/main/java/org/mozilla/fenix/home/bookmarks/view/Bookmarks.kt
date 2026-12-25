@@ -39,14 +39,13 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import mozilla.components.browser.icons.compose.Loader
 import mozilla.components.browser.icons.compose.Placeholder
-import mozilla.components.compose.base.favicon.Favicon
-import mozilla.components.compose.base.menu.DropdownMenu
-import mozilla.components.compose.base.menu.MenuItem
-import mozilla.components.compose.base.text.Text
 import mozilla.components.compose.base.utils.inComposePreview
-import mozilla.components.support.ktx.util.UrlStringUtils
+import mozilla.components.support.ktx.util.URLStringUtils
 import org.mozilla.fenix.components.components
+import org.mozilla.fenix.compose.ContextualMenu
+import org.mozilla.fenix.compose.Favicon
 import org.mozilla.fenix.compose.Image
+import org.mozilla.fenix.compose.MenuItem
 import org.mozilla.fenix.home.bookmarks.Bookmark
 import org.mozilla.fenix.home.fake.FakeHomepagePreview.bookmarks
 import org.mozilla.fenix.home.topsites.ui.HomepageCard
@@ -82,8 +81,8 @@ fun Bookmarks(
                 testTagsAsResourceId = true
                 testTag = "bookmarks"
             },
-        contentPadding = PaddingValues(horizontal = FirefoxTheme.layout.space.static200),
-        horizontalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static100),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(bookmarks) { bookmark ->
             BookmarkItem(
@@ -105,6 +104,7 @@ fun Bookmarks(
  * @param onBookmarkClick Invoked when the user clicks on the bookmark item.
  */
 @Composable
+@Suppress("Deprecation") // https://bugzilla.mozilla.org/show_bug.cgi?id=1927718
 private fun BookmarkItem(
     bookmark: Bookmark,
     menuItems: List<BookmarksMenuItem>,
@@ -135,10 +135,10 @@ private fun BookmarkItem(
         ) {
             BookmarkImage(bookmark)
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = bookmark.title ?: bookmark.url?.let(UrlStringUtils::toLosslessDisplayUrl) ?: "",
+                text = bookmark.title ?: bookmark.url?.let(URLStringUtils::toLosslessDisplayUrl) ?: "",
                 modifier =
                     Modifier.padding(horizontal = FirefoxTheme.layout.space.static50).semantics {
                         testTagsAsResourceId = true
@@ -149,13 +149,10 @@ private fun BookmarkItem(
                 style = FirefoxTheme.typography.caption,
             )
 
-            DropdownMenu(
-                expanded = isMenuExpanded,
+            ContextualMenu(
+                showMenu = isMenuExpanded,
                 onDismissRequest = { isMenuExpanded = false },
-                menuItems =
-                    menuItems.map { item ->
-                        MenuItem.TextItem(text = Text.String(item.title)) { item.onClick(bookmark) }
-                    },
+                menuItems = menuItems.map { item -> MenuItem(item.title) { item.onClick(bookmark) } },
                 modifier =
                     Modifier.semantics {
                         testTagsAsResourceId = true

@@ -54,11 +54,7 @@ import org.mozilla.gecko.GeckoJavaSampler;
  */
 @UiThread
 public class ProfilerController {
-  /**
-   * @deprecated Not meant to be instantiated. This constructor will become private.
-   */
-  @Deprecated
-  @DeprecationSchedule(id = "private-api-constructors", version = 167)
+  /** Public constructor for ProfilerController. */
   public ProfilerController() {}
 
   private static final String LOGTAG = "ProfilerController";

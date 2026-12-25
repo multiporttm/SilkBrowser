@@ -32,7 +32,6 @@ UNIFIED_SOURCES += [
     "TestLocalNetworkAccess.cpp",
     "TestMIMEInputStream.cpp",
     "TestMozURL.cpp",
-    "TestNeqoNetAddr.cpp",
     "TestNoVarySearchUtils.cpp",
     "TestPACMan.cpp",
     "TestParseHeaders.cpp",
@@ -61,12 +60,10 @@ UNIFIED_SOURCES += [
 # assumption). Keeping these files out of the unified build avoids perturbing
 # that grouping.
 SOURCES += [
-    "Http3TestStubs.cpp",
     "TestCacheCrypto.cpp",
     "TestCacheEntryWriterHang.cpp",
     "TestHappyEyeballsConnectionAttempt.cpp",
     "TestHappyEyeballsNetAddrArray.cpp",
-    "TestHttp2StreamTunnel.cpp",
     "TestHttpAtom.cpp",
     "TestLinkServiceCommon.cpp",
     "TestSOCKSProxyLookup.cpp",
@@ -132,6 +129,5 @@ FINAL_LIBRARY = "xul-gtest"
 LOCAL_INCLUDES += ["!/xpcom", "/xpcom/components"]
 
 SOURCE_HEADERS += [
-    "Http3TestStubs.h",
     "TestCommon.h",
 ]

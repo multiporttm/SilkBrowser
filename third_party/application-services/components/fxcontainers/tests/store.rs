@@ -36,7 +36,7 @@ impl ContainersCallback for Recorder {
 
 fn seeded() -> (ContainersStore, Recorder) {
     let recorder = Recorder::default();
-    let store = ContainersStore::new(None, None, Some(Box::new(recorder.clone()))).unwrap();
+    let store = ContainersStore::new(None, None, Box::new(recorder.clone())).unwrap();
     (store, recorder)
 }
 
@@ -65,12 +65,8 @@ fn seeding_from_defaults_persists_once() {
 #[test]
 fn loading_a_current_document_does_not_persist() {
     let recorder = Recorder::default();
-    let store = ContainersStore::new(
-        Some(current_document()),
-        None,
-        Some(Box::new(recorder.clone())),
-    )
-    .unwrap();
+    let store =
+        ContainersStore::new(Some(current_document()), None, Box::new(recorder.clone())).unwrap();
 
     assert_eq!(store.public_identities().len(), 2);
     assert_eq!(recorder.persist_count(), 0);
@@ -88,8 +84,7 @@ fn loading_a_migrated_document_persists() {
     }))
     .unwrap();
 
-    let store =
-        ContainersStore::new(Some(document), None, Some(Box::new(recorder.clone()))).unwrap();
+    let store = ContainersStore::new(Some(document), None, Box::new(recorder.clone())).unwrap();
 
     assert_eq!(
         store.public_identity_from_id(1).unwrap().color,
@@ -456,22 +451,6 @@ fn unset_callback_stops_delivery() {
     assert_eq!(store.public_identities().len(), 5);
 }
 
-#[test]
-fn store_without_callback_works_in_memory() {
-    let store = ContainersStore::new(None, None, None).unwrap();
-
-    store
-        .create("Reading", ContainerIcon::Tree, ContainerColor::Purple)
-        .unwrap();
-
-    assert_eq!(store.public_identities().len(), 5);
-    let persisted: serde_json::Value = serde_json::from_slice(&store.serialize()).unwrap();
-    assert_eq!(
-        persisted["identities"].as_array().unwrap().last().unwrap()["name"],
-        json!("Reading")
-    );
-}
-
 fn store_with_last_id(last_user_context_id: u32) -> ContainersStore {
     let document = serde_json::to_vec(&json!({
         "version": 6,
@@ -483,7 +462,7 @@ fn store_with_last_id(last_user_context_id: u32) -> ContainersStore {
     }))
     .unwrap();
 
-    ContainersStore::new(Some(document), None, None).unwrap()
+    ContainersStore::new(Some(document), None, Box::new(Recorder::default())).unwrap()
 }
 
 #[test]
@@ -540,7 +519,7 @@ fn an_unknown_container_is_reported_before_an_unusable_site() {
 }
 
 fn reloaded(store: &ContainersStore) -> ContainersStore {
-    ContainersStore::new(Some(store.serialize()), None, None).unwrap()
+    ContainersStore::new(Some(store.serialize()), None, Box::new(Recorder::default())).unwrap()
 }
 
 #[test]
@@ -587,7 +566,7 @@ fn every_mutation_leaves_a_document_that_reloads_identically() {
 
 #[test]
 fn concurrent_creates_get_distinct_ids() {
-    let store = Arc::new(ContainersStore::new(None, None, None).unwrap());
+    let store = Arc::new(ContainersStore::new(None, None, Box::new(Recorder::default())).unwrap());
 
     let handles: Vec<_> = (0..8)
         .map(|i| {
@@ -625,7 +604,12 @@ fn seed(name: &str, icon: ContainerIcon, color: ContainerColor) -> DefaultIdenti
 }
 
 fn seeded_with(default_identity: DefaultIdentity) -> ContainersStore {
-    ContainersStore::new(None, Some(vec![default_identity]), None).unwrap()
+    ContainersStore::new(
+        None,
+        Some(vec![default_identity]),
+        Box::new(Recorder::default()),
+    )
+    .unwrap()
 }
 
 /// An embedder-supplied default names its icon and color through the enums, so
@@ -665,7 +649,7 @@ fn the_label_follows_geckos_precedence() {
     }))
     .unwrap();
 
-    let store = ContainersStore::new(Some(document), None, None).unwrap();
+    let store = ContainersStore::new(Some(document), None, Box::new(Recorder::default())).unwrap();
     let label = |id| store.public_identity_from_id(id).unwrap().label;
 
     assert_eq!(
@@ -704,8 +688,7 @@ fn a_version_6_document_takes_the_labels_from_the_defaults() {
     .unwrap();
 
     let recorder = Recorder::default();
-    let store =
-        ContainersStore::new(Some(document), None, Some(Box::new(recorder.clone()))).unwrap();
+    let store = ContainersStore::new(Some(document), None, Box::new(recorder.clone())).unwrap();
 
     assert_eq!(
         store
@@ -750,7 +733,7 @@ fn a_version_7_document_keeps_a_renamed_default() {
     }))
     .unwrap();
 
-    let store = ContainersStore::new(Some(document), None, None).unwrap();
+    let store = ContainersStore::new(Some(document), None, Box::new(Recorder::default())).unwrap();
     let label = |id| store.public_identity_from_id(id).unwrap().label;
 
     assert_eq!(label(1), ContainerLabel::Personal);
@@ -782,7 +765,7 @@ fn the_default_identities_label_a_stored_document() {
                 ContainerColor::Blue,
             ),
         ]),
-        None,
+        Box::new(Recorder::default()),
     )
     .unwrap();
 

@@ -75,7 +75,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserInitState: "moz-src:///browser/components/BrowserGlue.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   ClientEnvironmentBase:
-    "moz-src:///toolkit/components/utils/ClientEnvironment.sys.mjs",
+    "resource://gre/modules/components-utils/ClientEnvironment.sys.mjs",
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
   ExperimentAPI: "resource://nimbus/ExperimentAPI.sys.mjs",
@@ -103,8 +103,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   TaskbarTabs: "moz-src:///browser/components/taskbartabs/TaskbarTabs.sys.mjs",
   TelemetryEnvironment: "resource://gre/modules/TelemetryEnvironment.sys.mjs",
   TelemetrySession: "resource://gre/modules/TelemetrySession.sys.mjs",
-  LaunchOnLogin:
-    "moz-src:///toolkit/modules/launchonlogin/LaunchOnLogin.sys.mjs",
+  LaunchOnLogin: "resource://gre/modules/LaunchOnLogin.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "fxAccounts", () => {
@@ -556,15 +555,9 @@ export const QueryCache = {
           } catch {
             bs = lazy.BackupService.init();
           }
-          const info = await bs.findBackupsInWellKnownLocations({
+          return bs.findBackupsInWellKnownLocations({
             source: "onboarding",
           });
-          // Convert all properties to booleans to avoid exposing paths.
-          return {
-            found: !!info.found,
-            backupFileToRestore: !!info.backupFileToRestore,
-            multipleBackupsFound: !!info.multipleBackupsFound,
-          };
         },
       }
     ),
@@ -790,10 +783,13 @@ function getSelectedTabURI() {
 
 const TargetingGetters = {
   get locale() {
-    return Services.locale.appLocale;
+    return Services.locale.appLocaleAsBCP47;
   },
   get localeLanguageCode() {
-    return Services.locale.appLocale && Services.locale.appLocale.substr(0, 2);
+    return (
+      Services.locale.appLocaleAsBCP47 &&
+      Services.locale.appLocaleAsBCP47.substr(0, 2)
+    );
   },
   get browserSettings() {
     const { settings } = lazy.TelemetryEnvironment.currentEnvironment;
@@ -828,9 +824,6 @@ const TargetingGetters = {
   },
   get profileAgeReset() {
     return lazy.ProfileAge().then(times => times.reset);
-  },
-  get profileSource() {
-    return lazy.ProfileAge().then(times => times.source);
   },
   get profileLastUse() {
     // The lock file records when the profile was last used, but it can be
@@ -1095,23 +1088,10 @@ const TargetingGetters = {
 
     return false;
   },
-  get hasBrowserWindow() {
-    return [...Services.wm.getEnumerator("navigator:browser")].some(
-      win => !win.closed && !!win.gBrowser
-    );
-  },
   get hasActiveAIWindow() {
     return !!lazy.AIWindow?.hasActiveAIWindows?.();
   },
   get isAutoTabGroupingAvailable() {
-    // Reading the home region would start region detection, which makes a
-    // network request that background tasks must not make.
-    let bts = Cc["@mozilla.org/backgroundtasks;1"]?.getService(
-      Ci.nsIBackgroundTasks
-    );
-    if (bts?.isBackgroundTaskMode) {
-      return false;
-    }
     return !!lazy.AutoTabGroupingSuggestions?.isAvailable;
   },
   get hasAccessedFxAPanel() {
@@ -1718,13 +1698,6 @@ const TargetingGetters = {
       return false;
     }
     return win.document.documentElement.hasAttribute("taskbartab");
-  },
-
-  get isFullScreen() {
-    let win = lazy.BrowserWindowTracker.getTopWindow({
-      allowFromInactiveWorkspace: true,
-    });
-    return !!win?.fullScreen;
   },
 
   get canRestoreLastSession() {

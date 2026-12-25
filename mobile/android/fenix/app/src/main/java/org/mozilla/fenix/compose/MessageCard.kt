@@ -68,7 +68,7 @@ private fun MessageCardPreview(@PreviewParameter(PreviewThemeProvider::class) th
         Surface {
             MessageCard(
                 messageCardState = FakeHomepagePreview.messageCardState(),
-                modifier = Modifier.padding(all = FirefoxTheme.layout.space.static200),
+                modifier = Modifier.padding(all = 16.dp),
                 onClick = {},
                 onCloseButtonClick = {},
             )
@@ -87,7 +87,7 @@ private fun MessageCardWithoutTitlePreview(@PreviewParameter(PreviewThemeProvide
                         messageText = stringResource(id = R.string.default_browser_experiment_card_text),
                         bannerColors = BannerColors.bannerColors(),
                     ),
-                modifier = Modifier.padding(all = FirefoxTheme.layout.space.static200),
+                modifier = Modifier.padding(all = 16.dp),
                 onClick = {},
                 onCloseButtonClick = {},
             )

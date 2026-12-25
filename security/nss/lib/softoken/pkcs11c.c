@@ -18,6 +18,8 @@
  *   that created or generated them.
  */
 
+#include <limits.h> /* for UINT_MAX and ULONG_MAX */
+
 #include "lowkeyti.h"
 #include "seccomon.h"
 #include "secitem.h"
@@ -533,21 +535,6 @@ void
 sftk_TerminateOp(SFTKSession *session, SFTKContextType ctype)
 {
     sftk_UninstallContext(session, ctype);
-}
-
-/* Terminate the ctype operation on hSession, if one is active, and return
- * crv. For arguments rejected before the context is looked up. */
-static CK_RV
-sftk_TerminateOpWithError(CK_SESSION_HANDLE hSession, SFTKContextType ctype,
-                          CK_RV crv)
-{
-    SFTKSession *session = sftk_SessionFromHandle(hSession);
-
-    if (session != NULL) {
-        sftk_TerminateOp(session, ctype);
-        sftk_FreeSession(session);
-    }
-    return crv;
 }
 
 /*
@@ -1652,13 +1639,7 @@ CK_RV
 NSC_EncryptInit(CK_SESSION_HANDLE hSession,
                 CK_MECHANISM_PTR pMechanism, CK_OBJECT_HANDLE hKey)
 {
-    CK_RV crv;
-
     CHECK_FORK();
-
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK)
-        return crv;
     return sftk_CryptInit(hSession, pMechanism, hKey, CKA_ENCRYPT, CKA_ENCRYPT,
                           SFTK_ENCRYPT, PR_TRUE);
 }
@@ -1678,10 +1659,6 @@ NSC_EncryptUpdate(CK_SESSION_HANDLE hSession,
     SECStatus rv;
 
     CHECK_FORK();
-
-    if (sftk_LenTooLarge(ulPartLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_ENCRYPT,
-                                         CKR_DATA_LEN_RANGE);
 
     /* Hold the session reference for the duration of the context deref;
      * see comment on NSC_DigestUpdate. */
@@ -1828,10 +1805,6 @@ NSC_Encrypt(CK_SESSION_HANDLE hSession, CK_BYTE_PTR pData,
 
     CHECK_FORK();
 
-    if (sftk_LenTooLarge(ulDataLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_ENCRYPT,
-                                         CKR_DATA_LEN_RANGE);
-
     /* make sure we're legal */
     crv = sftk_GetContext(hSession, &context, SFTK_ENCRYPT, PR_FALSE, &session);
     if (crv != CKR_OK)
@@ -1907,13 +1880,7 @@ CK_RV
 NSC_DecryptInit(CK_SESSION_HANDLE hSession,
                 CK_MECHANISM_PTR pMechanism, CK_OBJECT_HANDLE hKey)
 {
-    CK_RV crv;
-
     CHECK_FORK();
-
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK)
-        return crv;
     return sftk_CryptInit(hSession, pMechanism, hKey, CKA_DECRYPT, CKA_DECRYPT,
                           SFTK_DECRYPT, PR_FALSE);
 }
@@ -1933,10 +1900,6 @@ NSC_DecryptUpdate(CK_SESSION_HANDLE hSession,
     SECStatus rv;
 
     CHECK_FORK();
-
-    if (sftk_LenTooLarge(ulEncryptedPartLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_DECRYPT,
-                                         CKR_ENCRYPTED_DATA_LEN_RANGE);
 
     /* Hold the session reference for the duration of the context deref;
      * see comment on NSC_DigestUpdate. */
@@ -2077,10 +2040,6 @@ NSC_Decrypt(CK_SESSION_HANDLE hSession,
 
     CHECK_FORK();
 
-    if (sftk_LenTooLarge(ulEncryptedDataLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_DECRYPT,
-                                         CKR_ENCRYPTED_DATA_LEN_RANGE);
-
     /* make sure we're legal */
     crv = sftk_GetContext(hSession, &context, SFTK_DECRYPT, PR_FALSE, &session);
     if (crv != CKR_OK)
@@ -2148,10 +2107,6 @@ NSC_DigestInit(CK_SESSION_HANDLE hSession,
     CK_RV crv = CKR_OK;
 
     CHECK_FORK();
-
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK)
-        return crv;
 
     session = sftk_SessionFromHandle(hSession);
     if (session == NULL)
@@ -2225,10 +2180,6 @@ NSC_Digest(CK_SESSION_HANDLE hSession,
 
     CHECK_FORK();
 
-    if (sftk_LenTooLarge(ulDataLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_HASH,
-                                         CKR_DATA_LEN_RANGE);
-
     /* make sure we're legal */
     crv = sftk_GetContext(hSession, &context, SFTK_HASH, PR_FALSE, &session);
     if (crv != CKR_OK)
@@ -2239,6 +2190,15 @@ NSC_Digest(CK_SESSION_HANDLE hSession,
         goto finish;
     }
 
+#if (ULONG_MAX > UINT_MAX)
+    /* The context->hashUpdate function takes an unsigned int for its data
+     * length argument, but NSC_Digest takes an unsigned long. */
+    while (ulDataLen > UINT_MAX) {
+        (*context->hashUpdate)(context->cipherInfo, pData, UINT_MAX);
+        pData += UINT_MAX;
+        ulDataLen -= UINT_MAX;
+    }
+#endif
     (*context->hashUpdate)(context->cipherInfo, pData, ulDataLen);
 
     /*  NOTE: this assumes buf size is bigenough for the algorithm */
@@ -2262,10 +2222,6 @@ NSC_DigestUpdate(CK_SESSION_HANDLE hSession, CK_BYTE_PTR pPart,
 
     CHECK_FORK();
 
-    if (sftk_LenTooLarge(ulPartLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_HASH,
-                                         CKR_DATA_LEN_RANGE);
-
     /* Hold the session reference for the duration of the context deref:
      * without it, a concurrent NSC_CloseSession could drive refCount to 0
      * inside sftk_GetContext, destroying the session (and freeing the
@@ -2274,6 +2230,15 @@ NSC_DigestUpdate(CK_SESSION_HANDLE hSession, CK_BYTE_PTR pPart,
     if (crv != CKR_OK)
         return crv;
 
+#if (ULONG_MAX > UINT_MAX)
+    /* The context->hashUpdate function takes an unsigned int for its data
+     * length argument, but NSC_DigestUpdate takes an unsigned long. */
+    while (ulPartLen > UINT_MAX) {
+        (*context->hashUpdate)(context->cipherInfo, pPart, UINT_MAX);
+        pPart += UINT_MAX;
+        ulPartLen -= UINT_MAX;
+    }
+#endif
     (*context->hashUpdate)(context->cipherInfo, pPart, ulPartLen);
 
     sftk_FreeSession(session);
@@ -3197,10 +3162,6 @@ NSC_SignInit(CK_SESSION_HANDLE hSession,
 
     CHECK_FORK();
 
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK)
-        return crv;
-
     /* Block Cipher MACing Algorithms use a different Context init method..*/
     crv = sftk_InitCBCMac(hSession, pMechanism, hKey, CKA_SIGN, SFTK_SIGN);
     if (crv != CKR_FUNCTION_NOT_SUPPORTED)
@@ -3703,16 +3664,19 @@ sftk_MACUpdate(CK_SESSION_HANDLE hSession, CK_BYTE_PTR pPart,
     SFTKSessionContext *context;
     CK_RV crv;
 
-    if (sftk_LenTooLarge(ulPartLen))
-        return sftk_TerminateOpWithError(hSession, type,
-                                         CKR_DATA_LEN_RANGE);
-
     /* make sure we're legal */
     crv = sftk_GetContext(hSession, &context, type, PR_TRUE, &session);
     if (crv != CKR_OK)
         return crv;
 
     if (context->hashInfo) {
+#if (ULONG_MAX > UINT_MAX)
+        while (ulPartLen > UINT_MAX) {
+            (*context->hashUpdate)(context->cipherInfo, pPart, UINT_MAX);
+            pPart += UINT_MAX;
+            ulPartLen -= UINT_MAX;
+        }
+#endif
         (*context->hashUpdate)(context->hashInfo, pPart, ulPartLen);
     } else {
         /* must be block cipher MACing */
@@ -3896,10 +3860,6 @@ NSC_Sign(CK_SESSION_HANDLE hSession,
     CK_RV crv;
 
     CHECK_FORK();
-
-    if (sftk_LenTooLarge(ulDataLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_SIGN,
-                                         CKR_DATA_LEN_RANGE);
 
     /* make sure we're legal */
     crv = sftk_GetContext(hSession, &context, SFTK_SIGN, PR_FALSE, &session);
@@ -4103,10 +4063,6 @@ NSC_VerifyInit(CK_SESSION_HANDLE hSession,
     SFTKPSSVerifyInfo *pinfo = NULL;
 
     CHECK_FORK();
-
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK)
-        return crv;
 
     /* Block Cipher MACing Algorithms use a different Context init method..*/
     crv = sftk_InitCBCMac(hSession, pMechanism, hKey, CKA_VERIFY, SFTK_VERIFY);
@@ -4402,13 +4358,6 @@ NSC_Verify(CK_SESSION_HANDLE hSession, CK_BYTE_PTR pData,
 
     CHECK_FORK();
 
-    if (sftk_LenTooLarge(ulDataLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_VERIFY,
-                                         CKR_DATA_LEN_RANGE);
-    if (sftk_LenTooLarge(ulSignatureLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_VERIFY,
-                                         CKR_SIGNATURE_LEN_RANGE);
-
     /* make sure we're legal */
     crv = sftk_GetContext(hSession, &context, SFTK_VERIFY, PR_FALSE, &session);
     if (crv != CKR_OK)
@@ -4465,9 +4414,6 @@ NSC_VerifyFinal(CK_SESSION_HANDLE hSession,
 
     if (!pSignature && ulSignatureLen != 0)
         return CKR_ARGUMENTS_BAD;
-    if (sftk_LenTooLarge(ulSignatureLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_VERIFY,
-                                         CKR_SIGNATURE_LEN_RANGE);
 
     /* make sure we're legal */
     crv = sftk_GetContext(hSession, &context, SFTK_VERIFY, PR_TRUE, &session);
@@ -4517,9 +4463,6 @@ NSC_VerifySignatureInit(CK_SESSION_HANDLE hSession,
     SFTKSessionContext *context;
     CK_RV crv;
     SECItem tmpItem;
-
-    if (sftk_LenTooLarge(ulSignatureLen))
-        return CKR_SIGNATURE_LEN_RANGE;
 
     crv = NSC_VerifyInit(hSession, pMechanism, hKey);
     if (crv != CKR_OK) {
@@ -4672,10 +4615,6 @@ NSC_VerifyRecoverInit(CK_SESSION_HANDLE hSession,
 
     CHECK_FORK();
 
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK)
-        return crv;
-
     session = sftk_SessionFromHandle(hSession);
     if (session == NULL)
         return CKR_SESSION_HANDLE_INVALID;
@@ -4742,10 +4681,6 @@ NSC_VerifyRecover(CK_SESSION_HANDLE hSession,
 
     CHECK_FORK();
 
-    if (sftk_LenTooLarge(ulSignatureLen))
-        return sftk_TerminateOpWithError(hSession, SFTK_VERIFY_RECOVER,
-                                         CKR_SIGNATURE_LEN_RANGE);
-
     /* make sure we're legal */
     crv = sftk_GetContext(hSession, &context, SFTK_VERIFY_RECOVER,
                           PR_FALSE, &session);
@@ -4783,9 +4718,6 @@ NSC_SeedRandom(CK_SESSION_HANDLE hSession, CK_BYTE_PTR pSeed,
 
     CHECK_FORK();
 
-    if (sftk_LenTooLarge(ulSeedLen))
-        return CKR_ARGUMENTS_BAD;
-
     rv = RNG_RandomUpdate(pSeed, ulSeedLen);
     return (rv == SECSuccess) ? CKR_OK : sftk_MapCryptError(PORT_GetError());
 }
@@ -4798,9 +4730,6 @@ NSC_GenerateRandom(CK_SESSION_HANDLE hSession,
     SECStatus rv;
 
     CHECK_FORK();
-
-    if (sftk_LenTooLarge(ulRandomLen))
-        return CKR_ARGUMENTS_BAD;
 
     rv = RNG_GenerateGlobalRandomBytes(pRandomData, ulRandomLen);
     /*
@@ -5392,14 +5321,6 @@ NSC_GenerateKey(CK_SESSION_HANDLE hSession,
 
     if (!slot) {
         return CKR_SESSION_HANDLE_INVALID;
-    }
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK) {
-        return crv;
-    }
-    crv = sftk_CheckTemplateLengths(pTemplate, ulCount);
-    if (crv != CKR_OK) {
-        return crv;
     }
     /*
      * now lets create an object to hang the attributes off of
@@ -6312,20 +6233,6 @@ NSC_GenerateKeyPair(CK_SESSION_HANDLE hSession,
 
     if (!slot) {
         return CKR_SESSION_HANDLE_INVALID;
-    }
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK) {
-        return crv;
-    }
-    crv = sftk_CheckTemplateLengths(pPublicKeyTemplate,
-                                    ulPublicKeyAttributeCount);
-    if (crv != CKR_OK) {
-        return crv;
-    }
-    crv = sftk_CheckTemplateLengths(pPrivateKeyTemplate,
-                                    ulPrivateKeyAttributeCount);
-    if (crv != CKR_OK) {
-        return crv;
     }
     /*
      * now lets create an object to hang the attributes off of
@@ -7441,11 +7348,6 @@ NSC_WrapKey(CK_SESSION_HANDLE hSession,
 
     CHECK_FORK();
 
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK) {
-        return crv;
-    }
-
     session = sftk_SessionFromHandle(hSession);
     if (session == NULL) {
         return CKR_SESSION_HANDLE_INVALID;
@@ -8069,17 +7971,6 @@ NSC_UnwrapKey(CK_SESSION_HANDLE hSession,
 
     if (!slot) {
         return CKR_SESSION_HANDLE_INVALID;
-    }
-    if (sftk_LenTooLarge(ulWrappedKeyLen)) {
-        return CKR_WRAPPED_KEY_LEN_RANGE;
-    }
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK) {
-        return crv;
-    }
-    crv = sftk_CheckTemplateLengths(pTemplate, ulAttributeCount);
-    if (crv != CKR_OK) {
-        return crv;
     }
     /*
      * now lets create an object to hang the attributes off of
@@ -8919,14 +8810,6 @@ NSC_DeriveKey(CK_SESSION_HANDLE hSession,
     }
     if (!pMechanism) {
         return CKR_MECHANISM_PARAM_INVALID;
-    }
-    crv = sftk_CheckMechanismLengths(pMechanism);
-    if (crv != CKR_OK) {
-        return crv;
-    }
-    crv = sftk_CheckTemplateLengths(pTemplate, ulAttributeCount);
-    if (crv != CKR_OK) {
-        return crv;
     }
     CK_MECHANISM_TYPE mechanism = pMechanism->mechanism;
 
@@ -10613,9 +10496,6 @@ NSC_SetOperationState(CK_SESSION_HANDLE hSession,
 
     CHECK_FORK();
 
-    if (sftk_LenTooLarge(ulOperationStateLen))
-        return CKR_SAVED_STATE_INVALID;
-
     while (ulOperationStateLen != 0) {
         /* get what type of state we're dealing with... */
         PORT_Memcpy(&type, pOperationState, sizeof(SFTKContextType));
@@ -10703,7 +10583,7 @@ NSC_DecryptDigestUpdate(CK_SESSION_HANDLE hSession,
 
     crv = NSC_DecryptUpdate(hSession, pEncryptedPart, ulEncryptedPartLen,
                             pPart, pulPartLen);
-    if (crv != CKR_OK || !pPart)
+    if (crv != CKR_OK)
         return crv;
     crv = NSC_DigestUpdate(hSession, pPart, *pulPartLen);
 
@@ -10743,7 +10623,7 @@ NSC_DecryptVerifyUpdate(CK_SESSION_HANDLE hSession,
 
     crv = NSC_DecryptUpdate(hSession, pEncryptedData, ulEncryptedDataLen,
                             pData, pulDataLen);
-    if (crv != CKR_OK || !pData)
+    if (crv != CKR_OK)
         return crv;
     crv = NSC_VerifyUpdate(hSession, pData, *pulDataLen);
 

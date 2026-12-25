@@ -4,8 +4,6 @@
 
 #include <stdio.h>
 
-#include <utility>
-
 #include "ScopedNSSTypes.h"
 #include "TLSServer.h"
 #include "mozilla/Sprintf.h"
@@ -24,10 +22,6 @@ enum FaultType {
   UnknownSNI,
   Mlkem768x25519,
   Mlkem1024,
-  P256Only,
-  DeclineResumption,
-  DeclineResumptionRequestCert,
-  StallOnResume,
 };
 
 struct FaultyServerHost {
@@ -56,14 +50,6 @@ const char* kHostMlkem768x25519AlertAfterServerHello =
 
 const char* kHostMlkem1024 = "mlkem1024.example.com";
 
-const char* kHostP256OnlyShareP384 = "p256-only-share-p384.example.com";
-const char* kHostP256OnlyShareP256 = "p256-only-share-p256.example.com";
-
-const char* kHostDeclineResumption = "decline-resumption.example.com";
-const char* kHostDeclineResumptionRequestCert =
-    "decline-resumption-request-cert.example.com";
-const char* kHostStallOnResume = "stall-on-resume.example.com";
-
 const char* kCertWildcard = "default-ee";
 
 /* Each type of failure gets a different SNI.
@@ -83,12 +69,6 @@ MOZ_RUNINIT const FaultyServerHost sFaultyServerHosts[]{
     {kHostMlkem768x25519NetInterrupt, kCertWildcard, Mlkem768x25519},
     {kHostMlkem768x25519AlertAfterServerHello, kCertWildcard, Mlkem768x25519},
     {kHostMlkem1024, kCertWildcard, Mlkem1024},
-    {kHostP256OnlyShareP384, kCertWildcard, P256Only},
-    {kHostP256OnlyShareP256, kCertWildcard, P256Only},
-    {kHostDeclineResumption, kCertWildcard, DeclineResumption},
-    {kHostDeclineResumptionRequestCert, kCertWildcard,
-     DeclineResumptionRequestCert},
-    {kHostStallOnResume, kCertWildcard, StallOnResume},
     {nullptr, nullptr},
 };
 
@@ -240,22 +220,6 @@ void SecretCallbackFailMlkem768x25519(PRFileDesc* fd, PRUint16 epoch,
   }
 }
 
-// Reports whether the server had to send a HelloRetryRequest, i.e. whether
-// the client's initial key shares did not include a group the server accepts.
-void SecretCallbackReportHelloRetry(PRFileDesc* fd, PRUint16 epoch,
-                                    SSLSecretDirection dir,
-                                    PK11SymKey* /*secret*/, void* /*arg*/) {
-  if (epoch != 2 || dir != ssl_secret_write) {
-    return;
-  }
-  sslSocket* ss = ssl_FindSocket(fd);
-  if (!ss) {
-    return;
-  }
-  DoCallback(ss->ssl3.hs.helloRetry ? "/callback/hello-retry"
-                                    : "/callback/no-hello-retry");
-}
-
 int32_t DoSNISocketConfig(PRFileDesc* aFd, const SECItem* aSrvNameArr,
                           uint32_t aSrvNameArrSize, void* /*aArg*/) {
   const FaultyServerHost* host =
@@ -274,8 +238,6 @@ int32_t DoSNISocketConfig(PRFileDesc* aFd, const SECItem* aSrvNameArr,
 
   const SSLNamedGroup mlkem1024TestNamedGroups[] = {ssl_grp_kem_mlkem1024};
 
-  const SSLNamedGroup p256OnlyTestNamedGroups[] = {ssl_grp_ec_secp256r1};
-
   switch (host->mFaultType) {
     case ZeroRtt:
       SSL_SecretCallback(aFd, &SecretCallbackFailZeroRtt, (void*)host);
@@ -289,31 +251,6 @@ int32_t DoSNISocketConfig(PRFileDesc* aFd, const SECItem* aSrvNameArr,
       SSL_NamedGroupConfig(aFd, mlkem1024TestNamedGroups,
                            std::size(mlkem1024TestNamedGroups));
       break;
-    case P256Only:
-      SSL_SecretCallback(aFd, &SecretCallbackReportHelloRetry, (void*)host);
-      SSL_NamedGroupConfig(aFd, p256OnlyTestNamedGroups,
-                           std::size(p256OnlyTestNamedGroups));
-      break;
-    case DeclineResumptionRequestCert:
-      SSL_OptionSet(aFd, SSL_REQUEST_CERTIFICATE, PR_TRUE);
-      SSL_OptionSet(aFd, SSL_REQUIRE_CERTIFICATE, SSL_REQUIRE_NEVER);
-      [[fallthrough]];
-    case DeclineResumption:
-      // NSS checks whether it can resume right after this callback.
-      ssl_FindSocket(aFd)->statelessResume = PR_FALSE;
-      break;
-    case StallOnResume: {
-      // Only the first handshake completes; later ones (resumptions in the
-      // test) stall before the ServerHello until the client gives up.
-      static bool sHandshook = false;
-      if (std::exchange(sHandshook, true)) {
-        char byte;
-        (void)PR_Recv(aFd->lower, &byte, 1, PR_MSG_PEEK,
-                      PR_INTERVAL_NO_TIMEOUT);
-        return SSL_SNI_SEND_ALERT;
-      }
-      break;
-    }
     case None:
       break;
     default:

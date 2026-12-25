@@ -7,12 +7,11 @@
 import os
 import sys
 import traceback
-from pathlib import Path
 
 import mozinfo
 
 # need this so raptor imports work both from /raptor and via mach
-here = str(Path(__file__).absolute().parent)
+here = os.path.abspath(os.path.dirname(__file__))
 
 try:
     from mozbuild.base import MozbuildObject
@@ -22,11 +21,9 @@ except ImportError:
     build = None
 
 from cmdline import DESKTOP_APPS, parse_args
-from detect import get_failure_help
 from logger.logger import RaptorLogger
 from manifest import get_raptor_test_list
 from mozlog import commandline
-from mozperfcommon.detect import XtremeRegressionError
 from mozprofile.cli import parse_key_value, parse_preferences
 from signal_handler import SignalHandler
 from utils import view_gecko_profile_from_raptor
@@ -55,8 +52,8 @@ def main(args=sys.argv[1:]):
 
     LOG.info(f"received command line arguments: {args}")
 
-    # run the test named on the command line, or all tests in the test manifest
-    # with that name
+    # if a test name specified on command line, and it exists, just run that one
+    # otherwise run all available raptor tests that are found for this browser
     raptor_test_list = get_raptor_test_list(args, mozinfo.os)
     raptor_test_names = [raptor_test["name"] for raptor_test in raptor_test_list]
 
@@ -122,13 +119,10 @@ def main(args=sys.argv[1:]):
             install_extensions=args.install_extensions,
             test_bytecode_cache=args.test_bytecode_cache,
             chimera=args.chimera,
-            detect_mode=args.detect_mode,
-            base_binary=args.base_binary,
             project=args.project,
             verbose=args.verbose,
             fission=args.fission,
             extra_summary_methods=args.extra_summary_methods,
-            perfherder_extra_options=args.perfherder_extra_options,
             benchmark_repository=args.benchmark_repository,
             benchmark_revision=args.benchmark_revision,
             benchmark_branch=args.benchmark_branch,
@@ -151,7 +145,7 @@ def main(args=sys.argv[1:]):
 
     if not success:
         # if we have results but one test page timed out (i.e. one tp6 test page didn't load
-        # but others did) we still dumped PERFHERDER_DATA for the successful pages but we
+        # but others did) we still dumped PERFHERDER_DATA for the successfull pages but we
         # want the overall test job to marked as a failure
         pages_that_timed_out = raptor.get_page_timeout_list()
         if pages_that_timed_out:
@@ -180,31 +174,14 @@ def main(args=sys.argv[1:]):
     # if we're running browsertime in the CI, we want to zip the result dir
     if args.browsertime and not args.run_local:
         result_dir = raptor.results_handler.result_dir()
-        if Path(result_dir).exists():
+        if os.path.exists(result_dir):
             is_profiling_job = True if args.gecko_profile else False
             raptor.results_handler.archive_raptor_artifacts(is_profiling_job)
 
-    # Fail on extreme regressions if any exist
-    if raptor.results_handler.xtreme_regressions:
-        LOG.critical(XtremeRegressionError(raptor.results_handler.xtreme_regressions))
-        os.sys.exit(1)
-
-    # Fail when a detect mode found enough regressions
-    for suite, regressions in raptor.results_handler.detect_failures.items():
-        LOG.critical(
-            f"TEST-UNEXPECTED-FAIL | detect | {suite} regressed in "
-            f"{len(regressions)} measurement(s): {', '.join(regressions)}"
-        )
-    if raptor.results_handler.detect_failures:
-        if not args.run_local:
-            LOG.info(get_failure_help())
-        os.sys.exit(1)
-
-    # when running raptor locally with profiling on, use the view-gecko-profile
-    # tool to automatically load the latest profile in profiler.firefox.com
+    # when running raptor locally with gecko profiling on, use the view-gecko-profile
+    # tool to automatically load the latest gecko profile in profiler.firefox.com
     profiling = any([
         args.gecko_profile,
-        args.extra_profiler_run,
         args.simpleperf,
         args.samply_profile,
         args.perf_profile,

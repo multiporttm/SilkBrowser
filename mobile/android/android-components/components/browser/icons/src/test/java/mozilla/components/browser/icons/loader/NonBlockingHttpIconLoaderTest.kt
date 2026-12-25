@@ -4,7 +4,6 @@
 
 package mozilla.components.browser.icons.loader
 
-import android.annotation.SuppressLint
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.IOException
 import java.io.InputStream
@@ -21,7 +20,7 @@ import mozilla.components.concept.fetch.Client
 import mozilla.components.concept.fetch.MutableHeaders
 import mozilla.components.concept.fetch.Request
 import mozilla.components.concept.fetch.Response
-import mozilla.components.lib.fetch.httpurlconnection.HttpUrlConnectionClient
+import mozilla.components.lib.fetch.httpurlconnection.HttpURLConnectionClient
 import mozilla.components.lib.fetch.okhttp.OkHttpClient
 import mozilla.components.support.test.any
 import mozilla.components.support.test.argumentCaptor
@@ -41,8 +40,6 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoMoreInteractions
 
 @RunWith(AndroidJUnit4::class)
-// Lint reads the stubs and verifications on mocks below as real calls.
-@SuppressLint("FetchResponseClose")
 class NonBlockingHttpIconLoaderTest {
     private val scheduler = TestCoroutineScheduler()
 
@@ -58,7 +55,7 @@ class NonBlockingHttpIconLoaderTest {
         runTest {
             val clients =
                 listOf(
-                    HttpUrlConnectionClient(),
+                    HttpURLConnectionClient(),
                     OkHttpClient(),
                 )
 

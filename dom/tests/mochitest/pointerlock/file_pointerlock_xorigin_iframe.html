@@ -69,9 +69,6 @@ async function exitPointerLock() {
 }
 
 async function start() {
-  // Pointer lock is denied until the parent has activated this popup.
-  await SimpleTest.promiseFocus(window);
-
   let iframe = document.querySelector("iframe");
   let target = document.getElementById("target");
   await requestPointerLock(target);

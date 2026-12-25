@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.ui.efficiency.pageObjects
 
-import android.annotation.SuppressLint
 import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
@@ -19,19 +18,15 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
-import java.util.concurrent.CountDownLatch
-import kotlin.test.assertNotNull
 import mozilla.components.browser.state.selector.selectedTab
 import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_URL
 import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_URL_BOX
-import mozilla.components.concept.engine.EngineSession
 import mozilla.components.concept.engine.mediasession.MediaSession
 import mozilla.components.feature.contextmenu.R as contextMenuR
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.mozilla.fenix.Config
 import org.mozilla.fenix.ext.components
-import org.mozilla.fenix.helpers.AppAndSystemHelper.isExternalAppBrowserActivityInCurrentTask
 import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
 import org.mozilla.fenix.helpers.HomeActivityIntentTestRule
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
@@ -43,7 +38,6 @@ import org.mozilla.fenix.helpers.TestHelper.packageName
 import org.mozilla.fenix.helpers.ext.waitNotNull
 import org.mozilla.fenix.ui.efficiency.core.WaitPolicy
 import org.mozilla.fenix.ui.efficiency.core.driveUntil
-import org.mozilla.fenix.ui.efficiency.core.waitFor
 import org.mozilla.fenix.ui.efficiency.data.AddressDetails
 import org.mozilla.fenix.ui.efficiency.helpers.BasePage
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
@@ -94,22 +88,14 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
                 ),
         )
 
-        // Opening a new tab lands on the homepage with the search bar in edit mode (keyboard up). A single blind
-        // PressBack races that transition: fired before edit mode is up it reaches the activity's back handler and
-        // finishes HomeActivity (exits the app), after which the HomePage readiness check can never resolve and times
-        // out with "No compose hierarchies found". Wait for edit mode to actually appear, then press back only while
-        // the edit-mode box is present and stop the instant it is gone — without the wait, PressBackUntilGone probes
-        // before the transition settles, sees edit mode absent, presses zero times and reaches Home with edit mode
-        // about to pop up. Mirrors legacy BrowserRobot.goToHomescreen, which waited for the homepage before pressing
-        // back. Use UIAutomator selector to avoid Compose sync hanging when GeckoView is active.
+        // Use UIAutomator selector to avoid Compose sync hanging when GeckoView is active.
         builder.register(
             from = pageName,
             to = "HomePage",
             steps =
                 listOf(
                     NavigationStep.Click(ToolbarSelectors.NEW_TAB_BUTTON),
-                    NavigationStep.WaitUntilPresent(SearchBarSelectors.TOOLBAR_IN_EDIT_MODE),
-                    NavigationStep.PressBackUntilGone(SearchBarSelectors.TOOLBAR_IN_EDIT_MODE),
+                    NavigationStep.PressBack,
                 ),
         )
 
@@ -172,21 +158,6 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
             waitingTime,
         )
         assertTrue(mDevice.wait(Until.findObject(By.textContains(text)), waitingTimeLong) != null)
-        return this
-    }
-
-    /**
-     * Verify [text] is rendered inside the web content (under the engineView), not device-wide like [verifyPageContent]
-     * — the URL bar and the HTTPS-Only interstitial both show the hostname, so only a scoped match proves the page body
-     * loaded.
-     */
-    fun verifyWebContent(text: String): BrowserPage {
-        val engineView = mDevice.wait(Until.findObject(By.res("$packageName:id/engineView")), waitingTime)
-        assertNotNull(engineView, "engineView not found")
-        assertNotNull(
-            engineView.wait(Until.findObject(By.textContains(text)), waitingTimeLong),
-            "Web content did not render text containing '$text'",
-        )
         return this
     }
 
@@ -275,68 +246,6 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
 
     fun goBackFromHttpsError(): BrowserPage {
         return clickPageContent(HTTPS_ERROR_GO_BACK).clickPageContentIfPresent(HTTPS_ERROR_GO_BACK)
-    }
-
-    // --- Error pages ---
-
-    /**
-     * Assert the "Address Not Found" error page: its title (not part of
-     * [BrowserPageSelectors.Group.ARCHIVE_ERROR_PAGE]) plus the archive-eligible error-page controls — "Try Again",
-     * "Check Archived Version" and its description.
-     */
-    fun verifyAddressNotFoundErrorPage(): BrowserPage {
-        mozVerify(BrowserPageSelectors.ADDRESS_NOT_FOUND_ERROR_TITLE)
-        mozVerifyElementsByGroup(BrowserPageSelectors.Group.ARCHIVE_ERROR_PAGE)
-        return this
-    }
-
-    /**
-     * Tap "Try Again" and prove it actually reloads the page, rather than just re-checking an error page that looks
-     * identical before and after a reload (which would stay green even if the handler stopped reloading). A loading
-     * observer is registered on the selected tab before the first tap, and a new load start *followed by* a stop is
-     * required: the original error page is already idle, so a bare "loading == false" would match without any reload
-     * having happened.
-     *
-     * The tap is re-issued until a load actually begins: a UiObject2 gesture can land on the error page before Gecko
-     * has wired up the button's click handler, in which case the tap is a silent no-op and no reload ever starts.
-     * Waiting longer on the same idle page never recovers it (the button looks identical before and after), so each
-     * poll that has not yet seen a load start taps again; once one has started, it just waits for the stop.
-     */
-    fun retryFailedPageAndWaitForReload(): BrowserPage {
-        val session =
-            checkNotNull(appContext.components.core.store.state.selectedTab?.engineState?.engineSession) {
-                "Expected an active tab for Try Again"
-            }
-        val reloaded = CountDownLatch(1)
-        val observer =
-            object : EngineSession.Observer {
-                @Volatile var started = false
-
-                override fun onLoadingStateChange(loading: Boolean) {
-                    if (loading) {
-                        started = true
-                    } else if (started) {
-                        reloaded.countDown()
-                    }
-                }
-            }
-
-        session.register(observer)
-        try {
-            val outcome =
-                waitFor(
-                    policy = WaitPolicy.Poll(waitingTimeLong, TRY_AGAIN_TAP_INTERVAL, backoff = false),
-                    probe = {
-                        if (!observer.started) mozClick(BrowserPageSelectors.ERROR_TRY_AGAIN_BUTTON_FOR_CLICK)
-                        reloaded.count == 0L
-                    },
-                    satisfied = { it },
-                )
-            assertTrue("Try Again didn't produce a new load start and stop", outcome.satisfied)
-        } finally {
-            session.unregister(observer)
-        }
-        return this
     }
 
     fun clickPageContent(text: String): BrowserPage {
@@ -527,24 +436,12 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
         return this
     }
 
-    /**
-     * Dismiss the HTTPS-Only interstitial by tapping "Continue to HTTP Site". The button going away only means the
-     * interstitial is gone, not that the right page loaded, so callers must assert the result with [verifyWebContent].
-     */
     fun continueToHttpSite(): BrowserPage {
-        // Tap via the UiObject2 backend (see PAGE_CONTENT_TAP_TARGET); UiObject.click() can spuriously report failure.
+        // The HTTPS-Only error page renders its buttons only once the HTTP->HTTPS upgrade has failed,
+        // which lands after navigateToPage() has already returned on engineView. mozClick does a single
+        // non-polling lookup, so wait for the button to render first, otherwise the click races it.
         verifyPageContent(HTTPS_ERROR_CONTINUE)
-        mozClick(BrowserPageSelectors.PAGE_CONTENT_TAP_TARGET(HTTPS_ERROR_CONTINUE), WaitPolicy.Poll(waitingTime))
-        mozWaitUntilAbsent(BrowserPageSelectors.PAGE_CONTENT(HTTPS_ERROR_CONTINUE), timeout = waitingTime)
-        return this
-    }
-
-    /** Assert the HTTPS-Only interstitial does not reappear, i.e. the session's HTTP exception still applies. */
-    fun verifyHttpsOnlyInterstitialAbsent(): BrowserPage {
-        // Full waitingTime: a regressed exception repaints the interstitial only after the HTTPS upgrade fails, which
-        // can land well after navigateToPage returns and slip past a short window.
-        mozVerifyElementStaysAbsent(BrowserPageSelectors.PAGE_CONTENT(HTTPS_ERROR_CONTINUE), timeout = waitingTime)
-        return this
+        return clickPageContent(HTTPS_ERROR_CONTINUE)
     }
 
     fun verifyOpenLinkInAppPrompt(appName: String): BrowserPage {
@@ -787,20 +684,6 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
         return this
     }
 
-    /**
-     * Assert the PWA opened in its own task as a standalone app: the current task's top activity is
-     * ExternalAppBrowserActivity (mirrors legacy PwaRobot.verifyPwaActivityInCurrentTask). The app-like window chrome
-     * (title, icon, custom color) cannot be read via UIAutomator, so the standalone-task check is the verifiable part
-     * of "opened as an installed app".
-     */
-    fun verifyPwaOpenedInStandaloneTask(): BrowserPage {
-        assertTrue(
-            "The PWA did not open in its own task as a standalone app",
-            isExternalAppBrowserActivityInCurrentTask(),
-        )
-        return this
-    }
-
     // --- Dynamic navigation toolbar ---
 
     /**
@@ -819,10 +702,6 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
 
     // Matches addressForm.html's specific field ids; a differently-shaped address form would need its own fill method.
     fun fillAddressForm(address: AddressDetails): BrowserPage {
-        // navigateToPage returns once the engineView widget exists, which is before GeckoView populates the web
-        // content into the accessibility tree, so wait for the first field to appear before typing into it
-        // (mirrors setLoginFormCredentials' wait on USERNAME_WEB_FIELD).
-        mozVerify(BrowserPageSelectors.ADDRESS_STREET_WEB_FIELD, timeout = waitingTimeLong)
         mozClearAndEnterText(address.streetAddress, BrowserPageSelectors.ADDRESS_STREET_WEB_FIELD)
         dismissKnownOverlaysIfPresent()
         mozClearAndEnterText(address.city, BrowserPageSelectors.ADDRESS_CITY_WEB_FIELD)
@@ -834,19 +713,7 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
         return this
     }
 
-    /**
-     * Focus the first interactive field of a freshly-loaded web form. navigateToPage returns once the engineView widget
-     * exists, which is before GeckoView populates the page's content into the accessibility tree, so this polls for the
-     * field itself before clicking it (mirrors setLoginFormCredentials' wait on USERNAME_WEB_FIELD).
-     */
-    fun focusWebField(selector: Selector): BrowserPage {
-        mozClick(selector, WaitPolicy.Poll(timeout = waitingTimeLong))
-        return this
-    }
-
     /** Focus the web address form's street-address field, which triggers the autofill prompt. */
-    // No public API to change this device setting from a test.
-    @SuppressLint("DiscouragedApi")
     fun clickAddressFormStreetField(): BrowserPage {
         // Android stylus handwriting pops a "Try out your stylus" dialog when a web text field is
         // focused, covering the page and suppressing the autofill prompt. Disable it for the run so
@@ -855,7 +722,7 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
         try {
             mDevice.executeShellCommand("settings put secure stylus_handwriting_enabled 0")
         } catch (_: Throwable) {}
-        focusWebField(BrowserPageSelectors.ADDRESS_STREET_WEB_FIELD)
+        mozClick(BrowserPageSelectors.ADDRESS_STREET_WEB_FIELD)
         dismissKnownOverlaysIfPresent()
         return this
     }
@@ -902,15 +769,13 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
     // --- Credit card autofill on a web form ---
 
     /** Focus the web credit card form's card-number field, which triggers the autofill prompt. */
-    // No public API to change this device setting from a test.
-    @SuppressLint("DiscouragedApi")
     fun clickCreditCardNumberField(): BrowserPage {
         // Same stylus-handwriting overlay as the address form: focusing a web text field pops a
         // "Try out your stylus" dialog that covers the page and suppresses the autofill prompt.
         try {
             mDevice.executeShellCommand("settings put secure stylus_handwriting_enabled 0")
         } catch (_: Throwable) {}
-        focusWebField(BrowserPageSelectors.CREDIT_CARD_NUMBER_WEB_FIELD)
+        mozClick(BrowserPageSelectors.CREDIT_CARD_NUMBER_WEB_FIELD)
         dismissKnownOverlaysIfPresent()
         return this
     }
@@ -1131,6 +996,5 @@ class BrowserPage(composeRule: AndroidComposeTestRule<HomeActivityIntentTestRule
         const val FONT_SIZE_MIN_VALUE = 50
         const val FONT_SIZE_DECIMAL_CONVERSION = 100f
         const val CONTEXT_MENU_RETRY_COUNT = 3
-        const val TRY_AGAIN_TAP_INTERVAL = 1_000L
     }
 }

@@ -9,13 +9,12 @@
 #define SkRasterPipeline_DEFINED
 
 #include "include/core/SkColor.h"
-#include "include/core/SkSpan.h"
 #include "include/core/SkTypes.h"
-#include "include/private/SkMacros.h"
-#include "include/private/SkTArray.h"
-#include "src/core/SkArenaAlloc.h"
+#include "include/private/base/SkMacros.h"
+#include "include/private/base/SkSpan_impl.h"
+#include "include/private/base/SkTArray.h"
+#include "src/base/SkArenaAlloc.h"
 #include "src/core/SkRasterPipelineOpContexts.h"
-#include "src/partition_alloc/raw_ptr_exclusion.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -67,7 +66,7 @@ struct SkRasterPipelineStage {
     // Most context structures are declared in SkRasterPipelineOpContexts.h, and have names ending
     // in Ctx (e.g. "SkRasterPipelineContexts::SamplerCtx"). Some Raster Pipeline stages pack
     // non-pointer data into this field using `SkRPCtxUtils::Pack`.
-    RAW_PTR_EXCLUSION void* ctx;  // RAW_PTR_EXCLUSION: pointer used to pack integers.
+    void* ctx;
 };
 SK_END_REQUIRE_DENSE
 
@@ -100,7 +99,7 @@ public:
     struct StageList {
         StageList*          prev;
         SkRasterPipelineOp  stage;
-        RAW_PTR_EXCLUSION void* ctx;  // RAW_PTR_EXCLUSION: pointer used to pack integers.
+        void*               ctx;
     };
 
     static const char* GetOpName(SkRasterPipelineOp op);

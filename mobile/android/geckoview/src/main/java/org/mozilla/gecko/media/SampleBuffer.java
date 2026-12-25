@@ -6,7 +6,6 @@ package org.mozilla.gecko.media;
 
 import android.os.Parcel;
 import android.os.Parcelable;
-import androidx.core.os.ParcelCompat;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import org.mozilla.gecko.annotation.WrapForJNI;
@@ -21,8 +20,7 @@ public final class SampleBuffer implements Parcelable {
   }
 
   protected SampleBuffer(final Parcel in) {
-    mSharedMem =
-        ParcelCompat.readParcelable(in, SampleBuffer.class.getClassLoader(), SharedMemory.class);
+    mSharedMem = in.readParcelable(SampleBuffer.class.getClassLoader());
   }
 
   @Override

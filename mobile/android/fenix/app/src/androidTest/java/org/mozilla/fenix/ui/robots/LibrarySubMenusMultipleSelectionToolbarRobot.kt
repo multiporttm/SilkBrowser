@@ -24,6 +24,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import org.hamcrest.Matchers.allOf
 import org.mozilla.fenix.R
+import org.mozilla.fenix.helpers.Constants
 import org.mozilla.fenix.helpers.Constants.TAG
 import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
@@ -71,7 +72,7 @@ class LibrarySubMenusMultipleSelectionToolbarRobot {
             )
             .check(matches(isDisplayed()))
         Log.i(
-            TAG,
+            Constants.TAG,
             "verifyMultiSelectionCheckmark: Verified that the multi-selection checkmark for item with url: $url is displayed",
         )
     }
@@ -176,7 +177,7 @@ class LibrarySubMenusMultipleSelectionToolbarRobot {
             closeToolbarButton().click()
             Log.i(TAG, "closeToolbarReturnToHistory: Clicked the navigate up toolbar button")
 
-            HistoryRobot(composeTestRule).interact()
+            HistoryRobot().interact()
             return HistoryRobot.Transition(composeTestRule)
         }
 

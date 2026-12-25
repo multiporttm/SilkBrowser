@@ -55,38 +55,6 @@ function isSingleCharacter(key) {
  * Actor implementation for about:keyboard.
  */
 export class CustomKeysParent extends JSWindowActorParent {
-  #window = null;
-  #browser = null;
-
-  actorCreated() {
-    this.#listenForShortcutChanges();
-  }
-
-  didDestroy() {
-    this.#window?.removeEventListener("shortcutchange", this);
-    this.#browser?.removeEventListener("EndSwapDocShells", this);
-    this.#window = this.#browser = null;
-  }
-
-  // Shortcuts can change while the page is open, e.g. when the user assigns
-  // one in macOS System Settings or in about:keyboard in another tab. Moving
-  // the tab to another window keeps this actor but changes its browser element
-  // and window, so the listeners follow them.
-  #listenForShortcutChanges() {
-    const window = this.browsingContext.topChromeWindow;
-    if (window != this.#window) {
-      this.#window?.removeEventListener("shortcutchange", this);
-      window?.addEventListener("shortcutchange", this);
-      this.#window = window;
-    }
-    const browser = this.browsingContext.embedderElement;
-    if (browser != this.#browser) {
-      this.#browser?.removeEventListener("EndSwapDocShells", this);
-      browser?.addEventListener("EndSwapDocShells", this);
-      this.#browser = browser;
-    }
-  }
-
   getKeyData(id) {
     const keyEl =
       this.browsingContext.topChromeWindow.document.getElementById(id);
@@ -94,9 +62,11 @@ export class CustomKeysParent extends JSWindowActorParent {
       return null;
     }
     return {
-      shortcut: ShortcutUtils.hasShortcut(keyEl)
-        ? ShortcutUtils.prettifyShortcut(keyEl)
-        : "",
+      // Do not prettify a shortcut that is cleared
+      shortcut:
+        keyEl.hasAttribute("key") || keyEl.hasAttribute("keycode")
+          ? ShortcutUtils.prettifyShortcut(keyEl)
+          : "",
       isCustomized: !!CustomKeys.getDefaultKey(id),
       internal: keyEl.getAttribute("internal") == "true",
       systemAssigned: CustomKeys.isSystemAssigned(keyEl),
@@ -125,7 +95,7 @@ export class CustomKeysParent extends JSWindowActorParent {
     // Gather as many keys as we can from the menu bar menus.
     const mainMenuBar = topWin.document.getElementById("main-menubar");
     for (const item of mainMenuBar.querySelectorAll("menuitem[key]")) {
-      let menu = item.closest("menu");
+      const menu = item.closest("menu");
       if (
         menu?.id == "historyUndoMenu" ||
         menu?.id == "historyUndoWindowMenu"
@@ -133,11 +103,6 @@ export class CustomKeysParent extends JSWindowActorParent {
         // The reopen last tab/window commands have the label of the actual
         // tab/window they will reopen. We handle those specially later.
         continue;
-      }
-      // On macOS the find items are in an Edit > Find submenu. Keep them in
-      // the Edit category along with the find shortcuts added below.
-      if (menu?.id == "menu_findMenu") {
-        menu = menu.parentNode.closest("menu");
       }
       // Items which aren't inside a menu (like the ones used to build the
       // macOS application menu) are listed under the "tools" category for now,
@@ -154,7 +119,6 @@ export class CustomKeysParent extends JSWindowActorParent {
     let cat = keys[fileCat];
     add(cat, "key_duplicateTab", "customkeys-file-duplicate-tab");
     add(cat, "key_copyTabURL", "customkeys-file-copy-tab-url");
-    add(cat, "key_unloadTab", "customkeys-file-unload-tab");
     const isMac = AppConstants.platform === "macosx";
     if (!isMac) {
       add(
@@ -191,6 +155,8 @@ export class CustomKeysParent extends JSWindowActorParent {
       "key_togglePictureInPicture",
       "customkeys-view-picture-in-picture"
     );
+    add(cat, "key_addTabSplitView", "customkeys-view-add-split-view");
+    add(cat, "key_separateTabSplitView", "customkeys-view-separate-split-view");
     const editCat = topWin.document.getElementById("edit-menu").label;
     cat = keys[editCat];
     add(
@@ -205,20 +171,11 @@ export class CustomKeysParent extends JSWindowActorParent {
     }
     cat = keys[toolsCat];
     add(cat, "key_screenshot", "customkeys-tools-screenshot");
-    // The shortcut is disabled unless locking windows is enabled in settings.
-    if (
-      !topWin.document
-        .getElementById("key_lockWindows")
-        ?.hasAttribute("disabled")
-    ) {
-      add(cat, "key_lockWindows", "customkeys-tools-lock-windows");
-    }
     const browserToolsCat =
       topWin.document.getElementById("browserToolsMenu").label;
     cat = keys[browserToolsCat];
     add(cat, "key_toggleToolboxF12", "customkeys-dev-tools");
     add(cat, "key_inspector", "customkeys-dev-inspector");
-    add(cat, "key_inspectorMac", "customkeys-dev-inspector");
     add(cat, "key_webconsole", "customkeys-dev-webconsole");
     add(cat, "key_jsdebugger", "customkeys-dev-debugger");
     add(cat, "key_netmonitor", "customkeys-dev-network");
@@ -235,24 +192,6 @@ export class CustomKeysParent extends JSWindowActorParent {
     );
     add(cat, "key_profilerCapture", "customkeys-dev-profiler-capture");
     add(cat, "key_profilerCaptureAlternate", "customkeys-dev-profiler-capture");
-    // Extra custom categories.
-    cat = keys["customkeys-category-split-view"] = {};
-    add(cat, "key_addTabSplitView", "customkeys-split-view-add-split-view");
-    add(
-      cat,
-      "key_separateTabSplitView",
-      "customkeys-split-view-separate-split-view"
-    );
-    add(
-      cat,
-      "key_reverseTabsSplitView",
-      "customkeys-split-view-reverse-tabs-split-view"
-    );
-    add(
-      cat,
-      "key_closeTabsSplitView",
-      "customkeys-split-view-close-tabs-split-view"
-    );
     cat = keys["customkeys-category-navigation-2"] = {};
     add(cat, "goBackKb", "customkeys-nav-back");
     add(cat, "goForwardKb", "customkeys-nav-forward");
@@ -364,20 +303,6 @@ export class CustomKeysParent extends JSWindowActorParent {
   }
 
   handleEvent(event) {
-    if (event.type == "EndSwapDocShells") {
-      this.#listenForShortcutChanges();
-      return;
-    }
-    if (event.type == "shortcutchange") {
-      const data = this.getKeyData(event.target.id);
-      if (data) {
-        this.sendAsyncMessage("CustomKeys:KeyChanged", {
-          ...data,
-          id: event.target.id,
-        });
-      }
-      return;
-    }
     if (event.type == "keydown") {
       event.preventDefault();
       event.stopPropagation();

@@ -3,10 +3,11 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::mem;
 
+use crate::endian::{LittleEndian as LE, U16Bytes, U32Bytes, U16, U32};
 use crate::pe;
 use crate::write::string::{StringId, StringTable};
 use crate::write::util;
-use crate::write::{CountingBuffer, Error, Result, WritableBuffer, WritableBufferExt};
+use crate::write::{Error, Result, WritableBuffer};
 
 /// A helper for writing COFF files.
 ///
@@ -26,8 +27,8 @@ use crate::write::{CountingBuffer, Error, Result, WritableBuffer, WritableBuffer
 /// with checking this.
 #[allow(missing_debug_implementations)]
 pub struct Writer<'a> {
-    buffer: CountingBuffer<&'a mut dyn WritableBuffer>,
-    len: u64,
+    buffer: &'a mut dyn WritableBuffer,
+    len: usize,
 
     section_num: u16,
 
@@ -35,19 +36,16 @@ pub struct Writer<'a> {
     symtab_num: u32,
 
     strtab: StringTable<'a>,
-    strtab_len: u32,
+    strtab_len: usize,
     strtab_offset: u32,
     strtab_data: Vec<u8>,
 }
 
 impl<'a> Writer<'a> {
     /// Create a new `Writer`.
-    ///
-    /// [`Writer::write_file_header`] will call [`WritableBuffer::reserve`] with the
-    /// total file size.
     pub fn new(buffer: &'a mut dyn WritableBuffer) -> Self {
         Writer {
-            buffer: CountingBuffer::new(buffer),
+            buffer,
             len: 0,
 
             section_num: 0,
@@ -63,14 +61,14 @@ impl<'a> Writer<'a> {
     }
 
     /// Return the current file length that has been reserved.
-    pub fn reserved_len(&self) -> u64 {
+    pub fn reserved_len(&self) -> usize {
         self.len
     }
 
     /// Return the current file length that has been written.
     #[allow(clippy::len_without_is_empty)]
-    pub fn len(&self) -> u64 {
-        self.buffer.count()
+    pub fn len(&self) -> usize {
+        self.buffer.len()
     }
 
     /// Reserve a file range with the given size and starting alignment.
@@ -78,7 +76,7 @@ impl<'a> Writer<'a> {
     /// Returns the aligned offset of the start of the range.
     ///
     /// `align_start` must be a power of two.
-    pub fn reserve(&mut self, len: u64, align_start: u64) -> u32 {
+    pub fn reserve(&mut self, len: usize, align_start: usize) -> u32 {
         if align_start > 1 {
             self.len = util::align(self.len, align_start);
         }
@@ -88,9 +86,9 @@ impl<'a> Writer<'a> {
     }
 
     /// Write alignment padding bytes.
-    pub fn write_align(&mut self, align_start: u64) {
+    pub fn write_align(&mut self, align_start: usize) {
         if align_start > 1 {
-            self.buffer.write_align(align_start);
+            util::write_align(self.buffer, align_start);
         }
     }
 
@@ -100,14 +98,14 @@ impl<'a> Writer<'a> {
     }
 
     /// Reserve the file range up to the given file offset.
-    pub fn reserve_until(&mut self, offset: u64) {
+    pub fn reserve_until(&mut self, offset: usize) {
         debug_assert!(self.len <= offset);
         self.len = offset;
     }
 
     /// Write padding up to the given file offset.
-    pub fn pad_until(&mut self, offset: u64) {
-        debug_assert!(self.buffer.count() <= offset);
+    pub fn pad_until(&mut self, offset: usize) {
+        debug_assert!(self.buffer.len() <= offset);
         self.buffer.resize(offset);
     }
 
@@ -116,7 +114,7 @@ impl<'a> Writer<'a> {
     /// This must be at the start of the file.
     pub fn reserve_file_header(&mut self) {
         debug_assert_eq!(self.len, 0);
-        self.reserve(mem::size_of::<pe::ImageFileHeader>() as u64, 1);
+        self.reserve(mem::size_of::<pe::ImageFileHeader>(), 1);
     }
 
     /// Write the file header.
@@ -124,10 +122,8 @@ impl<'a> Writer<'a> {
     /// This must be at the start of the file.
     ///
     /// Fields that can be derived from known information are automatically set by this function.
-    ///
-    /// This calls [`WritableBuffer::reserve`] with the total file size.
     pub fn write_file_header(&mut self, header: FileHeader) -> Result<()> {
-        debug_assert_eq!(self.buffer.count(), 0);
+        debug_assert_eq!(self.buffer.len(), 0);
 
         // Start writing.
         self.buffer
@@ -136,15 +132,15 @@ impl<'a> Writer<'a> {
 
         // Write file header.
         let header = pe::ImageFileHeader {
-            machine: header.machine.into(),
-            number_of_sections: self.section_num.into(),
-            time_date_stamp: header.time_date_stamp.into(),
-            pointer_to_symbol_table: self.symtab_offset.into(),
-            number_of_symbols: self.symtab_num.into(),
-            size_of_optional_header: 0.into(),
-            characteristics: header.characteristics.into(),
+            machine: U16::new(LE, header.machine),
+            number_of_sections: U16::new(LE, self.section_num),
+            time_date_stamp: U32::new(LE, header.time_date_stamp),
+            pointer_to_symbol_table: U32::new(LE, self.symtab_offset),
+            number_of_symbols: U32::new(LE, self.symtab_num),
+            size_of_optional_header: U16::default(),
+            characteristics: U16::new(LE, header.characteristics),
         };
-        self.buffer.write_pod(&header);
+        self.buffer.write(&header);
 
         Ok(())
     }
@@ -154,7 +150,7 @@ impl<'a> Writer<'a> {
         debug_assert_eq!(self.section_num, 0);
         self.section_num = section_num;
         self.reserve(
-            section_num as u64 * mem::size_of::<pe::ImageSectionHeader>() as u64,
+            section_num as usize * mem::size_of::<pe::ImageSectionHeader>(),
             1,
         );
     }
@@ -163,19 +159,19 @@ impl<'a> Writer<'a> {
     pub fn write_section_header(&mut self, section: SectionHeader) {
         let mut coff_section = pe::ImageSectionHeader {
             name: [0; 8],
-            virtual_size: 0.into(),
-            virtual_address: 0.into(),
-            size_of_raw_data: section.size_of_raw_data.into(),
-            pointer_to_raw_data: section.pointer_to_raw_data.into(),
-            pointer_to_relocations: section.pointer_to_relocations.into(),
-            pointer_to_linenumbers: section.pointer_to_linenumbers.into(),
+            virtual_size: U32::default(),
+            virtual_address: U32::default(),
+            size_of_raw_data: U32::new(LE, section.size_of_raw_data),
+            pointer_to_raw_data: U32::new(LE, section.pointer_to_raw_data),
+            pointer_to_relocations: U32::new(LE, section.pointer_to_relocations),
+            pointer_to_linenumbers: U32::new(LE, section.pointer_to_linenumbers),
             number_of_relocations: if section.number_of_relocations > 0xffff {
-                0xffff.into()
+                U16::new(LE, 0xffff)
             } else {
-                (section.number_of_relocations as u16).into()
+                U16::new(LE, section.number_of_relocations as u16)
             },
-            number_of_linenumbers: 0.into(),
-            characteristics: section.characteristics.into(),
+            number_of_linenumbers: U16::default(),
+            characteristics: U32::new(LE, section.characteristics),
         };
         match section.name {
             Name::Short(name) => coff_section.name = name,
@@ -199,6 +195,7 @@ impl<'a> Writer<'a> {
                     coff_section.name[0] = b'/';
                     coff_section.name[1..][..len].copy_from_slice(&name[7 - len..]);
                 } else {
+                    debug_assert!(str_offset as u64 <= 0xf_ffff_ffff);
                     coff_section.name[0] = b'/';
                     coff_section.name[1] = b'/';
                     for i in 0..6 {
@@ -217,7 +214,7 @@ impl<'a> Writer<'a> {
                 }
             }
         }
-        self.buffer.write_pod(&coff_section);
+        self.buffer.write(&coff_section);
     }
 
     /// Reserve the range for the section data.
@@ -229,7 +226,7 @@ impl<'a> Writer<'a> {
             return 0;
         }
         // TODO: not sure what alignment is required here, but this seems to match LLVM
-        self.reserve(len as u64, 4)
+        self.reserve(len, 4)
     }
 
     /// Write the alignment bytes prior to section data.
@@ -237,7 +234,7 @@ impl<'a> Writer<'a> {
     /// This is unneeded if you are using `write_section` or `write_section_zeroes`
     /// for the data.
     pub fn write_section_align(&mut self) {
-        self.buffer.write_align(4);
+        util::write_align(self.buffer, 4);
     }
 
     /// Write the section data.
@@ -261,7 +258,7 @@ impl<'a> Writer<'a> {
             return;
         }
         self.write_section_align();
-        self.buffer.write_zeros(len as u64);
+        self.buffer.resize(self.buffer.len() + len);
     }
 
     /// Reserve a file range for the given number of relocations.
@@ -277,10 +274,7 @@ impl<'a> Writer<'a> {
         if count > 0xffff {
             count += 1;
         }
-        self.reserve(
-            count as u64 * mem::size_of::<pe::ImageRelocation>() as u64,
-            1,
-        )
+        self.reserve(count * mem::size_of::<pe::ImageRelocation>(), 1)
     }
 
     /// Write a relocation containing the count if required.
@@ -289,22 +283,22 @@ impl<'a> Writer<'a> {
     pub fn write_relocations_count(&mut self, count: usize) {
         if count > 0xffff {
             let coff_relocation = pe::ImageRelocation {
-                virtual_address: (count as u32 + 1).into(),
-                symbol_table_index: 0.into(),
-                typ: pe::RelocationType(0).into(),
+                virtual_address: U32Bytes::new(LE, count as u32 + 1),
+                symbol_table_index: U32Bytes::new(LE, 0),
+                typ: U16Bytes::new(LE, 0),
             };
-            self.buffer.write_pod(&coff_relocation);
+            self.buffer.write(&coff_relocation);
         }
     }
 
     /// Write a relocation.
     pub fn write_relocation(&mut self, reloc: Relocation) {
         let coff_relocation = pe::ImageRelocation {
-            virtual_address: reloc.virtual_address.into(),
-            symbol_table_index: reloc.symbol.into(),
-            typ: reloc.typ.into(),
+            virtual_address: U32Bytes::new(LE, reloc.virtual_address),
+            symbol_table_index: U32Bytes::new(LE, reloc.symbol),
+            typ: U16Bytes::new(LE, reloc.typ),
         };
-        self.buffer.write_pod(&coff_relocation);
+        self.buffer.write(&coff_relocation);
     }
 
     /// Reserve a symbol table entry.
@@ -327,9 +321,9 @@ impl<'a> Writer<'a> {
     pub fn write_symbol(&mut self, symbol: Symbol) {
         let mut coff_symbol = pe::ImageSymbol {
             name: [0; 8],
-            value: symbol.value.into(),
-            section_number: (symbol.section_number.0 as u16).into(),
-            typ: symbol.typ.into(),
+            value: U32Bytes::new(LE, symbol.value),
+            section_number: U16Bytes::new(LE, symbol.section_number),
+            typ: U16Bytes::new(LE, symbol.typ),
             storage_class: symbol.storage_class,
             number_of_aux_symbols: symbol.number_of_aux_symbols,
         };
@@ -337,10 +331,10 @@ impl<'a> Writer<'a> {
             Name::Short(name) => coff_symbol.name = name,
             Name::Long(str_id) => {
                 let str_offset = self.strtab.get_offset(str_id);
-                coff_symbol.name[4..8].copy_from_slice(&u32::to_le_bytes(str_offset));
+                coff_symbol.name[4..8].copy_from_slice(&u32::to_le_bytes(str_offset as u32));
             }
         }
-        self.buffer.write_pod(&coff_symbol);
+        self.buffer.write(&coff_symbol);
     }
 
     /// Reserve auxiliary symbols for a file name.
@@ -350,7 +344,7 @@ impl<'a> Writer<'a> {
     /// This must be called before [`Self::reserve_symtab_strtab`].
     pub fn reserve_aux_file_name(&mut self, name: &[u8]) -> u8 {
         debug_assert_eq!(self.symtab_offset, 0);
-        let aux_count = name.len().div_ceil(pe::IMAGE_SIZEOF_SYMBOL);
+        let aux_count = (name.len() + pe::IMAGE_SIZEOF_SYMBOL - 1) / pe::IMAGE_SIZEOF_SYMBOL;
         self.symtab_num += aux_count as u32;
         aux_count as u8
     }
@@ -359,9 +353,9 @@ impl<'a> Writer<'a> {
     pub fn write_aux_file_name(&mut self, name: &[u8], aux_count: u8) {
         let aux_len = aux_count as usize * pe::IMAGE_SIZEOF_SYMBOL;
         debug_assert!(aux_len >= name.len());
-        let old_len = self.buffer.count();
+        let old_len = self.buffer.len();
         self.buffer.write_bytes(name);
-        self.buffer.resize(old_len + aux_len as u64);
+        self.buffer.resize(old_len + aux_len);
     }
 
     /// Reserve an auxiliary symbol for a section.
@@ -378,43 +372,20 @@ impl<'a> Writer<'a> {
     /// Write an auxiliary symbol for a section.
     pub fn write_aux_section(&mut self, section: AuxSymbolSection) {
         let aux = pe::ImageAuxSymbolSection {
-            length: section.length.into(),
+            length: U32Bytes::new(LE, section.length),
             number_of_relocations: if section.number_of_relocations > 0xffff {
-                0xffff.into()
+                U16Bytes::new(LE, 0xffff)
             } else {
-                (section.number_of_relocations as u16).into()
+                U16Bytes::new(LE, section.number_of_relocations as u16)
             },
-            number_of_linenumbers: section.number_of_linenumbers.into(),
-            check_sum: section.check_sum.into(),
-            number: (section.number as u16).into(),
+            number_of_linenumbers: U16Bytes::new(LE, section.number_of_linenumbers),
+            check_sum: U32Bytes::new(LE, section.check_sum),
+            number: U16Bytes::new(LE, section.number as u16),
             selection: section.selection,
             reserved: 0,
-            high_number: ((section.number >> 16) as u16).into(),
+            high_number: U16Bytes::new(LE, (section.number >> 16) as u16),
         };
-        self.buffer.write_pod(&aux);
-    }
-
-    /// Reserve an auxiliary symbol for a weak external.
-    ///
-    /// Returns the number of auxiliary symbols required.
-    ///
-    /// This must be called before [`Self::reserve_symtab_strtab`].
-    pub fn reserve_aux_weak_external(&mut self) -> u8 {
-        debug_assert_eq!(self.symtab_offset, 0);
-        self.symtab_num += 1;
-        1
-    }
-
-    /// Write an auxiliary symbol for a weak external.
-    pub fn write_aux_weak_external(&mut self, weak: AuxSymbolWeak) {
-        let aux = pe::ImageAuxSymbolWeak {
-            weak_default_sym_index: weak.weak_default_sym_index.into(),
-            weak_search_type: weak.weak_search_type.into(),
-        };
-        self.buffer.write_pod(&aux);
-        // write padding for the unused field
-        const PAD_LEN: usize = pe::IMAGE_SIZEOF_SYMBOL - mem::size_of::<pe::ImageAuxSymbolWeak>();
-        self.buffer.write_bytes(&[0u8; PAD_LEN]);
+        self.buffer.write(&aux);
     }
 
     /// Return the number of reserved symbol table entries.
@@ -447,24 +418,22 @@ impl<'a> Writer<'a> {
     ///
     /// This must be called after functions that reserve symbol
     /// indices or add strings.
-    ///
-    /// Returns an error if the string table could not be finalized.
-    pub fn reserve_symtab_strtab(&mut self) -> Result<()> {
+    pub fn reserve_symtab_strtab(&mut self) {
         debug_assert_eq!(self.symtab_offset, 0);
-        self.symtab_offset =
-            self.reserve(self.symtab_num as u64 * pe::IMAGE_SIZEOF_SYMBOL as u64, 1);
+        self.symtab_offset = self.reserve(self.symtab_num as usize * pe::IMAGE_SIZEOF_SYMBOL, 1);
 
         debug_assert_eq!(self.strtab_offset, 0);
         // First 4 bytes of strtab are the length.
-        self.strtab_len = self.strtab.write(&mut self.strtab_data, 4)?;
-        self.strtab_offset = self.reserve(self.strtab_len as u64, 1);
-        Ok(())
+        self.strtab.write(4, &mut self.strtab_data);
+        self.strtab_len = self.strtab_data.len() + 4;
+        self.strtab_offset = self.reserve(self.strtab_len, 1);
     }
 
     /// Write the string table.
     pub fn write_strtab(&mut self) {
-        debug_assert_eq!(self.strtab_offset as u64, self.buffer.count());
-        self.buffer.write_bytes(&u32::to_le_bytes(self.strtab_len));
+        debug_assert_eq!(self.strtab_offset, self.buffer.len() as u32);
+        self.buffer
+            .write_bytes(&u32::to_le_bytes(self.strtab_len as u32));
         self.buffer.write_bytes(&self.strtab_data);
     }
 }
@@ -473,9 +442,9 @@ impl<'a> Writer<'a> {
 #[allow(missing_docs)]
 #[derive(Debug, Default, Clone)]
 pub struct FileHeader {
-    pub machine: pe::Machine,
+    pub machine: u16,
     pub time_date_stamp: u32,
-    pub characteristics: pe::FileFlags,
+    pub characteristics: u16,
 }
 
 /// A section or symbol name.
@@ -513,7 +482,7 @@ pub struct SectionHeader {
     /// This will automatically be clamped if there are more than 0xffff.
     pub number_of_relocations: u32,
     pub number_of_linenumbers: u16,
-    pub characteristics: pe::SectionFlags,
+    pub characteristics: u32,
 }
 
 /// Native endian version of [`pe::ImageSymbol`].
@@ -522,9 +491,9 @@ pub struct SectionHeader {
 pub struct Symbol {
     pub name: Name,
     pub value: u32,
-    pub section_number: pe::SymbolSection,
-    pub typ: pe::SymbolType,
-    pub storage_class: pe::SymbolClass,
+    pub section_number: u16,
+    pub typ: u16,
+    pub storage_class: u8,
     pub number_of_aux_symbols: u8,
 }
 
@@ -538,15 +507,7 @@ pub struct AuxSymbolSection {
     pub number_of_linenumbers: u16,
     pub check_sum: u32,
     pub number: u32,
-    pub selection: pe::ComdatSelection,
-}
-
-/// Native endian version of [`pe::ImageAuxSymbolWeak`].
-#[allow(missing_docs)]
-#[derive(Debug, Default, Clone)]
-pub struct AuxSymbolWeak {
-    pub weak_default_sym_index: u32,
-    pub weak_search_type: pe::WeakExternSearch,
+    pub selection: u8,
 }
 
 /// Native endian version of [`pe::ImageRelocation`].
@@ -555,5 +516,5 @@ pub struct AuxSymbolWeak {
 pub struct Relocation {
     pub virtual_address: u32,
     pub symbol: u32,
-    pub typ: pe::RelocationType,
+    pub typ: u16,
 }

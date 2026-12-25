@@ -56,7 +56,7 @@ bool nsIFrame::IsTableCaption() const {
 
 bool nsIFrame::IsFloating() const {
   return HasAnyStateBits(NS_FRAME_OUT_OF_FLOW) &&
-         (IsFloatingFirstLetterFrame() || StyleDisplay()->IsFloating(this));
+         StyleDisplay()->IsFloating(this);
 }
 
 bool nsIFrame::IsAbsPosContainingBlock() const {
@@ -83,9 +83,11 @@ bool nsIFrame::IsStickyPositioned() const {
   return StyleDisplay()->IsStickyPositioned(this);
 }
 
-bool nsIFrame::IsAbsolutelyPositioned() const {
+bool nsIFrame::IsAbsolutelyPositioned(
+    const nsStyleDisplay* aStyleDisplay) const {
   return HasAnyStateBits(NS_FRAME_OUT_OF_FLOW) &&
-         StyleDisplay()->IsAbsolutelyPositioned(this);
+         StyleDisplayWithOptionalParam(aStyleDisplay)
+             ->IsAbsolutelyPositioned(this);
 }
 
 inline bool nsIFrame::IsTrueOverflowContainer() const {
@@ -106,10 +108,7 @@ bool nsIFrame::IsInlineOutside() const {
 }
 
 bool nsIFrame::IsColumnSpan() const {
-  return IsBlockOutside() &&
-         (StyleColumn()->IsColumnSpanStyle() ||
-          Style()->GetPseudoType() ==
-              mozilla::PseudoStyleType::MozColumnSpanWrapper);
+  return IsBlockOutside() && StyleColumn()->IsColumnSpanStyle();
 }
 
 bool nsIFrame::IsColumnSpanInMulticolSubtree() const {

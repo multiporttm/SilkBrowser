@@ -11,6 +11,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
@@ -848,22 +850,24 @@ internal fun Modifier.detectGridPressAndDragGestures(
     reorderState: GridInteractionState,
     isInMultiSelectMode: Boolean,
 ): Modifier =
-    pointerInput(reorderState, isInMultiSelectMode) {
+    pointerInput(isInMultiSelectMode) {
         // In multi-select mode, drag gestures will be detected without a long press and the reorder state
         // will attempt to preserve the select mode state.
         if (isInMultiSelectMode) {
-            detectDrag(
-                onDragStart = { offset -> reorderState.tryStartDrag(offset, false) },
-                onDrag = { _, dragAmount ->
+            detectDragGestures(
+                onDragStart = { offset -> reorderState.onTouchSlopPassed(offset, false) },
+                onDrag = { change, dragAmount ->
+                    change.consume()
                     reorderState.onDrag(offset = dragAmount, preserveSelectMode = true)
                 },
                 onDragEnd = reorderState::onDragEnd,
                 onDragCancel = reorderState::onDragCancelled,
             )
         } else {
-            detectDragAfterLongPress(
-                onDragStart = { offset -> reorderState.tryStartDrag(offset, true) },
-                onDrag = { _, dragAmount ->
+            detectDragGesturesAfterLongPress(
+                onDragStart = { offset -> reorderState.onTouchSlopPassed(offset, true) },
+                onDrag = { change, dragAmount ->
+                    change.consume()
                     reorderState.onDrag(offset = dragAmount, preserveSelectMode = false)
                 },
                 onDragEnd = reorderState::onDragEnd,
@@ -871,16 +875,6 @@ internal fun Modifier.detectGridPressAndDragGestures(
             )
         }
     }
-
-/** Returns whether a drag item was picked up at [offset]. */
-private fun GridInteractionState.tryStartDrag(
-    offset: Offset,
-    shouldLongPress: Boolean,
-): Boolean {
-    val before = draggedItem
-    onTouchSlopPassed(offset, shouldLongPress)
-    return draggedItem !== before
-}
 
 /** Class representing a grid item's [Offset] values - start, center, and end. */
 data class GridItemOffset(

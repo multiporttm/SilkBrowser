@@ -113,10 +113,11 @@ class BrowserMenuImageTextCheckboxButtonTest {
         assertEquals(expectedLabel, checkBox.text)
 
         secondaryItem.bind(menu, view)
+        val secondaryCheckBox = view.findViewById<CheckBox>(R.id.checkbox)
         expectedLabel = if (secondaryItem.isInPrimaryState()) primaryLabel else secondaryLabel
 
         assertEquals(expectedLabel, secondaryLabel)
-        assertEquals(expectedLabel, checkBox.text)
+        assertEquals(expectedLabel, secondaryCheckBox.text)
     }
 
     @Test

@@ -3,9 +3,6 @@
 
 "use strict";
 
-const { AccessService } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs"
-);
 const { GuestAuthProviderImpl } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/auth/GuestAuthProviderImpl.sys.mjs"
 );
@@ -15,11 +12,8 @@ const { FxaAuthProviderImpl } = ChromeUtils.importESModule(
 const { FxaSignedInWatcher } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/models/auth/FxaSignedInWatcher.sys.mjs"
 );
-const { AccessSpotlight } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/ui/modules/AccessSpotlight.sys.mjs"
-);
-const { SpecialMessageActions } = ChromeUtils.importESModule(
-  "resource://messaging-system/lib/SpecialMessageActions.sys.mjs"
+const { ToUSpotlight } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/ui/modules/ToUSpotlight.sys.mjs"
 );
 const { Spotlight } = ChromeUtils.importESModule(
   "resource:///modules/asrouter/Spotlight.sys.mjs"
@@ -30,50 +24,29 @@ const PREF_MODE = "browser.smartwindow.auth.guest.mode";
 const PREF_AUTH_IMPL = "browser.smartwindow.auth.impl";
 const PREF_FIRSTRUN_COMPLETED = "browser.smartwindow.firstrun.hasCompleted";
 const PREF_TOU_CONSENT_TIME = "browser.smartwindow.tos.consentTime";
-const PREF_REFUSAL = "browser.smartwindow.auth.guest.refusal";
 const SUCCESS_PATH = "/verify/v1/guest/success";
-const REFRESH_PATH = "/verify/v1/guest/refresh";
 
 /**
  * Runs a task against a mock MLPA server set as the Smart Window endpoint.
  *
  * @param {string} mode Value of the guest sign-in mode pref.
- * @param {Function|object} handlers Either the verify handler, or an object
- *   with verify and refresh handlers. The verify handler is called with the
- *   state and origin of each /verify/v1/guest request and returns the URL to
- *   redirect to, an object to serve as JSON, an HTTP error status, an
- *   { httpStatus, body } error with a JSON body, or null to serve a plain
- *   page. The refresh handler is called with the Authorization
- *   header of each /verify/v1/guest/refresh request and returns the same kinds
- *   of results, except for URLs and null. It defaults to a 401.
+ * @param {Function} onVerify Called with the state and origin of each
+ *   /verify/v1/guest request. Returns the URL to redirect to, an object to
+ *   serve as JSON, an HTTP error status, or null to serve a plain page.
  * @param {Function} task Called with the origin of the mock server.
  */
-async function withMockMLPA(mode, handlers, task) {
-  const { verify: onVerify = () => null, refresh: onRefresh = () => 401 } =
-    typeof handlers === "function" ? { verify: handlers } : handlers;
+async function withMockMLPA(mode, onVerify, task) {
   const server = new HttpServer();
-  const writeResult = (request, response, result) => {
-    if (typeof result === "number") {
-      response.setStatusLine(request.httpVersion, result, "Error");
-      return true;
-    }
-    if (result?.httpStatus) {
-      response.setStatusLine(request.httpVersion, result.httpStatus, "Error");
-      response.setHeader("Content-Type", "application/json", false);
-      response.write(JSON.stringify(result.body));
-      return true;
-    }
-    if (result && typeof result === "object") {
-      response.setHeader("Content-Type", "application/json", false);
-      response.write(JSON.stringify(result));
-      return true;
-    }
-    return false;
-  };
   server.registerPathHandler("/verify/v1/guest", (request, response) => {
     const state = new URLSearchParams(request.queryString).get("state");
     const location = onVerify(state, origin);
-    if (writeResult(request, response, location)) {
+    if (typeof location === "number") {
+      response.setStatusLine(request.httpVersion, location, "Error");
+      return;
+    }
+    if (location && typeof location === "object") {
+      response.setHeader("Content-Type", "application/json", false);
+      response.write(JSON.stringify(location));
       return;
     }
     if (location) {
@@ -83,18 +56,6 @@ async function withMockMLPA(mode, handlers, task) {
     }
     response.setHeader("Content-Type", "text/html", false);
     response.write("<!doctype html><title>verify</title>");
-  });
-  server.registerPathHandler(REFRESH_PATH, (request, response) => {
-    if (request.method !== "POST") {
-      response.setStatusLine(request.httpVersion, 405, "Method Not Allowed");
-      return;
-    }
-    const authorization = request.hasHeader("Authorization")
-      ? request.getHeader("Authorization")
-      : null;
-    if (!writeResult(request, response, onRefresh(authorization))) {
-      response.setStatusLine(request.httpVersion, 500, "Error");
-    }
   });
   server.registerPathHandler(SUCCESS_PATH, (_request, response) => {
     response.setHeader("Content-Type", "text/html", false);
@@ -151,7 +112,6 @@ add_setup(async function () {
   await SpecialPowers.pushPrefEnv({
     set: [[PREF_TOU_CONSENT_TIME, 1735689600]],
   });
-  registerCleanupFunction(() => GuestAuthProviderImpl.clearRefusal());
 });
 
 add_task(async function test_signIn_fetch_stores_token() {
@@ -161,17 +121,11 @@ add_task(async function test_signIn_fetch_stores_token() {
     async () => {
       const impl = new GuestAuthProviderImpl();
       const tabCount = gBrowser.tabs.length;
-      Services.prefs.setStringPref(PREF_REFUSAL, "max_guests");
 
       Assert.ok(await impl.signIn(gBrowser.selectedBrowser), "signIn");
       Assert.equal(await impl.getToken(), "guest-token", "getToken");
       Assert.ok(await impl.isSignedIn(), "Signed in after signIn");
       Assert.equal(gBrowser.tabs.length, tabCount, "No tab is opened");
-      Assert.equal(
-        AuthProvider.guestRefusal,
-        null,
-        "A new guest token clears the refusal"
-      );
     }
   );
 });
@@ -182,8 +136,8 @@ add_task(async function test_signIn_fetch_invalid_response() {
     () => ({ token_type: "Bearer" }),
     async () => {
       const sb = sinon.createSandbox();
-      const showAccessError = sb
-        .stub(AccessSpotlight, "showAccessError")
+      const showUnavailable = sb
+        .stub(ToUSpotlight, "showUnavailable")
         .resolves(true);
       try {
         const impl = new GuestAuthProviderImpl();
@@ -194,8 +148,8 @@ add_task(async function test_signIn_fetch_invalid_response() {
         );
         Assert.equal(await impl.getToken(), null, "No token is cached");
         Assert.ok(
-          showAccessError.calledOnceWith(gBrowser.selectedBrowser, null),
-          "The Spotlight for a failure that is not a limit is shown"
+          showUnavailable.calledOnce,
+          "The unavailable Spotlight is shown"
         );
       } finally {
         sb.restore();
@@ -210,8 +164,8 @@ add_task(async function test_signIn_fetch_http_error() {
     () => 500,
     async () => {
       const sb = sinon.createSandbox();
-      const showAccessError = sb
-        .stub(AccessSpotlight, "showAccessError")
+      const showUnavailable = sb
+        .stub(ToUSpotlight, "showUnavailable")
         .resolves(true);
       try {
         const impl = new GuestAuthProviderImpl();
@@ -222,119 +176,9 @@ add_task(async function test_signIn_fetch_http_error() {
         );
         Assert.equal(await impl.getToken(), null, "No token is cached");
         Assert.ok(
-          showAccessError.calledOnceWith(gBrowser.selectedBrowser, null),
-          "The Spotlight for a failure that is not a limit is shown"
+          showUnavailable.calledOnce,
+          "The unavailable Spotlight is shown"
         );
-      } finally {
-        sb.restore();
-      }
-    }
-  );
-});
-
-add_task(async function test_signIn_fetch_guests_disabled() {
-  for (const body of [{ detail: { error: 15 } }, { error: 15 }]) {
-    await withMockMLPA(
-      "fetch",
-      () => ({ httpStatus: 404, body }),
-      async () => {
-        const sb = sinon.createSandbox();
-        const showAccessError = sb
-          .stub(AccessSpotlight, "showAccessError")
-          .resolves(true);
-        const reportError = sb.spy(AccessService, "reportError");
-        try {
-          const impl = new GuestAuthProviderImpl();
-          let fallbacks = 0;
-          impl.addEventListener(
-            "AuthProviderImpl:FallbackNeeded",
-            () => fallbacks++
-          );
-          await Assert.rejects(
-            impl.signIn(gBrowser.selectedBrowser),
-            /Guest token request failed: 404/,
-            "signIn rejects when guests are disabled"
-          );
-          Assert.equal(fallbacks, 1, "A fallback is requested");
-          Assert.ok(
-            showAccessError.calledOnceWith(
-              gBrowser.selectedBrowser,
-              "guests_disabled"
-            ),
-            "The refusal is passed to the Spotlight"
-          );
-          Assert.ok(reportError.calledOnce, "The error is reported");
-          Assert.equal(
-            AuthProvider.guestRefusal,
-            "guests_disabled",
-            "The refusal is recorded"
-          );
-        } finally {
-          sb.restore();
-          GuestAuthProviderImpl.clearRefusal();
-        }
-      }
-    );
-  }
-});
-
-add_task(async function test_signIn_fetch_guest_cap() {
-  await withMockMLPA(
-    "fetch",
-    () => ({ httpStatus: 403, body: { error: 12 } }),
-    async () => {
-      const sb = sinon.createSandbox();
-      const showAccessError = sb
-        .stub(AccessSpotlight, "showAccessError")
-        .resolves(true);
-      try {
-        const impl = new GuestAuthProviderImpl();
-        let fallbacks = 0;
-        impl.addEventListener(
-          "AuthProviderImpl:FallbackNeeded",
-          () => fallbacks++
-        );
-        await Assert.rejects(
-          impl.signIn(gBrowser.selectedBrowser),
-          /Guest token request failed: 403/,
-          "signIn rejects when the guest cap is reached"
-        );
-        Assert.equal(fallbacks, 0, "No fallback is requested");
-        Assert.ok(
-          showAccessError.calledOnceWith(
-            gBrowser.selectedBrowser,
-            "max_guests"
-          ),
-          "The guest cap Spotlight is shown"
-        );
-      } finally {
-        sb.restore();
-        GuestAuthProviderImpl.clearRefusal();
-      }
-    }
-  );
-});
-
-add_task(async function test_signIn_fetch_404_without_code() {
-  await withMockMLPA(
-    "fetch",
-    () => 404,
-    async () => {
-      const sb = sinon.createSandbox();
-      sb.stub(AccessSpotlight, "showAccessError").resolves(true);
-      try {
-        const impl = new GuestAuthProviderImpl();
-        let fallbacks = 0;
-        impl.addEventListener(
-          "AuthProviderImpl:FallbackNeeded",
-          () => fallbacks++
-        );
-        await Assert.rejects(
-          impl.signIn(gBrowser.selectedBrowser),
-          /Guest token request failed: 404/,
-          "signIn rejects on a 404"
-        );
-        Assert.equal(fallbacks, 0, "No fallback is requested");
       } finally {
         sb.restore();
       }
@@ -348,8 +192,8 @@ add_task(async function test_signIn_fetch_unavailable_rejects() {
     () => 500,
     async () => {
       const sb = sinon.createSandbox();
-      const showAccessError = sb
-        .stub(AccessSpotlight, "showAccessError")
+      const showUnavailable = sb
+        .stub(ToUSpotlight, "showUnavailable")
         .rejects(new Error("Spotlight failure"));
       try {
         const impl = new GuestAuthProviderImpl();
@@ -359,8 +203,8 @@ add_task(async function test_signIn_fetch_unavailable_rejects() {
           "signIn rejects with the original error"
         );
         Assert.ok(
-          showAccessError.calledOnce,
-          "The access error Spotlight is attempted"
+          showUnavailable.calledOnce,
+          "The unavailable Spotlight is attempted"
         );
       } finally {
         sb.restore();
@@ -371,7 +215,7 @@ add_task(async function test_signIn_fetch_unavailable_rejects() {
 
 add_task(async function test_signIn_fetch_success_no_unavailable() {
   const sb = sinon.createSandbox();
-  const showAccessError = sb.stub(AccessSpotlight, "showAccessError");
+  const showUnavailable = sb.stub(ToUSpotlight, "showUnavailable");
   try {
     await withMockMLPA(
       "fetch",
@@ -380,8 +224,8 @@ add_task(async function test_signIn_fetch_success_no_unavailable() {
         const impl = new GuestAuthProviderImpl();
         Assert.ok(await impl.signIn(gBrowser.selectedBrowser), "signIn");
         Assert.ok(
-          showAccessError.notCalled,
-          "No access error Spotlight is shown"
+          showUnavailable.notCalled,
+          "The unavailable Spotlight is not shown"
         );
       }
     );
@@ -523,293 +367,29 @@ add_task(async function test_signIn_tab_closed() {
   );
 });
 
-add_task(async function test_handleTokenRejection() {
-  await withMockMLPA("fetch", {}, async () => {
-    const impl = new GuestAuthProviderImpl();
-    let fallbacks = 0;
-    impl.addEventListener("AuthProviderImpl:FallbackNeeded", () => fallbacks++);
-    Services.prefs.setStringPref(PREF_TOKEN, "guest-token");
+add_task(async function test_invalidateToken() {
+  const impl = new GuestAuthProviderImpl();
+  let fallbacks = 0;
+  impl.addEventListener("AuthProviderImpl:FallbackNeeded", () => fallbacks++);
+  Services.prefs.setStringPref(PREF_TOKEN, "guest-token");
 
-    Assert.ok(
-      await impl.handleTokenRejection("other-token", {
-        isRetry: false,
-        status: 401,
-      }),
-      "A different token asks for a retry with the cached one"
-    );
-    Assert.equal(
-      await impl.getToken(),
-      "guest-token",
-      "A different token does not clear the cached one"
-    );
-    Assert.equal(fallbacks, 0, "A different token does not need a fallback");
-
-    Assert.ok(
-      !(await impl.handleTokenRejection("guest-token", {
-        isRetry: false,
-        status: 401,
-      })),
-      "No retry after a failed refresh"
-    );
-    Assert.equal(await impl.getToken(), null, "The cached token is cleared");
-    Assert.ok(!(await impl.isSignedIn()), "Not signed in after the rejection");
-    Assert.equal(fallbacks, 1, "A fallback is requested");
-
-    await impl.handleTokenRejection("guest-token", {
-      isRetry: false,
-      status: 401,
-    });
-    Assert.equal(fallbacks, 1, "The fallback is requested only once");
-  });
-});
-
-add_task(async function test_handleTokenRejection_refreshes_token() {
-  const authorizations = [];
-  await withMockMLPA(
-    "fetch",
-    {
-      refresh: authorization => {
-        authorizations.push(authorization);
-        return { access_token: "refreshed-token", token_type: "Bearer" };
-      },
-    },
-    async () => {
-      const impl = new GuestAuthProviderImpl();
-      let fallbacks = 0;
-      impl.addEventListener(
-        "AuthProviderImpl:FallbackNeeded",
-        () => fallbacks++
-      );
-      Services.prefs.setStringPref(PREF_TOKEN, "guest-token");
-
-      const retries = await Promise.all([
-        impl.handleTokenRejection("guest-token", {
-          isRetry: false,
-          status: 401,
-        }),
-        impl.handleTokenRejection("guest-token", {
-          isRetry: false,
-          status: 401,
-        }),
-      ]);
-
-      Assert.deepEqual(retries, [true, true], "Both requests are retried");
-      Assert.deepEqual(
-        authorizations,
-        ["Bearer guest-token"],
-        "One refresh request is sent with the rejected token"
-      );
-      Assert.equal(
-        await impl.getToken(),
-        "refreshed-token",
-        "The refreshed token is cached"
-      );
-      Assert.ok(await impl.isSignedIn(), "Still signed in after the refresh");
-      Assert.equal(fallbacks, 0, "No fallback is requested");
-    }
+  await impl.invalidateToken("other-token");
+  Assert.equal(
+    await impl.getToken(),
+    "guest-token",
+    "A different token does not clear the cached one"
   );
-});
+  Assert.equal(fallbacks, 0, "A different token does not need a fallback");
 
-add_task(async function test_handleTokenRejection_retry_skips_refresh() {
-  let refreshRequests = 0;
-  await withMockMLPA(
-    "fetch",
-    {
-      refresh: () => {
-        refreshRequests++;
-        return { access_token: "refreshed-token", token_type: "Bearer" };
-      },
-    },
-    async () => {
-      const impl = new GuestAuthProviderImpl();
-      let fallbacks = 0;
-      impl.addEventListener(
-        "AuthProviderImpl:FallbackNeeded",
-        () => fallbacks++
-      );
-      Services.prefs.setStringPref(PREF_TOKEN, "guest-token");
+  await impl.invalidateToken("guest-token");
+  Assert.equal(await impl.getToken(), null, "The cached token is cleared");
+  Assert.ok(!(await impl.isSignedIn()), "Not signed in after invalidation");
+  Assert.equal(fallbacks, 1, "A fallback is requested");
 
-      Assert.ok(
-        !(await impl.handleTokenRejection("guest-token", {
-          isRetry: true,
-          status: 401,
-        })),
-        "No retry after a rejected retry"
-      );
+  await impl.invalidateToken("guest-token");
+  Assert.equal(fallbacks, 1, "The fallback is requested only once");
 
-      Assert.equal(refreshRequests, 0, "No refresh request is sent");
-      Assert.equal(await impl.getToken(), null, "The cached token is cleared");
-      Assert.equal(fallbacks, 1, "A fallback is requested");
-    }
-  );
-});
-
-add_task(async function test_handleTokenRejection_refresh_rejected() {
-  for (const result of [
-    401,
-    { httpStatus: 401, body: { error: 16 } },
-    { httpStatus: 403, body: { error: 12 } },
-    { httpStatus: 404, body: { error: 15 } },
-  ]) {
-    await withMockMLPA("fetch", { refresh: () => result }, async () => {
-      const impl = new GuestAuthProviderImpl();
-      let fallbacks = 0;
-      impl.addEventListener(
-        "AuthProviderImpl:FallbackNeeded",
-        () => fallbacks++
-      );
-      Services.prefs.setStringPref(PREF_TOKEN, "guest-token");
-
-      Assert.ok(
-        !(await impl.handleTokenRejection("guest-token", {
-          isRetry: false,
-          status: 401,
-        })),
-        `No retry after a rejected refresh: ${JSON.stringify(result)}`
-      );
-      Assert.equal(await impl.getToken(), null, "The cached token is cleared");
-      Assert.equal(fallbacks, 1, "A fallback is requested");
-      Assert.equal(
-        AuthProvider.guestRefusal,
-        { 12: "max_guests", 15: "guests_disabled" }[result.body?.error] ?? null,
-        "Only a refusal of guest access is recorded"
-      );
-      GuestAuthProviderImpl.clearRefusal();
-    });
-  }
-});
-
-add_task(async function test_handleTokenRejection_refresh_transient_failure() {
-  for (const result of [
-    { token_type: "Bearer" },
-    500,
-    503,
-    403,
-    404,
-    { httpStatus: 404, body: { error: 8 } },
-  ]) {
-    await withMockMLPA("fetch", { refresh: () => result }, async () => {
-      const impl = new GuestAuthProviderImpl();
-      let fallbacks = 0;
-      impl.addEventListener(
-        "AuthProviderImpl:FallbackNeeded",
-        () => fallbacks++
-      );
-      Services.prefs.setStringPref(PREF_TOKEN, "guest-token");
-
-      Assert.ok(
-        !(await impl.handleTokenRejection("guest-token", {
-          isRetry: false,
-          status: 401,
-        })),
-        `No retry after a failed refresh: ${JSON.stringify(result)}`
-      );
-      Assert.equal(
-        await impl.getToken(),
-        "guest-token",
-        "The cached token is kept"
-      );
-      Assert.equal(fallbacks, 0, "No fallback is requested");
-    });
-  }
-});
-
-add_task(async function test_handleTokenRejection_refresh_network_error() {
-  await withMockMLPA("fetch", {}, async () => {
-    await SpecialPowers.pushPrefEnv({
-      // eslint-disable-next-line sdl/no-insecure-url
-      set: [["browser.smartwindow.endpoint", "http://localhost:1/v1"]],
-    });
-    const impl = new GuestAuthProviderImpl();
-    let fallbacks = 0;
-    impl.addEventListener("AuthProviderImpl:FallbackNeeded", () => fallbacks++);
-    Services.prefs.setStringPref(PREF_TOKEN, "guest-token");
-
-    Assert.ok(
-      !(await impl.handleTokenRejection("guest-token", {
-        isRetry: false,
-        status: 401,
-      })),
-      "No retry after a network error"
-    );
-    Assert.equal(await impl.getToken(), "guest-token", "The token is kept");
-    Assert.equal(fallbacks, 0, "No fallback is requested");
-    await SpecialPowers.popPrefEnv();
-  });
-});
-
-add_task(async function test_handleTokenRejection_falls_back_without_refresh() {
-  for (const { status, error } of [
-    { status: 401, error: 15 },
-    { status: 404, error: 15 },
-    { status: 403, error: 12 },
-  ]) {
-    let refreshRequests = 0;
-    await withMockMLPA(
-      "fetch",
-      {
-        refresh: () => {
-          refreshRequests++;
-          return { access_token: "refreshed-token", token_type: "Bearer" };
-        },
-      },
-      async () => {
-        const impl = new GuestAuthProviderImpl();
-        let fallbacks = 0;
-        impl.addEventListener(
-          "AuthProviderImpl:FallbackNeeded",
-          () => fallbacks++
-        );
-        Services.prefs.setStringPref(PREF_TOKEN, "guest-token");
-
-        Assert.ok(
-          !(await impl.handleTokenRejection("guest-token", {
-            isRetry: false,
-            status,
-            error,
-          })),
-          `${status} ${error} is not retried`
-        );
-        Assert.equal(refreshRequests, 0, "No refresh request is sent");
-        Assert.equal(await impl.getToken(), null, "The token is cleared");
-        Assert.equal(fallbacks, 1, "A fallback is requested");
-        Assert.equal(
-          AuthProvider.guestRefusal,
-          error === 12 ? "max_guests" : "guests_disabled",
-          "The refusal is recorded"
-        );
-        GuestAuthProviderImpl.clearRefusal();
-      }
-    );
-  }
-});
-
-add_task(async function test_handleTokenRejection_keeps_token() {
-  for (const { status, error } of [
-    { status: 403, error: 4 },
-    { status: 403, error: undefined },
-  ]) {
-    await withMockMLPA("fetch", {}, async () => {
-      const impl = new GuestAuthProviderImpl();
-      let fallbacks = 0;
-      impl.addEventListener(
-        "AuthProviderImpl:FallbackNeeded",
-        () => fallbacks++
-      );
-      Services.prefs.setStringPref(PREF_TOKEN, "guest-token");
-
-      Assert.ok(
-        !(await impl.handleTokenRejection("guest-token", {
-          isRetry: false,
-          status,
-          error,
-        })),
-        `${status} ${error} is not retried`
-      );
-      Assert.equal(await impl.getToken(), "guest-token", "The token is kept");
-      Assert.equal(fallbacks, 0, "No fallback is requested");
-    });
-  }
+  Services.prefs.clearUserPref(PREF_TOKEN);
 });
 
 add_task(async function test_auth_impl_set_on_setImpl() {
@@ -876,12 +456,7 @@ add_task(async function test_rejected_token_switches_to_fxa() {
   try {
     Assert.equal(await AuthProvider.getToken(), "guest-token", "Guest token");
 
-    await withMockMLPA("fetch", {}, () =>
-      AuthProvider.handleTokenRejection("guest-token", {
-        isRetry: false,
-        status: 401,
-      })
-    );
+    await AuthProvider.invalidateToken("guest-token");
 
     Assert.equal(
       Services.prefs.getStringPref(PREF_AUTH_IMPL),
@@ -941,12 +516,7 @@ add_task(async function test_rejected_token_with_guest_disabled() {
   AuthProvider.setImpl(new GuestAuthProviderImpl());
 
   try {
-    await withMockMLPA("fetch", {}, () =>
-      AuthProvider.handleTokenRejection("guest-token", {
-        isRetry: false,
-        status: 401,
-      })
-    );
+    await AuthProvider.invalidateToken("guest-token");
 
     Assert.equal(
       await AuthProvider.getToken(),
@@ -965,7 +535,7 @@ add_task(async function test_rejected_token_with_guest_disabled() {
 add_task(async function test_signIn_declined_tou() {
   await SpecialPowers.pushPrefEnv({ set: [[PREF_TOU_CONSENT_TIME, 0]] });
   const sb = sinon.createSandbox();
-  const show = sb.stub(AccessSpotlight, "showTermsOfUse").resolves(false);
+  const show = sb.stub(ToUSpotlight, "show").resolves(false);
   let verifyRequests = 0;
 
   try {
@@ -1006,7 +576,7 @@ add_task(async function test_signIn_accepted_tou() {
   });
   AuthProvider.setImpl(new GuestAuthProviderImpl());
   const sb = sinon.createSandbox();
-  const show = sb.stub(AccessSpotlight, "showTermsOfUse").resolves(true);
+  const show = sb.stub(ToUSpotlight, "show").resolves(true);
 
   try {
     await withMockMLPA(
@@ -1034,7 +604,7 @@ add_task(async function test_signIn_accepted_tou() {
 
 add_task(async function test_signIn_skips_tou_with_consent() {
   const sb = sinon.createSandbox();
-  const show = sb.stub(AccessSpotlight, "showTermsOfUse").resolves(false);
+  const show = sb.stub(ToUSpotlight, "show").resolves(false);
 
   try {
     await withMockMLPA(
@@ -1052,29 +622,24 @@ add_task(async function test_signIn_skips_tou_with_consent() {
 });
 
 /**
- * Runs AccessSpotlight.showTermsOfUse with the Spotlight dialog stubbed out.
+ * Runs ToUSpotlight.show with the Spotlight dialog stubbed out.
  *
  * @param {boolean} accept Whether the stubbed dialog accepts the ToU.
  * @returns {Promise<object>} The result of show and the Spotlight stub.
  */
-async function runTermsOfUseSpotlight(accept) {
+async function runToUSpotlight(accept) {
   const sb = sinon.createSandbox();
   const showSpotlightDialog = sb
     .stub(Spotlight, "showSpotlightDialog")
-    .callsFake(async (browser, message) => {
+    .callsFake(async () => {
       if (accept) {
-        await SpecialMessageActions.handleAction(
-          message.content.screens[0].content.additional_button.action,
-          browser
-        );
+        Services.obs.notifyObservers(null, "smartwindow-tou-accepted");
       }
       return true;
     });
 
   try {
-    const accepted = await AccessSpotlight.showTermsOfUse(
-      gBrowser.selectedBrowser
-    );
+    const accepted = await ToUSpotlight.show(gBrowser.selectedBrowser);
     return { accepted, showSpotlightDialog };
   } finally {
     sb.restore();
@@ -1082,41 +647,18 @@ async function runTermsOfUseSpotlight(accept) {
 }
 
 add_task(async function test_tou_spotlight_accepted() {
-  const { accepted, showSpotlightDialog } = await runTermsOfUseSpotlight(true);
+  const { accepted, showSpotlightDialog } = await runToUSpotlight(true);
   Assert.ok(accepted, "show resolves to true");
   Assert.ok(showSpotlightDialog.calledOnce, "The Spotlight is shown");
-  const message = showSpotlightDialog.firstCall.args[1];
   Assert.equal(
-    message.id,
+    showSpotlightDialog.firstCall.args[1].id,
     "AI_WINDOW_TOU_GUEST_MODAL",
     "The guest ToU message is shown"
-  );
-  const screen = message.content.screens[0].content;
-  Assert.equal(
-    screen.logo.imageURL,
-    "chrome://browser/content/aiwindow/assets/kit-walk-screen.svg",
-    "The modal shows the Kit illustration"
-  );
-  Assert.deepEqual(
-    screen.above_button_content[0].link_keys,
-    ["terms_of_use", "privacy_notice"],
-    "The body links to the Terms of Use and the Privacy Notice"
-  );
-  Assert.equal(
-    screen.additional_button.action.type,
-    "ACCEPT_SMARTWINDOW_TOU",
-    "Agree and continue accepts the Terms of Use"
-  );
-  Assert.ok(screen.primary_button.action.dismiss, "Not now dismisses");
-  Assert.ok(screen.dismiss_button.action.dismiss, "The close button dismisses");
-  Assert.ok(
-    !message.content.requireAction && !message.content.disableEscClose,
-    "The modal can be closed without choosing"
   );
 });
 
 add_task(async function test_tou_spotlight_declined() {
-  const { accepted, showSpotlightDialog } = await runTermsOfUseSpotlight(false);
+  const { accepted, showSpotlightDialog } = await runToUSpotlight(false);
   Assert.ok(!accepted, "show resolves to false");
   Assert.ok(showSpotlightDialog.calledOnce, "The Spotlight is shown");
 });
@@ -1129,8 +671,8 @@ add_task(async function test_unavailable_spotlight() {
 
   try {
     Assert.ok(
-      await AccessSpotlight.showAccessError(gBrowser.selectedBrowser, null),
-      "showAccessError resolves to true"
+      await ToUSpotlight.showUnavailable(gBrowser.selectedBrowser),
+      "showUnavailable resolves to true"
     );
     Assert.ok(showSpotlightDialog.calledOnce, "The Spotlight is shown");
     Assert.equal(
@@ -1140,71 +682,24 @@ add_task(async function test_unavailable_spotlight() {
     );
     const screen =
       showSpotlightDialog.firstCall.args[1].content.screens[0].content;
-    Assert.equal(
-      screen.logo.imageURL,
-      "chrome://browser/content/aiwindow/assets/kit-sleep-inactive.svg",
-      "The modal shows the sleeping illustration"
+    Assert.deepEqual(
+      screen.above_button_content[0].link_keys,
+      ["sign_in"],
+      "The body has a sign in link"
     );
-    const { orderedExecution, actions } = screen.additional_button.action.data;
+    const { orderedExecution, actions } = screen.sign_in.action.data;
     Assert.ok(orderedExecution, "The sign in actions run in order");
     Assert.deepEqual(
       actions.map(a => a.type),
       ["FXA_SIGNIN_FLOW", "FXA_AIWINDOW_SIGNIN_FLOW"],
-      "Sign in signs in to FxA, then launches Smart Window"
+      "The sign in link signs in to FxA, then launches Smart Window"
     );
     Assert.ok(
       actions[1].requiresPrevious,
       "Smart Window is only launched after a successful FxA sign-in"
     );
-    Assert.ok(screen.additional_button.action.dismiss, "Sign in dismisses");
-    Assert.ok(screen.primary_button.action.dismiss, "Not now dismisses");
+    Assert.ok(screen.sign_in.action.dismiss, "The sign in link dismisses");
   } finally {
     sb.restore();
-  }
-});
-
-/**
- * Runs AccessSpotlight.showAccessError with the Spotlight dialog stubbed out.
- *
- * @param {?string} refusal
- * @returns {Promise<object>} The Spotlight message that was shown.
- */
-async function showAccessErrorFor(refusal) {
-  const sb = sinon.createSandbox();
-  const showSpotlightDialog = sb
-    .stub(Spotlight, "showSpotlightDialog")
-    .resolves(true);
-  try {
-    Assert.ok(
-      await AccessSpotlight.showAccessError(gBrowser.selectedBrowser, refusal),
-      "showAccessError resolves to true"
-    );
-    Assert.ok(showSpotlightDialog.calledOnce, "The Spotlight is shown");
-    return showSpotlightDialog.firstCall.args[1];
-  } finally {
-    sb.restore();
-  }
-}
-
-add_task(async function test_guest_cap_spotlight() {
-  const message = await showAccessErrorFor("max_guests");
-  Assert.equal(message.id, "AI_WINDOW_GUEST_CAP_MODAL");
-  const screen = message.content.screens[0].content;
-  Assert.deepEqual(
-    screen.additional_button.action.data.actions.map(a => a.type),
-    ["FXA_SIGNIN_FLOW", "FXA_AIWINDOW_SIGNIN_FLOW"],
-    "Sign in signs in to FxA, then launches Smart Window"
-  );
-  Assert.ok(screen.primary_button.action.dismiss, "Not now dismisses");
-});
-
-add_task(async function test_access_error_spotlight_unavailable() {
-  for (const refusal of [null, "guests_disabled"]) {
-    const message = await showAccessErrorFor(refusal);
-    Assert.equal(
-      message.id,
-      "AI_WINDOW_GUEST_UNAVAILABLE_MODAL",
-      `${refusal} shows the unavailable modal`
-    );
   }
 });

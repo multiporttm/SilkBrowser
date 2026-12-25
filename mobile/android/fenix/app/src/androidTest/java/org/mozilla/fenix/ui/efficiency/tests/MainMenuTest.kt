@@ -9,10 +9,14 @@ import mozilla.components.support.ktx.util.PromptAbuserDetector
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import org.mozilla.fenix.R
 import org.mozilla.fenix.customannotations.Critical
 import org.mozilla.fenix.customannotations.SmokeTest
 import org.mozilla.fenix.helpers.Constants
 import org.mozilla.fenix.helpers.Constants.PackageName.PRINT_SPOOLER
+import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
+import org.mozilla.fenix.helpers.FeatureSettingsHelper.Companion.settings
+import org.mozilla.fenix.helpers.MockBrowserDataHelper
 import org.mozilla.fenix.helpers.TestAssetHelper.articleSummaryAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.firstForeignWebPageAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.getGenericAsset
@@ -24,6 +28,7 @@ import org.mozilla.fenix.ui.efficiency.selectors.AddToHomeScreenSelectors
 import org.mozilla.fenix.ui.efficiency.selectors.BookmarksSelectors
 import org.mozilla.fenix.ui.efficiency.selectors.BookmarksSelectors.DELETE_BOOKMARK_BUTTON
 import org.mozilla.fenix.ui.efficiency.selectors.BrowserPageSelectors
+import org.mozilla.fenix.ui.efficiency.selectors.CollectionsSelectors
 import org.mozilla.fenix.ui.efficiency.selectors.DownloadsSelectors
 import org.mozilla.fenix.ui.efficiency.selectors.HistorySelectors
 import org.mozilla.fenix.ui.efficiency.selectors.HistorySelectors.NAVIGATE_BACK_BUTTON
@@ -55,6 +60,7 @@ class MainMenuTest : BaseTest() {
         PromptAbuserDetector.validationsEnabled = true
     }
 
+    // Converted from legacy MainMenuTest.verifyTheBookmarksMainMenuItemTest
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080137
     @SmokeTest
     @Test
@@ -125,11 +131,11 @@ class MainMenuTest : BaseTest() {
         on.browserPage
             .navigateToPage(testPage.url.toString())
             .mozClick(HomeSelectors.MAIN_MENU_BUTTON_UIAUTOMATOR)
-            .mozClick(BOOKMARK_THIS_PAGE_BUTTON)
+            .mozClick(MainMenuSelectors.BOOKMARK_THIS_PAGE_BUTTON)
             .mozClick(BrowserPageSelectors.SNACKBAR_ACTION_BUTTON)
         on.bookmarks
             .mozVerifyElementsByGroup(BookmarksSelectors.Group.EDIT_BOOKMARKS_VIEW)
-            .mozClick(DELETE_BOOKMARK_BUTTON)
+            .mozClick(BookmarksSelectors.DELETE_BOOKMARK_BUTTON)
         on.browserPage.mozClick(HomeSelectors.MAIN_MENU_BUTTON_UIAUTOMATOR)
         on.mainMenu.mozVerifyElementsByGroup(MainMenuSelectors.Group.BOOKMARK_ACTIONS)
     }
@@ -158,10 +164,8 @@ class MainMenuTest : BaseTest() {
         on.bookmarks
             .mozVerifyElementsByGroup(BookmarksSelectors.Group.EDIT_BOOKMARKS_VIEW)
             .mozClick(DELETE_BOOKMARK_BUTTON)
-        // Deleting the bookmark drops back onto the browser, but PageStateTracker still reads
-        // MainMenuPage, so navigateToPage() would flake on a stale start state. Click the menu directly.
-        on.browserPage.mozClick(HomeSelectors.MAIN_MENU_BUTTON_UIAUTOMATOR)
-        on.mainMenu.mozVerify(BOOKMARK_THIS_PAGE_BUTTON)
+        on.browserPage.navigateToPage()
+        on.mainMenu.navigateToPage().mozVerify(BOOKMARK_THIS_PAGE_BUTTON)
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080136
@@ -185,7 +189,7 @@ class MainMenuTest : BaseTest() {
         val pdfPage = mockWebServer.pdfFormAsset
 
         on.browserPage.navigateToPage(pdfPage.url.toString())
-        on.mainMenu.navigateToPage().mozVerifyElementIsNotEnabled(DESKTOP_SITE_BUTTON)
+        on.mainMenu.navigateToPage().mozVerifyElementIsNotEnabled(MainMenuSelectors.DESKTOP_SITE_BUTTON)
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080139
@@ -249,6 +253,38 @@ class MainMenuTest : BaseTest() {
         on.mainMenu.mozClick(DESKTOP_SITE_BUTTON)
         on.browserPage.navigateToPage()
         on.mainMenu.navigateToPage().mozVerify(DESKTOP_SITE_OFF)
+    }
+
+    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080115
+    @SmokeTest
+    @Test
+    fun verifyTheSaveToCollectionSubMenuOptionTest() {
+        val collectionTitle = "First Collection"
+        val firstTestPage = mockWebServer.getGenericAsset(1)
+        val secondTestPage = mockWebServer.getGenericAsset(2)
+
+        composeRule.activityRule.applySettingsExceptions {
+            // Disabling these features to have better visibility of the Collections view
+            it.isRecentlyVisitedFeatureEnabled = false
+            it.isRecentTabsFeatureEnabled = false
+        }
+
+        MockBrowserDataHelper.createCollection(
+            Pair(firstTestPage.url.toString(), firstTestPage.title),
+            title = collectionTitle,
+        )
+
+        on.browserPage
+            .navigateToPage(secondTestPage.url.toString())
+            .mozClick(BrowserPageSelectors.MAIN_MENU_BUTTON)
+            .mozClick(MainMenuSelectors.MORE_BUTTON)
+            .mozClick(MainMenuSelectors.SAVE_TO_COLLECTIONS_BUTTON)
+            .mozClick(CollectionsSelectors.EXISTING_COLLECTION_WITH_TITLE(collectionTitle))
+        on.home
+            .navigateToPage()
+            .mozClick(CollectionsSelectors.COLLECTION_WITH_TITLE(collectionTitle))
+            .mozVerify(CollectionsSelectors.COLLECTION_TAB_WITH_TITLE(firstTestPage.title))
+            .mozVerify(CollectionsSelectors.COLLECTION_TAB_WITH_TITLE(secondTestPage.title))
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080111
@@ -379,7 +415,7 @@ class MainMenuTest : BaseTest() {
             .navigateToPage(firstWebPage.url.toString())
             .navigateToPage(nextWebPage.url.toString(), forceNavigation = true)
 
-        on.mainMenu.navigateToPage().mozLongClick(BACK_BUTTON)
+        on.mainMenu.navigateToPage().mozLongClick(MainMenuSelectors.BACK_BUTTON)
 
         on.tabHistory
             .mozVerify(TabHistorySelectors.TAB_HISTORY_LIST)
@@ -398,11 +434,11 @@ class MainMenuTest : BaseTest() {
             .navigateToPage(firstWebPage.url.toString())
             .navigateToPage(nextWebPage.url.toString(), forceNavigation = true)
 
-        on.mainMenu.navigateToPage().mozClick(BACK_BUTTON)
+        on.mainMenu.navigateToPage().mozClick(MainMenuSelectors.BACK_BUTTON)
 
         on.browserPage.navigateToPage()
 
-        on.mainMenu.navigateToPage().mozLongClick(FORWARD_BUTTON)
+        on.mainMenu.navigateToPage().mozLongClick(MainMenuSelectors.FORWARD_BUTTON)
         on.tabHistory
             .mozVerify(TabHistorySelectors.TAB_HISTORY_LIST)
             .mozVerify(TabHistorySelectors.TAB_HISTORY_ITEM(nextWebPage.url.toString()))
@@ -410,6 +446,7 @@ class MainMenuTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080151
+    // Converted from legacy MainMenuTest.verifyRecommendedExtensionsListWhileNoExtensionIsInstalledTest
     @SmokeTest
     @Test
     fun verifyRecommendedExtensionsListWhileNoExtensionIsInstalledTest() {
@@ -424,6 +461,7 @@ class MainMenuTest : BaseTest() {
     }
 
     // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3080134
+    // Converted from legacy MainMenuTest.verifyTheExtensionsMainMenuListTest
     @SmokeTest
     @Test
     fun verifyTheExtensionsMainMenuListTest() {
@@ -539,7 +577,7 @@ class MainMenuTest : BaseTest() {
         on.mainMenu
             .navigateToPage()
             .mozVerify(MainMenuSelectors.EXTENSIONS_BUTTON_WITH_INSTALLED_EXTENSION(extension.menuLabel))
-        on.settingsAddonsManager.navigateToPage().toggleInstalledExtension(extension.name, enabled = false)
+        on.settingsAddonsManager.navigateToPage().disableInstalledExtension(extension.name)
 
         // With the only extension disabled, the menu advertises the "no extensions enabled" entry point.
         on.browserPage.navigateToPage(genericURL.url.toString(), forceNavigation = true)
@@ -590,6 +628,17 @@ class MainMenuTest : BaseTest() {
             it.isRecentlyVisitedFeatureEnabled = false
         }
 
+        // The privacy report row's label follows the longfox flag exactly as HomeSettingsFragment sets it, so derive
+        // the
+        // expected text from the same setting to keep this locator valid on every channel (developer/debug shows
+        // "Help catch trackers"; nightly/beta/release show "Privacy report").
+        val privacyReportLabel =
+            if (settings.longfoxEnabled) {
+                getStringResource(R.string.help_catch_trackers)
+            } else {
+                getStringResource(R.string.customize_toggle_privacy_report)
+            }
+
         on.settingsHomepage
             .navigateToPage(
                 navigationOptions =
@@ -598,7 +647,7 @@ class MainMenuTest : BaseTest() {
             .mozVerify(SettingsHomepageSelectors.WALLPAPERS_BUTTON)
             .mozVerifyOptionSwitchIsChecked(SettingsHomepageSelectors.SHORTCUTS_SWITCH)
             .mozVerifyOptionCheckBoxIsChecked(SettingsHomepageSelectors.SPONSORED_SHORTCUTS_CHECKBOX)
-            .mozVerifyOptionSwitchIsChecked(SettingsHomepageSelectors.PRIVACY_REPORT_SWITCH)
+            .mozVerifyOptionSwitchIsChecked(SettingsHomepageSelectors.PRIVACY_REPORT_SWITCH(privacyReportLabel))
             .mozVerifyOptionSwitchIsChecked(SettingsHomepageSelectors.CONTINUE_SWITCH)
             .mozVerifyOptionSwitchIsNotChecked(SettingsHomepageSelectors.BOOKMARKS_SWITCH)
             .mozVerifyOptionSwitchIsNotChecked(SettingsHomepageSelectors.RECENTLY_VISITED_SWITCH)

@@ -8,7 +8,7 @@
 
 async function createSemanticEmbedder(options) {
   await test_driver.bless();
-  return SemanticEmbedder.create(embedderOptions(options));
+  return SemanticEmbedder.create(options);
 }
 
 promise_test(async t => {

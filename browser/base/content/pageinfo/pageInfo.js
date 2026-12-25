@@ -166,10 +166,6 @@ pageInfoTreeView.prototype = {
 var gDocInfo = null;
 var gImageElement = null;
 
-// Web progress only holds weak references to its listeners, so this keeps the
-// media preview progress listeners alive until their load finishes.
-var gMediaPreviewProgressListeners = new Set();
-
 // column number to help using the data array
 const COL_IMAGE_ADDRESS = 0;
 const COL_IMAGE_TYPE = 1;
@@ -296,25 +292,6 @@ const gClipboardHelper = getClipboardHelper();
 window.addEventListener(
   "load",
   async function onLoadPageInfo() {
-    let [mediaStrings] = await Promise.all([
-      document.l10n.formatValues([
-        "image-size-unknown",
-        "not-set-alternative-text",
-        "media-img",
-        "media-bg-img",
-        "media-border-img",
-        "media-list-img",
-        "media-cursor",
-        "media-object",
-        "media-embed",
-        "media-link",
-        "media-input",
-        "media-video",
-        "media-audio",
-      ]),
-      initPermissionList(),
-    ]);
-
     [
       SIZE_UNKNOWN,
       ALT_NOT_SET,
@@ -329,7 +306,21 @@ window.addEventListener(
       MEDIA_STRINGS.input,
       MEDIA_STRINGS.video,
       MEDIA_STRINGS.audio,
-    ] = mediaStrings;
+    ] = await document.l10n.formatValues([
+      "image-size-unknown",
+      "not-set-alternative-text",
+      "media-img",
+      "media-bg-img",
+      "media-border-img",
+      "media-list-img",
+      "media-cursor",
+      "media-object",
+      "media-embed",
+      "media-link",
+      "media-input",
+      "media-video",
+      "media-audio",
+    ]);
 
     const args =
       "arguments" in window &&
@@ -538,7 +529,6 @@ function resetPageInfo(args) {
   }
   gImageView.clear();
   gImageHash = {};
-  gMediaPreviewProgressListeners.clear();
 
   /* Rebuild the data */
   loadTab(args);
@@ -1129,7 +1119,6 @@ function makePreview(row) {
             mediaBrowser.webProgress?.removeProgressListener(
               webProgressListener
             );
-            gMediaPreviewProgressListeners.delete(webProgressListener);
             resolve();
           }
         },
@@ -1140,7 +1129,6 @@ function makePreview(row) {
           "nsISupportsWeakReference",
         ]),
       };
-      gMediaPreviewProgressListeners.add(webProgressListener);
       mediaBrowser.addProgressListener(
         webProgressListener,
         Ci.nsIWebProgress.NOTIFY_STATE_WINDOW

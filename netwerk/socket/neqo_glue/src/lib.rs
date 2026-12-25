@@ -13,8 +13,7 @@ use std::{
     collections::HashMap,
     ffi::c_void,
     io,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6},
-    num::NonZeroUsize,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::PathBuf,
     ptr,
     rc::Rc,
@@ -40,8 +39,8 @@ use neqo_http3::{
 use neqo_transport::{
     stream_id::StreamType, streams::SendGroupId, CongestionControl, Connection,
     ConnectionParameters, DatagramQueueOutcome, Error as TransportError, HyStartCssBaseline,
-    Output, OutputBatch, PtoStopReason, RandomConnectionIdGenerator, SlowStart,
-    Stats as TransportStats, StreamDataLimit, StreamId, Version,
+    Output, OutputBatch, RandomConnectionIdGenerator, SlowStart, Stats as TransportStats,
+    StreamDataLimit, StreamId, Version,
 };
 use nserror::{
     nsresult, NS_BASE_STREAM_WOULD_BLOCK, NS_ERROR_CONNECTION_REFUSED,
@@ -49,7 +48,6 @@ use nserror::{
     NS_ERROR_INVALID_ARG, NS_ERROR_NET_HTTP3_PROTOCOL_ERROR, NS_ERROR_NET_INTERRUPT,
     NS_ERROR_NET_RESET, NS_ERROR_NET_TIMEOUT, NS_ERROR_NOT_AVAILABLE, NS_ERROR_NOT_CONNECTED,
     NS_ERROR_OUT_OF_MEMORY, NS_ERROR_SOCKET_ADDRESS_IN_USE, NS_ERROR_UNEXPECTED, NS_OK,
-    NS_SUCCESS_SENDING_PAUSED,
 };
 use nss_rs::{cert::CertificateCompressor, init, PRErrorCode};
 use nsstring::{nsACString, nsCString};
@@ -141,15 +139,9 @@ pub struct NeqoHttp3Conn {
     datagram_segments_sent: LocalCustomDistribution<'static>,
     datagram_segments_received: LocalCustomDistribution<'static>,
     would_block_counter: WouldBlockCounter,
-    /// Maps the child-minted WebTransport send-group id (assigned synchronously in the content
-    /// process) to the neqo-minted [`SendGroupId`]. neqo owns send-group id allocation, but the
-    /// child needs an id before the round-trip to neqo completes, so it mints a provisional id and
-    /// we translate here. The 0 sentinel ("no group") is never stored. Keyed by session id as well,
-    /// since every session mints its ids from 1 and pooled sessions share this connection.
-    webtransport_send_groups: HashMap<(u64, u64), SendGroupId>,
-    /// The write time last handed to neqo's datagram queue, which requires
-    /// write times never to go backwards.
-    last_datagram_written: Option<Instant>,
+    /// Maps the child-minted WebTransport send-group id (assigned synchronously in the
+    /// content process) to the neqo-minted [`SendGroupId`].
+    webtransport_send_groups: HashMap<u64, SendGroupId>,
     /// Whether the connection-close reason has already been recorded to Glean.
     /// A connection may surface a `Closing` state change followed later by a
     /// `Closed` one; this guards against counting the same close twice while
@@ -174,7 +166,6 @@ extern "C" {
     pub fn moz_netaddr_get_family(arg: *const NetAddr) -> u16;
     pub fn moz_netaddr_get_network_order_ip(arg: *const NetAddr) -> u32;
     pub fn moz_netaddr_get_ipv6(arg: *const NetAddr) -> *const u8;
-    pub fn moz_netaddr_get_ipv6_scope_id(arg: *const NetAddr) -> u32;
     pub fn moz_netaddr_get_network_order_port(arg: *const NetAddr) -> u16;
 }
 
@@ -221,14 +212,7 @@ fn netaddr_to_socket_addr(arg: *const NetAddr) -> Result<SocketAddr, nsresult> {
                 .try_into()
                 .expect("slice with incorrect length");
             let ipv6 = Ipv6Addr::from(ipv6_slice);
-            // neqo compares the full address with each received packet's source, which
-            // the kernel reports with a zero flowinfo, so only keep the scope.
-            return Ok(SocketAddr::V6(SocketAddrV6::new(
-                ipv6,
-                port,
-                0,
-                moz_netaddr_get_ipv6_scope_id(arg),
-            )));
+            return Ok(SocketAddr::new(IpAddr::V6(ipv6), port));
         }
     }
 
@@ -379,54 +363,11 @@ type SendFunc = extern "C" fn(
     addr_family: u16,
     addr: *const u8,
     port: u16,
-    flowinfo: u32,
-    scope_id: u32,
     data: *const u8,
     size: u32,
 ) -> nsresult;
 
-type SetTimerFunc = extern "C" fn(context: *mut c_void, timeout_us: u64);
-
-/// Rounds up so the timer never fires before the deadline.
-fn callback_timeout_us(to: Duration) -> Option<u64> {
-    let to = if to.is_zero() {
-        Duration::from_millis(1)
-    } else {
-        to
-    };
-    u64::try_from(to.as_nanos().div_ceil(1_000)).ok()
-}
-
-fn call_send_func(
-    send_func: SendFunc,
-    context: *mut c_void,
-    dest: SocketAddr,
-    data: *const u8,
-    size: u32,
-) -> nsresult {
-    match dest {
-        SocketAddr::V4(v4) => send_func(
-            context,
-            AF_INET_U16,
-            v4.ip().octets().as_ptr(),
-            v4.port(),
-            0,
-            0,
-            data,
-            size,
-        ),
-        SocketAddr::V6(v6) => send_func(
-            context,
-            AF_INET6_U16,
-            v6.ip().octets().as_ptr(),
-            v6.port(),
-            v6.flowinfo(),
-            v6.scope_id(),
-            data,
-            size,
-        ),
-    }
-}
+type SetTimerFunc = extern "C" fn(context: *mut c_void, timeout: u64);
 
 #[cfg(unix)]
 type BorrowedSocket = std::os::fd::BorrowedFd<'static>;
@@ -434,18 +375,6 @@ type BorrowedSocket = std::os::fd::BorrowedFd<'static>;
 type BorrowedSocket = std::os::windows::io::BorrowedSocket<'static>;
 
 impl NeqoHttp3Conn {
-    /// Translate a child-minted send-group id to the neqo-minted id.
-    /// The 0 sentinel ("no group") passes through unchanged; an unknown id yields `None`.
-    fn neqo_send_group_id(&self, session_id: u64, child_id: u64) -> Option<SendGroupId> {
-        if child_id == 0 {
-            Some(SendGroupId::new(0))
-        } else {
-            self.webtransport_send_groups
-                .get(&(session_id, child_id))
-                .copied()
-        }
-    }
-
     /// Create a new [`NeqoHttp3Conn`].
     ///
     /// Note that [`NeqoHttp3Conn`] works under the assumption that the UDP
@@ -573,9 +502,6 @@ impl NeqoHttp3Conn {
             && socket.as_ref().map_or(false, |s| !s.may_fragment());
 
         let spurious_recovery = static_prefs::pref!("network.http.http3.spurious_recovery");
-        let max_pto = NonZeroUsize::new(
-            static_prefs::pref!("network.http.http3.max_pto") as usize
-        );
 
         let css_baseline =
             if static_prefs::pref!("network.http.http3.hystart_alternative_css_baseline") {
@@ -601,11 +527,7 @@ impl NeqoHttp3Conn {
             .pacing(pacing_enabled)
             .spurious_recovery(spurious_recovery)
             .abe(static_prefs::pref!("network.http.http3.abe"))
-            .hystart_css_baseline(css_baseline)
-            .max_pto(max_pto)
-            .plaintext_resumption_export(static_prefs::pref!(
-                "network.ssl_tokens_cache_persistence"
-            ));
+            .hystart_css_baseline(css_baseline);
 
         // 0 means "use neqo's spec-compliant default PTO scaling".
         if fast_pto > 0 {
@@ -654,20 +576,12 @@ impl NeqoHttp3Conn {
             named_groups.push(nss_rs::TLS_GRP_KEM_MLKEM768X25519);
             additional_shares += 1;
         }
-        if static_prefs::pref!("security.tls.client_hello.send_p384_keyshare") {
-            named_groups.extend_from_slice(&[
-                nss_rs::TLS_GRP_EC_SECP384R1,
-                nss_rs::TLS_GRP_EC_X25519,
-                nss_rs::TLS_GRP_EC_SECP256R1,
-            ]);
-        } else {
-            named_groups.extend_from_slice(&[
-                nss_rs::TLS_GRP_EC_X25519,
-                nss_rs::TLS_GRP_EC_SECP256R1,
-                nss_rs::TLS_GRP_EC_SECP384R1,
-            ]);
-        }
-        named_groups.push(nss_rs::TLS_GRP_EC_SECP521R1);
+        named_groups.extend_from_slice(&[
+            nss_rs::TLS_GRP_EC_X25519,
+            nss_rs::TLS_GRP_EC_SECP256R1,
+            nss_rs::TLS_GRP_EC_SECP384R1,
+            nss_rs::TLS_GRP_EC_SECP521R1,
+        ]);
         // ML-KEM-1024 goes last so that it is never offered as a key share, but can
         // still be negotiated through a HelloRetryRequest.
         if static_prefs::pref!("security.tls.enable_mlkem1024") {
@@ -676,8 +590,8 @@ impl NeqoHttp3Conn {
         // These operations are infallible when conn.state == State::Init.
         conn.set_groups(&named_groups)
             .map_err(|_| NS_ERROR_UNEXPECTED)?;
-        // If additional_shares == 2, send mlkem768x25519 and the first two
-        // traditional groups above. If additional_shares == 1, send just those two.
+        // If additional_shares == 2, send mlkem768x25519, x25519, and p256.
+        // If additional_shares == 1, send x25519 and p256.
         conn.send_additional_key_shares(additional_shares)
             .map_err(|_| NS_ERROR_UNEXPECTED)?;
 
@@ -739,7 +653,6 @@ impl NeqoHttp3Conn {
             buffered_outbound_datagram: None,
             would_block_counter: WouldBlockCounter::new(),
             webtransport_send_groups: HashMap::new(),
-            last_datagram_written: None,
             #[cfg(not(target_os = "android"))]
             close_reason_recorded: false,
         }));
@@ -793,7 +706,7 @@ impl NeqoHttp3Conn {
             let add = |label: &str, value: usize| {
                 glean::http_3_quic_frame_count
                     .get(&(label.to_string() + postfix))
-                    .add(value.try_into().unwrap_or(u32::MAX));
+                    .add(value.try_into().unwrap_or(i32::MAX));
             };
 
             add("ack", s.ack);
@@ -834,33 +747,18 @@ impl NeqoHttp3Conn {
         };
         glean::http_3_quic_version.get(version_label).add(1);
 
-        // neqo's `pto_stops` buckets PTO streaks by length: the highest set bucket
-        // is the longest run of consecutive PTOs the connection saw, i.e. how deep
-        // it fell into a black hole. Record that run length once per connection,
-        // overall (`None`) and per stop reason.
-        let max_consecutive_ptos = |reason: Option<PtoStopReason>| {
-            let count = stats
-                .pto_stops
+        // neqo's `pto_counts` is a sliding histogram: the highest set bucket is
+        // the longest run of consecutive PTOs the connection saw, i.e. how deep
+        // it fell into a black hole. Record that run length once per connection.
+        let max_consecutive_ptos = i64::try_from(
+            stats
+                .pto_counts
                 .iter()
-                .rposition(|stops| match reason {
-                    Some(reason) => stops[reason] > 0,
-                    None => stops.values().any(|&n| n > 0),
-                })
-                .map_or(0, |i| i + 1);
-            u64::try_from(count).unwrap_or(u64::MAX)
-        };
-        glean::http_3_max_consecutive_ptos
-            .accumulate_single_sample(max_consecutive_ptos(None));
-
-        for (reason, _) in stats.pto_stops[0].iter() {
-            let max = max_consecutive_ptos(Some(reason));
-            // Without a PTO there is no stop reason.
-            if max > 0 {
-                glean::http_3_max_consecutive_ptos_by_reason
-                    .get(pto_stop_reason_to_glean_label(reason))
-                    .accumulate_single_sample(max);
-            }
-        }
+                .rposition(|&count| count > 0)
+                .map_or(0, |i| i + 1),
+        )
+        .unwrap_or(i64::MAX);
+        glean::http_3_max_consecutive_ptos.accumulate_single_sample_signed(max_consecutive_ptos);
 
         if !static_prefs::pref!("network.http.http3.use_nspr_for_io")
             && static_prefs::pref!("network.http.http3.ecn_report")
@@ -872,8 +770,13 @@ impl NeqoHttp3Conn {
             // A CE mark can't be attributed to a specific ECT type on connections that saw
             // both, so the per-type ratio and count metrics below are gated on exclusivity.
             if rx_ect0_sum > 0 && rx_ect1_sum == 0 {
-                let ratio = (rx_ce_sum * PRECISION_FACTOR) / rx_ect0_sum;
-                glean::http_3_ecn_ce_ect0_ratio_received.accumulate_single_sample(ratio);
+                if let Ok(ratio) = i64::try_from((rx_ce_sum * PRECISION_FACTOR) / rx_ect0_sum) {
+                    glean::http_3_ecn_ce_ect0_ratio_received.accumulate_single_sample_signed(ratio);
+                } else {
+                    let msg = "Failed to convert ratio to i64 for use with glean";
+                    warn!("{msg}");
+                    debug_assert!(false, "{msg}");
+                }
             }
 
             // Per-connection classification of the server's ECN marking (answers "% of servers").
@@ -895,11 +798,16 @@ impl NeqoHttp3Conn {
             let tx_ect0_sum: u64 = stats.ecn_tx_acked.into_values().map(|v| v[Ecn::Ect0]).sum();
             let tx_ce_sum: u64 = stats.ecn_tx_acked.into_values().map(|v| v[Ecn::Ce]).sum();
             if tx_ect0_sum > 0 {
-                let ratio = (tx_ce_sum * PRECISION_FACTOR) / tx_ect0_sum;
-                glean::http_3_ecn_ce_ect0_ratio_sent.accumulate_single_sample(ratio);
+                if let Ok(ratio) = i64::try_from((tx_ce_sum * PRECISION_FACTOR) / tx_ect0_sum) {
+                    glean::http_3_ecn_ce_ect0_ratio_sent.accumulate_single_sample_signed(ratio);
+                } else {
+                    let msg = "Failed to convert ratio to i64 for use with glean";
+                    warn!("{msg}");
+                    debug_assert!(false, "{msg}");
+                }
             }
             for (outcome, value) in stats.ecn_path_validation.into_iter() {
-                let Ok(value) = u32::try_from(value) else {
+                let Ok(value) = i32::try_from(value) else {
                     let msg = format!("Failed to convert {value} to i32 for use with glean");
                     warn!("{msg}");
                     debug_assert!(false, "{msg}");
@@ -932,9 +840,9 @@ impl NeqoHttp3Conn {
 
         // Calculate and collect packet loss ratio. The value is used later to also record the filtered loss ratio for connections that used the congestion controller.
         let loss_ratio =
-            match u64::try_from((stats.lost * PRECISION_FACTOR_USIZE) / stats.packets_tx) {
+            match i64::try_from((stats.lost * PRECISION_FACTOR_USIZE) / stats.packets_tx) {
                 Ok(v) => {
-                    glean::http_3_loss_ratio.accumulate_single_sample(v);
+                    glean::http_3_loss_ratio.accumulate_single_sample_signed(v);
                     Some(v)
                 }
                 Err(e) => {
@@ -972,7 +880,7 @@ impl NeqoHttp3Conn {
         if let Some(final_cwnd) = cwnd_that_grew {
             glean::http_3_final_cwnd.accumulate(final_cwnd as u64);
             if let Some(loss) = loss_ratio {
-                glean::http_3_loss_ratio_filtered.accumulate_single_sample(loss);
+                glean::http_3_loss_ratio_filtered.accumulate_single_sample_signed(loss);
             }
             // Record metrics concerning the slow start exit point below this filter.
             let mut hystart_label = "not_exited";
@@ -1021,11 +929,11 @@ impl NeqoHttp3Conn {
                     .add(1);
                 glean::http_3_slow_start_exit_accuracy
                     .get(accuracy_label)
-                    .accumulate_single_sample(accuracy_cwnd as u64);
+                    .accumulate_single_sample_signed(accuracy_cwnd as i64);
                 if let Some(accuracy_w_max) = accuracy_w_max {
                     glean::http_3_slow_start_exit_accuracy_w_max
                         .get(accuracy_label)
-                        .accumulate_single_sample(accuracy_w_max as u64);
+                        .accumulate_single_sample_signed(accuracy_w_max as i64);
                 }
             } else {
                 glean::http_3_slow_start_exited_filtered
@@ -1036,10 +944,10 @@ impl NeqoHttp3Conn {
             if static_prefs::pref!("network.http.http3.slow_start_algorithm") == 1 {
                 glean::http_3_hystart_css_rounds_finished
                     .get(hystart_label)
-                    .accumulate_single_sample(stats.cc.hystart_css_rounds_finished as u64);
+                    .accumulate_single_sample_signed(stats.cc.hystart_css_rounds_finished as i64);
                 glean::http_3_hystart_css_entries
                     .get(hystart_label)
-                    .accumulate_single_sample(stats.cc.hystart_css_entries as u64);
+                    .accumulate_single_sample_signed(stats.cc.hystart_css_entries as i64);
             }
 
             // Only record SEARCH metrics when SEARCH is enabled (2 == SEARCH, see constructor).
@@ -1054,7 +962,7 @@ impl NeqoHttp3Conn {
                 // Metrics to tune EXTRA_BINS
                 if let Some(lookback_bins) = stats.cc.search_lookback_bins_needed {
                     glean::http_3_search_lookback_bins
-                        .accumulate_single_sample(lookback_bins as u64);
+                        .accumulate_single_sample_signed(lookback_bins as i64);
                     glean::http_3_search_rtt_inflated.get("inflated").add(1);
                 } else {
                     glean::http_3_search_rtt_inflated
@@ -1065,20 +973,20 @@ impl NeqoHttp3Conn {
                 if let Some(max_norm_diff) = stats.cc.search_max_norm_diff {
                     glean::http_3_search_max_norm_diff
                         .get(search_label)
-                        .accumulate_single_sample(max_norm_diff as u64);
+                        .accumulate_single_sample_signed(max_norm_diff as i64);
                 }
                 // Metrics to calibrate reset mechanism
                 glean::http_3_search_reset_count
                     .get(search_label)
-                    .accumulate_single_sample(stats.cc.search_reset.count as u64);
+                    .accumulate_single_sample_signed(stats.cc.search_reset.count as i64);
                 if let Some(max_passed_bins) = stats.cc.search_reset.max_passed_bins {
                     glean::http_3_search_max_passed_bins
-                        .accumulate_single_sample(max_passed_bins as u64);
+                        .accumulate_single_sample_signed(max_passed_bins as i64);
                 }
                 // Metrics to gain insights into app-limited behavior during SEARCH slow start
                 glean::http_3_search_zero_bytes_sent
                     .get(search_label)
-                    .accumulate_single_sample(stats.cc.search_zero_sent_bytes as u64);
+                    .accumulate_single_sample_signed(stats.cc.search_zero_sent_bytes as i64);
 
                 // Metrics to evaluate whether the first RTT used to initialize SEARCH is inflated
                 if let Some(first_rtt) = stats.cc.search_first_rtt {
@@ -1086,35 +994,37 @@ impl NeqoHttp3Conn {
                     let min_us = u64::try_from(stats.min_rtt.as_micros()).unwrap_or(u64::MAX);
                     if min_us > 0 {
                         glean::http_3_search_first_rtt_vs_min_rtt
-                            .accumulate_single_sample(first_us * 100 / min_us);
+                            .accumulate_single_sample_signed((first_us * 100 / min_us) as i64);
                     }
                     // And whether using `min(first, second)` would be a viable fix
                     if let Some(second_rtt) = stats.cc.search_second_rtt {
                         let second_us = u64::try_from(second_rtt.as_micros()).unwrap_or(u64::MAX);
                         if second_us > 0 {
                             glean::http_3_search_first_rtt_vs_second_rtt
-                                .accumulate_single_sample(first_us * 100 / second_us);
+                                .accumulate_single_sample_signed(
+                                    (first_us * 100 / second_us) as i64,
+                                );
                         }
                     }
                 }
             }
         }
 
-        glean::http_3_congestion_event_count.accumulate_single_sample(
+        glean::http_3_congestion_event_count.accumulate_single_sample_signed(
             (stats.cc.congestion_events.ecn + stats.cc.congestion_events.loss)
-                .saturating_sub(stats.cc.congestion_events.spurious) as u64,
+                .saturating_sub(stats.cc.congestion_events.spurious) as i64,
         );
 
         if let Some(peer_max) = stats.pmtud_peer_max_udp_payload {
             if let Ok(v) = i64::try_from(peer_max) {
-                glean::http_3_peer_max_udp_payload.accumulate_single_sample(v as u64);
+                glean::http_3_peer_max_udp_payload.accumulate_single_sample_signed(v);
             }
         }
 
         let rtt_ms = |d: Duration| i64::try_from(d.as_millis()).unwrap_or(i64::MAX);
-        glean::http_3_rtt.accumulate_single_sample(rtt_ms(stats.rtt) as u64);
-        glean::http_3_rtt_var.accumulate_single_sample(rtt_ms(stats.rttvar) as u64);
-        glean::http_3_min_rtt.accumulate_single_sample(rtt_ms(stats.min_rtt) as u64);
+        glean::http_3_rtt.accumulate_single_sample_signed(rtt_ms(stats.rtt));
+        glean::http_3_rtt_var.accumulate_single_sample_signed(rtt_ms(stats.rttvar));
+        glean::http_3_min_rtt.accumulate_single_sample_signed(rtt_ms(stats.min_rtt));
 
         // Ignore connections that never had loss induced congestion events (and prevent dividing by zero).
         if stats.cc.congestion_events.loss != 0 {
@@ -1123,7 +1033,7 @@ impl NeqoHttp3Conn {
                     / stats.cc.congestion_events.loss,
             ) {
                 glean::http_3_spurious_congestion_event_ratio
-                    .accumulate_single_sample(spurious as u64);
+                    .accumulate_single_sample_signed(spurious);
             } else {
                 let msg = "Failed to convert ratio to i64 for use with glean";
                 warn!("{msg}");
@@ -1135,7 +1045,7 @@ impl NeqoHttp3Conn {
         if let Ok(ce_loss) = i32::try_from(stats.cc.congestion_events.loss) {
             glean::http_3_congestion_event_reason
                 .get("loss")
-                .add(ce_loss as u32);
+                .add(ce_loss);
         } else {
             let msg = "Failed to convert to i32 for use with glean";
             warn!("{msg}");
@@ -1144,7 +1054,7 @@ impl NeqoHttp3Conn {
         if let Ok(ce_ecn) = i32::try_from(stats.cc.congestion_events.ecn) {
             glean::http_3_congestion_event_reason
                 .get("ecn-ce")
-                .add(ce_ecn as u32);
+                .add(ce_ecn);
         } else {
             let msg = "Failed to convert to i32 for use with glean";
             warn!("{msg}");
@@ -1427,35 +1337,49 @@ pub extern "C" fn neqo_http3conn_process_output_and_send_use_nspr_for_io(
     assert!(conn.socket.is_none(), "NSPR IO path");
 
     loop {
-        let dg = match conn.buffered_outbound_datagram.take() {
-            Some(dg) => dg,
-            None => match conn.conn.process_output(Instant::now()) {
-                Output::Datagram(dg) => datagram::Batch::from(dg),
-                Output::Callback(to) => {
-                    let Some(timeout_us) = callback_timeout_us(to) else {
-                        return NS_ERROR_UNEXPECTED;
-                    };
-                    set_timer_func(context, timeout_us);
-                    break;
+        match conn.conn.process_output(Instant::now()) {
+            Output::Datagram(dg) => {
+                let Ok(len) = u32::try_from(dg.len()) else {
+                    return NS_ERROR_UNEXPECTED;
+                };
+                let rv = match dg.destination().ip() {
+                    IpAddr::V4(v4) => send_func(
+                        context,
+                        AF_INET_U16,
+                        v4.octets().as_ptr(),
+                        dg.destination().port(),
+                        dg.as_ptr(),
+                        len,
+                    ),
+                    IpAddr::V6(v6) => send_func(
+                        context,
+                        AF_INET6_U16,
+                        v6.octets().as_ptr(),
+                        dg.destination().port(),
+                        dg.as_ptr(),
+                        len,
+                    ),
+                };
+                if rv != NS_OK {
+                    return rv;
                 }
-                Output::None => {
-                    set_timer_func(context, u64::MAX);
-                    break;
-                }
-            },
-        };
-
-        let Ok(len) = u32::try_from(dg.data().len()) else {
-            return NS_ERROR_UNEXPECTED;
-        };
-        let rv = call_send_func(send_func, context, dg.destination(), dg.data().as_ptr(), len);
-        if rv == NS_BASE_STREAM_WOULD_BLOCK {
-            conn.increment_would_block_tx();
-            conn.buffered_outbound_datagram = Some(dg);
-            return rv;
-        }
-        if rv != NS_OK {
-            return rv;
+            }
+            Output::Callback(to) => {
+                let timeout = if to.is_zero() {
+                    Duration::from_millis(1)
+                } else {
+                    to
+                };
+                let Ok(timeout) = u64::try_from(timeout.as_millis()) else {
+                    return NS_ERROR_UNEXPECTED;
+                };
+                set_timer_func(context, timeout);
+                break;
+            }
+            Output::None => {
+                set_timer_func(context, u64::MAX);
+                break;
+            }
         }
     }
     NS_OK
@@ -1588,10 +1512,15 @@ pub extern "C" fn neqo_http3conn_process_output_and_send(
                 );
             }
             OutputBatch::Callback(to) => {
-                let Some(timeout_us) = callback_timeout_us(to) else {
+                let timeout = if to.is_zero() {
+                    Duration::from_millis(1)
+                } else {
+                    to
+                };
+                let Ok(timeout) = u64::try_from(timeout.as_millis()) else {
                     break NS_ERROR_UNEXPECTED;
                 };
-                set_timer_func(context, timeout_us);
+                set_timer_func(context, timeout);
                 break NS_OK;
             }
             OutputBatch::None => {
@@ -1921,17 +1850,6 @@ impl From<TransportError> for CloseError {
             TransportError::UnknownTransportParameter => Self::TransportInternalErrorOther(30),
             TransportError::TooManyPtos => Self::TransportInternalErrorOther(31),
         }
-    }
-}
-
-// Keep in sync with `netwerk/metrics.yaml` `http_3_max_consecutive_ptos_by_reason` metric labels.
-const fn pto_stop_reason_to_glean_label(reason: PtoStopReason) -> &'static str {
-    match reason {
-        PtoStopReason::Ack => "Ack",
-        PtoStopReason::Discarded => "Discarded",
-        PtoStopReason::TooManyPtos => "TooManyPtos",
-        PtoStopReason::IdleTimeout => "IdleTimeout",
-        PtoStopReason::CloseOther => "CloseOther",
     }
 }
 
@@ -2292,15 +2210,10 @@ pub enum Http3Event {
     },
     ResumptionToken {
         expire_in: u64, // microseconds
-        plaintext_secret: bool,
     },
     EchFallbackAuthenticationNeeded,
     WebTransport(WebTransportEventExternal),
     ConnectUdp(ConnectUdpEventExternal),
-    /// The outgoing QUIC datagram queue has space again after having been full.
-    OutgoingDatagramSpaceAvailable {
-        session_id: u64,
-    },
     NoEvent,
 }
 
@@ -2350,6 +2263,7 @@ pub extern "C" fn neqo_http3conn_event(
             Http3ClientEvent::DataWritable { stream_id } => Http3Event::DataWritable {
                 stream_id: stream_id.as_u64(),
             },
+            Http3ClientEvent::OutgoingDatagramSpaceAvailable { .. } => Http3Event::NoEvent,
             Http3ClientEvent::StopSending { stream_id, error } => Http3Event::StopSending {
                 stream_id: stream_id.as_u64(),
                 error,
@@ -2383,11 +2297,6 @@ pub extern "C" fn neqo_http3conn_event(
                 local,
             },
             Http3ClientEvent::RequestsCreatable => Http3Event::RequestsCreatable,
-            Http3ClientEvent::OutgoingDatagramSpaceAvailable { session_id } => {
-                Http3Event::OutgoingDatagramSpaceAvailable {
-                    session_id: session_id.as_u64(),
-                }
-            }
             Http3ClientEvent::AuthenticationNeeded => Http3Event::AuthenticationNeeded,
             Http3ClientEvent::ZeroRttRejected => Http3Event::ZeroRttRejected,
             Http3ClientEvent::ResumptionToken(token) => {
@@ -2398,10 +2307,7 @@ pub extern "C" fn neqo_http3conn_event(
                     let e = (token.expiration_time() - Instant::now()).as_micros();
                     u64::try_from(e).map_or(Http3Event::NoEvent, |expire_in| {
                         data.extend_from_slice(token.as_ref());
-                        Http3Event::ResumptionToken {
-                            expire_in,
-                            plaintext_secret: token.is_plaintext(),
-                        }
+                        Http3Event::ResumptionToken { expire_in }
                     })
                 } else {
                     Http3Event::NoEvent
@@ -2449,11 +2355,6 @@ pub extern "C" fn neqo_http3conn_event(
                 Http3Event::EchFallbackAuthenticationNeeded
             }
             Http3ClientEvent::WebTransport(e) => {
-                if let WebTransportEvent::SessionClosed { stream_id, .. } = &e {
-                    let session_id = stream_id.as_u64();
-                    conn.webtransport_send_groups
-                        .retain(|&(sid, _), _| sid != session_id);
-                }
                 Http3Event::WebTransport(WebTransportEventExternal::new(e, data))
             }
             Http3ClientEvent::ConnectUdp(e) => {
@@ -2661,7 +2562,7 @@ pub extern "C" fn neqo_http3conn_get_stats(conn: &mut NeqoHttp3Conn, stats: &mut
     stats.lost = t_stats.lost;
     stats.late_ack = t_stats.late_ack;
     stats.pto_ack = t_stats.pto_ack;
-    stats.pto_counts = t_stats.pto_stops.map(|stops| stops.values().sum());
+    stats.pto_counts = t_stats.pto_counts;
     stats.would_block_rx = conn.would_block_rx_count();
     stats.would_block_tx = conn.would_block_tx_count();
 }
@@ -2817,94 +2718,39 @@ pub extern "C" fn neqo_http3conn_webtransport_send_datagram(
     conn: &mut NeqoHttp3Conn,
     session_id: u64,
     data: &mut ThinVec<u8>,
+    tracking_id: u64,
+    below_high_water_mark: &mut bool,
     send_group_id: u64,
     send_order: i64,
     age_us: u64,
 ) -> nsresult {
-    // Sent untracked: outcomes are read back in aggregate via
-    // neqo_http3conn_webtransport_datagram_session_stats rather than per
-    // datagram, so there is no tracking id to mint here.
-    // Translate the child-minted send-group id to the neqo-minted one, same
-    // as neqo_http3conn_webtransport_set_sendgroup does for streams; without
-    // this, datagrams are scheduled under a raw, unvalidated id that may
-    // collide with an unrelated stream's send-group.  A group whose
-    // registration failed sends ungrouped, as a stream does when
-    // set_sendgroup fails.
-    let translated_group_id = conn
-        .neqo_send_group_id(session_id, send_group_id)
-        .unwrap_or(SendGroupId::new(0));
-    // A Rust Instant can't be built from a C++ TimeStamp, so the write time
-    // comes across as a Duration.  The C++ and Rust "now" reads aren't
-    // simultaneous, so the result can step back: two datagrams stamped at t=5,
-    // with ages read at t=15 and t=30 and Instants at t=20 and t=32, come out at
-    // 10 and 7.  neqo needs non-decreasing write times, so clamp to the last one.
+    let id = if tracking_id == 0 {
+        None
+    } else {
+        Some(tracking_id)
+    };
+    // Gecko's TimeStamp and Instant need not share a clock, so the write time
+    // comes across as an age.
     let now = Instant::now();
-    let mut written = now
+    let written = now
         .checked_sub(Duration::from_micros(age_us))
         .unwrap_or(now);
-    if let Some(last) = conn.last_datagram_written {
-        written = written.max(last);
-    }
-    conn.last_datagram_written = Some(written);
     match conn.conn.webtransport_send_datagram(
         StreamId::from(session_id),
         data,
-        None,
+        id,
         written,
-        translated_group_id,
+        SendGroupId::new(send_group_id),
         send_order,
     ) {
-        // The queue outcome is not forwarded: any datagram it drops
-        // (evicted for room, or refused here) is counted in
-        // OutgoingDatagramStats::dropped instead, read back via
-        // neqo_http3conn_webtransport_datagram_session_stats.
-        Ok(_outcome) => NS_OK,
+        Ok(DatagramQueueOutcome::Rejected) => NS_BASE_STREAM_WOULD_BLOCK,
+        Ok(outcome) => {
+            // Only logged: Http3Session settles the write either way.  A queue
+            // that had to evict to make room counts as above the mark.
+            *below_high_water_mark = matches!(outcome, DatagramQueueOutcome::Ok);
+            NS_OK
+        }
         Err(Http3Error::Transport(TransportError::TooMuchData)) => NS_ERROR_NOT_AVAILABLE,
-        Err(_) => NS_ERROR_UNEXPECTED,
-    }
-}
-
-/// Cheap per-batch counterpart to neqo_http3conn_webtransport_session_stats:
-/// only the three datagram counters, skipping that function's connection-wide
-/// transport-stats translation (RTT/cwnd/etc), which a getStats() call needs
-/// but a poll after every forwarded batch does not.
-#[no_mangle]
-pub extern "C" fn neqo_http3conn_webtransport_datagram_session_stats(
-    conn: &NeqoHttp3Conn,
-    session_id: u64,
-    sent: &mut u64,
-    expired: &mut u64,
-    dropped: &mut u64,
-) -> nsresult {
-    match conn.conn.webtransport_session_stats(StreamId::from(session_id)) {
-        Ok(session_stats) => {
-            *sent = session_stats.outgoing_datagrams.sent;
-            *expired = session_stats.outgoing_datagrams.expired;
-            *dropped = session_stats.outgoing_datagrams.dropped;
-            NS_OK
-        }
-        Err(_) => NS_ERROR_UNEXPECTED,
-    }
-}
-
-#[no_mangle]
-pub extern "C" fn neqo_http3conn_webtransport_datagram_queue_capacity(
-    conn: &mut NeqoHttp3Conn,
-    session_id: u64,
-    remaining_bytes: &mut usize,
-    queued_datagrams: &mut usize,
-    max_queued_bytes: &mut usize,
-) -> nsresult {
-    match conn
-        .conn
-        .webtransport_datagram_queue_capacity(StreamId::from(session_id))
-    {
-        Ok(capacity) => {
-            *remaining_bytes = capacity.remaining_bytes;
-            *queued_datagrams = capacity.queued_datagrams;
-            *max_queued_bytes = capacity.max_queued_bytes;
-            NS_OK
-        }
         Err(_) => NS_ERROR_UNEXPECTED,
     }
 }
@@ -2915,35 +2761,25 @@ pub extern "C" fn neqo_http3conn_connect_udp_send_datagram(
     session_id: u64,
     data: &mut ThinVec<u8>,
     tracking_id: u64,
+    send_group_id: u64,
+    send_order: i64,
 ) -> nsresult {
     let id = if tracking_id == 0 {
         None
     } else {
         Some(tracking_id)
     };
+    // The local neqo2 vendor doesn't yet support per-datagram send group/order
+    // prioritization; accept the params from the C++ side but don't forward
+    // them until neqo grows the corresponding API.
+    let _ = (send_group_id, send_order);
     match conn.conn.connect_udp_send_datagram(
         StreamId::from(session_id),
         data,
         id,
         Instant::now(),
     ) {
-        Ok(DatagramQueueOutcome::Ok) => NS_OK,
-        Ok(DatagramQueueOutcome::MaxBufferedReached) => NS_SUCCESS_SENDING_PAUSED,
-        Ok(DatagramQueueOutcome::Overflowed { .. }) => {
-            let msg = "datagram queue outcome = overflowed after `connect_udp_send_datagram`";
-            warn!("{msg}");
-            debug_assert!(false, "{msg}");
-            NS_ERROR_UNEXPECTED
-        }
-        Ok(DatagramQueueOutcome::Rejected) => {
-            let msg = "datagram queue outcome = rejected after `connect_udp_send_datagram`";
-            warn!("{msg}");
-            debug_assert!(false, "{msg}");
-            NS_ERROR_UNEXPECTED
-        }
-        // We attempted to send the datagram as a capsule, but it hit the request stream's
-        // flow-control limit and should be re-sent later.
-        Err(Http3Error::FlowControlLimit) => NS_BASE_STREAM_WOULD_BLOCK,
+        Ok(_) => NS_OK,
         Err(Http3Error::Transport(TransportError::TooMuchData)) => NS_ERROR_NOT_AVAILABLE,
         Err(_) => NS_ERROR_UNEXPECTED,
     }
@@ -2969,19 +2805,9 @@ pub extern "C" fn neqo_http3conn_webtransport_set_datagram_max_buffered_datagram
     session_id: u64,
     max_buffered_datagrams: u32,
 ) -> nsresult {
-    // WebTransportDatagramDuplexStream::SetOutgoingMaxBufferedDatagrams already
-    // clamps to at least 1 per the WebTransport spec's setter steps, so 0 should
-    // never reach here; clamp defensively rather than trust this FFI boundary,
-    // since panicking across it is worse than the stricter-than-requested
-    // backpressure a silent clamp to 1 would produce.
-    let max_buffered_datagrams =
-        NonZeroUsize::new(max_buffered_datagrams as usize).unwrap_or(NonZeroUsize::MIN);
-    conn.conn
-        .webtransport_set_max_buffered_datagrams(
-            StreamId::from(session_id),
-            Some(max_buffered_datagrams),
-        )
-        .map_or(NS_ERROR_UNEXPECTED, |()| NS_OK)
+    // Needs neqo's webtransport_set_max_buffered_datagrams.
+    let _ = (conn, session_id, max_buffered_datagrams);
+    NS_OK
 }
 
 #[no_mangle]
@@ -2990,17 +2816,9 @@ pub extern "C" fn neqo_http3conn_webtransport_set_datagram_max_age(
     session_id: u64,
     max_age: f64,
 ) -> nsresult {
-    // NaN means outgoingMaxAge is null (the setter rejects a real NaN), so neqo
-    // uses its default.  Infinity, or anything too big for a Duration, means no
-    // limit.  The setter also rejects negative values, but this comes from the
-    // content process, so a negative one is clamped to the shortest age rather
-    // than falling into that saturation.
-    let max_age = (!max_age.is_nan()).then(|| {
-        Duration::try_from_secs_f64(max_age.max(0.0) / 1000.0).unwrap_or(Duration::MAX)
-    });
-    conn.conn
-        .webtransport_set_datagram_max_age(StreamId::from(session_id), max_age, Instant::now())
-        .map_or(NS_ERROR_UNEXPECTED, |()| NS_OK)
+    // Needs neqo's webtransport_set_datagram_max_age.
+    let _ = (conn, session_id, max_age);
+    NS_OK
 }
 
 /// # Safety
@@ -3027,7 +2845,6 @@ pub unsafe extern "C" fn neqo_http3conn_webtransport_set_sendorder(
 #[no_mangle]
 pub unsafe extern "C" fn neqo_http3conn_webtransport_set_sendgroup(
     conn: &mut NeqoHttp3Conn,
-    session_id: u64,
     stream_id: u64,
     sendgroup_id: u64,
 ) -> nsresult {
@@ -3041,7 +2858,7 @@ pub unsafe extern "C" fn neqo_http3conn_webtransport_set_sendgroup(
             Err(_) => NS_ERROR_UNEXPECTED,
         };
     }
-    let Some(sg_id) = conn.neqo_send_group_id(session_id, sendgroup_id) else {
+    let Some(&sg_id) = conn.webtransport_send_groups.get(&sendgroup_id) else {
         return NS_ERROR_UNEXPECTED;
     };
     match conn
@@ -3065,8 +2882,7 @@ pub extern "C" fn neqo_http3conn_webtransport_register_send_group(
         .webtransport_create_send_group(StreamId::from(session_id))
     {
         Ok(neqo_id) => {
-            conn.webtransport_send_groups
-                .insert((session_id, group_id), neqo_id);
+            conn.webtransport_send_groups.insert(group_id, neqo_id);
             NS_OK
         }
         Err(_) => NS_ERROR_UNEXPECTED,
@@ -3684,38 +3500,5 @@ pub extern "C" fn neqo_glue_test_parse_headers(
             true
         }
         Err(_) => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::callback_timeout_us;
-
-    #[test]
-    fn callback_timeout_us_rounds_up() {
-        let timeout_us = |nanos| callback_timeout_us(Duration::from_nanos(nanos));
-        assert_eq!(timeout_us(0), Some(1_000));
-        assert_eq!(timeout_us(1), Some(1));
-        assert_eq!(timeout_us(999_999), Some(1_000));
-        assert_eq!(timeout_us(1_000_000), Some(1_000));
-        assert_eq!(timeout_us(1_000_001), Some(1_001));
-        assert_eq!(callback_timeout_us(Duration::MAX), None);
-    }
-}
-
-// Test function called from C++ gtest
-// Converts `addr` to a `SocketAddr` and hands it to `send_func` the same way
-// the NSPR send path does.
-#[no_mangle]
-pub extern "C" fn neqo_glue_test_netaddr_send_roundtrip(
-    addr: *const NetAddr,
-    context: *mut c_void,
-    send_func: SendFunc,
-) -> nsresult {
-    match netaddr_to_socket_addr(addr) {
-        Ok(socket_addr) => call_send_func(send_func, context, socket_addr, ptr::null(), 0),
-        Err(rv) => rv,
     }
 }

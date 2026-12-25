@@ -201,7 +201,7 @@ export class UrlbarInputBaseTestUtils {
    * by construction one in a content document, so falling through is right.
    *
    * @param {Node} node
-   * @returns {{waitForEvent: Function, waitForMutationCondition: Function, isVisible: Function}}
+   * @returns {{waitForEvent: Function, isVisible: Function}}
    */
   #domTestUtils(node) {
     let doc = node.ownerDocument ?? node;
@@ -324,7 +324,7 @@ export class UrlbarInputBaseTestUtils {
    * @param {Function} options.waitForFocus The SimpleTest function
    * @param {boolean} [options.fireInputEvent] whether an input event should be
    *        used when starting the query (simulates the user's typing, sets
-   *        urlbarOverrideValue, triggers engagement event telemetry, etc.)
+   *        userTypedValued, triggers engagement event telemetry, etc.)
    * @param {number} [options.selectionStart] The input's selectionStart
    * @param {number} [options.selectionEnd] The input's selectionEnd
    * @param {boolean} [options.reopenOnBlur] Whether this method should repoen
@@ -373,7 +373,7 @@ export class UrlbarInputBaseTestUtils {
       // An input event will start a new search, so be careful not to start a
       // search if we fired an input event since that would start two searches.
       if (fireInputEvent) {
-        // This is necessary to get the urlbar to set gBrowser.urlbarOverrideValue.
+        // This is necessary to get the urlbar to set gBrowser.userTypedValue.
         this.fireInputEvent(window);
       } else {
         this.#urlbar(window).setPageProxyState("invalid");
@@ -778,26 +778,8 @@ export class UrlbarInputBaseTestUtils {
     let urls = element.getElementsByClassName("urlbarView-url");
     let typeIcon = element.querySelector(".urlbarView-type-icon");
     await win.document.l10n.translateFragment(element);
-    let title = element.getElementsByClassName("urlbarView-title")[0];
-    if (
-      title &&
-      result.payload.titleL10n &&
-      !element.hasAttribute("restyled-search")
-    ) {
-      // Localized titles are added once they're translated.
-      let { id, args } = result.payload.titleL10n;
-      let expected = new win.DOMParser().parseFromString(
-        await win.document.l10n.formatValue(id, args),
-        "text/html"
-      ).body.textContent;
-      await this.#domTestUtils(title).waitForMutationCondition(
-        title,
-        { childList: true, subtree: true, characterData: true },
-        () => title.textContent == expected
-      );
-    }
     details.displayed = {
-      title: title?.textContent,
+      title: element.getElementsByClassName("urlbarView-title")[0]?.textContent,
       action: actions.length ? actions[0].textContent : null,
       url: urls.length ? urls[0].textContent : null,
       typeIcon: typeIcon
@@ -1414,9 +1396,9 @@ export class UrlbarInputBaseTestUtils {
     );
 
     // If this is an engine search mode, check that all results are either
-    // search results with the same engine or have the same host as the engine,
-    // except the result to visit a typed URL. Search mode preview can show
-    // other results since it is not supposed to start a query.
+    // search results with the same engine or have the same host as the engine.
+    // Search mode preview can show other results since it is not supposed to
+    // start a query.
     if (
       expectedSearchMode.engineName &&
       !expectedSearchMode.isPreview &&
@@ -1441,11 +1423,7 @@ export class UrlbarInputBaseTestUtils {
               "Search mode result matches engine name."
             );
           }
-        } else if (
-          !historyInSearchMode &&
-          inParentProcess &&
-          result.result.providerName != "UrlbarProviderSearchModeUrl"
-        ) {
+        } else if (!historyInSearchMode && inParentProcess) {
           // The search service is only available in the main process.
           // Skip the check in child processes.
           let engine = lazy.SearchService.getEngineByName(
@@ -1476,8 +1454,8 @@ export class UrlbarInputBaseTestUtils {
    *   Options for the assertions.
    * @param {string} [options.pageProxyState]
    *   The pageproxystate that should be expected.
-   * @param {string} [options.urlbarOverrideValue]
-   *   The urlbarOverrideValue that should be expected.
+   * @param {string} [options.userTypedValue]
+   *   The userTypedValue that should be expected.
    * @param {boolean} [options.persistSearchTerms]
    *   Whether the persistsearchterms attribute should be expected.
    */
@@ -1486,7 +1464,7 @@ export class UrlbarInputBaseTestUtils {
     searchString,
     {
       pageProxyState = "invalid",
-      urlbarOverrideValue = searchString,
+      userTypedValue = searchString,
       persistSearchTerms = true,
     } = {}
   ) {
@@ -1509,9 +1487,9 @@ export class UrlbarInputBaseTestUtils {
       `Search terms should match.`
     );
     this.Assert.equal(
-      window.gBrowser.urlbarOverrideValue,
-      urlbarOverrideValue,
-      "urlbarOverrideValue should match."
+      window.gBrowser.userTypedValue,
+      userTypedValue,
+      "userTypedValue should match."
     );
     this.Assert.equal(
       this.#urlbar(window).getAttribute("pageproxystate"),
@@ -2026,6 +2004,15 @@ export class UrlbarInputBaseTestUtils {
 
     let promisePanelOpen = this.#waitForEvent(popup, "shown");
     let rebuildPromise = this.#waitForEvent(popup, "rebuild");
+    // In XUL windows the panel-list is wrapped in a XUL panel, which it opens
+    // asynchronously, so its "shown" event can fire before the panel is open
+    // and its contents are interactive. Bug 2063011 will fix this in
+    // panel-list itself, and remove this wait.
+    let xulPanel = popup.parentElement;
+    let promisePopupShown =
+      xulPanel.localName == "panel"
+        ? lazy.BrowserTestUtils.waitForPopupEvent(xulPanel, "shown")
+        : null;
     if (openFn) {
       await openFn();
     } else {
@@ -2035,7 +2022,7 @@ export class UrlbarInputBaseTestUtils {
       );
       button.click();
     }
-    await Promise.all([promisePanelOpen, rebuildPromise]);
+    await Promise.all([promisePanelOpen, rebuildPromise, promisePopupShown]);
 
     return popup;
   }

@@ -6,7 +6,6 @@ package mozilla.components.feature.syncedtabs.presenter
 
 import android.content.Context
 import android.os.Looper.getMainLooper
-import androidx.core.content.edit
 import androidx.lifecycle.LifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.test.runTest
@@ -68,7 +67,7 @@ class DefaultPresenterTest {
             )
 
         // disable sync storage
-        prefs.edit { putBoolean("tabs", false) }
+        prefs.edit().putBoolean("tabs", false).apply()
         `when`(accountManager.authenticatedAccount()).thenReturn(mock())
 
         presenter.start()
@@ -108,7 +107,7 @@ class DefaultPresenterTest {
                 lifecycleOwner,
             )
 
-        prefs.edit { putBoolean("tabs", true) }
+        prefs.edit().putBoolean("tabs", true).apply()
         `when`(accountManager.authenticatedAccount()).thenReturn(mock())
         `when`(accountManager.accountProfile()).thenReturn(null)
         `when`(accountManager.accountNeedsReauth()).thenReturn(false)
@@ -130,7 +129,7 @@ class DefaultPresenterTest {
                 lifecycleOwner,
             )
 
-        prefs.edit { putBoolean("tabs", true) }
+        prefs.edit().putBoolean("tabs", true).apply()
         `when`(accountManager.authenticatedAccount()).thenReturn(mock())
         `when`(accountManager.accountProfile()).thenReturn(mock())
         `when`(accountManager.accountNeedsReauth()).thenReturn(false)
@@ -206,7 +205,7 @@ class DefaultPresenterTest {
                 lifecycleOwner,
             )
 
-        prefs.edit { putBoolean("tabs", true) }
+        prefs.edit().putBoolean("tabs", true).apply()
         presenter.eventObserver.onIdle()
 
         verify(controller).refreshSyncedTabs()
@@ -224,7 +223,7 @@ class DefaultPresenterTest {
                 lifecycleOwner,
             )
 
-        prefs.edit { putBoolean("tabs", false) }
+        prefs.edit().putBoolean("tabs", false).apply()
         presenter.eventObserver.onIdle()
 
         verifyNoInteractions(controller)
@@ -331,7 +330,7 @@ class DefaultPresenterTest {
                 view,
                 lifecycleOwner,
             )
-        prefs.edit { putBoolean("tabs", false) }
+        prefs.edit().putBoolean("tabs", false).apply()
 
         presenter.commandsObserver.onAdded()
         shadowOf(getMainLooper()).idle()
@@ -351,7 +350,7 @@ class DefaultPresenterTest {
                 view,
                 lifecycleOwner,
             )
-        prefs.edit { putBoolean("tabs", false) }
+        prefs.edit().putBoolean("tabs", false).apply()
 
         presenter.commandsObserver.onRemoved()
         shadowOf(getMainLooper()).idle()

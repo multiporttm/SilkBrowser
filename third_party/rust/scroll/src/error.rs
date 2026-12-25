@@ -1,7 +1,7 @@
 use core::fmt::{self, Display};
-use core::{error, result};
+use core::result;
 #[cfg(feature = "std")]
-use std::io;
+use std::{error, io};
 
 #[derive(Debug)]
 /// A custom Scroll error
@@ -26,15 +26,14 @@ pub enum Error {
     IO(io::Error),
 }
 
+#[cfg(feature = "std")]
 impl error::Error for Error {
     fn description(&self) -> &str {
         match self {
             Error::TooBig { .. } => "TooBig",
             Error::BadOffset(_) => "BadOffset",
             Error::BadInput { .. } => "BadInput",
-            #[cfg(feature = "std")]
             Error::Custom(_) => "Custom",
-            #[cfg(feature = "std")]
             Error::IO(_) => "IO",
         }
     }
@@ -43,10 +42,8 @@ impl error::Error for Error {
             Error::TooBig { .. } => None,
             Error::BadOffset(_) => None,
             Error::BadInput { .. } => None,
-            #[cfg(feature = "std")]
             Error::Custom(_) => None,
-            #[cfg(feature = "std")]
-            Error::IO(io) => io.source(),
+            Error::IO(ref io) => io.source(),
         }
     }
 }
@@ -61,21 +58,21 @@ impl From<io::Error> for Error {
 impl Display for Error {
     fn fmt(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Error::TooBig { size, len } => {
+            Error::TooBig { ref size, ref len } => {
                 write!(fmt, "type is too big ({size}) for {len}")
             }
-            Error::BadOffset(offset) => {
+            Error::BadOffset(ref offset) => {
                 write!(fmt, "bad offset {offset}")
             }
-            Error::BadInput { msg, size } => {
+            Error::BadInput { ref msg, ref size } => {
                 write!(fmt, "bad input {msg} ({size})")
             }
             #[cfg(feature = "std")]
-            Error::Custom(msg) => {
+            Error::Custom(ref msg) => {
                 write!(fmt, "{msg}")
             }
             #[cfg(feature = "std")]
-            Error::IO(err) => {
+            Error::IO(ref err) => {
                 write!(fmt, "{err}")
             }
         }

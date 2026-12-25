@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,8 +34,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToLong
-import mozilla.components.ExperimentalAndroidComponentsApi
-import mozilla.components.compose.base.list.IconListItem
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.theme.ThemedValue
 import mozilla.components.compose.base.theme.ThemedValueProvider
@@ -46,6 +43,7 @@ import mozilla.components.feature.ipprotection.store.state.gigabytes
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
 import org.mozilla.fenix.components.menu.store.IPProtectionMenuState
+import org.mozilla.fenix.compose.list.IconListItem
 import org.mozilla.fenix.theme.FirefoxTheme
 
 private val MENU_ITEM_MIN_HEIGHT = 52.dp
@@ -74,9 +72,7 @@ internal fun IPProtectionMenuItem(
             Role.Switch
         }
     val isEnabled = state.status != IPProtectionStatus.DataLimitReached
-    val isActive = state.status == IPProtectionStatus.Enabled
-    val contentColor = if (isActive) MaterialTheme.colorScheme.tertiary else Color.Unspecified
-    val defaultColors = ListItemDefaults.colors(contentColor = contentColor, leadingContentColor = contentColor)
+    val defaultColors = ListItemDefaults.colors()
 
     IconListItem(
         label = stringResource(R.string.ip_protection_toggle_label),
@@ -94,13 +90,12 @@ internal fun IPProtectionMenuItem(
                 },
         colors =
             ListItemDefaults.colors(
-                headlineColor = if (isEnabled) defaultColors.contentColor else defaultColors.disabledContentColor,
+                headlineColor = if (isEnabled) defaultColors.headlineColor else defaultColors.disabledHeadlineColor,
                 supportingColor = MaterialTheme.colorScheme.error,
             ),
         description = descriptionText(state),
         minHeight = MENU_ITEM_MIN_HEIGHT,
-        beforeIconTint =
-            if (isEnabled) defaultColors.leadingContentColor else defaultColors.disabledLeadingContentColor,
+        beforeIconTint = if (isEnabled) defaultColors.leadingIconColor else defaultColors.disabledLeadingIconColor,
         beforeIconPainter = painterResource(iconsR.drawable.mozac_ic_globe_24),
         contentPaddingListItem = PaddingValues(start = FirefoxTheme.layout.space.dynamic200),
     ) {
@@ -124,7 +119,7 @@ internal fun IPProtectionMenuItem(
                 modifier =
                     Modifier.fillMaxHeight()
                         .clickable(role = Role.Button, onClick = onNavigate)
-                        .padding(horizontal = FirefoxTheme.layout.space.static150),
+                        .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -168,7 +163,7 @@ private fun badgeText(status: IPProtectionStatus): String =
         IPProtectionStatus.Activating -> stringResource(R.string.ip_protection_menu_connecting)
         IPProtectionStatus.DataLimitReached -> stringResource(R.string.ip_protection_menu_paused)
         IPProtectionStatus.ConnectionError -> stringResource(R.string.ip_protection_menu_error)
-        IPProtectionStatus.AuthRequired -> stringResource(R.string.ip_protection_menu_try_vpn_cta_2)
+        IPProtectionStatus.AuthRequired -> stringResource(R.string.ip_protection_menu_try_vpn_cta)
     }
 
 private fun badgeState(status: IPProtectionStatus): MenuItemState =
@@ -186,7 +181,6 @@ private fun badgeState(status: IPProtectionStatus): MenuItemState =
 
 private val FiftyGb = DataVolume.roundedGigabytes(50)
 
-@OptIn(ExperimentalAndroidComponentsApi::class) // IPProtectionMenuState
 private class IPProtectionMenuStatePreviewProvider :
     ThemedValueProvider<IPProtectionMenuState>(
         baseValues =

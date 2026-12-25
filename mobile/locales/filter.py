@@ -21,8 +21,6 @@ def test(mod, path, entity=None):
             "chrome/global/commonDialogs.properties",
             "chrome/global/intl.css",
             "toolkit/branding/brandings.ftl",
-            "toolkit/global/mozButton.ftl",
-            "toolkit/global/mozSupportLink.ftl",
             "toolkit/global/processTypes.ftl",
             "toolkit/global/resetProfile.ftl",
         ):
@@ -52,10 +50,10 @@ def test(mod, path, entity=None):
 
     if mod == "dom":
         # keep this file list in sync with jar.mn
-        if path in ("chrome/dom/dom.properties",):
-            return "error"
-        if re.match(r"dom/[^/]*\.ftl", path):
-            # error on dom/*.ftl
+        if path in (
+            "chrome/accessibility/AccessFu.properties",
+            "chrome/dom/dom.properties",
+        ):
             return "error"
         return "ignore"
 

@@ -7,7 +7,7 @@
       const mixin = document.createElement("style");
       mixin.textContent = `
         @mixin --frame-mixin() {
-          color: ${color};
+          @result { color: ${color}; }
         }
       `;
       document.head.append(mixin);

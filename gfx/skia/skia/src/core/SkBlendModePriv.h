@@ -13,8 +13,8 @@
 #include "src/core/SkColorData.h"
 
 class SkBlender;
-class SkPaint;
 class SkRasterPipeline;
+class SkPaint;
 
 /**
  *  Sentinel value for SkBlendMode enum.

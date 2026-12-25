@@ -7,6 +7,10 @@
 #include "gfx2DGlue.h"
 #include "gfxContext.h"
 #include "gfxPlatform.h"
+#ifdef MOZ_X11
+#  include "cairo.h"
+#  include "gfxXlibSurface.h"
+#endif
 #include "mozilla/gfx/Logging.h"
 
 using namespace mozilla;

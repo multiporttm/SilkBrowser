@@ -4,7 +4,6 @@
 
 package mozilla.components.browser.engine.gecko.translate
 
-import android.annotation.SuppressLint
 import android.os.Looper
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -94,8 +93,6 @@ class GeckoTranslationUtilsTest {
     fun `intoTranslationError maps TranslationsException correctly`() {
         val unknownCode = 999
         val geckoException = TranslationsException(TranslationsException.ERROR_MODEL_COULD_NOT_DOWNLOAD)
-        // Deliberately not one of the defined error codes.
-        @SuppressLint("WrongConstant")
         val unknownGeckoException = TranslationsException(unknownCode) // A code not explicitly mapped
         val genericException = RuntimeException("Some other error")
 

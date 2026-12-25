@@ -755,10 +755,9 @@ impl<K, T> DlStore<K, T> {
         }
         assert!(
             slots[slot].is_none(),
-            "add for an occupied slot {}:{} in {}",
+            "add for an occupied slot {}:{}",
             namespace.0,
             slot,
-            std::any::type_name::<K>(),
         );
         slots[slot] = Some(Entry { uid, value });
     }
@@ -810,24 +809,8 @@ impl<K, T> DlStore<K, T> {
     /// slot no delta has filled is the failure this is meant to surface.
     pub fn uid(&self, handle: DlHandle<K>) -> ItemUid {
         self.entry(handle)
-            .unwrap_or_else(|| panic!("bad dl store lookup {}", self.describe_miss(handle)))
+            .unwrap_or_else(|| panic!("bad dl store lookup {:?}", handle))
             .uid
-    }
-
-    /// Why `handle` names no entry, for the panic that follows. Says whether
-    /// the slot is out of range or empty, which tells a handle read from bytes
-    /// that were never a handle apart from one whose delta never arrived.
-    pub fn describe_miss(&self, handle: DlHandle<K>) -> String {
-        let state = match self.namespaces.get(handle.namespace.0 as usize) {
-            None => format!("namespace past the {} allocated", self.namespaces.len()),
-            Some(None) => "namespace not open".to_string(),
-            Some(Some(slots)) => {
-                let live = slots.iter().filter(|slot| slot.is_some()).count();
-                let slot = if (handle.slot as usize) < slots.len() { "empty" } else { "out of range" };
-                format!("slot {} ({} slots, {} live)", slot, slots.len(), live)
-            }
-        };
-        format!("{:?} in {}: {}", handle, std::any::type_name::<K>(), state)
     }
 
     /// Current occupant count for a namespace; see `DlHandle::generation`.
@@ -866,7 +849,7 @@ impl<K, T> ops::Index<DlHandle<K>> for DlStore<K, T> {
     type Output = T;
     fn index(&self, handle: DlHandle<K>) -> &T {
         self.get(handle)
-            .unwrap_or_else(|| panic!("bad dl store lookup {}", self.describe_miss(handle)))
+            .unwrap_or_else(|| panic!("bad dl store lookup {:?}", handle))
     }
 }
 

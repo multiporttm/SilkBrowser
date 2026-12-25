@@ -24,7 +24,6 @@ import mozilla.components.feature.prompts.concept.AutocompletePrompt
 import mozilla.components.feature.prompts.concept.ExpandablePrompt
 import mozilla.components.feature.prompts.concept.SelectablePromptView
 import mozilla.components.feature.prompts.concept.ToggleablePrompt
-import mozilla.components.feature.prompts.ext.hasSecurityCode
 import mozilla.components.feature.prompts.facts.emitCreditCardAutofillExpandedFact
 import mozilla.components.feature.prompts.facts.emitSuccessfulCreditCardAutofillSuccessFact
 import mozilla.components.support.ktx.android.view.hideKeyboard
@@ -49,25 +48,12 @@ constructor(
 
     private var isExpanded: Boolean = false
 
-    /** Whether to show which cards have a saved security code. */
-    var shouldShowSavedSecurityCode: Boolean = false
-        set(value) {
-            if (field != value) {
-                field = value
-                listAdapter.notifyItemRangeChanged(0, listAdapter.itemCount)
-            }
+    private val listAdapter = CreditCardsAdapter { creditCard ->
+        selectablePromptListener?.apply {
+            onOptionSelect(creditCard)
+            emitSuccessfulCreditCardAutofillSuccessFact()
         }
-
-    private val listAdapter =
-        CreditCardsAdapter(
-            onCreditCardSelected = { creditCard ->
-                selectablePromptListener?.apply {
-                    onOptionSelect(creditCard)
-                    emitSuccessfulCreditCardAutofillSuccessFact(cardHasCvv = creditCard.hasSecurityCode)
-                }
-            },
-            shouldShowSavedSecurityCode = { shouldShowSavedSecurityCode },
-        )
+    }
 
     override var toggleablePromptListener: ToggleablePrompt.Listener? = null
     override var selectablePromptListener: SelectablePromptView.Listener<CreditCardEntry>? = null
@@ -106,7 +92,7 @@ constructor(
 
     override fun showPrompt() {
         if (view == null) {
-            view = inflate(context, LAYOUT_ID, this)
+            view = View.inflate(context, LAYOUT_ID, this)
             bindViews()
         }
 

@@ -218,8 +218,6 @@ class RemoteAccessible : public Accessible, public HyperTextAccessibleBase {
 
   virtual uint64_t State() override;
 
-  virtual uint64_t ExplicitState() const override;
-
   virtual already_AddRefed<AccAttributes> Attributes() override;
 
   virtual nsAtom* TagName() const override;
@@ -480,8 +478,6 @@ class RemoteAccessible : public Accessible, public HyperTextAccessibleBase {
   Maybe<nsRect> RetrieveCachedBounds() const;
   LayoutDeviceIntRect ComputeBoundsFromContent() const;
   bool ApplyTransform(nsRect& aCumulativeBounds) const;
-  bool ApplyViewBoxTransform(nsRect& aBounds) const;
-  bool ApplyMatrix(nsStaticAtom* aKey, nsRect& aBounds) const;
   bool ApplyScrollOffset(nsRect& aBounds, float aResolution) const;
   void ApplyCrossDocOffset(nsRect& aBounds) const;
   void ApplyVisualViewportOffset(nsRect& aBounds) const;

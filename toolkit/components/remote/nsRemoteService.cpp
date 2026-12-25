@@ -3,9 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "nsRemoteClient.h"
-#if defined(MOZ_WIDGET_GTK) && defined(MOZ_ENABLE_DBUS)
-#  include "nsDBusRemoteServer.h"
-#  include "nsDBusRemoteClient.h"
+#ifdef MOZ_WIDGET_GTK
+#  ifdef MOZ_ENABLE_DBUS
+#    include "nsDBusRemoteServer.h"
+#    include "nsDBusRemoteClient.h"
+#  else
+#    include "nsGTKRemoteServer.h"
+#    include "nsXRemoteClient.h"
+#  endif
 #elif defined(XP_WIN)
 #  include "nsWinRemoteServer.h"
 #  include "nsWinRemoteClient.h"
@@ -15,11 +20,8 @@
 #endif
 #include "nsRemoteService.h"
 
-#include "nsIFile.h"
 #include "nsIObserverService.h"
-#include "nsIToolkitProfile.h"
 #include "nsString.h"
-#include "nsXPCOM.h"
 #include "nsServiceManagerUtils.h"
 #include "SpecialSystemDirectory.h"
 #include "mozilla/StaticPtr.h"
@@ -56,58 +58,7 @@ void nsRemoteService::SetProgram(const char* aProgram) {
   mProgram = aProgram;
   ToLowerCase(mProgram);
 }
-
-// Profiles are identified by their path, which can be spelled in several ways
-// for the same directory (e.g. through a symlink), so resolve it to make all
-// instances agree. On Windows, or if resolving fails, the path is left as is.
-static void CanonicalizeProfilePath(nsACString& aPath) {
-#ifndef XP_WIN
-  nsCOMPtr<nsIFile> file;
-  nsAutoCString path;
-  if (NS_SUCCEEDED(NS_NewNativeLocalFile(aPath, getter_AddRefs(file))) &&
-      NS_SUCCEEDED(file->Normalize()) &&
-      NS_SUCCEEDED(file->GetNativePath(path))) {
-    aPath = path;
-  }
-#endif
-}
-
-nsresult nsRemoteService::SetProfile(nsIFile* aProfileDir,
-                                     nsIToolkitProfile* aProfile) {
-  nsAutoCString givenPath;
-#ifdef XP_WIN
-  nsAutoString path;
-  nsresult rv = aProfileDir->GetPath(path);
-  if (NS_FAILED(rv)) {
-    return rv;
-  }
-  CopyUTF16toUTF8(path, givenPath);
-#else
-  nsresult rv = aProfileDir->GetNativePath(givenPath);
-  if (NS_FAILED(rv)) {
-    return rv;
-  }
-#endif
-  mProfileId = givenPath;
-  // With `-profile` the path is already resolved, but it can also come as
-  // written from profiles.ini.
-  CanonicalizeProfilePath(mProfileId);
-
-  // Older versions identify the profile by the path as given, and even older
-  // ones by its name.
-  mLegacyProfileIds.Clear();
-  if (!givenPath.Equals(mProfileId)) {
-    mLegacyProfileIds.AppendElement(givenPath);
-  }
-  if (aProfile) {
-    nsAutoCString profileName;
-    aProfile->GetName(profileName);
-    if (!profileName.IsEmpty()) {
-      mLegacyProfileIds.AppendElement(profileName);
-    }
-  }
-  return NS_OK;
-}
+void nsRemoteService::SetProfile(nsACString& aProfile) { mProfile = aProfile; }
 
 #ifdef MOZ_WIDGET_GTK
 void nsRemoteService::SetStartupToken(nsACString& aStartupToken) {
@@ -241,8 +192,12 @@ nsresult nsRemoteService::SendCommandLine(const nsACString& aProfile,
   }
 
   UniquePtr<nsRemoteClient> client;
-#if defined(MOZ_WIDGET_GTK) && defined(MOZ_ENABLE_DBUS)
+#ifdef MOZ_WIDGET_GTK
+#  if defined(MOZ_ENABLE_DBUS)
   client = std::make_unique<nsDBusRemoteClient>(mStartupToken);
+#  else
+  client = std::make_unique<nsXRemoteClient>(mStartupToken);
+#  endif
 #elif defined(XP_WIN)
   client = std::make_unique<nsWinRemoteClient>();
 #elif defined(XP_DARWIN)
@@ -263,9 +218,13 @@ NS_IMETHODIMP
 nsRemoteService::SendCommandLine(const nsACString& aProfile,
                                  const nsTArray<nsCString>& aArgs,
                                  bool aRaise) {
-  nsAutoCString profileId(aProfile);
-  CanonicalizeProfilePath(profileId);
-
+#ifdef MOZ_WIDGET_GTK
+  // Linux clients block until they receive a response so it is impossible to
+  // send a remote command to the current profile.
+  if (aProfile.Equals(mProfile)) {
+    return NS_ERROR_INVALID_ARG;
+  }
+#endif
   nsAutoCString binaryPath;
 
   nsTArray<const char*> args;
@@ -278,19 +237,12 @@ nsRemoteService::SendCommandLine(const nsACString& aProfile,
     args.AppendElement(arg.get());
   }
 
-  return SendCommandLine(profileId, args.Length(), args.Elements(), aRaise);
+  return SendCommandLine(aProfile, args.Length(), args.Elements(), aRaise);
 }
 
 nsresult nsRemoteService::StartClient() {
-  const char** argv = const_cast<const char**>(gArgv);
-  nsresult rv = SendCommandLine(mProfileId, gArgc, argv, true);
-  for (const nsCString& profileId : mLegacyProfileIds) {
-    if (rv != NS_ERROR_NOT_AVAILABLE) {
-      break;
-    }
-    rv = SendCommandLine(profileId, gArgc, argv, true);
-  }
-  return rv;
+  return SendCommandLine(mProfile, gArgc, const_cast<const char**>(gArgv),
+                         true);
 }
 
 void nsRemoteService::StartupServer() {
@@ -298,12 +250,16 @@ void nsRemoteService::StartupServer() {
     return;
   }
 
-  if (mProfileId.IsEmpty()) {
+  if (mProfile.IsEmpty()) {
     return;
   }
 
-#if defined(MOZ_WIDGET_GTK) && defined(MOZ_ENABLE_DBUS)
+#ifdef MOZ_WIDGET_GTK
+#  if defined(MOZ_ENABLE_DBUS)
   mRemoteServer = std::make_unique<nsDBusRemoteServer>();
+#  else
+  mRemoteServer = std::make_unique<nsGTKRemoteServer>();
+#  endif
 #elif defined(XP_WIN)
   mRemoteServer = std::make_unique<nsWinRemoteServer>();
 #elif defined(XP_DARWIN)
@@ -316,7 +272,7 @@ void nsRemoteService::StartupServer() {
     return;
   }
 
-  nsresult rv = mRemoteServer->Startup(mProgram.get(), mProfileId.get());
+  nsresult rv = mRemoteServer->Startup(mProgram.get(), mProfile.get());
 
   if (NS_FAILED(rv)) {
     mRemoteServer = nullptr;

@@ -230,6 +230,7 @@ pref("media.videocontrols.picture-in-picture.enabled", false);
 pref("media.videocontrols.picture-in-picture.display-text-tracks.enabled", true);
 pref("media.videocontrols.picture-in-picture.video-toggle.enabled", false);
 pref("media.videocontrols.picture-in-picture.video-toggle.always-show", false);
+pref("media.videocontrols.picture-in-picture.video-toggle.min-video-secs", 45);
 pref("media.videocontrols.picture-in-picture.video-toggle.position", "right");
 pref("media.videocontrols.picture-in-picture.video-toggle.has-used", false);
 pref("media.videocontrols.picture-in-picture.display-text-tracks.toggle.enabled", true);
@@ -237,11 +238,6 @@ pref("media.videocontrols.picture-in-picture.display-text-tracks.size", "medium"
 pref("media.videocontrols.picture-in-picture.improved-video-controls.enabled", true);
 pref("media.videocontrols.picture-in-picture.respect-disablePictureInPicture", true);
 pref("media.videocontrols.keyboard-tab-to-all-controls", true);
-#if defined(ANDROID)
-  pref("media.videocontrols.picture-in-picture.video-toggle.min-video-secs", 0);
-#else
-  pref("media.videocontrols.picture-in-picture.video-toggle.min-video-secs", 45);
-#endif
 
 #ifdef MOZ_WEBRTC
   pref("media.navigator.video.enabled", true);
@@ -390,6 +386,7 @@ pref("gfx.content.azure.backends", "skia");
 pref("gfx.webrender.debug.texture-cache", false);
 pref("gfx.webrender.debug.texture-cache.clear-evicted", true);
 pref("gfx.webrender.debug.render-targets", false);
+pref("gfx.webrender.debug.gpu-cache", false);
 pref("gfx.webrender.debug.profiler", false);
 pref("gfx.webrender.debug.gpu-time-queries", false);
 pref("gfx.webrender.debug.gpu-sample-queries", false);
@@ -400,7 +397,9 @@ pref("gfx.webrender.debug.show-overdraw", false);
 pref("gfx.webrender.debug.picture-caching", false);
 pref("gfx.webrender.debug.picture-borders", false);
 pref("gfx.webrender.debug.force-picture-invalidation", false);
+pref("gfx.webrender.debug.primitives", false);
 pref("gfx.webrender.debug.small-screen", false);
+pref("gfx.webrender.debug.obscure-images", false);
 pref("gfx.webrender.debug.glyph-flashing", false);
 pref("gfx.webrender.debug.capture-profiler", false);
 pref("gfx.webrender.debug.profiler-ui", "Default");
@@ -874,11 +873,8 @@ pref("javascript.options.discardSystemSource", false);
 pref("javascript.options.mem.max", -1);
 
 // JSGC_MIN_NURSERY_BYTES / JSGC_MAX_NURSERY_BYTES
-// Separate limits are used for the main runtime and for worker runtimes.
 pref("javascript.options.mem.nursery.min_kb", 256);
 pref("javascript.options.mem.nursery.max_kb", 65536);
-pref("javascript.options.mem.worker.nursery.min_kb", 256);
-pref("javascript.options.mem.worker.nursery.max_kb", 65536);
 
 // JSGC_MODE
 pref("javascript.options.mem.gc_per_zone", true);
@@ -1029,6 +1025,12 @@ pref("browser.fixup.dns_first_for_single_words", false);
 //   pref("network.security.ports.banned", "1,2,3,4,5");
 // prevents necko connecting to ports 1-5 unless the protocol
 // overrides.
+
+// Transmit UDP busy-work to the LAN when anticipating low latency
+// network reads and on wifi to mitigate 802.11 Power Save Polling delays
+pref("network.tickle-wifi.enabled", false);
+pref("network.tickle-wifi.duration", 400);
+pref("network.tickle-wifi.delay", 16);
 
 // Default action for unlisted external protocol handlers
 pref("network.protocol-handler.external-default", true);      // OK to load
@@ -1459,7 +1461,7 @@ pref("intl.regional_prefs.use_os_locales",  false);
 pref("font.cjk_pref_fallback_order",        "zh-cn,zh-hk,zh-tw,ja,ko");
 
 // This pref controls pseudolocales for testing localization.
-// See https://source.firefox.dev/docs/l10n/fluent/tutorial.html#manually-testing-ui-with-pseudolocalization
+// See https://firefox-source-docs.mozilla.org/l10n/fluent/tutorial.html#manually-testing-ui-with-pseudolocalization
 pref("intl.l10n.pseudo", "");
 
 // use en-US hyphenation by default for content tagged with plain lang="en"
@@ -1758,6 +1760,9 @@ pref("extensions.install_origins.enabled", false);
 pref("extensions.browser_style_mv3.supported", false);
 pref("extensions.browser_style_mv3.same_as_mv2", false);
 
+// Experimental Inference API
+pref("extensions.ml.enabled", true);
+
 // Local model management page enabled
 pref("extensions.htmlaboutaddons.local_model_management", true);
 
@@ -1787,7 +1792,7 @@ pref("middlemouse.scrollbarPosition", false);
 //      "delta_multiplier_y" pref affects the scroll speed.
 // 5: Zoom in or out (pinch zoom).
 pref("mousewheel.default.action", 1);
-pref("mousewheel.with_alt.action", 1);
+pref("mousewheel.with_alt.action", 2);
 pref("mousewheel.with_control.action", 3);
 // Command key on Mac, Windows log key on Windows and Linux
 pref("mousewheel.with_meta.action", 1);
@@ -2966,7 +2971,7 @@ pref("signon.privateBrowsingCapture.enabled",     true);
 pref("signon.storeWhenAutocompleteOff",     true);
 pref("signon.userInputRequiredToCapture.enabled", true);
 pref("signon.usernameOnlyForm.lookupThreshold",  5);
-pref("signon.loglevel",                     "Warn");
+pref("signon.debug",                        false);
 pref("signon.recipes.path", "resource://app/defaults/settings/main/password-recipes.json");
 pref("signon.recipes.remoteRecipes.enabled", true);
 pref("signon.relatedRealms.enabled", false);
@@ -3101,12 +3106,7 @@ pref("extensions.webextensions.keepStorageOnUninstall", false);
 pref("extensions.webextensions.keepUuidOnUninstall", false);
 // Redirect basedomain used by identity api
 pref("extensions.webextensions.identity.redirectDomain", "extensions.allizom.org");
-pref("extensions.webextensions.restrictedDomains", "accounts-static.cdn.mozilla.net,addons.cdn.mozilla.net,addons.mozilla.org,api.accounts.firefox.com,content.cdn.mozilla.net,discovery.addons.mozilla.org,oauth.accounts.firefox.com,profile.accounts.firefox.com,support.mozilla.org,sync.services.mozilla.com");
-// FxA sign-in host, guarded so approved password managers can work there.
-pref("extensions.guards.fxa", "accounts.firefox.com");
-
-// Whether the add-on manager loads generated widgets.
-pref("extensions.widgets.generated.enabled", false);
+pref("extensions.webextensions.restrictedDomains", "accounts-static.cdn.mozilla.net,accounts.firefox.com,addons.cdn.mozilla.net,addons.mozilla.org,api.accounts.firefox.com,content.cdn.mozilla.net,discovery.addons.mozilla.org,oauth.accounts.firefox.com,profile.accounts.firefox.com,support.mozilla.org,sync.services.mozilla.com");
 
 // Extensions are prevented from accessing Quarantined Domains by default.
 pref("extensions.quarantinedDomains.enabled", true);
@@ -3265,10 +3265,6 @@ pref("captivedetect.canonicalContent", "");
 pref("captivedetect.maxWaitingTime", 5000);
 pref("captivedetect.pollingTime", 3000);
 pref("captivedetect.maxRetryCount", 5);
-// When the canonical URL looks intercepted, confirm with a request to this
-// HTTPS endpoint. If it succeeds, the network is treated as an unlocked portal.
-pref("captivedetect.httpsCheck.enabled", true);
-pref("captivedetect.httpsCheck.url", "https://firefox-portal-detection.com/generate_204");
 
 // The tables used for Safebrowsing phishing and malware checks
 pref("urlclassifier.malwareTable", "goog-malware-proto,goog-unwanted-proto,moztest-harmful-simple,moztest-malware-simple,moztest-unwanted-simple");
@@ -3447,7 +3443,7 @@ pref("browser.search.removeEngineInfobar.enabled", true);
 // user. This is solely intended as a rollout button - it will go away once the
 // new configuration has been rolled out.
 // Whether search-config-v3 is enabled.
-pref("browser.search.configV3.featureGate", true);
+pref("browser.search.configV3.featureGate", false);
 
 // GMPInstallManager prefs
 
@@ -3644,6 +3640,8 @@ pref("browser.ml.modelHubUrlTemplate", "{model}/{revision}");
 pref("browser.ml.modelCacheMaxSize", 4);
 // Model cache timeout in ms
 pref("browser.ml.modelCacheTimeout", 120000);
+// Route llama.cpp inference to the HWInference utility process
+pref("browser.ml.llama.hwInference", true);
 // Minimal Physical RAM required in GiB
 pref("browser.ml.minimumPhysicalMemory", 3);
 // Check for memory before running
@@ -3786,7 +3784,7 @@ pref("services.common.log.logger.tokenserverclient", "Debug");
   pref("services.sync.engine.addresses.available", false);
   pref("services.sync.engine.creditcards.available", false);
 
-  pref("services.sync.perDeviceEngineChoices", true);
+  pref("services.sync.perDeviceEngineChoices", false);
 
   // If true, add-on sync ignores changes to the user-enabled flag. This
   // allows people to have the same set of add-ons installed across all
@@ -3897,9 +3895,6 @@ pref("services.common.log.logger.tokenserverclient", "Debug");
   pref("remote.experimental.dynamicstart.banner.enabled", true);
   pref("remote.experimental.dynamicstart.connectionbanner.enabled", true);
 
-  // Restrict dynamically started WebDriver sessions to a single container.
-  pref("remote.experimental.dynamicstart.containerisolation.enabled", true);
-
   // Defines the verbosity of the internal logger.
   //
   // Available levels are, in descending order of severity, "Trace", "Debug",
@@ -3951,12 +3946,7 @@ pref("devtools.errorconsole.deprecation_warnings", true);
 // Enable the DevTools remote debugging connection prompt.
 // Typically displayed when using the Browser Toolbox or about:debugging's
 // remote debugging.
-#ifdef MOZILLA_OFFICIAL
-  pref("devtools.debugger.prompt-connection", true, sticky);
-#else
-  // In local builds, don't show the Browser Toolbox prompt.
-  pref("devtools.debugger.prompt-connection", false, sticky);
-#endif
+pref("devtools.debugger.prompt-connection", true, sticky);
 
 #ifdef MOZILLA_OFFICIAL
   // Disable debugging chrome.
@@ -4111,7 +4101,7 @@ pref("extensions.formautofill.addresses.capture.enabled", true);
 #endif
 pref("extensions.formautofill.addresses.ignoreAutocompleteOff", true);
 // Supported countries need to follow ISO 3166-1 to align with "browser.search.region"
-pref("extensions.formautofill.addresses.supportedCountries", "US,CA,GB,FR,DE,BR,ES,JP,AT,IN,IT,PL,AU,NL,MX,CH");
+pref("extensions.formautofill.addresses.supportedCountries", "US,CA,GB,FR,DE,BR,ES,JP,AT,IN,IT,PL,AU,NL");
 
 // Move desktop addresses to the Application Services autofill store. Read at
 // startup and watched afterwards: the addresses are copied over to the store
@@ -4195,9 +4185,6 @@ pref("extensions.formautofill.creditCards.cvv.supported", "off");
 // CVVs are only captured and stored when both prefs are true; see
 // FormAutofill.isAutofillCreditCardCVVEnabled.
 pref("extensions.formautofill.creditCards.cvv.enabled", true);
-// Whether users can give saved credit cards a label. Set through the Nimbus
-// feature creditcards-label.
-pref("extensions.formautofill.creditCards.label.enabled", false);
 
 // Leave a field whose autocomplete attribute is present but cannot be parsed
 // into a known field name, e.g. autocomplete="shopify checkout", out of

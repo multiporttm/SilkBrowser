@@ -68,7 +68,7 @@ fun DownloadLanguageFileDialog(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = MaterialTheme.shapes.small,
                     )
-                    .padding(FirefoxTheme.layout.space.static200)
+                    .padding(16.dp)
         ) {
             val title =
                 if (downloadLanguageDialogType is DownloadLanguageFileDialogType.TranslationRequest) {
@@ -95,11 +95,7 @@ fun DownloadLanguageFileDialog(
             ) {
                 Text(
                     text = stringResource(R.string.download_language_file_dialog_message_all_languages),
-                    modifier =
-                        Modifier.padding(
-                            top = FirefoxTheme.layout.space.static200,
-                            bottom = FirefoxTheme.layout.space.static200,
-                        ),
+                    modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = FirefoxTheme.typography.body2,
                 )
@@ -122,7 +118,7 @@ fun DownloadLanguageFileDialog(
 
             FilledButton(
                 text = primaryButtonText,
-                modifier = Modifier.padding(top = FirefoxTheme.layout.space.static200).fillMaxWidth(),
+                modifier = Modifier.padding(top = 16.dp).fillMaxWidth(),
                 onClick = {
                     onConfirmDownload()
                 },

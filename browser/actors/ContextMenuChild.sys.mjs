@@ -5,13 +5,11 @@
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
   ContentDOMReference: "resource://gre/modules/ContentDOMReference.sys.mjs",
   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
   InlineSpellCheckerContent:
     "resource://gre/modules/InlineSpellCheckerContent.sys.mjs",
-  LoginHelperDOM:
-    "moz-src:///toolkit/components/passwordmgr/shared/LoginHelperDOM.sys.mjs",
+  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
   LoginManagerChild: "resource://gre/modules/LoginManagerChild.sys.mjs",
   SelectionUtils: "resource://gre/modules/SelectionUtils.sys.mjs",
   SpellCheckHelper: "resource://gre/modules/InlineSpellChecker.sys.mjs",
@@ -67,15 +65,13 @@ export class ContextMenuChild extends JSWindowActorChild {
         });
       }
 
-      case "ContextMenu:Canvas:Copy": {
+      case "ContextMenu:Canvas:ToBlob": {
         let target = lazy.ContentDOMReference.resolve(
           message.data.targetIdentifier
         );
-        return new Promise(resolve => target.toBlob(resolve))
-          .then(blob => blob.arrayBuffer())
-          .then(arrayBuffer => {
-            lazy.BrowserUtils.copyImageToClipboard(arrayBuffer);
-          });
+        return new Promise(resolve => {
+          target.toBlob(blob => resolve(blob));
+        });
       }
 
       case "ContextMenu:Hiding": {
@@ -276,15 +272,6 @@ export class ContextMenuChild extends JSWindowActorChild {
           failed: true,
           dataURL: null,
         });
-      }
-
-      case "ContextMenu:LookUpDictionary": {
-        if (
-          this.docShell?.isCommandEnabled("cmd_lookUpDictionaryForSelection")
-        ) {
-          this.docShell.doCommand("cmd_lookUpDictionaryForSelection");
-        }
-        break;
       }
 
       case "ContextMenu:GetTextDirective": {
@@ -676,8 +663,6 @@ export class ContextMenuChild extends JSWindowActorChild {
 
     let target = context.target;
     if (target) {
-      context.userSelectionIncludesLink =
-        context.onLink && this.#userSelectionIncludesLink(context.link);
       this._cleanContext();
     }
 
@@ -753,47 +738,6 @@ export class ContextMenuChild extends JSWindowActorChild {
       data.spellInfo = await spellInfo;
     } catch (ex) {}
     this.sendAsyncMessage("contextmenu", data);
-  }
-
-  /**
-   * Whether the user made a selection that includes the link. With
-   * ui.mouse.right_click.select_under_cursor enabled, a selection of exactly the
-   * link's text is assumed to come from the right click, even if the user
-   * made it.
-   *
-   * @param {Element} link
-   * @returns {boolean}
-   */
-  #userSelectionIncludesLink(link) {
-    const selection = this.contentWindow.getSelection();
-    if (!selection || selection.isCollapsed) {
-      return false;
-    }
-
-    // Selection doesn't touch this link at all.
-    if (!selection.containsNode(link, true /* allowPartial */)) {
-      return false;
-    }
-
-    // Without the pref, or with several ranges, the selection cannot
-    // be the right-click auto-selection.
-    if (
-      !Services.prefs.getBoolPref(
-        "ui.mouse.right_click.select_under_cursor",
-        false
-      ) ||
-      selection.rangeCount != 1
-    ) {
-      return true;
-    }
-
-    // Compare text, not boundaries: in some cases, the same selection
-    // can start at the end of a text node just before the link.
-    // (e.g. the text node and link are in a user-select: all container)
-    // Therefore, a selection's boundary range might not be what we expect.
-    const isExactlyLink =
-      selection.getRangeAt(0).toString() == link.textContent;
-    return !isExactlyLink;
   }
 
   /**
@@ -1173,8 +1117,8 @@ export class ContextMenuChild extends JSWindowActorChild {
         HTMLInputElement.isInstance(context.target) &&
         !context.target.disabled &&
         !context.target.readOnly &&
-        (lazy.LoginHelperDOM.isInferredEmailField(context.target) ||
-          lazy.LoginHelperDOM.isInferredUsernameField(context.target));
+        (lazy.LoginHelper.isInferredEmailField(context.target) ||
+          lazy.LoginHelper.isInferredUsernameField(context.target));
       context.isDesignMode =
         (editFlags & lazy.SpellCheckHelper.CONTENTEDITABLE) !== 0;
       context.passwordRevealed =

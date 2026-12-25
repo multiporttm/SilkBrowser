@@ -29,6 +29,7 @@
 #include "jit/FoldLinearArithConstants.h"
 #include "jit/FoldTests.h"
 #include "jit/InlineScriptTree.h"
+#include "jit/InstructionReordering.h"
 #include "jit/Invalidation.h"
 #include "jit/InvalidationScriptSet.h"
 #include "jit/IonAnalysis.h"
@@ -632,16 +633,11 @@ void JitCodeHeader::init(JitCode* jitCode) {
 
 template <AllowGC allowGC>
 JitCode* JitCode::New(JSContext* cx, uint8_t* code, uint32_t totalSize,
-                      uint32_t headerSize, uint32_t insnSize,
-                      uint32_t jumpRelocTableBytes,
-                      uint32_t dataRelocTableBytes, ExecutablePool* pool,
-                      CodeKind kind, uint8_t localTracingSlots) {
+                      uint32_t headerSize, ExecutablePool* pool,
+                      CodeKind kind) {
   uint32_t bufferSize = totalSize - headerSize;
-  MOZ_ASSERT(insnSize + jumpRelocTableBytes + dataRelocTableBytes <=
-             bufferSize);
-  JitCode* codeObj = cx->newCell<JitCode, allowGC>(
-      code, bufferSize, headerSize, insnSize, jumpRelocTableBytes,
-      dataRelocTableBytes, pool, kind, localTracingSlots);
+  JitCode* codeObj =
+      cx->newCell<JitCode, allowGC>(code, bufferSize, headerSize, pool, kind);
   if (!codeObj) {
     // The caller already allocated `totalSize` bytes of executable memory.
     pool->release(totalSize, kind);
@@ -654,43 +650,31 @@ JitCode* JitCode::New(JSContext* cx, uint8_t* code, uint32_t totalSize,
 }
 
 template JitCode* JitCode::New<CanGC>(JSContext* cx, uint8_t* code,
-                                      uint32_t totalSize, uint32_t headerSize,
-                                      uint32_t insnSize,
-                                      uint32_t jumpRelocTableBytes,
-                                      uint32_t dataRelocTableBytes,
-                                      ExecutablePool* pool, CodeKind kind,
-                                      uint8_t localTracingSlots);
+                                      uint32_t bufferSize, uint32_t headerSize,
+                                      ExecutablePool* pool, CodeKind kind);
 
 template JitCode* JitCode::New<NoGC>(JSContext* cx, uint8_t* code,
-                                     uint32_t totalSize, uint32_t headerSize,
-                                     uint32_t insnSize,
-                                     uint32_t jumpRelocTableBytes,
-                                     uint32_t dataRelocTableBytes,
-                                     ExecutablePool* pool, CodeKind kind,
-                                     uint8_t localTracingSlots);
+                                     uint32_t bufferSize, uint32_t headerSize,
+                                     ExecutablePool* pool, CodeKind kind);
 
 void JitCode::copyFrom(MacroAssembler& masm) {
   // Store the JitCode pointer in the JitCodeHeader so we can recover the
   // gcthing from relocation tables.
   JitCodeHeader::FromExecutable(raw())->init(this);
 
-  MOZ_ASSERT(insnSize_ == masm.instructionsSize());
+  insnSize_ = masm.instructionsSize();
   masm.executableCopy(raw());
 
-  MOZ_ASSERT(jumpRelocTableBytes_ == masm.jumpRelocationTableBytes());
+  jumpRelocTableBytes_ = masm.jumpRelocationTableBytes();
   masm.copyJumpRelocationTable(raw() + jumpRelocTableOffset());
 
-  MOZ_ASSERT(dataRelocTableBytes_ == masm.dataRelocationTableBytes());
+  dataRelocTableBytes_ = masm.dataRelocationTableBytes();
   masm.copyDataRelocationTable(raw() + dataRelocTableOffset());
 
   masm.processCodeLabels(raw());
 }
 
 void JitCode::traceChildren(JSTracer* trc) {
-  // Synchronise with invalidation. Once the code is invalidated it may be
-  // patched and we must not read its relocations.
-  gc::AutoMarkingLock lock(trc, markingLock_);
-
   // Note that we cannot mark invalidated scripts, since we've basically
   // corrupted the code stream by injecting bailouts.
   if (invalidated()) {
@@ -735,11 +719,12 @@ void JitCode::finalize(JS::GCContext* gcx) {
                                                headerSize_ + bufferSize_))) {
     pool_->addRef();
   }
+  setHeaderPtr(nullptr);
 
   pool_->release(headerSize_ + bufferSize_, CodeKind(kind_));
   zone()->decJitMemory(headerSize_ + bufferSize_);
 
-  // GC thing memory is unconditionally poisoned after the finalizer has run.
+  pool_ = nullptr;
 }
 
 IonScript::IonScript(IonCompilationId compilationId, uint32_t localSlotsSize,
@@ -749,8 +734,7 @@ IonScript::IonScript(IonCompilationId compilationId, uint32_t localSlotsSize,
       frameSize_(frameSize),
       compilationId_(compilationId) {}
 
-IonScript* IonScript::New(JSContext* cx, JitScript* jitScript,
-                          IonCompilationId compilationId,
+IonScript* IonScript::New(JSContext* cx, IonCompilationId compilationId,
                           uint32_t localSlotsSize, uint32_t argumentSlotsSize,
                           uint32_t frameSize, size_t snapshotsListSize,
                           size_t snapshotsRVATableSize, size_t recoversSize,
@@ -838,8 +822,6 @@ IonScript* IonScript::New(JSContext* cx, JitScript* jitScript,
 
   script->allocBytes_ = offsetCursor;
 
-  script->jitScript_ = jitScript;
-
   MOZ_ASSERT(script->numConstants() == constants);
   MOZ_ASSERT(script->runtimeSize() == runtimeSize);
   MOZ_ASSERT(script->numNurseryObjects() == nurseryObjects);
@@ -855,14 +837,7 @@ IonScript* IonScript::New(JSContext* cx, JitScript* jitScript,
   return script;
 }
 
-gc::MarkingLock& IonScript::markingLock() { return jitScript()->markingLock(); }
-
 void IonScript::trace(JSTracer* trc) {
-  gc::AutoMarkingLock lock(trc, markingLock());
-  trace(trc, lock);
-}
-
-void IonScript::trace(JSTracer* trc, const gc::AutoMarkingLock& lock) {
   TraceEdge(trc, &method_, "method");
 
   for (size_t i = 0; i < numConstants(); i++) {
@@ -875,7 +850,7 @@ void IonScript::trace(JSTracer* trc, const gc::AutoMarkingLock& lock) {
 
   // Trace caches so that the JSScript pointer can be updated if moved.
   for (size_t i = 0; i < numICs(); i++) {
-    getICFromIndex(i).trace(trc, this, lock);
+    getICFromIndex(i).trace(trc, this);
   }
 }
 
@@ -1536,6 +1511,20 @@ bool OptimizeMIR(MIRGenerator* mir) {
     }
   }
 
+  if (mir->optimizationInfo().instructionReorderingEnabled() &&
+      !mir->outerInfo().hadReorderingBailout()) {
+    if (!ReorderInstructions(mir, graph)) {
+      return false;
+    }
+    mir->spewPass("Reordering");
+
+    AssertExtendedGraphCoherency(graph);
+
+    if (mir->shouldCancel("Reordering")) {
+      return false;
+    }
+  }
+
   // Make loops contiguous. We do this after GVN/UCE and range analysis,
   // which can remove CFG edges, exposing more blocks that can be moved.
   {
@@ -2073,6 +2062,13 @@ bool CanIonCompileScript(JSContext* cx, JSScript* script) {
     return false;
   }
 
+  if (script->isAsync() && script->isModule()) {
+    // Async modules are not supported (bug 1996189).
+    JitSpew(JitSpew_IonAbort, "async module");
+    script->disableIon();
+    return false;
+  }
+
   if (script->hasNonSyntacticScope() && !script->function()) {
     // Support functions with a non-syntactic global scope but not other
     // scripts. For global scripts, WarpBuilder currently uses the global
@@ -2490,14 +2486,13 @@ bool jit::IonCompileScriptForBaselineOSR(JSContext* cx, BaselineFrame* frame,
 
   // The new Ion frame may be bigger than the baseline frame; ensure
   // that it doesn't exceed the stack limit.
+  uint8_t* newsp =
+      reinterpret_cast<uint8_t*>(frame->framePrefix()) - ion->frameSize();
 #ifdef JS_SIMULATOR
-  uintptr_t frameAddr = reinterpret_cast<uintptr_t>(frame->framePrefix());
-  if (ion->frameSize() >= frameAddr ||
-      Simulator::Current()->overRecursed(frameAddr - ion->frameSize())) {
+  if (Simulator::Current()->overRecursed(uintptr_t(newsp))) {
 #else
   AutoCheckRecursionLimit recursion(cx);
-  if (!recursion.checkWithStackPointerAndExtraDontReport(
-          cx, frame->framePrefix(), ion->frameSize())) {
+  if (!recursion.checkWithStackPointerDontReport(cx, newsp)) {
 #endif
     ReportOverRecursed(cx);
     return false;
@@ -2559,12 +2554,7 @@ static void InvalidateFrame(const JSJitFrameIter& frame, JSScript* script) {
     code->traceChildren(trc);
   });
 
-  {
-    // Once this is set concurrent marking will not read the code's
-    // relocations, so we can patch the code below without holding the lock.
-    gc::AutoMarkingLock lock(script->zone(), ionCode->markingLock());
-    ionCode->setInvalidated(lock);
-  }
+  ionCode->setInvalidated();
 
   // Don't adjust OSI points in a bailout path.
   if (frame.isBailoutJS()) {

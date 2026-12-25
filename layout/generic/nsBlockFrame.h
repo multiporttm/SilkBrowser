@@ -214,14 +214,6 @@ class nsBlockFrame : public nsContainerFrame {
   // combinedArea.ys and combinedArea.yMosts are non-decreasing.
   void SetupLineCursorForDisplay();
 
-  // The color of the accessibility backplate drawn behind the text of the
-  // block's inline lines, if one is drawn.
-  mozilla::Maybe<nscolor> GetBackplateColorIfNeeded();
-
-  // The area of aLine's visible inline text relative to the block, or an
-  // empty rect if it has none.
-  static nsRect GetLineBackplateArea(nsLineBox* aLine);
-
   // Ensure the frame has a query line cursor, initializing it to the first
   // line if it is not already present. (If there's an existing cursor, it is
   // left untouched.)
@@ -451,18 +443,6 @@ class nsBlockFrame : public nsContainerFrame {
     AddStateBits(NS_BLOCK_HAS_LINE_CURSOR);
   }
 
-  void SetLineCursorForQuery(nsLineBox* aLine) {
-    MOZ_ASSERT(aLine, "must have a line");
-    MOZ_ASSERT(!mLines.empty(), "aLine isn't my line");
-    SetProperty(LineCursorPropertyQuery(), aLine);
-    AddStateBits(NS_BLOCK_HAS_LINE_CURSOR);
-  }
-
-  // Looks for aFrame on aNearLine, one of our normal lines, and on the lines
-  // next to it, and sets aLine to that line if found.
-  bool FindLineNear(nsLineBox* aNearLine, const nsIFrame* aFrame,
-                    LineIterator* aLine);
-
   nsLineBox* NewLineBox(nsIFrame* aFrame, bool aIsBlock) {
     return NS_NewLineBox(aFrame, aIsBlock);
   }
@@ -519,7 +499,8 @@ class nsBlockFrame : public nsContainerFrame {
    * Helper method for Reflow(). Computes the overflow areas created by our
    * children, and includes them into aOverflowAreas.
    */
-  void ComputeOverflowAreas(mozilla::OverflowAreas& aOverflowAreas) const;
+  void ComputeOverflowAreas(mozilla::OverflowAreas& aOverflowAreas,
+                            const nsStyleDisplay* aDisplay) const;
 
   /**
    * Add the frames in aFrameList to this block after aPrevSibling.
@@ -598,7 +579,7 @@ class nsBlockFrame : public nsContainerFrame {
 
  protected:
   nscoord GetAlignContentShift() const {
-    return GetProperty(AlignContentShift());
+    return IsContentAligned() ? GetProperty(AlignContentShift()) : 0;
   }
 
   /**
@@ -797,12 +778,10 @@ class nsBlockFrame : public nsContainerFrame {
       const ReflowInput& aReflowInput, nsBlockFrame* aLineClampRoot);
   Maybe<LineClampTarget> FindLineClampNumberedTarget(
       nsBlockFrame* aLineClampRoot) const;
-  void ApplyLineClamp(BlockReflowState& aState,
-                      LineClampTarget aLineClampTarget,
+  void ApplyLineClamp(LineClampTarget aLineClampTarget,
                       nsBlockFrame* aLineClampRoot);
   // Helper for calling ApplyLineClamp with automatic and line-based sizing.
   Maybe<nscoord> ApplySmallestLineClamp(
-      BlockReflowState& aState,
       Maybe<nsBlockFrame::LineClampTarget> aLineClampAutoTarget,
       Maybe<nsBlockFrame::LineClampTarget> aLineClampNumberedTarget,
       nsBlockFrame* aLineClampRoot);
@@ -1241,11 +1220,6 @@ class nsBlockFrame : public nsContainerFrame {
   // ownership of all frames in the list.
   [[nodiscard]] nsFrameList* StealFloats();
 
-  // Return the last pushed float at the start of our floats list (not our
-  // pushed floats list), or nullptr if our floats list doesn't start with a
-  // pushed float.
-  nsIFrame* GetLastPushedFloat() const;
-
   // Return true if this frame has pushed floats.
   bool HasPushedFloats() const;
 
@@ -1269,11 +1243,6 @@ class nsBlockFrame : public nsContainerFrame {
 #ifdef DEBUG
   void VerifyLines(bool aFinalCheckOK);
   void VerifyOverflowSituation();
-
-  // Assert that pushed floats are at the start of our floats list, before any
-  // float whose placeholder is in this block.
-  void VerifyPushedFloatsAtStart() const;
-
   int32_t GetDepth() const;
 #endif
 

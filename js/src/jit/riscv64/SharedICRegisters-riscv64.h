@@ -22,8 +22,7 @@ static constexpr ValueOperand R2(a0);
 // ICTailCallReg and ICStubReg
 // These use registers that are not preserved across calls.
 static constexpr Register ICTailCallReg = ra;
-// t3 rather than t0, like CallTempReg0; see Register-riscv64.h.
-static constexpr Register ICStubReg = t3;
+static constexpr Register ICStubReg = t0;
 
 // FloatReg0 must be equal to ReturnFloatReg.
 static constexpr FloatRegister FloatReg0 = fa0;

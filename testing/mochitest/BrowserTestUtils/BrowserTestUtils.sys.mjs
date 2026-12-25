@@ -22,8 +22,6 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   ContentTask: "resource://testing-common/ContentTask.sys.mjs",
-  NewTabPagePreloading:
-    "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs",
 });
 
 XPCOMUtils.defineLazyServiceGetters(lazy, {
@@ -436,7 +434,7 @@ export var BrowserTestUtils = {
     // Bug 1977993 tracks always dispatching TabSwitched.
     let switchEvent =
       Services.prefs.getBoolPref("test.wait300msAfterTabSwitch", false) ||
-      win.document.hidden
+      tabbrowser.ownerDocument.hidden
         ? "TabSwitchDone"
         : "TabSwitched";
 
@@ -1055,7 +1053,7 @@ export var BrowserTestUtils = {
    */
   async maybeCreatePreloadedBrowser(gBrowser) {
     let win = gBrowser.documentGlobal;
-    lazy.NewTabPagePreloading.maybeCreatePreloadedBrowser(win);
+    win.NewTabPagePreloading.maybeCreatePreloadedBrowser(win);
 
     // We cannot use the regular BrowserTestUtils helper for waiting here, since that
     // would try to insert the preloaded browser, which would only break things.
@@ -1067,16 +1065,6 @@ export var BrowserTestUtils = {
         );
       });
     });
-  },
-
-  /**
-   * Remove the preloaded browser, if there is one.
-   *
-   * @param gBrowser (<xul:tabbrowser>)
-   *        The tabbrowser to remove the preloaded browser from.
-   */
-  removePreloadedBrowser(gBrowser) {
-    lazy.NewTabPagePreloading.removePreloadedBrowser(gBrowser.documentGlobal);
   },
 
   /**
@@ -1992,18 +1980,6 @@ export var BrowserTestUtils = {
   },
 
   /**
-   * Makes sure a remote <browser> that hasn't been laid out yet has sent its
-   * size to the content before an event is computed there.
-   *
-   * @param {BrowsingContext} browsingContext
-   */
-  flushEmbedderLayout(browsingContext) {
-    // Chrome browsing contexts have no embedder.
-    let embedder = browsingContext.top.embedderElement;
-    embedder?.documentGlobal.windowUtils.flushLayoutWithoutThrottledAnimations();
-  },
-
-  /**
    *  Versions of EventUtils.sys.mjs synthesizeMouse functions that synthesize a
    *  mouse event in a child process and return promises that resolve when the
    *  event has fired and completed. Instead of a window, a browser or
@@ -2048,7 +2024,6 @@ export var BrowserTestUtils = {
     }
 
     browsingContext = this.getBrowsingContextFrom(browsingContext);
-    this.flushEmbedderLayout(browsingContext);
     return this.sendQuery(browsingContext, "Test:SynthesizeMouse", {
       target,
       targetFn,
@@ -2094,7 +2069,6 @@ export var BrowserTestUtils = {
     }
 
     browsingContext = this.getBrowsingContextFrom(browsingContext);
-    this.flushEmbedderLayout(browsingContext);
     return this.sendQuery(browsingContext, "Test:SynthesizeTouch", {
       target,
       targetFn,
@@ -2211,53 +2185,6 @@ export var BrowserTestUtils = {
       win.gBrowser.reloadTab(tab);
     }
     return finished;
-  },
-
-  /**
-   * Sets the ui.prefersReducedMotion pref until the end of the test, and waits
-   * until the window's prefers-reduced-motion media query follows it. Media
-   * query change listeners run in the order their queries were created, so
-   * the browser window's cached reduced motion setting is up to date by the
-   * time this resolves. The cleanup restores the pref and waits the same way.
-   *
-   * @param {Function} registerCleanupFunction
-   *   The test's registerCleanupFunction.
-   * @param {Window} win
-   * @param {boolean} reduce
-   *   Whether motion should be reduced.
-   * @returns {Promise<void>}
-   */
-  async setReducedMotion(registerCleanupFunction, win, reduce) {
-    const PREF = "ui.prefersReducedMotion";
-    let query = win.matchMedia("(prefers-reduced-motion: reduce)");
-    let waitForQuery = async matches => {
-      if (query.matches == matches) {
-        return;
-      }
-      await new Promise(resolve => {
-        let listener = () => {
-          if (query.matches == matches) {
-            query.removeEventListener("change", listener);
-            resolve();
-          }
-        };
-        query.addEventListener("change", listener);
-      });
-    };
-    let initiallyMatches = query.matches;
-    let previousValue = Services.prefs.prefHasUserValue(PREF)
-      ? Services.prefs.getIntPref(PREF)
-      : null;
-    registerCleanupFunction(async () => {
-      if (previousValue === null) {
-        Services.prefs.clearUserPref(PREF);
-      } else {
-        Services.prefs.setIntPref(PREF, previousValue);
-      }
-      await waitForQuery(initiallyMatches);
-    });
-    Services.prefs.setIntPref(PREF, reduce ? 1 : 0);
-    await waitForQuery(reduce);
   },
 
   /**

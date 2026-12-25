@@ -13,7 +13,7 @@ class Window:
         self.title = title
 
     def visit_url(self, url):
-        print(f"Visiting {url}")
+        print("Visiting %s" % url)
         # XXX todo, load the URL for real
         self.url = url
 

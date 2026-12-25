@@ -23,7 +23,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import mozilla.components.compose.base.theme.AcornTheme
 import mozilla.components.feature.prompts.identitycredential.previews.DialogPreviewMaterialTheme
 
 /**
@@ -45,11 +44,7 @@ internal fun IdentityCredentialItem(
     beforeItemContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = AcornTheme.layout.space.static200, vertical = 6.dp),
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         beforeItemContent?.invoke()
@@ -104,6 +99,6 @@ private fun ProviderItemPreviewWithSpacer() {
         description = "Description",
         onClick = {},
     ) {
-        Spacer(modifier = Modifier.size(AcornTheme.layout.size.static300))
+        Spacer(modifier = Modifier.size(24.dp))
     }
 }

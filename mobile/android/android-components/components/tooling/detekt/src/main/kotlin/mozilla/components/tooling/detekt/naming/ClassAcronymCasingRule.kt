@@ -13,7 +13,6 @@ import io.gitlab.arturbosch.detekt.api.Rule
 import io.gitlab.arturbosch.detekt.api.Severity
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtEnumEntry
-import org.jetbrains.kotlin.psi.KtObjectDeclaration
 
 /**
  * Enforces the Kotlin coding convention for acronyms in class names as outlined in
@@ -46,9 +45,6 @@ class ClassAcronymCasingRule(config: Config = Config.empty) : Rule(config) {
         // Anonymous declarations (e.g. `object : Foo {}`) have no name to lint.
         val name = classOrObject.name ?: return
         if (!name.isReportableIdentifier()) return
-
-        // Android's Parcelable contract requires the creator to be named exactly `CREATOR`.
-        if (classOrObject is KtObjectDeclaration && classOrObject.isCompanion() && name == PARCELABLE_CREATOR) return
 
         checkAcronymCasing(classOrObject, name)
     }
@@ -88,8 +84,6 @@ class ClassAcronymCasingRule(config: Config = Config.empty) : Rule(config) {
  * instead.
  */
 private const val ACRONYM_MAX_LENGTH = 2
-
-private const val PARCELABLE_CREATOR = "CREATOR"
 
 /**
  * True if [word] is an all-uppercase run longer than [ACRONYM_MAX_LENGTH] - i.e. the kind of acronym the Kotlin coding

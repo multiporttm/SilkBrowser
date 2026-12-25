@@ -35,8 +35,6 @@ const SOURCES = {
 const BLOCKED_EVENT = "newtab-linkBlocked";
 
 const TOP_SITES_BLOCKED_SPONSORS_PREF = "browser.topsites.blockedSponsors";
-const TOP_SITES_BLOCKED_ADS_PREF =
-  "browser.newtabpage.activity-stream.unifiedAds.blockedAds";
 
 function getPlacesFeedForTest(sandbox) {
   let feed = new PlacesFeed();
@@ -148,25 +146,6 @@ add_task(async function test_addToBlockedTopSitesSponsors_invalid_pref() {
   Assert.deepEqual(new Set(["test"]), new Set(blockedSponsors));
 
   Services.prefs.clearUserPref(TOP_SITES_BLOCKED_SPONSORS_PREF);
-  sandbox.restore();
-});
-
-add_task(async function test_addToUnifiedAdsBlockedAdsList_add_to_blocklist() {
-  info(
-    "PlacesFeed.addToUnifiedAdsBlockedAdsList should add the blocked ads " +
-      "to the blocklist"
-  );
-  let sandbox = sinon.createSandbox();
-  let feed = getPlacesFeedForTest(sandbox);
-  Services.prefs.setStringPref(TOP_SITES_BLOCKED_ADS_PREF, "foo,bar");
-
-  feed.addToUnifiedAdsBlockedAdsList(["test", "test1"]);
-
-  let blockedAds = Services.prefs.getStringPref(TOP_SITES_BLOCKED_ADS_PREF);
-
-  Assert.equal("foo,bar,test,test1", blockedAds);
-
-  Services.prefs.clearUserPref(TOP_SITES_BLOCKED_ADS_PREF);
   sandbox.restore();
 });
 
@@ -295,27 +274,17 @@ add_task(async function test_onAction_BLOCK_URL() {
 add_task(async function test_onAction_BLOCK_URL_topsites_sponsors() {
   info(
     "PlacesFeed.onAction BLOCK_URL should update the blocked top " +
-      "sites sponsors and block key"
+      "sites sponsors"
   );
   let sandbox = sinon.createSandbox();
   let feed = getPlacesFeedForTest(sandbox);
   sandbox.stub(feed, "addToBlockedTopSitesSponsors");
-  sandbox.stub(feed, "addToUnifiedAdsBlockedAdsList");
 
   feed.onAction({
     type: actionTypes.BLOCK_URL,
-    data: [
-      {
-        url: "foo.com",
-        pocket_id: 1234,
-        isSponsoredTopSite: 1,
-        block_key: "foo",
-      },
-    ],
+    data: [{ url: "foo.com", pocket_id: 1234, isSponsoredTopSite: 1 }],
   });
-
   Assert.ok(feed.addToBlockedTopSitesSponsors.calledWith([{ url: "foo.com" }]));
-  Assert.ok(feed.addToUnifiedAdsBlockedAdsList.calledWith(["foo"]));
 
   sandbox.restore();
 });
@@ -664,28 +633,6 @@ add_task(async function test_onAction_ABOUT_SPONSORED_TOP_SITES() {
   let [url, where] = openTrustedLinkIn.firstCall.args;
   Assert.ok(url.endsWith("sponsor-privacy"));
   Assert.equal(where, "tab");
-
-  sandbox.restore();
-});
-
-add_task(async function test_onAction_OPEN_WIDGET_STUDIO() {
-  info(
-    "PlacesFeed.onAction should open the Custom Widgets sidebar in the " +
-      "window that sent OPEN_WIDGET_STUDIO"
-  );
-  let sandbox = sinon.createSandbox();
-  let feed = getPlacesFeedForTest(sandbox);
-  let show = sandbox.stub();
-
-  feed.onAction({
-    type: "OPEN_WIDGET_STUDIO",
-    _target: { window: { SidebarController: { show } } },
-  });
-
-  Assert.ok(
-    show.calledOnceWith("viewWidgetsSidebar"),
-    "Custom Widgets sidebar shown"
-  );
 
   sandbox.restore();
 });

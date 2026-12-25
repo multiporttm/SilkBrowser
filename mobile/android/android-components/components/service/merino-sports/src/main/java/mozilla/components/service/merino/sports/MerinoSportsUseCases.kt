@@ -5,7 +5,7 @@
 package mozilla.components.service.merino.sports
 
 /** Contains use cases related to the Merino sports feature. */
-class MerinoSportsUseCases {
+internal class MerinoSportsUseCases {
 
     /** Refresh matches use case. */
     class RefreshMatchesUseCase internal constructor() {

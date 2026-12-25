@@ -30,7 +30,6 @@ mod http_client;
 mod oauth;
 mod profile;
 mod push;
-mod retry;
 mod scoped_keys;
 mod scopes;
 mod send_tab;
@@ -57,8 +56,6 @@ pub struct FirefoxAccount {
     devices_cache: Option<CachedResponse<Vec<http_client::GetDeviceResponse>>>,
     auth_circuit_breaker: AuthCircuitBreaker,
     telemetry: FxaTelemetry,
-    network_retry_bucket: retry::TokenBucket,
-    auth_retry_bucket: retry::TokenBucket,
     // TODO: Cleanup our usage of the word "state" and change this field name to `state`
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1868610
     pub(crate) auth_state: FxaState,
@@ -76,8 +73,6 @@ impl FirefoxAccount {
             auth_circuit_breaker: Default::default(),
             telemetry: FxaTelemetry::new(),
             auth_state: FxaState::Uninitialized,
-            network_retry_bucket: retry::TokenBucket::network(),
-            auth_retry_bucket: retry::TokenBucket::auth(),
             device_config: None,
         }
     }
@@ -250,13 +245,6 @@ impl FirefoxAccount {
                 crate::warn!("Error while destroying the device: {}", e);
             }
         }
-        self.on_disconnected();
-    }
-
-    /// Update the state after disconnection
-    ///
-    /// **💾 This method alters the persisted account state.**
-    pub fn on_disconnected(&mut self) {
         self.state.disconnect();
         self.clear_devices_and_attached_clients_cache();
         self.telemetry = FxaTelemetry::new();
@@ -569,7 +557,6 @@ mod tests {
             token: "refresh_token".to_owned(),
             scopes: HashSet::new(),
         });
-        fxa.state.force_session_token("test-session-token");
         fxa.state.force_current_device_id("original-device-id");
         assert_eq!(fxa.get_initial_state(), FxaState::Connected);
 
@@ -582,7 +569,7 @@ mod tests {
                 token: "refreshtok".to_owned(),
                 scopes: HashSet::default(),
             },
-            Some("test-session-token".into()),
+            None,
         );
         assert_eq!(fxa.get_initial_state(), FxaState::Connected);
 
@@ -602,7 +589,6 @@ mod tests {
                 token: "refresh_token".to_owned(),
                 scopes: HashSet::from([scopes::OLD_SYNC.to_owned()]),
             });
-            fxa.state.force_session_token("test-session-token");
             fxa
         };
 

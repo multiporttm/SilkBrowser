@@ -2,8 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// returns the length of the prefix to strip from page names: the longest common
-// prefix, or for one page / pdfpaint pages, everything up to the last "/"
+// given an array of strings, finds the longest common prefix
 function findCommonPrefixLength(strs) {
   if (strs.every(str => str.includes("/pdfs/"))) {
     // In all cases for pdfpaint PDFs, return the full file name

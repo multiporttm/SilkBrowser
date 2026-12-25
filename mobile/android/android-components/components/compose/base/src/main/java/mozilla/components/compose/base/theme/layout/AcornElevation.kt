@@ -18,13 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 
 /** A palette of tokens defining the elevation of visual elements styled by the Acorn Design System. */
 object AcornElevation {
@@ -54,9 +51,9 @@ private fun ElevationSample(
     elevation: Dp,
 ) {
     Row(
-        modifier = Modifier.padding(all = AcornTheme.layout.space.static150),
+        modifier = Modifier.padding(all = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(space = AcornTheme.layout.space.static200),
+        horizontalArrangement = Arrangement.spacedBy(space = 16.dp),
     ) {
         Text(
             text = tokenName,
@@ -66,10 +63,7 @@ private fun ElevationSample(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         shape = MaterialTheme.shapes.large,
                     )
-                    .padding(
-                        horizontal = AcornTheme.layout.space.static200,
-                        vertical = AcornTheme.layout.space.static50,
-                    ),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
         )
 
         Card(
@@ -82,23 +76,22 @@ private fun ElevationSample(
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun ElevationPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) =
-    AcornTheme(theme) {
-        Surface {
-            Column {
-                ElevationSample(tokenName = "Level 0", elevation = AcornElevation.level0)
+private fun ElevationPreview() = AcornTheme {
+    Surface {
+        Column {
+            ElevationSample(tokenName = "Level 0", elevation = AcornElevation.level0)
 
-                ElevationSample(tokenName = "Level 1", elevation = AcornElevation.level1)
+            ElevationSample(tokenName = "Level 1", elevation = AcornElevation.level1)
 
-                ElevationSample(tokenName = "Level 2", elevation = AcornElevation.level2)
+            ElevationSample(tokenName = "Level 2", elevation = AcornElevation.level2)
 
-                ElevationSample(tokenName = "Level 3", elevation = AcornElevation.level3)
+            ElevationSample(tokenName = "Level 3", elevation = AcornElevation.level3)
 
-                ElevationSample(tokenName = "Level 4", elevation = AcornElevation.level4)
+            ElevationSample(tokenName = "Level 4", elevation = AcornElevation.level4)
 
-                ElevationSample(tokenName = "Level 5", elevation = AcornElevation.level5)
-            }
+            ElevationSample(tokenName = "Level 5", elevation = AcornElevation.level5)
         }
     }
+}

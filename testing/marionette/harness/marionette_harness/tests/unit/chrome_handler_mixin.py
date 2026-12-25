@@ -6,7 +6,7 @@ here = os.path.abspath(os.path.dirname(__file__))
 
 class ChromeHandlerMixin(object):
     def setUp(self):
-        super().setUp()
+        super(ChromeHandlerMixin, self).setUp()
 
         entries = [["content", "marionette-chrome", "chrome/"]]
 
@@ -22,7 +22,7 @@ class ChromeHandlerMixin(object):
                 # if the session was deleted the chrome handler is no longer known
                 pass
 
-        super().tearDown()
+        super(ChromeHandlerMixin, self).tearDown()
 
     @property
     def chrome_base_url(self):

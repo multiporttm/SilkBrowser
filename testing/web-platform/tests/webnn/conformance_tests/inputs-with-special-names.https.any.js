@@ -18,8 +18,6 @@ promise_setup(async () => {
   mlContext = await navigator.ml.createContext(contextOptions);
 });
 
-add_completion_callback(() => mlContext && mlContext.destroy());
-
 const specialNameArray = [
   '12-L#!.☺',
   '🤦🏼‍♂️124DS#!F',
@@ -44,7 +42,7 @@ const specialNameArray = [
 ];
 
 specialNameArray.forEach((name) => {
-  promise_test(async (t) => {
+  promise_test(async () => {
     const builder = new MLGraphBuilder(mlContext);
     const inputOperand = builder.input(name, {dataType: 'float32', shape: [4]});
     const outputOperand = builder.abs(inputOperand);
@@ -59,7 +57,6 @@ specialNameArray.forEach((name) => {
       mlContext.createTensor({dataType: 'float32', shape: [4], readable: true}),
       builder.build({'output': outputOperand})
     ]);
-    t.add_cleanup(() => mlGraph.destroy());
 
     const inputData = Float32Array.from([-2, -1, 1, 2]);
     mlContext.writeTensor(inputTensor, inputData);
@@ -78,7 +75,7 @@ specialNameArray.forEach((name) => {
   }, `abs input with special character name '${name}'`);
 });
 
-promise_test(async (t) => {
+promise_test(async () => {
   const builder = new MLGraphBuilder(mlContext);
   const inputA = builder.input('input\0a', { dataType: 'float32', shape: [2] });
   const inputB = builder.input('input\0b', { dataType: 'float32', shape: [2] });
@@ -90,7 +87,6 @@ promise_test(async (t) => {
     mlContext.createTensor({ dataType: 'float32', shape: [2], readable: true }),
     builder.build({ 'output': output })
   ]);
-  t.add_cleanup(() => mlGraph.destroy());
 
   const inputAData = Float32Array.from([1, 1]);
   const inputBData = Float32Array.from([2, 2]);

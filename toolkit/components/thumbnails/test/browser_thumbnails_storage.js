@@ -90,7 +90,7 @@ async function promiseCreateThumbnail() {
       url: URL,
     },
     async () => {
-      BrowserThumbnails.clearTopSiteURLCache(window);
+      gBrowserThumbnails.clearTopSiteURLCache();
       await whenFileExists(URL);
     }
   );

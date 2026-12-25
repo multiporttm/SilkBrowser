@@ -615,6 +615,12 @@ add_task(async function test_location_button_label_recommended_fallback() {
   await cleanupStatusCardTest();
 });
 
+function getBandwidthElement(content) {
+  return content.shadowRoot.querySelector(
+    "bandwidth-usage, .unlimited-bandwidth"
+  );
+}
+
 /**
  * Tests that the promo string with the promo end date is shown when the user
  * has unlimited bandwidth without a Mozilla VPN subscription.

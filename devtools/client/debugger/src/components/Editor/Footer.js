@@ -2,11 +2,6 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at <http://mozilla.org/MPL/2.0/>. */
 
-const {
-  LocalizationProvider,
-  Localized,
-} = require("resource://devtools/client/shared/vendor/fluent-react.js");
-
 import React, { PureComponent } from "devtools/client/shared/vendor/react";
 import {
   div,
@@ -78,7 +73,6 @@ class SourceFooter extends PureComponent {
       selectedSource,
     } = this.props;
     if (
-      // The toggle visibility button is only applicable to stylesheets.
       !selectedSource?.isStyleSheet ||
       // There's a limitation with toggling non pretty printed original stylesheets,
       // these will likely just toggle the whole bundle.
@@ -86,35 +80,6 @@ class SourceFooter extends PureComponent {
     ) {
       return null;
     }
-
-    // User agent stylesheets are read-only and cannot be toggled.
-    if (selectedSource.isSystem) {
-      // We're rendering the LocalizationProvider component from here and not in an upper
-      // component because it does set a new context, overriding the context that we set
-      // in the first place in <App>, which breaks some components.
-      // This should be fixed in Bug 1743155.
-      return React.createElement(
-        LocalizationProvider,
-        { bundles: this.context.fluentBundles || [] },
-        React.createElement(
-          Localized,
-          {
-            id: "debugger-source-footer-readonly-icon",
-            attrs: { title: true },
-          },
-          span(
-            {
-              className: classnames("action", "readonly"),
-              key: "readonly",
-            },
-            React.createElement(DebuggerImage, {
-              name: "lock",
-            })
-          )
-        )
-      );
-    }
-
     return button(
       {
         onClick: () => {
@@ -141,11 +106,7 @@ class SourceFooter extends PureComponent {
       sourceLoaded,
     } = this.props;
 
-    if (
-      !selectedSource ||
-      // System stylesheets should not be pretty printed, as they cannot be edited.
-      (selectedSource.isStyleSheet && selectedSource.isSystem)
-    ) {
+    if (!selectedSource) {
       return null;
     }
 
@@ -489,7 +450,6 @@ class SourceFooter extends PureComponent {
 }
 SourceFooter.contextTypes = {
   toolboxDoc: PropTypes.object,
-  fluentBundles: PropTypes.array,
 };
 // eslint-disable-next-line complexity
 const mapStateToProps = state => {

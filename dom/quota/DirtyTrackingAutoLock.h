@@ -20,12 +20,11 @@ struct OriginMetadata;
 class GroupInfoPair;
 class OriginInfo;
 
-// RAII lock for quota operations that mutate origin metadata. Acquires the
-// quota mutex on construction and releases it on destruction. The origin's
-// dirty flag must already be recorded on disk when a mutation starts; callers
-// guarantee this by holding a write lease (QuotaManager::AcquireWriteLease on
-// client threads, AcquireWriteLeaseOnIOThread on the IO thread). The lock only
-// verifies it and never does IO itself.
+// RAII lock for quota operations that mutate origin metadata. Like
+// MutexAutoLock, it acquires the quota mutex on construction and releases it
+// on destruction. In addition, on construction it eagerly writes the dirty
+// flag to the storage database so that a crash mid-operation leaves the
+// origin marked as needing a full metadata resync on next startup.
 class MOZ_RAII MOZ_SCOPED_CAPABILITY MOZ_CAPABILITY("dirty_tracking_autolock")
     DirtyTrackingAutoLock {
  public:
@@ -55,14 +54,7 @@ class MOZ_RAII MOZ_SCOPED_CAPABILITY MOZ_CAPABILITY("dirty_tracking_autolock")
     DirtyTrackingAutoLock& mLock;
   };
 
-  // Tag for locks that only adjust quota reservations, which are not part of
-  // the persisted metadata, so the dirty flag is not required.
-  struct ReservationOnly {};
-
   DirtyTrackingAutoLock(Mutex& aLock, RefPtr<OriginInfo> aOriginInfo);
-
-  DirtyTrackingAutoLock(Mutex& aLock, RefPtr<OriginInfo> aOriginInfo,
-                        ReservationOnly);
 
   DirtyTrackingAutoLock(
       Mutex& aLock,
@@ -77,17 +69,15 @@ class MOZ_RAII MOZ_SCOPED_CAPABILITY MOZ_CAPABILITY("dirty_tracking_autolock")
 
   bool IsValid() const;
 
-  bool IsReservationOnly() const { return mReservationOnly; }
-
   RefPtr<OriginInfo> GetOriginInfo() const;
 
  private:
   template <bool IsFinal>
   void Unlock() MOZ_CAPABILITY_RELEASE() {
-    if (!mLock) {
-      return;
+    MOZ_ASSERT(mLock);
+    if (mLock) {
+      mLock->Unlock();
     }
-    mLock->Unlock();
 
     if constexpr (IsFinal) {
       mLock = nullptr;
@@ -101,10 +91,10 @@ class MOZ_RAII MOZ_SCOPED_CAPABILITY MOZ_CAPABILITY("dirty_tracking_autolock")
     }
   }
 
+  void EagerMarkAsDirty();
+
   DirtyTrackingAutoLock(DirtyTrackingAutoLock&&) = default;
   DirtyTrackingAutoLock& operator=(DirtyTrackingAutoLock&&) = default;
-
-  void AssertDirtyOnDisk() const;
 
   static void* operator new(size_t) noexcept(true);
 
@@ -114,7 +104,6 @@ class MOZ_RAII MOZ_SCOPED_CAPABILITY MOZ_CAPABILITY("dirty_tracking_autolock")
 
   Mutex* mLock;
   mutable RefPtr<OriginInfo> mOriginInfo;
-  bool mReservationOnly = false;
 };
 
 }  // namespace mozilla::dom::quota

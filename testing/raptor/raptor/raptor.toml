@@ -1,8 +1,13 @@
 [DEFAULT]
 
+["include:tests/benchmarks/ares6.toml"]
 # raptor-browsertime benchmark tests
 
 ["include:tests/benchmarks/assorted-dom.toml"]
+
+["include:tests/benchmarks/jetstream2-mobile.toml"]
+
+["include:tests/benchmarks/jetstream2.toml"]
 
 ["include:tests/benchmarks/jetstream3-desktop.toml"]
 
@@ -21,6 +26,8 @@
 ["include:tests/benchmarks/speedometer-mobile.toml"]
 
 ["include:tests/benchmarks/stylebench.toml"]
+
+["include:tests/benchmarks/sunspider.toml"]
 
 ["include:tests/benchmarks/twitch-animation.toml"]
 
@@ -43,6 +50,7 @@
 ["include:tests/benchmarks/webaudio.toml"]
 
 ["include:tests/benchmarks/youtube-playback.toml"]
+
 
 ["include:tests/custom/browsertime-custom.toml"]
 # Local custom browsertime tests
@@ -67,9 +75,6 @@
 
 ["include:tests/custom/browsertime-network-bench.toml"]
 # Custom download/upload performance test
-
-["include:tests/custom/browsertime-opfs.toml"]
-# Custom OPFS test
 
 ["include:tests/custom/browsertime-process-switch.toml"]
 # Fission process switch time test
@@ -106,6 +111,9 @@
 
 ["include:tests/custom/browsertime-welcome.toml"]
 # First-install pageload test
+
+["include:tests/interactive/browsertime-responsiveness.toml"]
+# Interactive raptor-browsertime tests
 
 ["include:tests/scenario/idle.toml"]
 # raptor-browsertime scenario tests

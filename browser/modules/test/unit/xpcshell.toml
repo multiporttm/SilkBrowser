@@ -39,11 +39,6 @@ run-if = [
   "os == 'win'", # Test of a Windows-specific feature
 ]
 
-["test_InstallationTelemetry_newProfilePing.js"]
-run-if = [
-  "os == 'win'", # Test of a Windows-specific feature
-]
-
 ["test_LaterRun.js"]
 
 ["test_LinksCache.js"]
@@ -76,9 +71,3 @@ firefox-appdir = "browser"
 ["test_UpdatePolicySettings.js"]
 head =  "../../../../toolkit/components/enterprisepolicies/tests/xpcshell/head.js"
 firefox-appdir = "browser"
-
-["test_WindowLock_featureGate.js"]
-run-if = [
-  "os == 'mac'",
-  "os == 'win'",
-]

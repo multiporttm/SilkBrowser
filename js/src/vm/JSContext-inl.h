@@ -318,10 +318,7 @@ inline void JSContext::enterAtomsZone() {
   setZone(runtime_->unsafeAtomsZone());
 }
 
-inline void JSContext::setZone(js::Zone* zone) {
-  zone_ = zone;
-  zoneNeedsMarkingBarrier_ = zone ? zone->needsMarkingBarrierRaw() : 0;
-}
+inline void JSContext::setZone(js::Zone* zone) { zone_ = zone; }
 
 inline void JSContext::enterRealmOf(JSObject* target) {
   JS::AssertCellIsNotGray(target);

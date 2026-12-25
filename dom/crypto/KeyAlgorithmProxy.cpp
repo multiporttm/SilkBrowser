@@ -35,7 +35,6 @@ bool KeyAlgorithmProxy::WriteStructuredClone(
       return StructuredCloneHolder::WriteString(aWriter, mEc.mNamedCurve);
     case OKP:
     case MLKEM:
-    case MLDSA:
       return true;
   }
 
@@ -117,12 +116,6 @@ bool KeyAlgorithmProxy::ReadStructuredClone(JSStructuredCloneReader* aReader) {
     case MLKEM: {
       mType = MLKEM;
       mMlKem.mName = mName;
-      return true;
-    }
-
-    case MLDSA: {
-      mType = MLDSA;
-      mMlDsa.mName = mName;
       return true;
     }
   }
@@ -252,7 +245,7 @@ nsString KeyAlgorithmProxy::JwkAlg() const {
     return NS_LITERAL_STRING_FROM_CSTRING(JWK_ALG_ED25519);
   }
 
-  if (IsMLKEMAlgorithm(mName) || IsMLDSAAlgorithm(mName)) {
+  if (IsMLKEMAlgorithm(mName)) {
     return mName;
   }
 

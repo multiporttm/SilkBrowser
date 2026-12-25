@@ -17,7 +17,6 @@
 #include "jit/JitFrames.h"
 #include "jit/JitRuntime.h"
 #include "jit/JSJitFrameIter.h"
-#include "util/PointerAuthentication.h"
 #include "vm/JitActivation.h"
 #include "vm/JSContext.h"
 
@@ -435,16 +434,6 @@ static void PatchBaselineFramesForDebugMode(
         auto* site = cx->runtime()->jitRuntime()->lookupDebugModeOSRReturnSite(
             prev->returnAddress());
         MOZ_RELEASE_ASSERT(site);
-#ifdef JS_CODEGEN_ARM64
-        // A constant pool may have been placed between the call and the
-        // landing pad at its return address, so resume after any pool.
-        auto* resumeInst = vixl::Instruction::CastConst(retAddr)->skipPool();
-#  ifdef JS_HW_INDIRECT_TARGETS
-        MOZ_ASSERT(resumeInst->IsBti());
-#  endif
-        retAddr =
-            const_cast<uint8_t*>(reinterpret_cast<const uint8_t*>(resumeInst));
-#endif
         site->setResumeAddr(retAddr);
 
         if (entry.needsNewReturnSite()) {
@@ -460,14 +449,7 @@ static void PatchBaselineFramesForDebugMode(
             gc::PreWriteBarrier(
                 script->zone(), code,
                 [](JSTracer* trc, JitCode* code) { code->traceChildren(trc); });
-          }
-
-          {
-            // Once this is set concurrent marking will not read the code's
-            // relocations, so we can patch the code below without holding the
-            // lock.
-            gc::AutoMarkingLock lock(script->zone(), code->markingLock());
-            code->setInvalidated(lock);
+            code->setInvalidated();
           }
 
           AutoWritableJitCode awjc(code);
@@ -761,8 +743,7 @@ uint8_t* js::jit::BaselineDebugModeOSRResumeAddr(BaselineFrame* frame,
   AutoUnsafeCallWithABI unsafe;
   auto* jitRuntime = TlsContext.get()->runtime()->jitRuntime();
   MOZ_ASSERT(frame->hasPendingDebugModeOSRReturn());
-  auto* site = jitRuntime->lookupDebugModeOSRReturnSite(
-      StripInstructionPAC(returnAddress));
+  auto* site = jitRuntime->lookupDebugModeOSRReturnSite(returnAddress);
   MOZ_RELEASE_ASSERT(site);
   uint8_t* resumeAddr = site->resumeAddr();
   frame->clearPendingDebugModeOSRReturn();

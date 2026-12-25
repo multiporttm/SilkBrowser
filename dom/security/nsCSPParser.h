@@ -154,9 +154,8 @@ class nsCSPParser {
 
   void resetCurChar(const nsAString& aToken);
 
-  void logWarningErrorToConsole(
-      uint32_t aSeverityFlag, const nsACString& aL10nId,
-      const nsTArray<mozilla::intl::FluentArg>& aArgs);
+  void logWarningErrorToConsole(uint32_t aSeverityFlag, const char* aProperty,
+                                const nsTArray<nsString>& aParams);
 
   void logWarningForIgnoringNoneKeywordToConsole();
 

@@ -16,7 +16,7 @@ namespace filesystem {
  */
 class Path {
  public:
-#ifdef _WIN32
+#ifdef XP_WIN
   using value_type = char16_t;
 #else
   using value_type = char;

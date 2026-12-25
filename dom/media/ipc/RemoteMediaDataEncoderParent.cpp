@@ -43,12 +43,12 @@ RemoteMediaDataEncoderParent::~RemoteMediaDataEncoderParent() = default;
 
 IPCResult RemoteMediaDataEncoderParent::RecvConstruct(
     ConstructResolver&& aResolver) {
-  if (mState != State::Unconstructed) {
+  if (mEncoder || mShutdown || mConstructAttempted) {
     aResolver(MediaResult(NS_ERROR_ALREADY_INITIALIZED, __func__));
     return IPC_OK();
   }
 
-  mState = State::Constructing;
+  mConstructAttempted = true;
 
   RefPtr<TaskQueue> taskQueue =
       TaskQueue::Create(GetMediaThreadPool(MediaThreadType::PLATFORM_ENCODER),
@@ -65,14 +65,13 @@ IPCResult RemoteMediaDataEncoderParent::RecvConstruct(
                  return;
                }
 
-               if (self->mState != State::Constructing) {
+               if (self->mEncoder || self->mShutdown) {
                  aValue.ResolveValue()->Shutdown();
                  resolver(MediaResult(NS_ERROR_ALREADY_INITIALIZED, __func__));
                  return;
                }
 
                self->mEncoder = std::move(aValue.ResolveValue());
-               self->mState = State::Constructed;
                resolver(MediaResult(NS_OK));
              });
   return IPC_OK();
@@ -84,11 +83,11 @@ IPCResult RemoteMediaDataEncoderParent::RecvInit(InitResolver&& aResolver) {
     return IPC_OK();
   }
 
-  if (mState != State::Constructed) {
+  if (mInitAttempted) {
     aResolver(MediaResult(NS_ERROR_ALREADY_INITIALIZED, __func__));
     return IPC_OK();
   }
-  mState = State::Initializing;
+  mInitAttempted = true;
 
   mEncoder->Init()->Then(
       GetCurrentSerialEventTarget(), __func__,
@@ -104,7 +103,7 @@ IPCResult RemoteMediaDataEncoderParent::RecvInit(InitResolver&& aResolver) {
           return;
         }
 
-        self->mState = State::Initialized;
+        self->mInitialized = true;
 
         nsCString hardwareReason;
         bool hardware = self->mEncoder->IsHardwareAccelerated(hardwareReason);
@@ -116,7 +115,7 @@ IPCResult RemoteMediaDataEncoderParent::RecvInit(InitResolver&& aResolver) {
 
 IPCResult RemoteMediaDataEncoderParent::RecvEncode(
     const EncodedInputIPDL& aData, EncodeResolver&& aResolver) {
-  if (!mEncoder || mState != State::Initialized) {
+  if (!mEncoder || !mInitialized) {
     aResolver(MediaResult(NS_ERROR_ABORT, __func__));
     return IPC_OK();
   }
@@ -237,7 +236,7 @@ IPCResult RemoteMediaDataEncoderParent::RecvEncode(
 IPCResult RemoteMediaDataEncoderParent::RecvReconfigure(
     NotNull<EncoderConfigurationChangeList*> aConfigurationChanges,
     ReconfigureResolver&& aResolver) {
-  if (!mEncoder || mState != State::Initialized) {
+  if (!mEncoder || !mInitialized) {
     aResolver(MediaResult(NS_ERROR_ABORT, __func__));
     return IPC_OK();
   }
@@ -259,7 +258,7 @@ IPCResult RemoteMediaDataEncoderParent::RecvReconfigure(
 }
 
 IPCResult RemoteMediaDataEncoderParent::RecvDrain(DrainResolver&& aResolver) {
-  if (!mEncoder || mState != State::Initialized) {
+  if (!mEncoder || !mInitialized) {
     aResolver(MediaResult(NS_ERROR_ABORT, __func__));
     return IPC_OK();
   }
@@ -309,7 +308,6 @@ IPCResult RemoteMediaDataEncoderParent::RecvReleaseTicket(
 
 IPCResult RemoteMediaDataEncoderParent::RecvShutdown(
     ShutdownResolver&& aResolver) {
-  mState = State::ShutDown;
   if (!mEncoder) {
     aResolver(false);
     return IPC_OK();
@@ -322,12 +320,13 @@ IPCResult RemoteMediaDataEncoderParent::RecvShutdown(
         resolver(aValue.IsResolve());
       });
   mEncoder = nullptr;
+  mShutdown = true;
   return IPC_OK();
 }
 
 IPCResult RemoteMediaDataEncoderParent::RecvSetBitrate(
     const uint32_t& aBitrate, SetBitrateResolver&& aResolver) {
-  if (!mEncoder || mState != State::Initialized) {
+  if (!mEncoder || !mInitialized) {
     aResolver(NS_ERROR_ABORT);
     return IPC_OK();
   }
@@ -342,8 +341,6 @@ IPCResult RemoteMediaDataEncoderParent::RecvSetBitrate(
 }
 
 void RemoteMediaDataEncoderParent::ActorDestroy(ActorDestroyReason aWhy) {
-  // Ensure an encoder still being created is shut down when it is ready.
-  mState = State::ShutDown;
   if (mEncoder) {
     mEncoder->Shutdown();
     mEncoder = nullptr;

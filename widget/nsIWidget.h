@@ -53,12 +53,9 @@
 #define TOUCH_INJECT_MAX_POINTS 256
 
 // forward declarations
-struct JSContext;
 class nsIBidiKeyboard;
 class nsIRollupListener;
 class nsIContent;
-class nsIGtkIMContextEmulator;
-class nsIGtkIMETester;
 class nsMenuPopupFrame;
 class nsIRunnable;
 class nsIWidget;
@@ -291,25 +288,6 @@ enum nsCursor {  ///(normal cursor,       usually rendered as an arrow)
  * After the OS wakes up, this topic is notified.
  */
 #define NS_WIDGET_WAKE_OBSERVER_TOPIC "wake_notification"
-
-/**
- * After the user session's screen gets locked, this topic is notified.
- * Currently only notified on macOS and Windows.
- */
-#define NS_WIDGET_SCREEN_LOCK_OBSERVER_TOPIC "screen_lock_notification"
-
-/**
- * After the user session's screen gets unlocked, this topic is notified.
- * Currently only notified on macOS and Windows.
- */
-#define NS_WIDGET_SCREEN_UNLOCK_OBSERVER_TOPIC "screen_unlock_notification"
-
-/**
- * After the screensaver starts, this topic is notified. The screen may or may
- * not get locked later on. Currently only notified on macOS.
- */
-#define NS_WIDGET_SCREENSAVER_START_OBSERVER_TOPIC \
-  "screensaver_start_notification"
 
 /**
  * Before the OS suspends the current process, this topic is notified.  Some
@@ -1134,14 +1112,6 @@ class nsIWidget : public nsSupportsWeakReference {
    */
   virtual void SetPreventAppSwitching(bool aShouldPreventAppSwitching) {}
 
-  /**
-   * Let this window be shown on top of another application's native
-   * fullscreen Space. This is a one-off and cannot be undone.
-   *
-   * Ignored on child widgets and on non-Mac platforms.
-   */
-  virtual void SetFloatsOverFullscreenApplications() {}
-
   enum WindowAnimationType {
     eGenericWindowAnimation,
     eDocumentWindowAnimation
@@ -1343,15 +1313,6 @@ class nsIWidget : public nsSupportsWeakReference {
   void ReceiveTouchSwipableDirections(uint64_t aInputBlockId,
                                       mozilla::SideBits aSwipableDirections);
 
-  // A structure that groups the statuses from APZ dispatch and content
-  // dispatch.
-  struct ContentAndAPZEventStatus {
-    // Either of these may not be set if the event was not dispatched
-    // to APZ or to content.
-    nsEventStatus mApzStatus = nsEventStatus_eIgnore;
-    nsEventStatus mContentStatus = nsEventStatus_eIgnore;
-  };
-
  protected:
   nsIWidget();
   virtual ~nsIWidget();
@@ -1412,7 +1373,7 @@ class nsIWidget : public nsSupportsWeakReference {
    * be called from the main thread, and if APZ is enabled, that must also be
    * the APZ controller thread.
    */
-  ContentAndAPZEventStatus DispatchTouchInput(mozilla::MultiTouchInput& aInput);
+  void DispatchTouchInput(mozilla::MultiTouchInput& aInput);
 
   void MayStartSwipeForTouchInput(
       const mozilla::MultiTouchInput& aInput,
@@ -1545,6 +1506,15 @@ class nsIWidget : public nsSupportsWeakReference {
    */
   virtual bool DispatchWindowEvent(mozilla::WidgetGUIEvent& event);
 
+  // A structure that groups the statuses from APZ dispatch and content
+  // dispatch.
+  struct ContentAndAPZEventStatus {
+    // Either of these may not be set if the event was not dispatched
+    // to APZ or to content.
+    nsEventStatus mApzStatus = nsEventStatus_eIgnore;
+    nsEventStatus mContentStatus = nsEventStatus_eIgnore;
+  };
+
   /**
    * Dispatches an event that must be handled by APZ first, when APZ is
    * enabled. If invoked in the child process, it is forwarded to the
@@ -1565,13 +1535,6 @@ class nsIWidget : public nsSupportsWeakReference {
    * Returns true if APZ is in use, false otherwise.
    */
   virtual bool AsyncPanZoomEnabled() const;
-
-  /**
-   * Whether a touch that starts at aPoint should start a drag right away,
-   * because the element there or one of its ancestors has the
-   * touchdownstartsdrag attribute.
-   */
-  bool TouchDownStartsDragAt(const LayoutDeviceIntPoint& aPoint);
 
   /**
    */
@@ -1601,13 +1564,6 @@ class nsIWidget : public nsSupportsWeakReference {
   virtual void SetWindowClass(const nsAString& xulWinType,
                               const nsAString& xulWinClass,
                               const nsAString& xulWinName) {}
-
-  /**
-   * Changes the window class given to SetWindowClass, leaving the window type
-   * and name as they are. Used when the window class changes after the window
-   * has been shown.
-   */
-  virtual void UpdateWindowClass(const nsAString& aXulWinClass) {}
 
   virtual void SetIsEarlyBlankWindow(bool) {}
 
@@ -1795,7 +1751,7 @@ class nsIWidget : public nsSupportsWeakReference {
   }
 
   /*
-   * TouchpadGesturePhase states for SynthesizeNativeTouchpadPinch and
+   * TouchpadGesturePhase states for SynthesizeNativeTouchPadPinch and
    * SynthesizeNativeTouchpadPan. Match phase states in nsIDOMWindowUtils.idl.
    */
   enum TouchpadGesturePhase {
@@ -1828,10 +1784,10 @@ class nsIWidget : public nsSupportsWeakReference {
   /*
    * See nsIDOMWindowUtils.sendNativeTouchpadPinch().
    */
-  virtual nsresult SynthesizeNativeTouchpadPinch(
+  virtual nsresult SynthesizeNativeTouchPadPinch(
       TouchpadGesturePhase aEventPhase, float aScale,
       LayoutDeviceIntPoint aPoint, int32_t aModifierFlags) {
-    MOZ_CRASH("SynthesizeNativeTouchpadPinch not implemented on this platform");
+    MOZ_CRASH("SynthesizeNativeTouchPadPinch not implemented on this platform");
     return NS_ERROR_UNEXPECTED;
   }
 
@@ -1864,18 +1820,6 @@ class nsIWidget : public nsSupportsWeakReference {
       LayoutDeviceIntPoint aPoint, uint32_t aModifierFlags) {
     MOZ_CRASH(
         "SynthesizeNativeTouchpadDoubleTap not implemented on this platform");
-    return NS_ERROR_UNEXPECTED;
-  }
-
-  /*
-   * See nsIDOMWindowUtils.sendNativeTouchpadPressureStage().
-   */
-  virtual nsresult SynthesizeNativeTouchpadPressureStage(
-      LayoutDeviceIntPoint aPoint, int32_t aStage,
-      nsISynthesizedEventCallback* aCallback) {
-    MOZ_CRASH(
-        "SynthesizeNativeTouchpadPressureStage not implemented on this "
-        "platform");
     return NS_ERROR_UNEXPECTED;
   }
 
@@ -2196,15 +2140,6 @@ class nsIWidget : public nsSupportsWeakReference {
    * instance too.
    */
   const IMENotificationRequests& IMENotificationRequestsRef();
-
-  virtual already_AddRefed<nsIGtkIMETester> AttachGtkIMEEmulator(
-      nsIGtkIMContextEmulator* aEmulator, JSContext* aCx) {
-    MOZ_ASSERT_UNREACHABLE("Only supported on GTK nsWindow.");
-    return nullptr;
-  }
-  virtual void DetachGtkIMEEmulator(nsIGtkIMContextEmulator* aEmulator) {
-    MOZ_ASSERT_UNREACHABLE("Only supported on GTK nsWindow.");
-  }
 
   bool ComputeShouldAccelerate();
   virtual bool WidgetTypeSupportsAcceleration() { return true; }

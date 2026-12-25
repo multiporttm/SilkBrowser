@@ -59,10 +59,6 @@ struct ParamTraits<mozilla::layers::BaseTransactionId<T>>
 
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::VsyncEvent, mId, mTime, mOutputTime);
 
-DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::layers::CompositeTimings,
-                                  mCompositeStart, mCompositeEnd,
-                                  mPresentationTime);
-
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::layers::MatrixMessage, mMatrix,
                                   mTopLevelViewportVisibleRectInBrowserCoords,
                                   mLayersId);
@@ -509,7 +505,9 @@ DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::layers::TextureFactoryIdentifier,
                                   mWebRenderCompositor, mParentProcessType,
                                   mMaxTextureSize, mCompositorUseANGLE,
                                   mCompositorUseDComp, mUseLayerCompositor,
-                                  mUseCompositorWnd, mSupportsD3D11NV12,
+                                  mUseCompositorWnd, mSupportsTextureBlitting,
+                                  mSupportsPartialUploads,
+                                  mSupportsComponentAlpha, mSupportsD3D11NV12,
                                   mSyncHandle);
 
 DEFINE_IPC_SERIALIZER_WITH_FIELDS(mozilla::layers::TextureInfo,
@@ -575,7 +573,7 @@ struct ParamTraits<mozilla::layers::APZEventResult> {
     WriteParam(aWriter, aParam.mTargetGuid);
     WriteParam(aWriter, aParam.mInputBlockId);
     WriteParam(aWriter, aParam.mTargetCanScrollHorizontally);
-    WriteParam(aWriter, aParam.mWaitForTouchSwipableDirections);
+    WriteParam(aWriter, aParam.mSwipableDirectionsForTouch);
   }
 
   static bool Read(MessageReader* aReader, paramType* aResult) {
@@ -594,7 +592,7 @@ struct ParamTraits<mozilla::layers::APZEventResult> {
     return (ReadParam(aReader, &aResult->mTargetGuid) &&
             ReadParam(aReader, &aResult->mInputBlockId) &&
             ReadParam(aReader, &aResult->mTargetCanScrollHorizontally) &&
-            ReadParam(aReader, &aResult->mWaitForTouchSwipableDirections));
+            ReadParam(aReader, &aResult->mSwipableDirectionsForTouch));
   }
 };
 

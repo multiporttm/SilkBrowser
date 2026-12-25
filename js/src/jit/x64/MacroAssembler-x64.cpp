@@ -534,7 +534,7 @@ static void AssertValidPayload(MacroAssembler& masm, JSValueType type,
   masm.movq(payload, scratch);
   masm.shrq(Imm32(PayloadSize(type)), scratch);
   masm.branchTestPtr(Assembler::Zero, scratch, scratch, &upperBitsZeroed);
-  masm.crash();
+  masm.breakpoint();
   masm.bind(&upperBitsZeroed);
 #endif
 }
@@ -544,14 +544,13 @@ void MacroAssemblerX64::tagValue(JSValueType type, Register payload,
   MOZ_ASSERT(type != JSVAL_TYPE_UNDEFINED && type != JSVAL_TYPE_NULL);
 
   if (payload == dest.valueReg()) {
-    {
-      ScratchRegisterScope scratch(asMasm());
-      MOZ_ASSERT(dest.valueReg() != scratch);
+    ScratchRegisterScope scratch(asMasm());
+    MOZ_ASSERT(dest.valueReg() != scratch);
 
-      AssertValidPayload(asMasm(), type, payload, scratch);
-    }
+    AssertValidPayload(asMasm(), type, payload, scratch);
 
-    orShiftedTag(type, dest.valueReg());
+    mov(ImmShiftedTag(type), scratch);
+    orq(scratch, dest.valueReg());
   } else {
     boxNonDouble(type, payload, dest);
   }
@@ -564,60 +563,8 @@ void MacroAssemblerX64::boxValue(JSValueType type, Register src,
 
   AssertValidPayload(asMasm(), type, src, dest);
 
-  movShiftedTag(type, dest);
+  mov(ImmShiftedTag(type), dest);
   orq(src, dest);
-}
-
-MacroAssemblerX64::Double* MacroAssemblerX64::getShiftedTag(JSValueType type) {
-  // The double pool is keyed and emitted by bit pattern, so it can hold the
-  // tag.
-  return getDouble(
-      mozilla::BitwiseCast<double>(uint64_t(ImmShiftedTag(type).value)));
-}
-
-void MacroAssemblerX64::movShiftedTag(JSValueType type, Register dest) {
-  if (!tagPoolAllowed_) {
-    mov(ImmShiftedTag(type), dest);
-    return;
-  }
-  Double* tag = getShiftedTag(type);
-  if (!tag) {
-    return;
-  }
-  JmpSrc j = masm.movq_ripr(dest.encoding());
-  propagateOOM(tag->uses.append(j));
-}
-
-void MacroAssemblerX64::xorShiftedTag(JSValueType type, Register dest) {
-  if (!tagPoolAllowed_) {
-    ScratchRegisterScope scratch(asMasm());
-    MOZ_ASSERT(dest != scratch);
-    mov(ImmShiftedTag(type), scratch);
-    xorq(scratch, dest);
-    return;
-  }
-  Double* tag = getShiftedTag(type);
-  if (!tag) {
-    return;
-  }
-  JmpSrc j = masm.xorq_ripr(dest.encoding());
-  propagateOOM(tag->uses.append(j));
-}
-
-void MacroAssemblerX64::orShiftedTag(JSValueType type, Register dest) {
-  if (!tagPoolAllowed_) {
-    ScratchRegisterScope scratch(asMasm());
-    MOZ_ASSERT(dest != scratch);
-    mov(ImmShiftedTag(type), scratch);
-    orq(scratch, dest);
-    return;
-  }
-  Double* tag = getShiftedTag(type);
-  if (!tag) {
-    return;
-  }
-  JmpSrc j = masm.orq_ripr(dest.encoding());
-  propagateOOM(tag->uses.append(j));
 }
 
 void MacroAssemblerX64::boxValue(Register type, Register src, Register dest) {
@@ -651,7 +598,7 @@ void MacroAssemblerX64::boxValue(Register type, Register src, Register dest) {
                       &isPointerSized);
     asMasm().branch32(Assembler::Equal, type, Imm32(JSVAL_TYPE_OBJECT),
                       &isPointerSized);
-    crash();
+    breakpoint();
     {
       bind(&isNullOrUndefined);
       shrq(Imm32(PayloadSize(JSVAL_TYPE_NULL)), scratch);
@@ -677,7 +624,7 @@ void MacroAssemblerX64::boxValue(Register type, Register src, Register dest) {
     // All bits above the payload must be zeroed.
     Label upperBitsZeroed;
     asMasm().branchTestPtr(Assembler::Zero, scratch, scratch, &upperBitsZeroed);
-    crash();
+    breakpoint();
     bind(&upperBitsZeroed);
   }
 #endif
@@ -749,27 +696,6 @@ void MacroAssemblerX64::unwindToShadowStackPtr(Register newShstkPtr,
   bind(&done);
 }
 
-void MacroAssemblerX64::switchToShadowStackPtr(Register newShstkPtr) {
-  ScratchRegisterScope scratch(asMasm());
-  MOZ_ASSERT(newShstkPtr != scratch);
-
-  Label done;
-  // A null shadow stack pointer means the shadow stack wasn't enabled when it
-  // was saved.
-  asMasm().branchTestPtr(Assembler::Zero, newShstkPtr, newShstkPtr, &done);
-
-  // The shadow stack may have been disabled for this thread since the pointer
-  // was saved.
-  moveShadowStackPtrTo(scratch);
-  asMasm().branchTestPtr(Assembler::Zero, scratch, scratch, &done);
-
-  // The restore token is in the slot just below the shadow stack pointer that
-  // it resumes with.
-  rstorssp(Address(newShstkPtr, -int32_t(sizeof(uintptr_t))));
-  saveprevssp();
-  bind(&done);
-}
-
 void MacroAssemblerX64::handleFailureWithHandlerTail(
     Label* profilerExitTail, Label* bailoutTail,
     uint32_t* returnValueCheckOffset) {
@@ -797,27 +723,8 @@ void MacroAssemblerX64::handleFailureWithHandlerTail(
   *returnValueCheckOffset = asMasm().indirectTarget(TargetKind::Jump).offset();
 
 #ifdef JS_HW_SHADOW_STACK
-  // HandleException replaces the shadow stack pointer stored above with the
-  // one corresponding to the frame we want to resume in. If that frame is on
-  // a continuation stack, we must first switch to its shadow stack using the
-  // restore token that was left when we last switched away from it.
-  loadPtr(Address(rsp, ResumeFromException::offsetOfShadowStackSwitchPointer()),
-          rax);
-#  ifdef ENABLE_WASM_JSPI
-  // If the exception was thrown on the main stack from a JIT exit, the main
-  // shadow stack may be below where it was last switched away from. Unwind it
-  // back to rfe->baseHandlers->returnTarget.shadowStackPointer first, so that
-  // we leave a restore token where the next switch back expects.
-  Label noShadowStackSwitch;
-  asMasm().branchTestPtr(Assembler::Zero, rax, rax, &noShadowStackSwitch);
-  loadPtr(Address(rsp, ResumeFromException::offsetOfBaseHandlers()), rcx);
-  loadPtr(Address(rcx, offsetof(wasm::Handlers, returnTarget) +
-                           offsetof(wasm::SwitchTarget, shadowStackPointer)),
-          rcx);
-  unwindToShadowStackPtr(rcx, rdx);
-  bind(&noShadowStackSwitch);
-#  endif
-  switchToShadowStackPtr(rax);
+  // HandleException replaces the shadow stack pointer read above on entry with
+  // the new shadow stack pointer corresponding to the target handler.
   loadPtr(Address(rsp, ResumeFromException::offsetOfShadowStackPointer()), rax);
   unwindToShadowStackPtr(rax, rcx);
 #endif
@@ -2173,7 +2080,6 @@ void MacroAssembler::wasmCheckSlowCallsite(Register ra, Label* notSlow,
 template <size_t CmpSize, size_t MoveSize>
 void MacroAssemblerX64::cmpMove(Condition cond, Register lhs, Register rhs,
                                 Register falseVal, Register trueValAndDest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   if constexpr (CmpSize == 32) {
     cmp32(lhs, rhs);
   } else {
@@ -2246,7 +2152,6 @@ template <size_t CmpSize, size_t LoadSize>
 void MacroAssemblerX64::cmpLoad(Condition cond, Register lhs, Register rhs,
                                 const Address& falseVal,
                                 Register trueValAndDest) {
-  MaybeUseCheaperCondition(cond, lhs, rhs);
   if constexpr (CmpSize == 32) {
     cmp32(lhs, rhs);
   } else {

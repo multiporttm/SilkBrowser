@@ -61,7 +61,7 @@ export class SidebarPage extends MozLitElement {
 
   /**
    * Visually ordered nodes for keyboard navigation. Walks the page's shadow
-   * DOM, emitting moz-card and sidebar-tab-group summaries and tab-list rows.
+   * DOM, emitting moz-card summaries and tab-list rows.
    *
    * @returns {TreeViewNode[]}
    */
@@ -73,13 +73,11 @@ export class SidebarPage extends MozLitElement {
 
   #collectNodes({ children }, nodes) {
     for (const el of children) {
-      const isCardOrTabGroup =
-        (el.localName === "moz-card" &&
-          el.getAttribute("type") === "accordion") ||
-        el.localName === "sidebar-tab-group";
+      const isCard =
+        el.localName === "moz-card" && el.getAttribute("type") === "accordion";
       const isTabList = !!el.tabItems;
 
-      if (isCardOrTabGroup) {
+      if (isCard) {
         nodes.push({
           card: el,
           type: "card-summary",
@@ -214,11 +212,8 @@ export class SidebarPage extends MozLitElement {
    *   The primary action event of the row.
    * @param {string} url
    *   The URL to open.
-   * @param {object} [options]
-   * @param {number} [options.userContextId]
-   *   The container to open the URL in.
    */
-  navigateToPlacesLink(e, url, { userContextId } = {}) {
+  navigateToPlacesLink(e, url) {
     let win = this.topWindow;
     let where = lazy.PlacesUIUtils.whereToOpenUILink(
       url,
@@ -227,12 +222,7 @@ export class SidebarPage extends MozLitElement {
     );
     win.openTrustedLinkIn(url, where, {
       inBackground: lazy.PlacesUIUtils.loadUILinkInBackground,
-      userContextId,
     });
-  }
-
-  getUserContextIdToOpen(_row) {
-    return undefined;
   }
 
   /**
@@ -251,7 +241,6 @@ export class SidebarPage extends MozLitElement {
           inBackground: Services.prefs.getBoolPref(
             "browser.tabs.loadInBackground"
           ),
-          userContextId: this.getUserContextIdToOpen(this.triggerNode),
         });
         break;
       case "sidebar-history-context-forget-site":
@@ -262,7 +251,6 @@ export class SidebarPage extends MozLitElement {
       case "sidebar-opentabs-context-open-in-window":
         this.topWindow.openTrustedLinkIn(this.triggerNode.url, "window", {
           private: false,
-          userContextId: this.getUserContextIdToOpen(this.triggerNode),
         });
         break;
       case "sidebar-history-context-open-in-private-window":

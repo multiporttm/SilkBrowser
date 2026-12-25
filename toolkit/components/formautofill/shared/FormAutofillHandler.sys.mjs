@@ -3,25 +3,21 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { FormAutofill } from "resource://autofill/FormAutofill.sys.mjs";
-import { FormAutofillUtils } from "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs";
+import { FormAutofillUtils } from "resource://gre/modules/shared/FormAutofillUtils.sys.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
-  AddressParser:
-    "moz-src:///toolkit/components/formautofill/shared/AddressParser.sys.mjs",
+  AddressParser: "resource://gre/modules/shared/AddressParser.sys.mjs",
   AutofillFormFactory:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillFormFactory.sys.mjs",
+    "resource://gre/modules/shared/AutofillFormFactory.sys.mjs",
   CreditCard: "resource://gre/modules/CreditCard.sys.mjs",
-  FieldDetail:
-    "moz-src:///toolkit/components/formautofill/shared/FieldScanner.sys.mjs",
+  FieldDetail: "resource://gre/modules/shared/FieldScanner.sys.mjs",
   FormAutofillHeuristics:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillHeuristics.sys.mjs",
+    "resource://gre/modules/shared/FormAutofillHeuristics.sys.mjs",
   FormAutofillNameUtils:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillNameUtils.sys.mjs",
-  LabelUtils:
-    "moz-src:///toolkit/components/formautofill/shared/LabelUtils.sys.mjs",
-  PhoneNumber:
-    "moz-src:///toolkit/components/formautofill/shared/PhoneNumber.sys.mjs",
+    "resource://gre/modules/shared/FormAutofillNameUtils.sys.mjs",
+  LabelUtils: "resource://gre/modules/shared/LabelUtils.sys.mjs",
+  PhoneNumber: "resource://gre/modules/shared/PhoneNumber.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -879,22 +875,18 @@ export class FormAutofillHandler {
           return [addedNodes, removedNodes, changedSelectElements];
         };
 
-        const FIELD_SELECTOR =
-          FormAutofillUtils.ELIGIBLE_ELEMENT_TYPES.join(",");
-        const collectFieldElements = node => {
-          if (node.nodeType != Node.ELEMENT_NODE) {
-            return [];
+        const collectAllSubtreeElements = node => {
+          if (!node.childNodes.length) {
+            return node;
           }
-          const fields = Array.from(node.querySelectorAll(FIELD_SELECTOR));
-          if (node.matches(FIELD_SELECTOR)) {
-            fields.unshift(node);
-          }
-          return fields;
+          return Array.from(node.childNodes).flatMap(childNode =>
+            collectAllSubtreeElements(childNode)
+          );
         };
 
         const getCCAndAddressElements = nodes => {
           return nodes
-            .flatMap(node => collectFieldElements(node))
+            .flatMap(node => collectAllSubtreeElements(node))
             .filter(element =>
               FormAutofillUtils.isCreditCardOrAddressFieldType(element)
             );

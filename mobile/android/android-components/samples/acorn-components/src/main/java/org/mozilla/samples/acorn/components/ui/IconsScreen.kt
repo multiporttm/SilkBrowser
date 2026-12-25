@@ -8,6 +8,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +49,7 @@ import mozilla.components.ui.icons.R as iconsR
 private const val CATEGORY_LABEL_WIDTH = 140
 
 /** Displays a catalog of the available Acorn icons grouped by size and category. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IconsScreen(onNavigateUp: () -> Unit = {}) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -102,7 +105,7 @@ fun IconsScreen(onNavigateUp: () -> Unit = {}) {
 
                 if (section != iconSizeSections.last()) {
                     item(key = "divider-${section.size}") {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = AcornTheme.layout.space.static100))
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     }
                 }
             }
@@ -129,10 +132,11 @@ private fun IconSizeHeader(size: Int) {
         modifier =
             Modifier.fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = AcornTheme.layout.space.static200, vertical = AcornTheme.layout.space.static150),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IconCategoryRow(
     title: String,
@@ -141,23 +145,21 @@ private fun IconCategoryRow(
     onIconClick: (Int) -> Unit,
 ) {
     Row(
-        modifier =
-            Modifier.height(IntrinsicSize.Min)
-                .padding(horizontal = AcornTheme.layout.space.static200, vertical = AcornTheme.layout.space.static100),
+        modifier = Modifier.height(IntrinsicSize.Min).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = title,
+            text = title.uppercase(),
             style = AcornTheme.typography.subtitle2,
             textAlign = TextAlign.End,
             modifier = Modifier.width(CATEGORY_LABEL_WIDTH.dp),
         )
 
-        VerticalDivider(modifier = Modifier.padding(horizontal = AcornTheme.layout.space.static150))
+        VerticalDivider(modifier = Modifier.padding(horizontal = 12.dp))
 
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static150),
-            verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static100),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             icons.forEach { iconRes ->
                 Icon(

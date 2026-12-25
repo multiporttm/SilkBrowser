@@ -8,7 +8,12 @@ import { actionCreators as ac, actionTypes as at } from "common/Actions.mjs";
 // eslint-disable-next-line no-shadow
 import { CSSTransition } from "react-transition-group";
 
-function SectionsMgmtPanel({ pocketEnabled, togglePanel, showPanel }) {
+function SectionsMgmtPanel({
+  pocketEnabled,
+  togglePanel,
+  showPanel,
+  novaEnabled,
+}) {
   const arrowButtonRef = useRef(null);
   const panelRef = useRef(null);
   const { sectionPersonalization } = useSelector(
@@ -285,8 +290,12 @@ function SectionsMgmtPanel({ pocketEnabled, togglePanel, showPanel }) {
     }
   );
 
-  const isRTL = typeof document !== "undefined" && document.dir === "rtl";
-  const arrowIconSrc = `chrome://global/skin/icons/shaft-arrow-${isRTL ? "right" : "left"}.svg`;
+  // @nova-cleanup(remove-conditional): Remove novaEnabled check, keep arrowIconSrc computation
+  let arrowIconSrc;
+  if (novaEnabled) {
+    const isRTL = typeof document !== "undefined" && document.dir === "rtl";
+    arrowIconSrc = `chrome://global/skin/icons/shaft-arrow-${isRTL ? "right" : "left"}.svg`;
+  }
 
   const panelBody = (
     <>
@@ -327,20 +336,36 @@ function SectionsMgmtPanel({ pocketEnabled, togglePanel, showPanel }) {
         onEntered={handlePanelEntered}
       >
         <div ref={panelRef} className="sections-mgmt-panel">
-          <div className="panel-content">
-            <div className="arrow-wrapper">
-              <moz-button
-                ref={arrowButtonRef}
-                type="ghost"
-                className="arrow-button"
-                iconSrc={arrowIconSrc}
-                data-l10n-id="newtab-customize-panel-back-button"
-                onClick={togglePanel}
-              ></moz-button>
-              <h2 data-l10n-id="newtab-section-mangage-topics-title"></h2>
-            </div>
-            {panelBody}
-          </div>
+          {
+            // @nova-cleanup(remove-conditional): Remove novaEnabled check and the else branch, keep the nova branch
+            novaEnabled ? (
+              <div className="panel-content">
+                <div className="arrow-wrapper">
+                  <moz-button
+                    ref={arrowButtonRef}
+                    type="ghost"
+                    className="arrow-button"
+                    iconSrc={arrowIconSrc}
+                    data-l10n-id="newtab-customize-panel-back-button"
+                    onClick={togglePanel}
+                  ></moz-button>
+                  <h2 data-l10n-id="newtab-section-mangage-topics-title"></h2>
+                </div>
+                {panelBody}
+              </div>
+            ) : (
+              <>
+                <button
+                  ref={arrowButtonRef}
+                  className="arrow-button"
+                  onClick={togglePanel}
+                >
+                  <h1 data-l10n-id="newtab-section-mangage-topics-title"></h1>
+                </button>
+                {panelBody}
+              </>
+            )
+          }
         </div>
       </CSSTransition>
     </div>

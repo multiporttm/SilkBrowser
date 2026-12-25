@@ -244,16 +244,12 @@ class CharacterData : public nsIContent {
 
   Element* GetNameSpaceElement() final;
 
-  // aPiAttributesAlreadyUpdated is the spec's piAttributesAlreadyUpdated:
-  // true only when the data change comes from "update data from attributes",
-  // whose attribute map already matches the new data.
-  virtual nsresult SetTextInternal(
+  nsresult SetTextInternal(
       uint32_t aOffset, uint32_t aCount, const char16_t* aBuffer,
       uint32_t aLength, bool aNotify,
       MutationEffectOnScript aMutationEffectOnScript =
           MutationEffectOnScript::DropTrustWorthiness,
-      CharacterDataChangeInfo::Details* aDetails = nullptr,
-      bool aPiAttributesAlreadyUpdated = false);
+      CharacterDataChangeInfo::Details* aDetails = nullptr);
 
   /**
    * Method to clone this node. This needs to be overriden by all derived

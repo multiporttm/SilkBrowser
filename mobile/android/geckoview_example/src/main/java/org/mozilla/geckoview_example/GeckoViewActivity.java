@@ -5,6 +5,7 @@
 package org.mozilla.geckoview_example;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
@@ -26,7 +27,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,7 +36,7 @@ import android.provider.MediaStore;
 import android.text.InputType;
 import android.util.Log;
 import android.util.LruCache;
-import android.view.KeyEvent;
+import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -61,7 +61,6 @@ import androidx.annotation.OptIn;
 import androidx.annotation.UiThread;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -567,12 +566,7 @@ public class GeckoViewActivity extends AppCompatActivity
     if (!supportsPip()) return false;
     if (!mPipFullscreenMedia || !mPipIsPlaying) return false;
     try {
-      final PictureInPictureParams.Builder builder = new PictureInPictureParams.Builder();
-      final Rect sourceRect = new Rect();
-      if (mGeckoView.getGlobalVisibleRect(sourceRect)) {
-        builder.setSourceRectHint(sourceRect);
-      }
-      enterPictureInPictureMode(builder.build());
+      enterPictureInPictureMode(new PictureInPictureParams.Builder().build());
       return true;
     } catch (IllegalStateException e) {
       Log.w(LOGTAG, "Could not enter picture-in-picture", e);
@@ -594,9 +588,6 @@ public class GeckoViewActivity extends AppCompatActivity
    */
   private void showMediaNotification() {
     if (!supportsPip()) {
-      return;
-    }
-    if (!checkNotificationPermission(this)) {
       return;
     }
 
@@ -625,15 +616,14 @@ public class GeckoViewActivity extends AppCompatActivity
     NotificationManagerCompat.from(this).notify(MEDIA_NOTIFICATION_ID, builder.build());
   }
 
-  private static boolean checkNotificationPermission(final Context context) {
-    return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-        || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-            == PackageManager.PERMISSION_GRANTED;
-  }
-
   /** Without this the media notification, and its picture-in-picture action, is never shown. */
   private void requestNotificationPermission() {
-    if (!checkNotificationPermission(this)) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+      Log.d(LOGTAG, "Notifications are on by default on API " + Build.VERSION.SDK_INT);
+      return;
+    }
+    if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+        != PackageManager.PERMISSION_GRANTED) {
       ActivityCompat.requestPermissions(
           this, new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
     }
@@ -646,7 +636,7 @@ public class GeckoViewActivity extends AppCompatActivity
   @OptIn(markerClass = ExperimentalGeckoViewApi.class)
   private void requestPipForCurrentMedia() {
     if (mMediaPlayingSession == null) {
-      DebugLog.d(LOGTAG, "No media playing, ignoring picture-in-picture request");
+      Log.d(LOGTAG, "No media playing, ignoring picture-in-picture request");
       return;
     }
     mMediaPlayingSession.getSessionPictureInPicture().request();
@@ -1009,7 +999,7 @@ public class GeckoViewActivity extends AppCompatActivity
       notification.click();
     }
 
-    DebugLog.i(LOGTAG, "zerdatime " + SystemClock.elapsedRealtime() + " - application start");
+    Log.i(LOGTAG, "zerdatime " + SystemClock.elapsedRealtime() + " - application start");
     createNotificationChannel();
     requestNotificationPermission();
     setContentView(R.layout.geckoview_activity);
@@ -1029,8 +1019,7 @@ public class GeckoViewActivity extends AppCompatActivity
     // This references a preference value, so this is after reading initial preference state
     EdgeToEdgeUtils.init(getWindow(), mEdgeToEdgeEnabled.value());
 
-    mToolbarView = new ToolbarLayout(this);
-    mToolbarView.setSessionManager(mTabSessionManager);
+    mToolbarView = new ToolbarLayout(this, mTabSessionManager);
     mToolbarView.setId(R.id.toolbar_layout);
     mToolbarView.setTabListener(this);
 
@@ -1267,8 +1256,8 @@ public class GeckoViewActivity extends AppCompatActivity
   }
 
   private void openPopupSession() {
-    ViewGroup main = findViewById(R.id.main);
-    mPopupView = getLayoutInflater().inflate(R.layout.browser_action_popup, main, false);
+    LayoutInflater inflater = (LayoutInflater) getSystemService(LAYOUT_INFLATER_SERVICE);
+    mPopupView = inflater.inflate(R.layout.browser_action_popup, null);
     GeckoView geckoView = mPopupView.findViewById(R.id.gecko_view_popup);
     geckoView.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW);
     mPopupSession = new TabSession();
@@ -1277,9 +1266,11 @@ public class GeckoViewActivity extends AppCompatActivity
     geckoView.setSession(mPopupSession);
 
     mPopupView.setOnFocusChangeListener(this::hideBrowserAction);
-    mPopupView.setLayoutParams(new CoordinatorLayout.LayoutParams(0, 0));
+    RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(0, 0);
+    params.addRule(RelativeLayout.ABOVE, R.id.toolbar);
+    mPopupView.setLayoutParams(params);
     mPopupView.setFocusable(true);
-    main.addView(mPopupView);
+    ((ViewGroup) findViewById(R.id.main)).addView(mPopupView);
   }
 
   private void hideBrowserAction(View view, boolean hasFocus) {
@@ -1342,9 +1333,7 @@ public class GeckoViewActivity extends AppCompatActivity
       implements PictureInPictureController.SessionPictureInPicture.Delegate {
     @Override
     public void onEnterPictureInPicture(
-        final @NonNull GeckoSession session,
-        final @NonNull String placementToken,
-        final @NonNull PictureInPictureController.VideoDetails videoDetails) {
+        final @NonNull GeckoSession session, final @NonNull String placementToken) {
       final PictureInPictureActivity window = PipSessionHolder.getActiveActivity();
       final boolean windowIsUp = window != null && !window.isFinishing();
 
@@ -1400,9 +1389,6 @@ public class GeckoViewActivity extends AppCompatActivity
     session.setPictureInPictureDelegate(new ExamplePictureInPictureDelegate());
 
     session.setSelectionActionDelegate(new BasicSelectionActionDelegate(this));
-
-    session.setUnhandledKeyEventDelegate(new ExampleUnhandledKeyEventDelegate());
-
     if (sExtensionManager.extension != null) {
       final WebExtension.SessionController sessionController = session.getWebExtensionController();
       sessionController.setActionDelegate(sExtensionManager.extension, sExtensionManager);
@@ -1634,7 +1620,9 @@ public class GeckoViewActivity extends AppCompatActivity
               ContentResolver resolver = getContentResolver();
 
               ContentValues contentValues = new ContentValues();
-              contentValues.put(MediaStore.MediaColumns.DISPLAY_NAME, "screenshot.png");
+              contentValues.put(
+                  MediaStore.MediaColumns.DISPLAY_NAME,
+                  "screenshot-" + System.currentTimeMillis() + ".png");
               contentValues.put(MediaStore.MediaColumns.MIME_TYPE, "image/png");
               contentValues.put(
                   MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES);
@@ -1669,6 +1657,7 @@ public class GeckoViewActivity extends AppCompatActivity
             });
   }
 
+  @SuppressLint("WrongThread")
   @UiThread
   private void savePdf(GeckoSession session) {
     session
@@ -1685,7 +1674,7 @@ public class GeckoViewActivity extends AppCompatActivity
                 session.getContentDelegate().onExternalResponse(session, response);
 
               } catch (Exception e) {
-                Log.w(LOGTAG, "Failed to download PDF", e);
+                Log.d(LOGTAG, e.getMessage());
               }
             });
   }
@@ -1729,7 +1718,7 @@ public class GeckoViewActivity extends AppCompatActivity
               TranslationsController.RuntimeTranslation.preferredLanguages()
                   .then(
                       preferredList -> {
-                        DebugLog.d(LOGTAG, "Preferred Translation Languages: " + preferredList);
+                        Log.d(LOGTAG, "Preferred Translation Languages: " + preferredList);
                         // Reorder dropdown listing based on preferences
                         for (int i = preferredList.size() - 1; i >= 0; i--) {
                           final int langIndex =
@@ -1832,7 +1821,7 @@ public class GeckoViewActivity extends AppCompatActivity
           // Pseudo container of "all" just to simplify spinner for GVE
           languages.add(new TranslationsController.Language("all", "All Models"));
           for (var model : models) {
-            DebugLog.i(LOGTAG, "Translate Model State: " + model);
+            Log.i(LOGTAG, "Translate Model State: " + model);
             languages.add(model.language);
           }
           ArrayAdapter<TranslationsController.Language> languageData =
@@ -1883,7 +1872,7 @@ public class GeckoViewActivity extends AppCompatActivity
                 reportChanges.then(
                     models -> {
                       for (var model : models) {
-                        DebugLog.i(LOGTAG, "Translate Model State: " + model);
+                        Log.i(LOGTAG, "Translate Model State: " + model);
                       }
                       return null;
                     });
@@ -2161,7 +2150,7 @@ public class GeckoViewActivity extends AppCompatActivity
     if (response.body == null) return;
 
     final String filename = getFileName(response);
-    DebugLog.i(LOGTAG, "FileName:" + filename);
+    Log.i(LOGTAG, "FileName:" + filename);
 
     if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) { // latest
       ContentResolver contentResolver = getContentResolver();
@@ -2170,7 +2159,7 @@ public class GeckoViewActivity extends AppCompatActivity
       ContentValues contentValues = new ContentValues();
       contentValues.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
       contentValues.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-      DebugLog.i(LOGTAG, "MimeType:" + mime);
+      Log.i(LOGTAG, "MimeType:" + mime);
       contentValues.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
       contentValues.put(MediaStore.MediaColumns.IS_PENDING, 1);
 
@@ -2190,7 +2179,7 @@ public class GeckoViewActivity extends AppCompatActivity
           out.write(buffer, 0, len);
         }
       } catch (Throwable e) {
-        Log.w(LOGTAG, "Failed to write download", e);
+        Log.i(LOGTAG, String.valueOf(e.getStackTrace()));
       }
       // Release Pending
       contentValues.clear();
@@ -2256,7 +2245,7 @@ public class GeckoViewActivity extends AppCompatActivity
 
         mErrorTemplate = builder.toString();
       } catch (IOException e) {
-        Log.w(LOGTAG, "Failed to open error page template", e);
+        Log.d(LOGTAG, "Failed to open error page template", e);
         return null;
       } finally {
         if (stream != null) {
@@ -2280,21 +2269,6 @@ public class GeckoViewActivity extends AppCompatActivity
     return mErrorTemplate.replace("$ERROR", error);
   }
 
-  private static boolean isOnlyCtrlPressed(final KeyEvent event) {
-    final int metaState =
-        event.getModifiers()
-            & (KeyEvent.META_SHIFT_ON | KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON);
-    return (metaState & KeyEvent.META_CTRL_ON) == KeyEvent.META_CTRL_ON;
-  }
-
-  private static boolean isOnlyCtrlAndShiftPressed(final KeyEvent event) {
-    final int metaState =
-        event.getModifiers()
-            & (KeyEvent.META_SHIFT_ON | KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON);
-    return (metaState & (KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON))
-        == (KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON);
-  }
-
   private class ExampleHistoryDelegate implements GeckoSession.HistoryDelegate {
     private final HashSet<String> mVisitedURLs;
 
@@ -2305,7 +2279,7 @@ public class GeckoViewActivity extends AppCompatActivity
     @Override
     public GeckoResult<Boolean> onVisited(
         GeckoSession session, String url, String lastVisitedURL, int flags) {
-      DebugLog.i(LOGTAG, "Visited URL: " + url);
+      Log.i(LOGTAG, "Visited URL: " + url);
 
       mVisitedURLs.add(url);
       return GeckoResult.fromValue(true);
@@ -2323,7 +2297,7 @@ public class GeckoViewActivity extends AppCompatActivity
     @Override
     public void onHistoryStateChange(
         final GeckoSession session, final GeckoSession.HistoryDelegate.HistoryList state) {
-      DebugLog.i(LOGTAG, "History state updated");
+      Log.i(LOGTAG, "History state updated");
     }
   }
 
@@ -2358,7 +2332,7 @@ public class GeckoViewActivity extends AppCompatActivity
   private class ExampleContentDelegate implements GeckoSession.ContentDelegate {
     @Override
     public void onTitleChange(GeckoSession session, String title) {
-      DebugLog.i(LOGTAG, "Content title changed to " + title);
+      Log.i(LOGTAG, "Content title changed to " + title);
       TabSession tabSession = mTabSessionManager.getSession(session);
       if (tabSession != null) {
         tabSession.setTitle(title);
@@ -2381,7 +2355,7 @@ public class GeckoViewActivity extends AppCompatActivity
 
     @Override
     public void onFocusRequest(final GeckoSession session) {
-      DebugLog.i(LOGTAG, "Content requesting focus");
+      Log.i(LOGTAG, "Content requesting focus");
     }
 
     @Override
@@ -2395,7 +2369,7 @@ public class GeckoViewActivity extends AppCompatActivity
     @Override
     public void onContextMenu(
         final GeckoSession session, int screenX, int screenY, final ContextElement element) {
-      DebugLog.d(
+      Log.d(
           LOGTAG,
           "onContextMenu screenX="
               + screenX
@@ -2450,12 +2424,12 @@ public class GeckoViewActivity extends AppCompatActivity
 
     @Override
     public void onFirstComposite(final GeckoSession session) {
-      DebugLog.d(LOGTAG, "onFirstComposite");
+      Log.d(LOGTAG, "onFirstComposite");
     }
 
     @Override
     public void onWebAppManifest(final GeckoSession session, JSONObject manifest) {
-      DebugLog.d(LOGTAG, "onWebAppManifest: " + manifest);
+      Log.d(LOGTAG, "onWebAppManifest: " + manifest);
     }
 
     private boolean activeAlert = false;
@@ -2526,8 +2500,8 @@ public class GeckoViewActivity extends AppCompatActivity
 
     @Override
     public void onPageStart(GeckoSession session, String url) {
-      DebugLog.i(LOGTAG, "Starting to load page at " + url);
-      DebugLog.i(LOGTAG, "zerdatime " + SystemClock.elapsedRealtime() + " - page load start");
+      Log.i(LOGTAG, "Starting to load page at " + url);
+      Log.i(LOGTAG, "zerdatime " + SystemClock.elapsedRealtime() + " - page load start");
       mCb.clearCounters();
       mExpectedTranslate = false;
       mTranslateRestore = false;
@@ -2535,14 +2509,14 @@ public class GeckoViewActivity extends AppCompatActivity
 
     @Override
     public void onPageStop(GeckoSession session, boolean success) {
-      DebugLog.i(LOGTAG, "Stopping page load " + (success ? "successfully" : "unsuccessfully"));
-      DebugLog.i(LOGTAG, "zerdatime " + SystemClock.elapsedRealtime() + " - page load stop");
+      Log.i(LOGTAG, "Stopping page load " + (success ? "successfully" : "unsuccessfully"));
+      Log.i(LOGTAG, "zerdatime " + SystemClock.elapsedRealtime() + " - page load stop");
       mCb.logCounters();
     }
 
     @Override
     public void onProgressChange(GeckoSession session, int progress) {
-      DebugLog.i(LOGTAG, "onProgressChange " + progress);
+      Log.i(LOGTAG, "onProgressChange " + progress);
 
       mProgressView.setProgress(progress);
 
@@ -2555,12 +2529,12 @@ public class GeckoViewActivity extends AppCompatActivity
 
     @Override
     public void onSecurityChange(GeckoSession session, SecurityInformation securityInfo) {
-      DebugLog.i(LOGTAG, "Security status changed to " + securityInfo.securityMode);
+      Log.i(LOGTAG, "Security status changed to " + securityInfo.securityMode);
     }
 
     @Override
     public void onSessionStateChange(GeckoSession session, GeckoSession.SessionState state) {
-      DebugLog.i(LOGTAG, "New Session state: " + state.toString());
+      Log.i(LOGTAG, "New Session state: " + state.toString());
     }
   }
 
@@ -2756,7 +2730,7 @@ public class GeckoViewActivity extends AppCompatActivity
     GeckoResult<JSONObject> result = session.getWebCompatInfo();
     result.map(
         getWebCompatInfo -> {
-          DebugLog.d(LOGTAG, "Received web compat info.");
+          Log.d(LOGTAG, "Received web compat info.");
           if (getWebCompatInfo != null) {
             JSONObject info = new JSONObject();
             info.put("reason", "Reason");
@@ -2807,7 +2781,7 @@ public class GeckoViewActivity extends AppCompatActivity
     @Override
     public GeckoResult<AllowOrDeny> onLoadRequest(
         final GeckoSession session, final LoadRequest request) {
-      DebugLog.d(
+      Log.d(
           LOGTAG,
           "onLoadRequest="
               + request.uri
@@ -2826,7 +2800,7 @@ public class GeckoViewActivity extends AppCompatActivity
     @Override
     public GeckoResult<AllowOrDeny> onSubframeLoadRequest(
         final GeckoSession session, final LoadRequest request) {
-      DebugLog.d(
+      Log.d(
           LOGTAG,
           "onSubframeLoadRequest="
               + request.uri
@@ -2955,7 +2929,7 @@ public class GeckoViewActivity extends AppCompatActivity
 
           mErrorTemplate = builder.toString();
         } catch (IOException e) {
-          Log.w(LOGTAG, "Failed to open error page template", e);
+          Log.d(LOGTAG, "Failed to open error page template", e);
           return null;
         } finally {
           if (stream != null) {
@@ -2983,7 +2957,7 @@ public class GeckoViewActivity extends AppCompatActivity
     @Override
     public GeckoResult<String> onLoadError(
         final GeckoSession session, final String uri, final WebRequestError error) {
-      DebugLog.d(
+      Log.d(
           LOGTAG,
           "onLoadError=" + uri + " error category=" + error.category + " error=" + error.code);
 
@@ -3009,7 +2983,7 @@ public class GeckoViewActivity extends AppCompatActivity
     }
 
     private void logCounters() {
-      DebugLog.d(
+      Log.d(
           LOGTAG,
           "Trackers blocked: "
               + mBlockedAds
@@ -3029,7 +3003,7 @@ public class GeckoViewActivity extends AppCompatActivity
     @Override
     public void onContentBlocked(
         final GeckoSession session, final ContentBlocking.BlockEvent event) {
-      DebugLog.d(
+      Log.d(
           LOGTAG,
           "onContentBlocked"
               + " AT: "
@@ -3063,7 +3037,7 @@ public class GeckoViewActivity extends AppCompatActivity
     @Override
     public void onContentLoaded(
         final GeckoSession session, final ContentBlocking.BlockEvent event) {
-      DebugLog.d(
+      Log.d(
           LOGTAG,
           "onContentLoaded"
               + " AT: "
@@ -3102,27 +3076,23 @@ public class GeckoViewActivity extends AppCompatActivity
         }
       }
       if (camera != null && microphone != null) {
-        DebugLog.d(LOGTAG, "ExampleDeviceDelegate:onRecordingDeviceEvent display alert_camera");
+        Log.d(LOGTAG, "ExampleDeviceDelegate:onRecordingDeviceEvent display alert_mic_camera");
         message = getResources().getString(R.string.device_sharing_camera_and_mic);
-        icon = R.drawable.alert_camera;
+        icon = R.drawable.alert_mic_camera;
       } else if (camera != null) {
-        DebugLog.d(LOGTAG, "ExampleDeviceDelegate:onRecordingDeviceEvent display alert_camera");
+        Log.d(LOGTAG, "ExampleDeviceDelegate:onRecordingDeviceEvent display alert_camera");
         message = getResources().getString(R.string.device_sharing_camera);
         icon = R.drawable.alert_camera;
       } else if (microphone != null) {
-        DebugLog.d(LOGTAG, "ExampleDeviceDelegate:onRecordingDeviceEvent display alert_mic");
+        Log.d(LOGTAG, "ExampleDeviceDelegate:onRecordingDeviceEvent display alert_mic");
         message = getResources().getString(R.string.device_sharing_microphone);
         icon = R.drawable.alert_mic;
       } else {
-        DebugLog.d(
-            LOGTAG, "ExampleDeviceDelegate:onRecordingDeviceEvent dismiss any notifications");
+        Log.d(LOGTAG, "ExampleDeviceDelegate:onRecordingDeviceEvent dismiss any notifications");
         if (mNotificationId != null) {
           notificationManager.cancel(mNotificationId);
           mNotificationId = null;
         }
-        return;
-      }
-      if (!checkNotificationPermission(mActivity)) {
         return;
       }
       if (mNotificationId == null) {
@@ -3152,12 +3122,12 @@ public class GeckoViewActivity extends AppCompatActivity
       implements TranslationsController.SessionTranslation.Delegate {
     @Override
     public void onOfferTranslate(@NonNull GeckoSession session) {
-      DebugLog.i(LOGTAG, "onOfferTranslate");
+      Log.i(LOGTAG, "onOfferTranslate");
     }
 
     @Override
     public void onExpectedTranslate(@NonNull GeckoSession session) {
-      DebugLog.i(LOGTAG, "onExpectedTranslate");
+      Log.i(LOGTAG, "onExpectedTranslate");
       mExpectedTranslate = true;
     }
 
@@ -3165,7 +3135,7 @@ public class GeckoViewActivity extends AppCompatActivity
     public void onTranslationStateChange(
         @NonNull GeckoSession session,
         @Nullable TranslationsController.SessionTranslation.TranslationState translationState) {
-      DebugLog.i(LOGTAG, "onTranslationStateChange");
+      Log.i(LOGTAG, "onTranslationStateChange");
       if (translationState.detectedLanguages != null) {
         mDetectedLanguage = translationState.detectedLanguages.docLangTag;
       }
@@ -3206,7 +3176,7 @@ public class GeckoViewActivity extends AppCompatActivity
         final boolean enabled,
         @Nullable final MediaSession.ElementMetadata meta) {
       mPipFullscreenMedia = enabled;
-      DebugLog.d(LOGTAG, "onFullscreen: Metadata=" + (meta != null ? meta.toString() : "null"));
+      Log.d(LOGTAG, "onFullscreen: Metadata=" + (meta != null ? meta.toString() : "null"));
 
       if (!enabled) {
         mActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER);
@@ -3220,7 +3190,7 @@ public class GeckoViewActivity extends AppCompatActivity
       if (meta.width > meta.height) {
         mActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
       } else {
-        mActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER);
+        mActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
       }
     }
   }
@@ -3228,56 +3198,6 @@ public class GeckoViewActivity extends AppCompatActivity
   private class ExampleActivityDelegate implements GeckoView.ActivityContextDelegate {
     public Context getActivityContext() {
       return GeckoViewActivity.this;
-    }
-  }
-
-  private class ExampleUnhandledKeyEventDelegate implements GeckoSession.UnhandledKeyEventDelegate {
-    @Override
-    public boolean willNotifyOfUnhandledKeyEvent(final GeckoSession session, final KeyEvent event) {
-      if (event.getAction() != KeyEvent.ACTION_DOWN
-          || event.getRepeatCount() != 0
-          || !event.isCtrlPressed()) {
-        return false;
-      }
-
-      // We want to handle these key events in onUnhandledKeyEvent().
-      final int keyCode = event.getKeyCode();
-      switch (keyCode) {
-        case KeyEvent.KEYCODE_LEFT_BRACKET:
-        case KeyEvent.KEYCODE_PERIOD:
-        case KeyEvent.KEYCODE_RIGHT_BRACKET:
-          return !event.isShiftPressed() && !event.isAltPressed();
-        case KeyEvent.KEYCODE_R:
-          // Ctrl+R or Ctrl+Shift+R
-          return !event.isAltPressed();
-        default:
-          break;
-      }
-      return false;
-    }
-
-    @Override
-    public void onUnhandledKeyEvent(final GeckoSession session, final KeyEvent event) {
-      final int keyCode = event.getKeyCode();
-      switch (keyCode) {
-        case KeyEvent.KEYCODE_LEFT_BRACKET:
-          session.goBack();
-          break;
-        case KeyEvent.KEYCODE_PERIOD:
-          session.stop();
-          break;
-        case KeyEvent.KEYCODE_RIGHT_BRACKET:
-          session.goForward();
-          break;
-        case KeyEvent.KEYCODE_R:
-          session.reload(
-              event.isShiftPressed()
-                  ? GeckoSession.LOAD_FLAGS_BYPASS_CACHE
-                  : GeckoSession.LOAD_FLAGS_NONE);
-          break;
-        default:
-          break;
-      }
     }
   }
 }

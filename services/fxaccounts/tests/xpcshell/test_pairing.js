@@ -375,7 +375,7 @@ async function generateEphemeralKeypair() {
   const keypair = await crypto.subtle.generateKey(
     { name: "ECDH", namedCurve: "P-256" },
     true,
-    ["deriveBits"]
+    ["deriveKey"]
   );
   const publicJWK = await crypto.subtle.exportKey("jwk", keypair.publicKey);
   const privateJWK = await crypto.subtle.exportKey("jwk", keypair.privateKey);

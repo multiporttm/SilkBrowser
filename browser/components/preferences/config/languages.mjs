@@ -4,17 +4,12 @@
 
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
-import {
-  AI_CONTROL_DEFAULT,
-  AI_CONTROL_TRANSLATIONS,
-  canShowAiFeature,
-} from "chrome://browser/content/preferences/settings/aiFeatures.mjs";
-import { webContentLocales } from "moz-src:///intl/locale/webContentLocales.mjs";
 
 const {
   LangPackMatcher, // preferences.js
   TAB_SESSION_ID, // preferences.js
   gotoPref, // preferences.js
+  canShowAiFeature, // main.js
 } = window;
 
 Preferences.addAll([
@@ -110,8 +105,8 @@ export const Multilingual = {
    * @returns {keyof typeof Multilingual.TransitionType}
    */
   getTransitionType(newLocales) {
-    const { appLocales } = Services.locale;
-    if (appLocales.join(",") === newLocales.join(",")) {
+    const { appLocalesAsBCP47 } = Services.locale;
+    if (appLocalesAsBCP47.join(",") === newLocales.join(",")) {
       // The selected locales match, the order matters.
       return Multilingual.TransitionType.LocalesMatch;
     }
@@ -119,7 +114,7 @@ export const Multilingual = {
     if (Services.prefs.getBoolPref("intl.multilingual.liveReload")) {
       if (
         Services.intl.getScriptDirection(newLocales[0]) !==
-          Services.intl.getScriptDirection(appLocales[0]) &&
+          Services.intl.getScriptDirection(appLocalesAsBCP47[0]) &&
         !Services.prefs.getBoolPref("intl.multilingual.liveReloadBidirectional")
       ) {
         // Bug 1750852: The directionality of the text changed, which requires a restart
@@ -150,6 +145,10 @@ export const Multilingual = {
         // the dialog opened. Using the new UUID for this tab makes sense.
         value: TAB_SESSION_ID,
       });
+    } else if (method == "search") {
+      Glean.intlUiBrowserLanguage.searchMain.record({ value });
+    } else if (method == "manage") {
+      Glean.intlUiBrowserLanguage.manageMain.record({ value });
     }
   },
 
@@ -231,7 +230,7 @@ class BrowserLanguagesSetting extends Preferences.AsyncSetting {
   #installError = false;
 
   get currentLocale() {
-    return Services.locale.appLocale;
+    return Services.locale.appLocaleAsBCP47;
   }
 
   get pendingLocale() {
@@ -326,7 +325,7 @@ class BrowserLanguagesSetting extends Preferences.AsyncSetting {
   async get() {
     return this.#pendingLocales
       ? [...this.#pendingLocales]
-      : [...Services.locale.appLocales];
+      : [...Services.locale.appLocalesAsBCP47];
   }
 
   async visible() {
@@ -372,7 +371,7 @@ class BrowserLanguagesSetting extends Preferences.AsyncSetting {
     // Negotiated app locales include every installed regional variant of the
     // preferred language (e.g. es-AR after es-ES), so check the requested
     // locales first to reflect the user's choice.
-    let candidates = [...requested, ...Services.locale.appLocales];
+    let candidates = [...requested, ...Services.locale.appLocalesAsBCP47];
     for (let code of candidates) {
       if (code != preferred && installedCodes.includes(code)) {
         return code;
@@ -615,8 +614,12 @@ Preferences.addSetting({
   id: "useSystemLocale",
   pref: "intl.regional_prefs.use_os_locales",
   visible() {
-    let appLocale = Services.locale.appLocale;
-    let systemLocale = Services.locale.regionalPrefsLocale;
+    let appLocale = Services.locale.appLocaleAsBCP47;
+    let regionalPrefsLocales = Services.locale.regionalPrefsLocales;
+    if (!regionalPrefsLocales.length) {
+      return false;
+    }
+    let systemLocale = regionalPrefsLocales[0];
     return appLocale.split("-u-")[0] != systemLocale.split("-u-")[0];
   },
 });
@@ -625,19 +628,51 @@ Preferences.addSetting({
   id: "acceptLanguages",
   pref: "intl.accept_languages",
   get(prefVal, _, setting) {
-    if (setting.pref.defaultValue != prefVal) {
-      const prefLanguages = [];
-      for (const lang of prefVal.split(/\s*,\s*/)) {
-        try {
-          prefLanguages.push(new Intl.Locale(lang).toString());
-        } catch {}
-      }
-      return prefLanguages;
-    }
-    return Services.locale.acceptLanguages;
+    return setting.pref.defaultValue != prefVal
+      ? prefVal.toLowerCase()
+      : Services.locale.acceptLanguages.toLowerCase();
   },
-  set(value) {
-    return /** @type {string[]} */ (value).join(",");
+});
+Preferences.addSetting({
+  id: "availableLanguages",
+  deps: ["acceptLanguages"],
+  get(_, { acceptLanguages }) {
+    let re = /\s*(?:,|$)\s*/;
+    let _acceptLanguages = acceptLanguages.value.split(re);
+    let availableLanguages = [];
+    let localeCodes = [];
+    let localeValues = [];
+    let bundle = Services.strings.createBundle(
+      "resource://gre/res/language.properties"
+    );
+
+    for (let currString of bundle.getSimpleEnumeration()) {
+      let property = currString.key.split(".");
+      if (property[1] == "accept") {
+        localeCodes.push(property[0]);
+        localeValues.push(currString.value);
+      }
+    }
+
+    let localeNames = Services.intl.getLocaleDisplayNames(
+      undefined,
+      localeCodes
+    );
+
+    for (let i in localeCodes) {
+      let isVisible =
+        localeValues[i] == "true" &&
+        (!_acceptLanguages.includes(localeCodes[i]) ||
+          !_acceptLanguages[localeCodes[i]]);
+      let locale = {
+        code: localeCodes[i],
+        displayName: localeNames[i],
+        isVisible,
+      };
+      availableLanguages.push(locale);
+    }
+
+    return availableLanguages;
   },
 });
 
@@ -645,25 +680,32 @@ Preferences.addSetting({
   id: "websiteLanguageWrapper",
   deps: ["acceptLanguages"],
   onUserReorder(event, deps) {
-    const mbg = /** @type {MozBoxGroup} */ (event.target);
-    deps.acceptLanguages.value = mbg.reorderArrayFromEvent(
-      /** @type {string[]} */ (deps.acceptLanguages.value),
+    let re = /\s*(?:,|$)\s*/;
+    let languages = /**@type {string} */ (deps.acceptLanguages.value)
+      .split(re)
+      .filter(lang => lang);
+    languages = /** @type {MozBoxGroup} */ (event.target).reorderArrayFromEvent(
+      languages,
       event
     );
+    deps.acceptLanguages.value = languages.join(",");
   },
   getControlConfig(config, deps) {
-    let localeCodes = /** @type {string[]} */ (deps.acceptLanguages.value);
+    let languagePref = deps.acceptLanguages.value;
+    let localeCodes = languagePref
+      .toLowerCase()
+      .split(/\s*,\s*/)
+      .filter(code => code.length);
     let localeDisplayNames = Services.intl.getLocaleDisplayNames(
       undefined,
       localeCodes
     );
-    config.options = /** @type {SettingOptionConfig[]} */ (
-      config.options
-    ).slice(0, 1);
+    /** @type {SettingOptionConfig[]} */
+    let availableLanguages = [];
     for (let i = 0; i < localeCodes.length; i++) {
       let displayName = localeDisplayNames[i];
       let localeCode = localeCodes[i];
-      config.options.push({
+      availableLanguages.push({
         l10nId: "languages-code-format",
         l10nArgs: {
           locale: displayName,
@@ -689,6 +731,7 @@ Preferences.addSetting({
         ],
       });
     }
+    config.options = [config.options[0], ...availableLanguages];
     return config;
   },
   onUserClick(e, deps) {
@@ -696,9 +739,12 @@ Preferences.addSetting({
     let action = e.target.getAttribute("action");
     if (code && action) {
       if (action === "remove") {
-        deps.acceptLanguages.value = /** @type {string[]} */ (
-          deps.acceptLanguages.value
-        ).filter(acceptedCode => acceptedCode !== code);
+        let re = /\s*(?:,|$)\s*/;
+        let acceptedLanguages = deps.acceptLanguages.value.split(re);
+        let filteredLanguages = acceptedLanguages.filter(
+          acceptedCode => acceptedCode !== code
+        );
+        deps.acceptLanguages.value = filteredLanguages.join(",");
         let closestBoxItem = e.target.closest("moz-box-item");
         closestBoxItem.nextElementSibling
           ? closestBoxItem.nextElementSibling.focus()
@@ -717,37 +763,42 @@ Preferences.addSetting({
       return;
     }
 
-    let currentLanguages = /** @type {string[]} */ (deps.acceptLanguages.value);
+    let re = /\s*(?:,|$)\s*/;
+    let currentLanguages = deps.acceptLanguages.value.split(re);
     let isAlreadyAccepted = currentLanguages.includes(selectedLanguage);
-    if (!isAlreadyAccepted) {
-      deps.acceptLanguages.value = [selectedLanguage, ...currentLanguages];
+
+    if (isAlreadyAccepted) {
+      return;
     }
+
+    currentLanguages.unshift(selectedLanguage);
+    deps.acceptLanguages.value = currentLanguages.join(",");
   },
 });
 
 Preferences.addSetting(
   /** @type {{inputValue: string} & SettingConfig } */ ({
     id: "websiteLanguagePicker",
-    deps: ["acceptLanguages"],
+    deps: ["availableLanguages", "acceptLanguages"],
     inputValue: "-1",
     getControlConfig(config, deps) {
+      let re = /\s*(?:,|$)\s*/;
+      let availableLanguages =
+        /** @type {{ locale: string, code: string, displayName: string, isVisible: boolean }[]} */
+        deps.availableLanguages.value;
+
       let acceptLanguages = new Set(
-        /** @type {string[]} */ (deps.acceptLanguages.value)
+        /** @type {string} */ (deps.acceptLanguages.value).split(re)
       );
 
-      let localeNames = Services.intl.getLocaleDisplayNames(
-        undefined,
-        webContentLocales
-      );
-
-      let sortedOptions = webContentLocales.map((localeCode, i) => ({
+      let sortedOptions = availableLanguages.map(locale => ({
         l10nId: "languages-code-format",
         l10nArgs: {
-          code: localeCode,
-          locale: localeNames[i],
+          locale: locale.displayName,
+          code: locale.code,
         },
-        hidden: acceptLanguages.has(localeCode),
-        value: localeCode,
+        hidden: locale.isVisible && acceptLanguages.has(locale.code),
+        value: locale.code,
       }));
       // Sort the list of languages by name
       let comp = new Services.intl.Collator(undefined, {
@@ -765,9 +816,7 @@ Preferences.addSetting(
     get(_, deps) {
       if (
         !this.inputValue ||
-        /** @type {string[]} */ (deps.acceptLanguages.value).includes(
-          this.inputValue
-        )
+        deps.acceptLanguages.value.split(",").includes(this.inputValue)
       ) {
         this.inputValue = "-1";
       }
@@ -782,7 +831,7 @@ Preferences.addSetting(
 Preferences.addSetting({
   id: "offerTranslations",
   pref: "browser.translations.automaticallyPopup",
-  deps: [AI_CONTROL_DEFAULT, AI_CONTROL_TRANSLATIONS],
+  deps: ["aiControlDefault", "aiControlTranslations"],
   visible: ({ aiControlDefault, aiControlTranslations }) =>
     canShowAiFeature(aiControlTranslations, aiControlDefault),
 });
@@ -804,7 +853,7 @@ Preferences.addSetting({
 
 Preferences.addSetting({
   id: "translationsManageButton",
-  deps: [AI_CONTROL_DEFAULT, AI_CONTROL_TRANSLATIONS],
+  deps: ["aiControlDefault", "aiControlTranslations"],
   onUserClick(e) {
     e.preventDefault();
     gotoPref("paneTranslations");
@@ -834,7 +883,11 @@ SettingGroupManager.registerGroups({
         id: "useSystemLocale",
         l10nId: "use-system-locale",
         get l10nArgs() {
-          let systemLocale = Services.locale.regionalPrefsLocale;
+          let regionalPrefsLocales = Services.locale.regionalPrefsLocales;
+          if (!regionalPrefsLocales.length) {
+            return { localeName: "und" };
+          }
+          let [systemLocale] = regionalPrefsLocales;
           let [displayName] = Services.intl.getLocaleDisplayNames(
             undefined,
             [systemLocale],

@@ -2,11 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+@file:Suppress("TooManyFunctions")
+
 package org.mozilla.fenix.ui.robots
 
 import android.net.Uri
 import android.util.Log
 import android.view.KeyEvent
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertAny
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -31,6 +34,7 @@ import androidx.test.espresso.action.ViewActions.pressImeActionButton
 import androidx.test.espresso.assertion.PositionAssertions.isCompletelyAbove
 import androidx.test.espresso.assertion.PositionAssertions.isPartiallyBelow
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
@@ -38,6 +42,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.By.textContains
 import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
+import mozilla.components.browser.menu.R as menuR
 import mozilla.components.browser.toolbar.R as toolbarR
 import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_SEARCH_BOX
 import mozilla.components.compose.browser.toolbar.concept.BrowserToolbarTestTags.ADDRESSBAR_URL_BOX
@@ -54,16 +59,17 @@ import org.mozilla.fenix.helpers.MatcherHelper.assertUIObjectExists
 import org.mozilla.fenix.helpers.MatcherHelper.assertUIObjectIsGone
 import org.mozilla.fenix.helpers.MatcherHelper.itemWithDescription
 import org.mozilla.fenix.helpers.MatcherHelper.itemWithResId
+import org.mozilla.fenix.helpers.MatcherHelper.itemWithResIdAndText
 import org.mozilla.fenix.helpers.MatcherHelper.itemWithResIdContainingText
 import org.mozilla.fenix.helpers.SessionLoadedIdlingResource
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTimeShort
+import org.mozilla.fenix.helpers.TestHelper.appContext
 import org.mozilla.fenix.helpers.TestHelper.mDevice
 import org.mozilla.fenix.helpers.TestHelper.packageName
 import org.mozilla.fenix.helpers.TestHelper.waitForAppWindowToBeUpdated
 import org.mozilla.fenix.helpers.ext.waitNotNull
-import org.mozilla.fenix.tabhistory.ui.TAB_HISTORY_ITEM_TEST_TAG
-import org.mozilla.fenix.tabhistory.ui.TAB_HISTORY_LIST_TEST_TAG
+import org.mozilla.fenix.helpers.matchers.hasItemsCount
 
 /** Implementation of Robot Pattern for the URL toolbar. */
 class NavigationToolbarRobot(private val composeTestRule: ComposeTestRule) {
@@ -79,6 +85,27 @@ class NavigationToolbarRobot(private val composeTestRule: ComposeTestRule) {
         composeTestRule.onNodeWithText("New private tab", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("New tab", useUnmergedTree = true).assertIsDisplayed()
         Log.i(TAG, "verifyTabButtonShortcutMenuItems: Verified tab counter shortcut options")
+    }
+
+    fun verifyTabButtonShortcutMenuItemsForNormalHomescreen() {
+        Log.i(TAG, "verifyTabButtonShortcutMenuItemsForNormalHomescreen: Trying to verify tab counter shortcut options")
+        onView(withId(menuR.id.mozac_browser_menu_recyclerView))
+            .check(matches(hasItemsCount(2)))
+            .check(matches(hasDescendant(withText("New tab"))))
+            .check(matches(hasDescendant(withText("New private tab"))))
+        Log.i(TAG, "verifyTabButtonShortcutMenuItemsForNormalHomescreen: Verified tab counter shortcut options")
+    }
+
+    fun verifyTabButtonShortcutMenuItemsForPrivateHomescreen() {
+        Log.i(
+            TAG,
+            "verifyTabButtonShortcutMenuItemsForPrivateHomescreen: Trying to verify tab counter shortcut options",
+        )
+        onView(withId(menuR.id.mozac_browser_menu_recyclerView))
+            .check(matches(hasItemsCount(2)))
+            .check(matches(hasDescendant(withText("New tab"))))
+            .check(matches(hasDescendant(withText("New private tab"))))
+        Log.i(TAG, "verifyTabButtonShortcutMenuItemsForPrivateHomescreen: Verified tab counter shortcut options")
     }
 
     /** Matches the reader view toolbar button, whose label also offers Listen to Page when that is turned on. */
@@ -246,22 +273,17 @@ class NavigationToolbarRobot(private val composeTestRule: ComposeTestRule) {
     }
 
     fun verifyTabHistorySheetIsDisplayed(isDisplayed: Boolean) {
-        Log.i(
-            TAG,
-            "verifyTabHistorySheetIsDisplayed: Trying to verify that the tab history sheet is displayed: $isDisplayed",
+        assertUIObjectExists(
+            itemWithResId("$packageName:id/tabHistoryRecyclerView"),
+            exists = isDisplayed,
         )
-        composeTestRule.waitUntil(waitingTime) {
-            composeTestRule.onAllNodesWithTag(TAB_HISTORY_LIST_TEST_TAG).fetchSemanticsNodes().isNotEmpty() ==
-                isDisplayed
-        }
-        Log.i(TAG, "verifyTabHistorySheetIsDisplayed: Verified that the tab history sheet is displayed: $isDisplayed")
     }
 
     fun verifyTabHistoryContainsWebsite(websiteUrl: String, isDisplayed: Boolean) {
-        Log.i(TAG, "verifyTabHistoryContainsWebsite: Trying to verify that tab history contains website: $websiteUrl")
-        val websiteItem = composeTestRule.onNodeWithTag("$TAB_HISTORY_ITEM_TEST_TAG.$websiteUrl")
-        if (isDisplayed) websiteItem.assertIsDisplayed() else websiteItem.assertDoesNotExist()
-        Log.i(TAG, "verifyTabHistoryContainsWebsite: Verified that the tab history contains website: $websiteUrl")
+        assertUIObjectExists(
+            itemWithResIdAndText("$packageName:id/site_list_item", websiteUrl),
+            exists = isDisplayed,
+        )
     }
 
     // Verifies that the address bar is displayed separately, or merged with the navbar in landscape mode.
@@ -538,6 +560,7 @@ class NavigationToolbarRobot(private val composeTestRule: ComposeTestRule) {
     class Transition(private val composeTestRule: ComposeTestRule) {
         private lateinit var sessionLoadedIdlingResource: SessionLoadedIdlingResource
 
+        @OptIn(ExperimentalTestApi::class)
         fun enterURLAndEnterToBrowser(
             url: Uri,
             interact: BrowserRobot.() -> Unit,
@@ -681,6 +704,7 @@ class NavigationToolbarRobot(private val composeTestRule: ComposeTestRule) {
             return SearchRobot.Transition(composeTestRule)
         }
 
+        @OptIn(ExperimentalTestApi::class)
         fun clickURLBar(interact: SearchRobot.() -> Unit): SearchRobot.Transition {
             Log.i(TAG, "clickURLBar: Waiting for $waitingTime until the URL bar to exist")
             composeTestRule.waitUntilAtLeastOneExists(hasTestTag(ADDRESSBAR_URL_BOX), waitingTime)
@@ -703,6 +727,7 @@ class NavigationToolbarRobot(private val composeTestRule: ComposeTestRule) {
             return SearchRobot.Transition(composeTestRule)
         }
 
+        @OptIn(ExperimentalTestApi::class)
         fun clickTranslateButton(
             isPageTranslated: Boolean = false,
             originalLanguage: String = "",
@@ -730,6 +755,7 @@ class NavigationToolbarRobot(private val composeTestRule: ComposeTestRule) {
         }
 
         // New navbar design home screen search button
+        @OptIn(ExperimentalTestApi::class)
         fun clickHomeScreenSearchButton(interact: SearchRobot.() -> Unit): SearchRobot.Transition {
             Log.i(TAG, "clickHomeScreenSearchButton: Waiting for $waitingTime ms for the search button to exist.")
             composeTestRule.waitUntilAtLeastOneExists(hasContentDescription("Search or enter address"))
@@ -842,9 +868,17 @@ private fun awesomeBar() =
     mDevice.findObject(UiSelector().resourceId("$packageName:id/mozac_browser_toolbar_edit_url_view"))
 
 private fun pressImeActionOnAwesomeBar() {
+    val context = appContext
+    val resId =
+        context.resources.getIdentifier(
+            "mozac_browser_toolbar_edit_url_view",
+            "id",
+            packageName,
+        )
+
     try {
         Log.i(TAG, "pressImeActionOnAwesomeBar: Trying pressImeActionButton via Espresso")
-        onView(withId(toolbarR.id.mozac_browser_toolbar_edit_url_view)).perform(pressImeActionButton())
+        onView(withId(resId)).perform(pressImeActionButton())
         Log.i(TAG, "pressImeActionOnAwesomeBar: Espresso IME action completed successfully")
     } catch (e: AppNotIdleException) {
         Log.w(

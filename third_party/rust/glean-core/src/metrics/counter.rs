@@ -2,10 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use crate::common_metric_data::{CommonMetricDataInternal, MetricLabel};
-use crate::error_recording::{test_get_num_recorded_errors, ErrorType};
+use crate::error_recording::{record_error, test_get_num_recorded_errors, ErrorType};
 use crate::metrics::Metric;
 use crate::metrics::MetricType;
 use crate::Glean;
@@ -56,15 +57,28 @@ impl CounterMetric {
 
     /// Increases the counter by `amount` synchronously.
     #[doc(hidden)]
-    pub fn add_sync(&self, glean: &Glean, amount: u32) {
+    pub fn add_sync(&self, glean: &Glean, amount: i32) {
         if !self.should_record(glean) {
             return;
         }
 
-        if amount == 0 {
-            // Silently ignore.
-            return;
-        }
+        match amount.cmp(&0) {
+            Ordering::Less => {
+                record_error(
+                    glean,
+                    &self.meta,
+                    ErrorType::InvalidValue,
+                    format!("Added negative value {}", amount),
+                    None,
+                );
+                return;
+            }
+            Ordering::Equal => {
+                // Silently ignore.
+                return;
+            }
+            Ordering::Greater => (),
+        };
 
         // Let's be defensive here:
         // The uploader tries to store a counter metric,
@@ -90,8 +104,12 @@ impl CounterMetric {
     ///
     /// # Arguments
     ///
-    /// * `amount` - The amount to increase by. Must be positive.
-    pub fn add(&self, amount: u32) {
+    /// * `amount` - The amount to increase by. Should be positive.
+    ///
+    /// ## Notes
+    ///
+    /// Logs an error if the `amount` is 0 or negative.
+    pub fn add(&self, amount: i32) {
         let metric = self.clone();
         crate::launch_with_glean(move |glean| metric.add_sync(glean, amount))
     }
@@ -102,7 +120,7 @@ impl CounterMetric {
         &self,
         glean: &Glean,
         ping_name: S,
-    ) -> Option<u32> {
+    ) -> Option<i32> {
         let queried_ping_name = ping_name
             .into()
             .unwrap_or_else(|| &self.meta().inner.send_in_pings[0]);
@@ -129,7 +147,7 @@ impl CounterMetric {
     /// # Returns
     ///
     /// The number of errors reported.
-    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> u32 {
+    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> i32 {
         crate::block_on_dispatcher();
 
         crate::core::with_glean(|glean| {
@@ -139,7 +157,7 @@ impl CounterMetric {
 }
 
 impl TestGetValue for CounterMetric {
-    type Output = u32;
+    type Output = i32;
 
     /// **Test-only API (exported for FFI purposes).**
     ///
@@ -155,7 +173,7 @@ impl TestGetValue for CounterMetric {
     /// # Returns
     ///
     /// The stored value or `None` if nothing stored.
-    fn test_get_value(&self, ping_name: Option<String>) -> Option<Self::Output> {
+    fn test_get_value(&self, ping_name: Option<String>) -> Option<i32> {
         crate::block_on_dispatcher();
         crate::core::with_glean(|glean| self.get_value(glean, ping_name.as_deref()))
     }

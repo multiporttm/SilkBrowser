@@ -4,7 +4,6 @@
 
 package mozilla.components.lib.crash
 
-import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,8 +15,6 @@ import org.junit.runner.RunWith
 class NativeCodeCrashTest {
 
     @Test
-    // Fixture path, never touched on disk.
-    @SuppressLint("SdCardPath")
     fun `Creating NativeCodeCrash object from sample GeckoView intent`() {
         val intent = Intent("org.mozilla.gecko.ACTION_CRASHED")
         intent.component =

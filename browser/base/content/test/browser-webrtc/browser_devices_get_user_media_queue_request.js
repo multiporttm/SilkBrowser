@@ -184,7 +184,6 @@ var gTests = [
       });
 
       await Promise.all(observerPromises);
-      await promise;
       checkDeviceSelectors(["camera"]);
 
       let indicator = promiseIndicatorWindow();

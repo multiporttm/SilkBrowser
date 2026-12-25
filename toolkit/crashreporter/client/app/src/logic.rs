@@ -481,13 +481,10 @@ impl ReportCrash {
         let Some(path) = self.config.extra_file() else {
             return Ok(());
         };
-        let mut f = std::fs::File::create(&path)
+        let f = std::fs::File::create(&path)
             .with_context(|| format!("failed to truncate {}", path.display().to_string()))?;
-        serde_json::to_writer(&mut f, content)
-            .with_context(|| format!("failed to overwrite {}", path.display().to_string()))?;
-        // Best effort sync.
-        let _ = f.sync_all();
-        Ok(())
+        serde_json::to_writer(f, content)
+            .with_context(|| format!("failed to overwrite {}", path.display().to_string()))
     }
 
     /// Start or stop a memtest if settings dictate it.
@@ -495,7 +492,7 @@ impl ReportCrash {
         let memtest_enabled = self.config.run_memtest && self.settings.borrow().test_hardware;
         let mut memtest = self.memtest.borrow_mut();
         if memtest_enabled && memtest.is_none() {
-            *memtest = Memtest::spawn(self.config.memtest_kinds.clone());
+            *memtest = Memtest::spawn();
         } else if !memtest_enabled && memtest.is_some() {
             *memtest = None;
         }

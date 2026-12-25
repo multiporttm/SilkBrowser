@@ -52,10 +52,9 @@ add_task(async function clickSuggestion() {
     false,
     uri.spec
   );
-  let formHistoryAdded = UrlbarTestUtils.formHistory.promiseChanged("add");
   let element = await UrlbarTestUtils.waitForAutocompleteResultAt(window, idx);
   EventUtils.synthesizeMouseAtCenter(element, {}, window);
-  await Promise.all([loadPromise, formHistoryAdded]);
+  await loadPromise;
 
   let formHistory = (
     await UrlbarTestUtils.formHistory.search({ source: engineName })

@@ -147,7 +147,7 @@ class TestConfigSettings(unittest.TestCase):
         a = s.a
 
         # Assigning an undeclared setting raises.
-        with self.assertRaises(AttributeError):
+        with self.assertRaises(KeyError):
             a.undefined = True
 
         with self.assertRaises(KeyError):
@@ -189,23 +189,6 @@ class TestConfigSettings(unittest.TestCase):
         a.path = "foo.c"
         a.path = "foo/bar"
         a.path = "./foo"
-
-    def test_missing_attribute_access(self):
-        s = ConfigSettings()
-        s.register_provider(Provider2)
-        sentinel = object()
-
-        self.assertFalse(hasattr(s, "undefined"))
-        self.assertIs(getattr(s, "undefined", sentinel), sentinel)
-        with self.assertRaises(KeyError):
-            s["undefined"]
-
-        a = s.a
-        for option in ("undefined", "string"):
-            self.assertFalse(hasattr(a, option))
-            self.assertIs(getattr(a, option, sentinel), sentinel)
-            with self.assertRaises(KeyError):
-                a[option]
 
     def retrieval_type_helper(self, provider):
         s = ConfigSettings()

@@ -16,14 +16,12 @@ import {
 } from "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs";
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   buildConversation:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  GetPageContent:
-    "moz-src:///browser/components/aiwindow/models/PageContent.sys.mjs",
-  getTabWithURL:
-    "moz-src:///browser/components/aiwindow/models/TabUtils.sys.mjs",
+  GetPageContent: "moz-src:///browser/components/aiwindow/models/Tools.sys.mjs",
   loadPrompt:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
   MemoriesManager:
@@ -31,13 +29,21 @@ const lazy = XPCOMUtils.declareLazy({
   MonitorAgent:
     "moz-src:///browser/components/aiwindow/models/agents/MonitorAgent.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
-  log: () =>
-    console.createInstance({
-      logModule: "MonitorSetup",
-      maxLogLevelPref: "browser.smartwindow.monitorAgent.logLevel",
-    }),
-  suggestionsEnabled: { pref: "browser.smartwindow.agent.suggestions.enabled" },
 });
+
+ChromeUtils.defineLazyGetter(lazy, "log", () =>
+  console.createInstance({
+    logModule: "MonitorSetup",
+    maxLogLevelPref: "browser.smartwindow.monitorAgent.logLevel",
+  })
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "suggestionsEnabled",
+  "browser.smartwindow.agent.suggestions.enabled",
+  true
+);
 
 // The answer is only cut when it is far longer than anything the form is for
 export const MAX_TITLE_LENGTH = 200;
@@ -194,7 +200,7 @@ export const MonitorSetup = {
       conversation.securityProperties?.setPrivateData();
     }
 
-    const locale = Services.locale.appLocale;
+    const locale = Services.locale.appLocaleAsBCP47;
     const language = describeLanguage(locale);
     conversation.setSystemMessage(
       renderPrompt(systemTemplate, { locale, language })
@@ -314,7 +320,7 @@ export const MonitorSetup = {
    * @returns {Promise<string>} The text of the pages that could be read, or ""
    */
   async _extractOpenPageText(urls, conversation) {
-    const openUrls = urls.filter(url => lazy.getTabWithURL(url));
+    const openUrls = urls.filter(url => lazy.GetPageContent.getTabWithURL(url));
     if (!openUrls.length) {
       return "";
     }

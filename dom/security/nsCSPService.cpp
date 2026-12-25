@@ -112,13 +112,11 @@ static bool SubjectToCSP(nsILoadInfo* aLoadInfo, nsIURI* aURI,
   if (aURI->SchemeIs("moz-icon") || aURI->SchemeIs("moz-src")) {
     return true;
   }
-  if (StaticPrefs::security_csp_exempt_local_resources()) {
-    bool match;
-    nsresult rv = NS_URIChainHasFlags(
-        aURI, nsIProtocolHandler::URI_IS_LOCAL_RESOURCE, &match);
-    if (NS_SUCCEEDED(rv) && match) {
-      return false;
-    }
+  bool match;
+  nsresult rv = NS_URIChainHasFlags(
+      aURI, nsIProtocolHandler::URI_IS_LOCAL_RESOURCE, &match);
+  if (NS_SUCCEEDED(rv) && match) {
+    return false;
   }
   // all other protocols are subject To CSP.
   return true;

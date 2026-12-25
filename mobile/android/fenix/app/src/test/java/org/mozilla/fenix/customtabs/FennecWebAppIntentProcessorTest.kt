@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.customtabs
 
-import android.annotation.SuppressLint
 import io.mockk.mockk
 import java.io.File
 import mozilla.components.feature.pwa.ManifestStorage
@@ -39,8 +38,6 @@ class FennecWebAppIntentProcessorTest {
     }
 
     @Test
-    // Fixture path, never touched on disk.
-    @SuppressLint("SdCardPath")
     fun `fennec manifest path - correct path, but other app`() {
         val processor = createFennecWebAppIntentProcessor()
 

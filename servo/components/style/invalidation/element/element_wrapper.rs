@@ -87,15 +87,6 @@ pub trait ElementSnapshot: Sized {
 
     /// The `xml:lang=""` or `lang=""` attribute value per this snapshot.
     fn lang_attr(&self) -> Option<AttrValue>;
-
-    /// Returns true if the snapshot has stored state for pseudo-classes
-    /// that depend on things other than `ElementState`.
-    fn has_other_pseudo_class_state(&self) -> bool;
-
-    /// Returns whether this snapshot represents an HTML `<table>` element
-    /// with a `border` attribute with a value different than zero.
-    /// This is used for the `:-moz-table-border-nonzero` pseudo-class.
-    fn is_table_border_nonzero(&self) -> bool;
 }
 
 /// A snapshot map plus a small lookup cache, shared by all the `ElementWrapper`s created during
@@ -227,11 +218,12 @@ where
                 return self.is_link() && context.visited_handling().matches_visited();
             },
 
+            #[cfg(feature = "gecko")]
             NonTSPseudoClass::MozTableBorderNonzero => {
                 if let Some(snapshot) = self.snapshot()
                     && snapshot.has_other_pseudo_class_state()
                 {
-                    return snapshot.is_table_border_nonzero();
+                    return snapshot.mIsTableBorderNonzero();
                 }
             },
 
@@ -344,12 +336,6 @@ where
 
     fn first_element_child(&self) -> Option<Self> {
         let child = self.element.first_element_child()?;
-        Some(Self::new(child, self.snapshots))
-    }
-
-    #[inline]
-    fn first_element_child_in_shadow_tree(&self) -> Option<Self> {
-        let child = self.element.first_element_child_in_shadow_tree()?;
         Some(Self::new(child, self.snapshots))
     }
 

@@ -5,7 +5,6 @@
 package mozilla.components.browser.state.state
 
 import android.graphics.Bitmap
-import android.view.KeyEvent
 import mozilla.components.browser.state.state.SecurityInfo.Unknown
 import mozilla.components.browser.state.state.content.DownloadState
 import mozilla.components.browser.state.state.content.FindResultState
@@ -52,8 +51,6 @@ import mozilla.components.concept.engine.window.WindowRequest
  * @property permissionRequestsList Holds unprocessed content requests.
  * @property appPermissionRequestsList Holds unprocessed app requests.
  * @property pictureInPictureEnabled True if the session is being displayed in PIP mode.
- * @property pictureInPictureAvailable Whether the current page has had a video that can be shown in a
- *   picture-in-picture window since it started loading.
  * @property loadRequest The last [LoadRequestState] of this session.
  * @property refreshCanceled Indicates if an intent of refreshing was canceled. True if a page refresh was cancelled by
  *   the user, defaults to false. Note that this is not about stopping an ongoing page load but useful in cases like
@@ -65,7 +62,6 @@ import mozilla.components.concept.engine.window.WindowRequest
  * @property previewImageUrl The preview image of the page (e.g. the hero image), if available.
  * @property isSearch Whether or not the last url load request is the result of a search.
  * @property hasFormData Whether or not the content has filled out form data.
- * @property unhandledKeyEvent The unhandled key event on browser's content.
  */
 data class ContentState(
     val url: String,
@@ -95,7 +91,6 @@ data class ContentState(
     val permissionRequestsList: List<PermissionRequest> = emptyList(),
     val appPermissionRequestsList: List<PermissionRequest> = emptyList(),
     val pictureInPictureEnabled: Boolean = false,
-    val pictureInPictureAvailable: Boolean = false,
     val loadRequest: LoadRequestState? = null,
     val refreshCanceled: Boolean = false,
     val recordingDevices: List<RecordingDevice> = emptyList(),
@@ -106,7 +101,6 @@ data class ContentState(
     val isSearch: Boolean = false,
     val isPdf: Boolean = false,
     val hasFormData: Boolean = false,
-    val unhandledKeyEvent: KeyEvent? = null,
 ) {
     /** Use both [loading] and [progress] to determine whether the page is loading. */
     val isLoading: Boolean

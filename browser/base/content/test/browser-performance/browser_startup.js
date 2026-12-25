@@ -116,7 +116,7 @@ if (
     AppConstants.MOZ_DEV_EDITION) // See bug 1979209.
 ) {
   startupPhases["before profile selection"].allowlist.modules.add(
-    "moz-src:///toolkit/components/xulstore/XULStore.sys.mjs"
+    "resource://gre/modules/XULStore.sys.mjs"
   );
 }
 

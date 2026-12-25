@@ -92,24 +92,6 @@ class ContentLengthMismatch(Exception):
     pass
 
 
-@contextmanager
-def resource_marker(name, text):
-    """Record the time the block takes as a resource usage profile marker."""
-    start = time.monotonic()
-    try:
-        yield
-    finally:
-        end = time.monotonic()
-        try:
-            from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
-        except ImportError:
-            pass
-        else:
-            SystemResourceMonitor.forward_marker(
-                name, start, end, {"type": "Text", "text": text}
-            )
-
-
 def _validate_tar_member(member, path, real_path=None):
     real_directory = real_path or os.path.realpath(path)
 
@@ -257,19 +239,19 @@ class ScriptMixin(PlatformMixin):
     ssl_context = None
 
     def query_filesize(self, file_path):
-        self.info(f"Determining filesize for {file_path}")
+        self.info("Determining filesize for %s" % file_path)
         length = os.path.getsize(file_path)
-        self.info(f" {length}")
+        self.info(" %s" % str(length))
         return length
 
     # TODO this should be parallelized with the to-be-written BaseHelper!
     def query_sha512sum(self, file_path):
-        self.info(f"Determining sha512sum for {file_path}")
+        self.info("Determining sha512sum for %s" % file_path)
         m = hashlib.sha512()
         contents = self.read_from_file(file_path, verbose=False, open_mode="rb")
         m.update(contents)
         sha512 = m.hexdigest()
-        self.info(f" {sha512}")
+        self.info(" %s" % sha512)
         return sha512
 
     def platform_name(self):
@@ -296,14 +278,14 @@ class ScriptMixin(PlatformMixin):
         """
 
         if not os.path.exists(path):
-            self.info(f"mkdir: {path}")
+            self.info("mkdir: %s" % path)
             try:
                 os.makedirs(path)
             except OSError:
-                self.log(f"Can't create directory {path}!", level=error_level)
+                self.log("Can't create directory %s!" % path, level=error_level)
                 return -1
         else:
-            self.debug(f"mkdir_p: {path} Already exists.")
+            self.debug("mkdir_p: %s Already exists." % path)
 
     def rmtree(self, path, log_level=INFO, error_level=ERROR, exit_code=-1):
         """Delete an entire directory tree and log its result.
@@ -323,8 +305,8 @@ class ScriptMixin(PlatformMixin):
             None: for success
         """
 
-        self.log(f"rmtree: {path}", level=log_level)
-        error_message = f"Unable to remove {path}!"
+        self.log("rmtree: %s" % path, level=log_level)
+        error_message = "Unable to remove %s!" % path
         if self._is_windows():
             # Call _rmtree_windows() directly, since even checking
             # os.path.exists(path) will hang if path is longer than MAX_PATH.
@@ -356,7 +338,7 @@ class ScriptMixin(PlatformMixin):
                     log_level=log_level,
                 )
         else:
-            self.debug(f"{path} doesn't exist.")
+            self.debug("%s doesn't exist." % path)
 
     def query_msys_path(self, path):
         """replaces the Windows harddrive letter path style with a linux
@@ -374,7 +356,7 @@ class ScriptMixin(PlatformMixin):
         path = path.replace("\\", "/")
 
         def repl(m):
-            return f"/{m.group(1)}/"
+            return "/%s/" % m.group(1)
 
         path = re.sub(r"""^([a-zA-Z]):/""", repl, path)
         return path
@@ -401,9 +383,9 @@ class ScriptMixin(PlatformMixin):
             return
         if not PYWIN32:
             if not os.path.isdir(path):
-                return self.run_command(f'del /F /Q "{path}"')
+                return self.run_command('del /F /Q "%s"' % path)
             else:
-                return self.run_command(f'rmdir /S /Q "{path}"')
+                return self.run_command('rmdir /S /Q "%s"' % path)
         # Make sure directory is writable
         win32file.SetFileAttributesW("\\\\?\\" + path, win32file.FILE_ATTRIBUTE_NORMAL)
         # Since we call rmtree() with a file, sometimes
@@ -427,7 +409,7 @@ class ScriptMixin(PlatformMixin):
                     win32file.DeleteFile("\\\\?\\" + full_name)
                 except Exception:
                     # DeleteFile fails on long paths, del /f /q works just fine
-                    self.run_command(f'del /F /Q "{full_name}"')
+                    self.run_command('del /F /Q "%s"' % full_name)
 
         win32file.RemoveDirectory("\\\\?\\" + path)
 
@@ -507,7 +489,7 @@ class ScriptMixin(PlatformMixin):
 
             # In case we're referrencing a file without file://
             if parsed_url.scheme == "":
-                url = f"file://{os.path.abspath(url)}"
+                url = "file://%s" % os.path.abspath(url)
                 parsed_url = urlparse.urlparse(url)
 
         request = Request(url)
@@ -580,8 +562,8 @@ class ScriptMixin(PlatformMixin):
         # be loaded like URLs.
         if not (url.startswith("http") or url.startswith("file://")):
             if not os.path.isfile(url):
-                self.fatal(f"The file {url} does not exist")
-            url = f"file://{os.path.abspath(url)}"
+                self.fatal("The file %s does not exist" % url)
+            url = "file://%s" % os.path.abspath(url)
 
         try:
             f_length = None
@@ -603,8 +585,8 @@ class ScriptMixin(PlatformMixin):
                 if not block:
                     if f_length is not None and got_length != f_length:
                         raise URLError(
-                            f"Download incomplete; content-length was {f_length}, "
-                            f"but only received {got_length}"
+                            "Download incomplete; content-length was %d, "
+                            "but only received %d" % (f_length, got_length)
                         )
                     break
                 local_file.write(block)
@@ -625,10 +607,12 @@ class ScriptMixin(PlatformMixin):
                 os.remove(file_name + ".gz")
             return file_name
         except HTTPError as e:
-            self.warning(f"Server returned status {e.code} {e} for {url}")
+            self.warning(
+                "Server returned status %s %s for %s" % (str(e.code), str(e), url)
+            )
             raise
         except URLError as e:
-            self.warning(f"URL Error: {url}")
+            self.warning("URL Error: %s" % url)
 
             # Failures due to missing local files won't benefit from retry.
             # Raise the original OSError.
@@ -637,10 +621,10 @@ class ScriptMixin(PlatformMixin):
 
             raise
         except socket.timeout as e:
-            self.warning(f"Timed out accessing {url}: {e}")
+            self.warning("Timed out accessing %s: %s" % (url, str(e)))
             raise
         except OSError as e:
-            self.warning(f"Socket error when accessing {url}: {e}")
+            self.warning("Socket error when accessing %s: %s" % (url, str(e)))
             raise
 
     def _retry_download(self, url, error_level, file_name=None, retry_config=None):
@@ -672,7 +656,7 @@ class ScriptMixin(PlatformMixin):
                 socket.timeout,
                 socket.error,
             ),
-            error_message=f"Can't download from {url} to {file_name}!",
+            error_message="Can't download from %s to %s!" % (url, file_name),
             error_level=error_level,
         )
 
@@ -835,8 +819,11 @@ class ScriptMixin(PlatformMixin):
         # Many scripts overwrite this method and set extract_dirs to None
         extract_dirs = "*" if extract_dirs is None else extract_dirs
         self.info(
-            f"Downloading and extracting to {extract_to} these dirs "
-            f"{', '.join(extract_dirs)} from {url}"
+            "Downloading and extracting to {} these dirs {} from {}".format(
+                extract_to,
+                ", ".join(extract_dirs),
+                url,
+            )
         )
 
         # 1) Let's fetch the file
@@ -854,17 +841,15 @@ class ScriptMixin(PlatformMixin):
             error_message=f"Can't download from {url}",
             error_level=FATAL,
         )
-        with resource_marker("download", url):
-            compressed_file = self.retry(
-                self.fetch_url_into_memory, kwargs={"url": url}, **retry_args
-            )
+        compressed_file = self.retry(
+            self.fetch_url_into_memory, kwargs={"url": url}, **retry_args
+        )
 
         # 2) We're guaranteed to have download the file with error_level=FATAL
         #    Let's unpack the file
         function, kwargs = _determine_extraction_method_and_kwargs(url)
         try:
-            with resource_marker("extract", url):
-                function(**kwargs)
+            function(**kwargs)
         except zipfile.BadZipfile:
             # Dump the exception and exit
             self.exception(level=FATAL)
@@ -916,7 +901,7 @@ class ScriptMixin(PlatformMixin):
                 file_name = self.get_filename_from_url(url)
             except AttributeError:
                 self.log(
-                    f"Unable to get filename from {url}; bad url?",
+                    "Unable to get filename from %s; bad url?" % url,
                     level=error_level,
                     exit_code=exit_code,
                 )
@@ -925,16 +910,15 @@ class ScriptMixin(PlatformMixin):
             file_name = os.path.join(parent_dir, file_name)
             if create_parent_dir:
                 self.mkdir_p(parent_dir, error_level=error_level)
-        self.info(f"Downloading {url} to {file_name}")
-        with resource_marker("download", url):
-            status = self._retry_download(
-                url=url,
-                error_level=error_level,
-                file_name=file_name,
-                retry_config=retry_config,
-            )
+        self.info("Downloading %s to %s" % (url, file_name))
+        status = self._retry_download(
+            url=url,
+            error_level=error_level,
+            file_name=file_name,
+            retry_config=retry_config,
+        )
         if status == file_name:
-            self.info(f"Downloaded {os.path.getsize(file_name)} bytes.")
+            self.info("Downloaded %d bytes." % os.path.getsize(file_name))
         return status
 
     def move(self, src, dest, log_level=INFO, error_level=ERROR, exit_code=-1):
@@ -950,17 +934,17 @@ class ScriptMixin(PlatformMixin):
         Returns:
             int: 0 on success. -1 on error.
         """
-        self.log(f"Moving {src} to {dest}", level=log_level)
+        self.log("Moving %s to %s" % (src, dest), level=log_level)
         try:
             shutil.move(src, dest)
         # http://docs.python.org/tutorial/errors.html
         except OSError as e:
-            self.log(f"IO error: {e}", level=error_level, exit_code=exit_code)
+            self.log("IO error: %s" % str(e), level=error_level, exit_code=exit_code)
             return -1
         except shutil.Error as e:
             # ERROR level ends up reporting the failure to treeherder &
             # pollutes the failure summary list.
-            self.log(f"shutil error: {e}", level=WARNING, exit_code=exit_code)
+            self.log("shutil error: %s" % str(e), level=WARNING, exit_code=exit_code)
             return -1
         return 0
 
@@ -975,7 +959,7 @@ class ScriptMixin(PlatformMixin):
         https://docs.python.org/2/library/os.html#os.chmod
         """
 
-        self.info(f"Chmoding {path} to {oct(mode)}")
+        self.info("Chmoding %s to %s" % (path, str(oct(mode))))
         os.chmod(path, mode)
 
     def copyfile(
@@ -1006,7 +990,7 @@ class ScriptMixin(PlatformMixin):
         """
 
         if compress:
-            self.log(f"Compressing {src} to {dest}", level=log_level)
+            self.log("Compressing %s to %s" % (src, dest), level=log_level)
             try:
                 infile = open(src, "rb")
                 outfile = gzip.open(dest, "wb")
@@ -1015,16 +999,18 @@ class ScriptMixin(PlatformMixin):
                 infile.close()
             except OSError as e:
                 self.log(
-                    f"Can't compress {src} to {dest}: {e}!",
+                    "Can't compress %s to %s: %s!" % (src, dest, str(e)),
                     level=error_level,
                 )
                 return -1
         else:
-            self.log(f"Copying {src} to {dest}", level=log_level)
+            self.log("Copying %s to %s" % (src, dest), level=log_level)
             try:
                 shutil.copyfile(src, dest)
             except (OSError, shutil.Error) as e:
-                self.log(f"Can't copy {src} to {dest}: {e}!", level=error_level)
+                self.log(
+                    "Can't copy %s to %s: %s!" % (src, dest, str(e)), level=error_level
+                )
                 return -1
 
         if copystat:
@@ -1032,7 +1018,7 @@ class ScriptMixin(PlatformMixin):
                 shutil.copystat(src, dest)
             except (OSError, shutil.Error) as e:
                 self.log(
-                    f"Can't copy attributes of {src} to {dest}: {e}!",
+                    "Can't copy attributes of %s to %s: %s!" % (src, dest, str(e)),
                     level=error_level,
                 )
                 return -1
@@ -1060,13 +1046,8 @@ class ScriptMixin(PlatformMixin):
             int: -1 on error
             None: on success
         """
-        with resource_marker("copytree", f"{src} to {dest}"):
-            return self._copytree(src, dest, overwrite, log_level, error_level)
 
-    def _copytree(
-        self, src, dest, overwrite="no_overwrite", log_level=INFO, error_level=ERROR
-    ):
-        self.info(f"copying tree: {src} to {dest}")
+        self.info("copying tree: %s to %s" % (src, dest))
         try:
             if overwrite == "clobber" or not os.path.exists(dest):
                 self.rmtree(dest)
@@ -1079,35 +1060,38 @@ class ScriptMixin(PlatformMixin):
                     if not os.path.exists(abs_dest_f):
                         if os.path.isdir(abs_src_f):
                             self.mkdir_p(abs_dest_f)
-                            self._copytree(abs_src_f, abs_dest_f, overwrite="clobber")
+                            self.copytree(abs_src_f, abs_dest_f, overwrite="clobber")
                         else:
                             shutil.copy2(abs_src_f, abs_dest_f)
                     elif overwrite == "no_overwrite":  # destination path exists
                         if os.path.isdir(abs_src_f) and os.path.isdir(abs_dest_f):
-                            self._copytree(
+                            self.copytree(
                                 abs_src_f, abs_dest_f, overwrite="no_overwrite"
                             )
                         else:
                             self.debug(
-                                f"ignoring path: {abs_src_f} as destination: \
-                                    {abs_dest_f} exists"
+                                "ignoring path: %s as destination: \
+                                    %s exists"
+                                % (abs_src_f, abs_dest_f)
                             )
                     else:  # overwrite == 'overwrite_if_exists' and destination exists
-                        self.debug(f"overwriting: {abs_dest_f} with: {abs_src_f}")
+                        self.debug("overwriting: %s with: %s" % (abs_dest_f, abs_src_f))
                         self.rmtree(abs_dest_f)
 
                         if os.path.isdir(abs_src_f):
                             self.mkdir_p(abs_dest_f)
-                            self._copytree(
+                            self.copytree(
                                 abs_src_f, abs_dest_f, overwrite="overwrite_if_exists"
                             )
                         else:
                             shutil.copy2(abs_src_f, abs_dest_f)
             else:
-                self.fatal(f"{overwrite} is not a valid argument for param overwrite")
+                self.fatal(
+                    "%s is not a valid argument for param overwrite" % (overwrite)
+                )
         except (OSError, shutil.Error):
             self.exception(
-                f"There was an error while copying {src} to {dest}!",
+                "There was an error while copying %s to %s!" % (src, dest),
                 level=error_level,
             )
             return -1
@@ -1138,11 +1122,11 @@ class ScriptMixin(PlatformMixin):
             str: `file_path` on success
             None: on error.
         """
-        self.info(f"Writing to file {file_path}")
+        self.info("Writing to file %s" % file_path)
         if verbose:
             self.info("Contents:")
             for line in contents.splitlines():
-                self.info(f" {line}")
+                self.info(" %s" % line)
         if create_parent_dir:
             parent_dir = os.path.dirname(file_path)
             self.mkdir_p(parent_dir, error_level=error_level)
@@ -1155,7 +1139,7 @@ class ScriptMixin(PlatformMixin):
             fh.close()
             return file_path
         except OSError:
-            self.log(f"{file_path} can't be opened for writing!", level=error_level)
+            self.log("%s can't be opened for writing!" % file_path, level=error_level)
 
     @contextmanager
     def opened(self, file_path, verbose=True, open_mode="r", error_level=ERROR):
@@ -1176,11 +1160,13 @@ class ScriptMixin(PlatformMixin):
                 If there is no error, `None` is returned as the error.
         """
         # See opened_w_error in http://www.python.org/dev/peps/pep-0343/
-        self.info(f"Reading from file {file_path}")
+        self.info("Reading from file %s" % file_path)
         try:
             fh = open(file_path, open_mode)
         except OSError as err:
-            self.log(f"unable to open {file_path}: {err.strerror}", level=error_level)
+            self.log(
+                "unable to open %s: %s" % (file_path, err.strerror), level=error_level
+            )
             yield None, err
         else:
             try:
@@ -1212,11 +1198,11 @@ class ScriptMixin(PlatformMixin):
             if verbose:
                 self.info("Contents:")
                 for line in contents.splitlines():
-                    self.info(f" {line}")
+                    self.info(" %s" % line)
             return contents
 
     def chdir(self, dir_name):
-        self.log(f"Changing directory to {dir_name}.")
+        self.log("Changing directory to %s." % dir_name)
         os.chdir(dir_name)
 
     def is_exe(self, fpath):
@@ -1257,7 +1243,7 @@ class ScriptMixin(PlatformMixin):
         return None
 
     # More complex commands {{{2
-    def retry(  # noqa: PLR0913
+    def retry(
         self,
         action,
         attempts=None,
@@ -1314,14 +1300,14 @@ class ScriptMixin(PlatformMixin):
             int: failure status in case of failure retries.
         """
         if not callable(action):
-            self.fatal(f"retry() called with an uncallable method {action}!")
+            self.fatal("retry() called with an uncallable method %s!" % action)
         if cleanup and not callable(cleanup):
-            self.fatal(f"retry() called with an uncallable cleanup method {cleanup}!")
+            self.fatal("retry() called with an uncallable cleanup method %s!" % cleanup)
         if not attempts:
             attempts = self.config.get("global_retries", 5)
         if max_sleeptime < sleeptime:
             self.debug(
-                f"max_sleeptime {int(max_sleeptime)} less than sleeptime {int(sleeptime)}"
+                "max_sleeptime %d less than sleeptime %d" % (max_sleeptime, sleeptime)
             )
         n = 0
         while n <= attempts:
@@ -1329,7 +1315,8 @@ class ScriptMixin(PlatformMixin):
             n += 1
             try:
                 self.log(
-                    f"retry: Calling {action.__name__} with args: {args}, kwargs: {kwargs}, attempt #{n}",
+                    "retry: Calling %s with args: %s, kwargs: %s, attempt #%d"
+                    % (action.__name__, str(args), str(kwargs), n),
                     level=log_level,
                 )
                 status = action(*args, **kwargs)
@@ -1337,9 +1324,10 @@ class ScriptMixin(PlatformMixin):
                     retry = True
             except retry_exceptions as e:
                 retry = True
-                error_message = f"{error_message}\nCaught exception: {e}"
+                error_message = "%s\nCaught exception: %s" % (error_message, str(e))
                 self.log(
-                    f"retry: attempt #{n} caught {type(e).__name__} exception: {e}",
+                    "retry: attempt #%d caught %s exception: %s"
+                    % (n, type(e).__name__, str(e)),
                     level=INFO,
                 )
 
@@ -1356,7 +1344,8 @@ class ScriptMixin(PlatformMixin):
                     return failure_status
                 if sleeptime > 0:
                     self.log(
-                        f"retry: Failed, sleeping {int(sleeptime)} seconds before retrying",
+                        "retry: Failed, sleeping %d seconds before retrying"
+                        % sleeptime,
                         level=log_level,
                     )
                     time.sleep(sleeptime)
@@ -1421,7 +1410,7 @@ class ScriptMixin(PlatformMixin):
                     replace_dict[key] = default_replace_dict[key]
         for key in partial_env.keys():
             env[key] = partial_env[key] % replace_dict
-            self.log(f"ENV: {key} is now {env[key]}", level=log_level)
+            self.log("ENV: %s is now %s" % (key, env[key]), level=log_level)
         for k in purge_env:
             if k in env:
                 del env[k]
@@ -1494,8 +1483,8 @@ class ScriptMixin(PlatformMixin):
                         found = True
                 else:
                     self.log(
-                        f"a exes {exe_name} dict's value is not a string, list, or tuple. Got key "
-                        f"{name} and value {path}",
+                        "a exes %s dict's value is not a string, list, or tuple. Got key "
+                        "%s and value %s" % (exe_name, name, str(path)),
                         level=error_level,
                     )
                 if found:
@@ -1505,7 +1494,7 @@ class ScriptMixin(PlatformMixin):
                 self.log(
                     "query_exe was a searchable dict but an existing "
                     "path could not be determined. Tried searching in "
-                    f"paths: {exe}",
+                    "paths: %s" % (str(exe)),
                     level=error_level,
                 )
                 return None
@@ -1515,7 +1504,8 @@ class ScriptMixin(PlatformMixin):
             exe = exe % repl_dict
         else:
             self.log(
-                f"query_exe: {exe_name} is not a list, tuple, dict, or string: {exe}!",
+                "query_exe: %s is not a list, tuple, dict, or string: "
+                "%s!" % (exe_name, str(exe)),
                 level=error_level,
             )
             return exe
@@ -1527,7 +1517,7 @@ class ScriptMixin(PlatformMixin):
                 exe = subprocess.list2cmdline(exe)
         elif return_type is not None:
             self.log(
-                f"Unknown return_type type {return_type} requested in query_exe!",
+                "Unknown return_type type %s requested in query_exe!" % return_type,
                 level=error_level,
             )
         return exe
@@ -1537,7 +1527,7 @@ class ScriptMixin(PlatformMixin):
     def _on_sigterm(self, signum, frame):
         self.received_sigterm = True
 
-    def run_command(  # noqa: PLR0912, PLR0913
+    def run_command(
         self,
         command,
         cwd=None,
@@ -1605,7 +1595,9 @@ class ScriptMixin(PlatformMixin):
             level = error_level
             if halt_on_failure:
                 level = FATAL
-            self.log(f"Not running command {command}: received SIGTERM", level=level)
+            self.log(
+                "Not running command %s: received SIGTERM" % (command,), level=level
+            )
             return -1
         if cwd is not None:
             if not os.path.isdir(cwd):
@@ -1613,26 +1605,27 @@ class ScriptMixin(PlatformMixin):
                 if halt_on_failure:
                     level = FATAL
                 self.log(
-                    f"Can't run command {command} in non-existent directory '{cwd}'!",
+                    "Can't run command %s in non-existent directory '%s'!"
+                    % (command, cwd),
                     level=level,
                 )
                 return -1
-            self.info(f"Running command: {command} in {cwd}")
+            self.info("Running command: %s in %s" % (command, cwd))
         else:
-            self.info(f"Running command: {command}")
+            self.info("Running command: %s" % (command,))
         if isinstance(command, list) or isinstance(command, tuple):
-            self.info(f"Copy/paste: {subprocess.list2cmdline(command)}")
+            self.info("Copy/paste: %s" % subprocess.list2cmdline(command))
         shell = True
         if isinstance(command, list) or isinstance(command, tuple):
             shell = False
         if env is None:
             if partial_env:
-                self.info(f"Using partial env: {pprint.pformat(partial_env)}")
+                self.info("Using partial env: %s" % pprint.pformat(partial_env))
                 env = self.query_env(partial_env=partial_env)
         elif hasattr(self, "previous_env") and env == self.previous_env:
             self.info("Using env: (same as previous command)")
         else:
-            self.info(f"Using env: {pprint.pformat(env)}")
+            self.info("Using env: %s" % pprint.pformat(env))
             self.previous_env = env
 
         if output_parser is None:
@@ -1659,7 +1652,7 @@ class ScriptMixin(PlatformMixin):
             )
             if output_timeout:
                 self.info(
-                    f"Calling {command} with output_timeout {int(output_timeout)}"
+                    "Calling %s with output_timeout %d" % (command, output_timeout)
                 )
 
                 def reader(fh, queue):
@@ -1681,7 +1674,7 @@ class ScriptMixin(PlatformMixin):
                 except Empty:
                     self.info(
                         "Automation Error: mozharness timed out after "
-                        f"{output_timeout} seconds running {command}"
+                        "%s seconds running %s" % (str(output_timeout), str(command))
                     )
                     p.kill()
             else:
@@ -1694,7 +1687,7 @@ class ScriptMixin(PlatformMixin):
             if halt_on_failure:
                 level = FATAL
             self.log(
-                f"Process interrupted by the user, killing process with pid {p.pid}",
+                "Process interrupted by the user, killing process with pid %s" % p.pid,
                 level=level,
             )
             p.kill()
@@ -1704,7 +1697,8 @@ class ScriptMixin(PlatformMixin):
             if halt_on_failure:
                 level = FATAL
             self.log(
-                f"caught OS error {e.errno}: {e.strerror} while running {command}",
+                "caught OS error %s: %s while running %s"
+                % (e.errno, e.strerror, command),
                 level=level,
             )
             return -1
@@ -1716,13 +1710,13 @@ class ScriptMixin(PlatformMixin):
             if throw_exception:
                 raise subprocess.CalledProcessError(returncode, command)
         # Force level to be INFO as message is not necessary in Treeherder
-        self.log(f"Return code: {returncode}", level=INFO)
+        self.log("Return code: %d" % returncode, level=INFO)
 
         if halt_on_failure:
             _fail = False
             if returncode not in success_codes:
                 self.log(
-                    f"{returncode} not in success codes: {success_codes}",
+                    "%s not in success codes: %s" % (returncode, success_codes),
                     level=error_level,
                 )
                 _fail = True
@@ -1732,14 +1726,14 @@ class ScriptMixin(PlatformMixin):
             if _fail:
                 self.return_code = fatal_exit_code
                 self.fatal(
-                    f"Halting on failure while running {command}",
+                    "Halting on failure while running %s" % (command,),
                     exit_code=fatal_exit_code,
                 )
         if return_type == "num_errors":
             return parser.num_errors
         return returncode
 
-    def get_output_from_command(  # noqa: PLR0912, PLR0913
+    def get_output_from_command(
         self,
         command,
         cwd=None,
@@ -1817,15 +1811,16 @@ class ScriptMixin(PlatformMixin):
                 if halt_on_failure:
                     level = FATAL
                 self.log(
-                    f"Can't run command {command} in non-existent directory {cwd}!",
+                    "Can't run command %s in non-existent directory %s!"
+                    % (command, cwd),
                     level=level,
                 )
                 return None
-            self.info(f"Getting output from command: {command} in {cwd}")
+            self.info("Getting output from command: %s in %s" % (command, cwd))
         else:
-            self.info(f"Getting output from command: {command}")
+            self.info("Getting output from command: %s" % command)
         if isinstance(command, list):
-            self.info(f"Copy/paste: {subprocess.list2cmdline(command)}")
+            self.info("Copy/paste: %s" % subprocess.list2cmdline(command))
         # This could potentially return something?
         if success_codes is None:
             success_codes = [0]
@@ -1873,7 +1868,7 @@ class ScriptMixin(PlatformMixin):
         # XXX: changed from self.debug to self.log due to this error:
         #      TypeError: debug() takes exactly 1 argument (2 given)
         self.log(
-            f"Temporary files: {tmp_stdout_filename} and {tmp_stderr_filename}",
+            "Temporary files: %s and %s" % (tmp_stdout_filename, tmp_stderr_filename),
             level=DEBUG,
         )
         p.wait()
@@ -1899,7 +1894,7 @@ class ScriptMixin(PlatformMixin):
                             continue
                         if isinstance(line, bytes):
                             line = line.decode("utf-8")
-                        self.log(f" {line}", level=log_level)
+                        self.log(" %s" % line, level=log_level)
                     output = "\n".join(output_lines)
         if os.path.exists(tmp_stderr_filename) and os.path.getsize(tmp_stderr_filename):
             errors = self.read_from_file(tmp_stderr_filename, verbose=False)
@@ -1914,7 +1909,7 @@ class ScriptMixin(PlatformMixin):
                         continue
                     if isinstance(line, bytes):
                         line = line.decode("utf-8")
-                    self.log(f" {line}", level=return_level)
+                    self.log(" %s" % line, level=return_level)
         elif p.returncode not in success_codes and not ignore_errors:
             return_level = ERROR
         # Clean up.
@@ -1924,11 +1919,11 @@ class ScriptMixin(PlatformMixin):
         if p.returncode and throw_exception:
             raise subprocess.CalledProcessError(p.returncode, command)
         # Force level to be INFO as message is not necessary in Treeherder
-        self.log(f"Return code: {p.returncode}", level=INFO)
+        self.log("Return code: %d" % p.returncode, level=INFO)
         if halt_on_failure and return_level == ERROR:
             self.return_code = fatal_exit_code
             self.fatal(
-                f"Halting on failure while running {command}",
+                "Halting on failure while running %s" % command,
                 exit_code=fatal_exit_code,
             )
         # Hm, options on how to return this? I bet often we'll want
@@ -1951,14 +1946,14 @@ class ScriptMixin(PlatformMixin):
         .. _`os.utime`:
            https://docs.python.org/3.4/library/os.html?highlight=os.utime#os.utime
         """
-        self.info(f"Touching: {file_name}")
+        self.info("Touching: %s" % file_name)
         try:
             os.utime(file_name, times)
         except OSError:
             try:
                 open(file_name, "w").close()
             except OSError as e:
-                msg = f"I/O error({e.errno}): {e.strerror}"
+                msg = "I/O error(%s): %s" % (e.errno, e.strerror)
                 self.log(msg, error_level=error_level)
         os.utime(file_name, times)
 
@@ -1988,62 +1983,57 @@ class ScriptMixin(PlatformMixin):
 
         """
         if not os.path.isfile(filename):
-            raise OSError(f"Could not find file to extract: {filename}")
+            raise OSError("Could not find file to extract: %s" % filename)
 
-        with resource_marker("extract", filename):
-            if zipfile.is_zipfile(filename):
-                try:
-                    self.info(f"Using ZipFile to extract {filename} to {extract_to}")
-                    with zipfile.ZipFile(filename) as bundle:
-                        for entry in self._filter_entries(
-                            bundle.namelist(), extract_dirs
-                        ):
-                            if verbose:
-                                self.info(f" {entry}")
-                            bundle.extract(entry, path=extract_to)
+        if zipfile.is_zipfile(filename):
+            try:
+                self.info(f"Using ZipFile to extract {filename} to {extract_to}")
+                with zipfile.ZipFile(filename) as bundle:
+                    for entry in self._filter_entries(bundle.namelist(), extract_dirs):
+                        if verbose:
+                            self.info(" %s" % entry)
+                        bundle.extract(entry, path=extract_to)
 
-                            # ZipFile doesn't preserve permissions during extraction:
-                            # http://bugs.python.org/issue15795
-                            fname = os.path.realpath(os.path.join(extract_to, entry))
-                            mode = bundle.getinfo(entry).external_attr >> 16 & 0x1FF
-                            # Only set permissions if attributes are available. Otherwise all
-                            # permissions will be removed eg. on Windows.
-                            if mode:
-                                os.chmod(fname, mode)
-                except zipfile.BadZipfile as e:
-                    self.log(
-                        f"{e} ({filename})",
-                        level=error_level,
-                        exit_code=fatal_exit_code,
-                    )
-
-            # Bug 1211882 - is_tarfile cannot be trusted for dmg files
-            elif tarfile.is_tarfile(filename) and not filename.lower().endswith(".dmg"):
-                try:
-                    self.info(f"Using TarFile to extract {filename} to {extract_to}")
-                    with tarfile.open(filename) as bundle:
-                        real_extract_to = os.path.realpath(extract_to)
-                        for entry in self._filter_entries(
-                            bundle.getnames(), extract_dirs
-                        ):
-                            _validate_tar_member(
-                                bundle.getmember(entry), extract_to, real_extract_to
-                            )
-                            if verbose:
-                                self.info(f" {entry}")
-                            bundle.extract(entry, path=extract_to)
-                except tarfile.TarError as e:
-                    self.log(
-                        f"{e} ({filename})",
-                        level=error_level,
-                        exit_code=fatal_exit_code,
-                    )
-            else:
+                        # ZipFile doesn't preserve permissions during extraction:
+                        # http://bugs.python.org/issue15795
+                        fname = os.path.realpath(os.path.join(extract_to, entry))
+                        mode = bundle.getinfo(entry).external_attr >> 16 & 0x1FF
+                        # Only set permissions if attributes are available. Otherwise all
+                        # permissions will be removed eg. on Windows.
+                        if mode:
+                            os.chmod(fname, mode)
+            except zipfile.BadZipfile as e:
                 self.log(
-                    f"No extraction method found for: {filename}",
+                    "%s (%s)" % (str(e), filename),
                     level=error_level,
                     exit_code=fatal_exit_code,
                 )
+
+        # Bug 1211882 - is_tarfile cannot be trusted for dmg files
+        elif tarfile.is_tarfile(filename) and not filename.lower().endswith(".dmg"):
+            try:
+                self.info(f"Using TarFile to extract {filename} to {extract_to}")
+                with tarfile.open(filename) as bundle:
+                    real_extract_to = os.path.realpath(extract_to)
+                    for entry in self._filter_entries(bundle.getnames(), extract_dirs):
+                        _validate_tar_member(
+                            bundle.getmember(entry), extract_to, real_extract_to
+                        )
+                        if verbose:
+                            self.info(" %s" % entry)
+                        bundle.extract(entry, path=extract_to)
+            except tarfile.TarError as e:
+                self.log(
+                    "%s (%s)" % (str(e), filename),
+                    level=error_level,
+                    exit_code=fatal_exit_code,
+                )
+        else:
+            self.log(
+                "No extraction method found for: %s" % filename,
+                level=error_level,
+                exit_code=fatal_exit_code,
+            )
 
     def is_taskcluster(self):
         """Returns boolean indicating if we're running in TaskCluster."""
@@ -2187,7 +2177,7 @@ class BaseScript(ScriptMixin, LogMixin):
         self._pre_config_lock(rw_config)
         self._config_lock()
 
-        self.info(f"Run as {rw_config.command_line}")
+        self.info("Run as %s" % rw_config.command_line)
         if self.config.get("dump_config_hierarchy"):
             # we only wish to dump and display what self.config is made up of,
             # against the current script + args, without actually running any
@@ -2212,7 +2202,7 @@ class BaseScript(ScriptMixin, LogMixin):
                 item = None
                 self.warning(
                     "BaseScript collecting decorated methods: "
-                    f"failure to get attribute {k}: {e}"
+                    f"failure to get attribute {k}: {str(e)}"
                 )
             if not item:
                 continue
@@ -2265,7 +2255,7 @@ class BaseScript(ScriptMixin, LogMixin):
         keys_not_from_file = set(self.config.keys())
         if not cfg_files:
             cfg_files = []
-        self.info(f"Total config files: {len(cfg_files)}")
+        self.info("Total config files: %d" % (len(cfg_files)))
         if cfg_files:
             self.info("cfg files used from lowest precedence to highest:")
         for i, (target_file, target_dict) in enumerate(cfg_files):
@@ -2282,7 +2272,7 @@ class BaseScript(ScriptMixin, LogMixin):
             # this config file.
             unique_dict = dict((key, target_dict.get(key)) for key in unique_keys)
             cfg_files_dump_config[target_file] = unique_dict
-            self.action_message(f"Config File {i + 1}: {target_file}")
+            self.action_message("Config File %d: %s" % (i + 1, target_file))
             self.info(pprint.pformat(unique_dict))
             # let's also find out which keys/values from self.config are not
             # from each target config file dict
@@ -2321,11 +2311,11 @@ class BaseScript(ScriptMixin, LogMixin):
         if hasattr(self, method_name) and callable(self._getattr(method_name)):
             return getattr(self, method_name)()
         elif error_if_missing:
-            self.error(f"No such method {method_name}!")
+            self.error("No such method %s!" % method_name)
 
     def run_action(self, action):
         method_name = action.replace("-", "_")
-        self.action_message(f"Running {action} step.")
+        self.action_message("Running %s step." % action)
 
         # An exception during a pre action listener should abort execution.
         for fn, target in self._listeners["pre_action"]:
@@ -2333,12 +2323,13 @@ class BaseScript(ScriptMixin, LogMixin):
                 continue
 
             try:
-                self.info(f"Running pre-action listener: {fn}")
+                self.info("Running pre-action listener: %s" % fn)
                 method = getattr(self, fn)
                 method(action)
             except Exception:
                 self.error(
-                    f"Exception during pre-action for {action}: {traceback.format_exc()}"
+                    "Exception during pre-action for %s: %s"
+                    % (action, traceback.format_exc())
                 )
 
                 for fn, target in self._listeners["post_action"]:
@@ -2346,13 +2337,13 @@ class BaseScript(ScriptMixin, LogMixin):
                         continue
 
                     try:
-                        self.info(f"Running post-action listener: {fn}")
+                        self.info("Running post-action listener: %s" % fn)
                         method = getattr(self, fn)
                         method(action, success=False)
                     except Exception:
                         self.error(
                             "An additional exception occurred during "
-                            f"post-action for {action}: {traceback.format_exc()}"
+                            "post-action for %s: %s" % (action, traceback.format_exc())
                         )
 
                 self.fatal("Aborting due to exception in pre-action listener.")
@@ -2360,10 +2351,10 @@ class BaseScript(ScriptMixin, LogMixin):
         # We always run post action listeners, even if the main routine failed.
         success = False
         try:
-            self.info(f"Running main action method: {method_name}")
-            self._possibly_run_method(f"preflight_{method_name}")
+            self.info("Running main action method: %s" % method_name)
+            self._possibly_run_method("preflight_%s" % method_name)
             self._possibly_run_method(method_name, error_if_missing=True)
-            self._possibly_run_method(f"postflight_{method_name}")
+            self._possibly_run_method("postflight_%s" % method_name)
             success = True
         finally:
             post_success = True
@@ -2372,17 +2363,18 @@ class BaseScript(ScriptMixin, LogMixin):
                     continue
 
                 try:
-                    self.info(f"Running post-action listener: {fn}")
+                    self.info("Running post-action listener: %s" % fn)
                     method = getattr(self, fn)
                     method(action, success=success and self.return_code == 0)
                 except Exception:
                     post_success = False
                     self.error(
-                        f"Exception during post-action for {action}: {traceback.format_exc()}"
+                        "Exception during post-action for %s: %s"
+                        % (action, traceback.format_exc())
                     )
 
             step_result = "success" if success else "failed"
-            self.action_message(f"Finished {action} step ({step_result})")
+            self.action_message("Finished %s step (%s)" % (action, step_result))
 
             if not post_success:
                 self.fatal("Aborting due to failure in post-action listener.")
@@ -2404,12 +2396,12 @@ class BaseScript(ScriptMixin, LogMixin):
         """
         for fn in self._listeners["pre_run"]:
             try:
-                self.info(f"Running pre-run listener: {fn}")
+                self.info("Running pre-run listener: %s" % fn)
                 method = getattr(self, fn)
                 method()
             except Exception:
                 self.error(
-                    f"Exception during pre-run listener: {traceback.format_exc()}"
+                    "Exception during pre-run listener: %s" % traceback.format_exc()
                 )
 
                 for fn in self._listeners["post_run"]:
@@ -2419,7 +2411,7 @@ class BaseScript(ScriptMixin, LogMixin):
                     except Exception:
                         self.error(
                             "An additional exception occurred during a "
-                            f"post-run listener: {traceback.format_exc()}"
+                            "post-run listener: %s" % traceback.format_exc()
                         )
 
                 self.fatal("Aborting due to failure in pre-run listener.")
@@ -2451,7 +2443,7 @@ class BaseScript(ScriptMixin, LogMixin):
                     suite["extraOptions"] = extra_options
                 perfherder_data["suites"].append(suite)
         except Exception:
-            self.fatal(f"Uncaught exception: {traceback.format_exc()}")
+            self.fatal("Uncaught exception: %s" % traceback.format_exc())
         finally:
             if "MOZ_AUTOMATION" in os.environ and "UPLOAD_DIR" in os.environ:
                 upload_dir = Path(os.environ["UPLOAD_DIR"])
@@ -2462,13 +2454,14 @@ class BaseScript(ScriptMixin, LogMixin):
             post_success = True
             for fn in self._listeners["post_run"]:
                 try:
-                    self.info(f"Running post-run listener: {fn}")
+                    self.info("Running post-run listener: %s" % fn)
                     method = getattr(self, fn)
                     method()
                 except Exception:
                     post_success = False
                     self.error(
-                        f"Exception during post-run listener: {traceback.format_exc()}"
+                        "Exception during post-run listener: %s"
+                        % traceback.format_exc()
                     )
 
             if not post_success:
@@ -2480,7 +2473,7 @@ class BaseScript(ScriptMixin, LogMixin):
         """Runs the script and exits the current interpreter."""
         rc = self.run()
         if rc != 0:
-            self.warning(f"returning nonzero exit status {rc}")
+            self.warning("returning nonzero exit status %d" % rc)
         sys.exit(rc)
 
     def clobber(self):
@@ -2521,7 +2514,7 @@ class BaseScript(ScriptMixin, LogMixin):
         dirs = self.query_abs_dirs()
         if not file_path:
             file_path = os.path.join(dirs["abs_log_dir"], "localconfig.json")
-        self.info(f"Dumping config to {file_path}.")
+        self.info("Dumping config to %s." % file_path)
         self.mkdir_p(os.path.dirname(file_path))
         json_config = json.dumps(config, sort_keys=True, indent=4)
         fh = codecs.open(file_path, encoding="utf-8", mode="w+")
@@ -2559,7 +2552,8 @@ class BaseScript(ScriptMixin, LogMixin):
 
     def action_message(self, message):
         self.info(
-            f"[mozharness: {datetime.datetime.utcnow().isoformat(' ')}Z] {message}"
+            "[mozharness: %sZ] %s"
+            % (datetime.datetime.utcnow().isoformat(" "), message)
         )
 
     def summary(self):
@@ -2568,7 +2562,7 @@ class BaseScript(ScriptMixin, LogMixin):
 
         I'd like to revisit how to do this in a prettier fashion.
         """
-        self.action_message(f"{self.__class__.__name__} summary:")
+        self.action_message("%s summary:" % self.__class__.__name__)
         if self.summary_list:
             for item in self.summary_list:
                 try:
@@ -2576,7 +2570,7 @@ class BaseScript(ScriptMixin, LogMixin):
                 except ValueError:
                     """log is closed; print as a default. Ran into this
                     when calling from __del__()"""
-                    print(f"### Log is closed! ({item['message']})")
+                    print("### Log is closed! (%s)" % item["message"])
 
     def add_summary(self, message, level=INFO):
         self.summary_list.append({"message": message, "level": level})
@@ -2611,4 +2605,4 @@ class BaseScript(ScriptMixin, LogMixin):
     def return_code(self, code):
         old_return_code, self._return_code = self._return_code, code
         if old_return_code != code:
-            self.warning(f"setting return code to {code}")
+            self.warning("setting return code to %d" % code)

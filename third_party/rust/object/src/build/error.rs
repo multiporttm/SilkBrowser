@@ -1,5 +1,7 @@
 use alloc::string::String;
 use core::{fmt, result};
+#[cfg(feature = "std")]
+use std::error;
 
 use crate::{read, write};
 
@@ -20,7 +22,8 @@ impl fmt::Display for Error {
     }
 }
 
-impl core::error::Error for Error {}
+#[cfg(feature = "std")]
+impl error::Error for Error {}
 
 impl From<read::Error> for Error {
     fn from(error: read::Error) -> Error {

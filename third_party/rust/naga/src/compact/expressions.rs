@@ -250,8 +250,7 @@ impl ExpressionTracer<'_> {
             Ex::RayQueryGetIntersection {
                 query,
                 committed: _,
-            }
-            | Ex::RayQueryGetCurrentTMax { query } => {
+            } => {
                 self.expressions_used.insert(query);
             }
             Ex::HitObjectQuery { hit_object, .. } => {
@@ -433,8 +432,7 @@ impl ModuleMap {
             Ex::RayQueryGetIntersection {
                 ref mut query,
                 committed: _,
-            }
-            | Ex::RayQueryGetCurrentTMax { ref mut query } => adjust(query),
+            } => adjust(query),
             Ex::RayQueryVertexPositions {
                 ref mut query,
                 committed: _,

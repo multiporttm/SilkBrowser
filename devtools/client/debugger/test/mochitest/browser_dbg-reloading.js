@@ -46,11 +46,11 @@ async function testReloading(styleSheetInDebuggerEnabled) {
   const reloads = [reload(dbg)];
 
   info("2. Wait for sources to appear and then reload");
-  // Wait for the HTML, script and style sources to be added
+  // Wait for the script and style soources to be added
   await waitForDispatch(
     dbg.store,
     "ADD_SOURCES",
-    styleSheetInDebuggerEnabled ? 3 : 2
+    styleSheetInDebuggerEnabled ? 2 : 1
   );
   reloads.push(reload(dbg));
 
@@ -58,7 +58,7 @@ async function testReloading(styleSheetInDebuggerEnabled) {
   await waitForDispatch(
     dbg.store,
     "ADD_SOURCES",
-    styleSheetInDebuggerEnabled ? 3 : 2
+    styleSheetInDebuggerEnabled ? 2 : 1
   );
   reloads.push(reload(dbg));
 

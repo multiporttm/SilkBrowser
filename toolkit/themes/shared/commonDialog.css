@@ -57,10 +57,8 @@
    * whether the icon is loaded.
    */
   #iconContainer {
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- maximum icon height + some margin */
-    height: 55px;
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- maximum icon width + some margin */
-    width: 58px;
+    height: 55px; /* maximum icon height + some margin */
+    width: 58px; /* maximum icon width + some margin */
   }
 
   #infoIcon {

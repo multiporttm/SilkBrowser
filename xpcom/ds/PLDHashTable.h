@@ -89,8 +89,8 @@ class Checker {
 
   Checker& operator=(Checker&& aOther) {
     // Atomic<> doesn't have an |operator=(Atomic<>&&)|.
-    mState = aOther.mState.load();
-    mIsWritable = aOther.mIsWritable.load();
+    mState = uint32_t(aOther.mState);
+    mIsWritable = bool(aOther.mIsWritable);
 
     aOther.mState = kIdle;
     // XXX Shouldn't we set mIsWritable to true here for consistency?
@@ -318,10 +318,8 @@ class PLDHashTable {
     constexpr EntryStore() : mEntryStore(nullptr) {}
 
     ~EntryStore() {
-      if (mEntryStore) {
-        free(mEntryStore);
-        mEntryStore = nullptr;
-      }
+      free(mEntryStore);
+      mEntryStore = nullptr;
     }
 
     char* Get() const { return mEntryStore; }

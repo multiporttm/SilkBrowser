@@ -15,7 +15,6 @@ import mozilla.components.concept.storage.BookmarksStorage
 import mozilla.components.concept.storage.HistoryStorage
 import mozilla.components.feature.accounts.push.CloseTabsUseCases
 import mozilla.components.feature.app.links.AppLinksUseCases
-import mozilla.components.feature.automotive.isAndroidAutomotiveAvailable
 import mozilla.components.feature.contextmenu.ContextMenuUseCases
 import mozilla.components.feature.downloads.DownloadsUseCases
 import mozilla.components.feature.pictureinpicture.PictureInPictureUseCases
@@ -45,7 +44,7 @@ import org.mozilla.fenix.components.share.ShareSheetLauncher
 import org.mozilla.fenix.components.usecases.FenixBrowserUseCases
 import org.mozilla.fenix.components.usecases.ShareUseCases
 import org.mozilla.fenix.ext.components
-import org.mozilla.fenix.home.mars.MarsUseCases
+import org.mozilla.fenix.home.mars.MARSUseCases
 import org.mozilla.fenix.pbmlock.PrivateBrowsingLockUseCases
 import org.mozilla.fenix.perf.StrictModeManager
 import org.mozilla.fenix.settings.downloads.DownloadLocationManager
@@ -151,7 +150,7 @@ class UseCases(
 
     val closeSyncedTabsUseCases by lazy { CloseTabsUseCases(syncedTabsCommands.value) }
 
-    val marsUseCases by lazy { MarsUseCases(client.value) }
+    val marsUseCases by lazy { MARSUseCases(client.value) }
 
     val mozAdsUseCases by lazy {
         MozAdsUseCases(
@@ -163,7 +162,6 @@ class UseCases(
     val fenixBrowserUseCases by lazy {
         FenixBrowserUseCases(
             appStore = appStore.value,
-            browserStore = store.value,
             tabsUseCases = tabsUseCases,
             loadUrlUseCase = sessionUseCases.loadUrl,
             searchUseCases = searchUseCases,
@@ -177,7 +175,6 @@ class UseCases(
             applicationContext = context.applicationContext,
             homeActivityClass = HomeActivity::class.java,
             crashReporter = crashReporter.value,
-            isPrintSupported = !context.isAndroidAutomotiveAvailable(),
         )
     }
 

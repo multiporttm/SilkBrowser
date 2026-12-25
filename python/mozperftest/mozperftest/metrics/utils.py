@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import ast
 import json
+import os
 import pathlib
 import re
 
@@ -63,7 +64,7 @@ def open_file(path):
     """
     print(f"Reading {path}")
     with open(path) as f:
-        if pathlib.Path(path).suffix == ".json":
+        if os.path.splitext(path)[-1] == ".json":
             return json.load(f)
         return f.read()
 
@@ -76,7 +77,7 @@ def write_json(data, path, file):
     :param file str: Name of the JSON file.
     :return str: Path to the output.
     """
-    path = str(pathlib.Path(path, file))
+    path = os.path.join(path, file)
     with open(path, "w+") as f:
         json.dump(data, f)
     return path

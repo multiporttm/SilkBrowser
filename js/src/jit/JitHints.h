@@ -8,7 +8,6 @@
 #include "mozilla/BloomFilter.h"
 #include "mozilla/HashTable.h"
 #include "mozilla/LinkedList.h"
-#include "mozilla/MemoryReporting.h"
 #include "mozilla/Span.h"
 
 #include "jit/ICState.h"
@@ -131,8 +130,7 @@ class JitHintsMap {
     }
 
     void setMegamorphicHint(uint32_t index) {
-      MOZ_ASSERT(index < numICModeHints_);
-      MOZ_ASSERT(numICModeHints_ <= ICModeHintMaxEntries);
+      MOZ_ASSERT(index < ICModeHintMaxEntries);
       icModeHints_[index / 32] |= 1u << (index % 32);
     }
 
@@ -227,8 +225,6 @@ class JitHintsMap {
                                    ICFallbackStub* stub);
 
   void recordInvalidation(JSScript* script);
-
-  size_t sizeOfIncludingThis(mozilla::MallocSizeOf mallocSizeOf) const;
 };
 
 }  // namespace js::jit

@@ -600,15 +600,6 @@ bool BackgroundParent::ValidatePrincipalInfo(
 }
 
 // static
-Maybe<PrincipalInfo&> BackgroundParent::ValidatePrincipalInfo(
-    PBackgroundParent* aBackgroundActor, Tainted<PrincipalInfo>& aPrincipalInfo,
-    const EnumSet<ValidatePrincipalOptions>& aOptions) {
-  return aPrincipalInfo.ValidateRef([&](const PrincipalInfo& aValue) {
-    return ValidatePrincipalInfo(aBackgroundActor, aValue, aOptions);
-  });
-}
-
-// static
 void BackgroundParent::KillHardAsync(PBackgroundParent* aBackgroundActor,
                                      const nsACString& aReason) {
   ParentImpl::KillHardAsync(aBackgroundActor, aReason);

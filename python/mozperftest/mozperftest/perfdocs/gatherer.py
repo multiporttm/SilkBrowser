@@ -12,7 +12,7 @@ from mozperftest.perfdocs.framework_gatherers import (
     TalosGatherer,
 )
 from mozperftest.perfdocs.logger import PerfDocLogger
-from mozperftest.perfdocs.utils import find_files, read_yaml
+from mozperftest.perfdocs.utils import read_yaml
 
 logger = PerfDocLogger()
 
@@ -69,7 +69,7 @@ class Gatherer:
                 {
                     "path": Path to the perfdocs directory.
                     "yml": Name of the configuration YAML file.
-                    "rst": Name of the index.md file.
+                    "rst": Name of the RST file.
                     "static": Name of the static file.
                 }, ...
                 ]
@@ -78,14 +78,15 @@ class Gatherer:
         the perfdocs_tree attribute.
         """
         exclude_dir = [
+            str(pathlib.Path(self.workspace_dir, ".hg")),
+            str(pathlib.Path(self.workspace_dir, ".claude")),
             str(
                 pathlib.Path(self.workspace_dir, "python", "mozperftest", "mozperftest")
             ),
             str(pathlib.Path(self.workspace_dir, "testing", "perfdocs")),
         ]
 
-        for index in find_files(self.workspace_dir, "**/perfdocs/index.md"):
-            path = index.parent
+        for path in pathlib.Path(self.workspace_dir).rglob("perfdocs"):
             if any(d in str(path.resolve()) for d in exclude_dir):
                 continue
             files = [f for f in os.listdir(path)]

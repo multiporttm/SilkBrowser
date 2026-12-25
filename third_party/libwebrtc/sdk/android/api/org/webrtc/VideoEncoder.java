@@ -35,7 +35,7 @@ public interface VideoEncoder {
     public Settings(int numberOfCores, int width, int height, int startBitrate, int maxFramerate,
         int numberOfSimulcastStreams, boolean automaticResizeOn) {
       this(numberOfCores, width, height, startBitrate, maxFramerate, numberOfSimulcastStreams,
-          automaticResizeOn, new VideoEncoder.Capabilities());
+          automaticResizeOn, new VideoEncoder.Capabilities(false /* lossNotification */));
     }
 
     @CalledByNative
@@ -52,19 +52,15 @@ public interface VideoEncoder {
     }
   }
 
-  /** Capabilities passed to the encoder by WebRTC. */
+  /** Capabilities (loss notification, etc.) passed to the encoder by WebRTC. */
   public class Capabilities {
     /**
-     * @deprecated Loss notification RTCP feedback has been removed.
+     * The remote side has support for the loss notification RTCP feedback message format, and will
+     * be sending these feedback messages if necessary.
      */
-    @Deprecated public final boolean lossNotification;
+    public final boolean lossNotification;
 
     @CalledByNative
-    public Capabilities() {
-      this.lossNotification = false;
-    }
-
-    @Deprecated
     public Capabilities(boolean lossNotification) {
       this.lossNotification = lossNotification;
     }

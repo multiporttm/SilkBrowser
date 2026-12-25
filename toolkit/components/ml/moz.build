@@ -14,7 +14,6 @@ with Files("**"):
 
 DIRS += [
     "actors",
-    "driver",
     "tests",
 ]
 
@@ -58,6 +57,9 @@ EXPORTS.mozilla.ml += [
     "MLProfilerMarkers.h",
     "MLUtils.h",
 ]
+
+with Files("docs/**"):
+    SCHEDULES.exclusive = ["docs"]
 
 XPCOM_MANIFESTS += [
     "components.conf",

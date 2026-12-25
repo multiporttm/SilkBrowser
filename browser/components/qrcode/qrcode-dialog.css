@@ -34,8 +34,6 @@ body {
 
   h2 {
     margin: 0;
-    padding-inline: calc(var(--size-item-large) + var(--space-small));
-    text-wrap: balance;
     font-size: var(--font-size-xxlarge);
     font-weight: var(--font-weight-semibold);
     text-align: center;
@@ -55,10 +53,10 @@ body {
   justify-content: center;
   width: 100%;
   gap: var(--space-large);
-}
 
-#actions[hidden] {
-  display: none;
+  &[hidden] {
+    display: none !important;
+  }
 }
 
 #qrcode-image {

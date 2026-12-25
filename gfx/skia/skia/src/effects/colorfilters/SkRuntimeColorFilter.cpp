@@ -11,15 +11,14 @@
 #include "include/core/SkColorFilter.h"
 #include "include/core/SkData.h"
 #include "include/core/SkMatrix.h"
-#include "include/core/SkSpan.h"
 #include "include/core/SkString.h"
 #include "include/effects/SkLumaColorFilter.h"
 #include "include/effects/SkOverdrawColorFilter.h"
 #include "include/effects/SkRuntimeEffect.h"
-#include "include/private/SkDebug.h"
-#include "include/private/SkFloatingPoint.h"
 #include "include/private/SkSLSampleUsage.h"
-#include "include/private/SkTArray.h"
+#include "include/private/base/SkDebug.h"
+#include "include/private/base/SkFloatingPoint.h"
+#include "include/private/base/SkTArray.h"
 #include "src/core/SkColorData.h"
 #include "src/core/SkEffectPriv.h"
 #include "src/core/SkKnownRuntimeEffects.h"
@@ -30,7 +29,6 @@
 #include "src/shaders/SkShaderBase.h"
 #include "src/sksl/codegen/SkSLRasterPipelineBuilder.h"
 
-#include <array>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -156,9 +154,9 @@ sk_sp<SkColorFilter> SkColorFilters::Lerp(float weight, sk_sp<SkColorFilter> cf0
 
     const SkRuntimeEffect* lerpEffect = GetKnownRuntimeEffect(StableKey::kLerp);
 
-    std::array<SkRuntimeEffect::ChildPtr, 2> inputs = {{ cf0, cf1 }};
+    sk_sp<SkColorFilter> inputs[] = {cf0,cf1};
     return lerpEffect->makeColorFilter(SkData::MakeWithCopy(&weight, sizeof(weight)),
-                                       SkSpan(inputs));
+                                       inputs, std::size(inputs));
 }
 
 sk_sp<SkColorFilter> SkLumaColorFilter::Make() {
@@ -169,8 +167,7 @@ sk_sp<SkColorFilter> SkLumaColorFilter::Make() {
     return lumaEffect->makeColorFilter(SkData::MakeEmpty());
 }
 
-sk_sp<SkColorFilter> SkOverdrawColorFilter::MakeWithSkColors(
-        SkSpan<const SkColor, kNumColors> colors) {
+sk_sp<SkColorFilter> SkOverdrawColorFilter::MakeWithSkColors(const SkColor colors[kNumColors]) {
     using namespace SkKnownRuntimeEffects;
 
     const SkRuntimeEffect* overdrawEffect = GetKnownRuntimeEffect(StableKey::kOverdraw);
@@ -181,10 +178,4 @@ sk_sp<SkColorFilter> SkOverdrawColorFilter::MakeWithSkColors(
         premul[i] = SkColor4f::FromColor(colors[i]).premul();
     }
     return overdrawEffect->makeColorFilter(std::move(data));
-}
-
-sk_sp<SkColorFilter> SkOverdrawColorFilter::MakeWithSkColors(const SkColor colors[kNumColors]) {
-    // TODO(crbug.com/582862856): Remove once callers migrate to the SkSpan overload.
-    return MakeWithSkColors(
-            SK_UNSAFE_TODO(SkSpan<const SkColor, kNumColors>(colors, kNumColors)));
 }

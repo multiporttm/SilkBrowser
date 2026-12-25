@@ -5,6 +5,9 @@
 "use strict";
 
 const {
+  L10N,
+} = require("resource://devtools/client/netmonitor/src/utils/l10n.js");
+const {
   formDataURI,
   getUrlQuery,
   getUrlBaseName,
@@ -23,7 +26,7 @@ loader.lazyRequireGetter(
 );
 loader.lazyRequireGetter(
   this,
-  ["saveAs", "getTopWindow"],
+  "saveAs",
   "resource://devtools/shared/DevToolsUtils.js",
   true
 );
@@ -72,34 +75,6 @@ loader.lazyRequireGetter(
 
 const { OS } = Services.appinfo;
 
-function stringToBytes(string) {
-  return new TextEncoder().encode(string);
-}
-
-function base64ToBytes(string) {
-  return Uint8Array.fromBase64(string);
-}
-
-function bytesToString(string, encoding) {
-  if (encoding === "base64") {
-    return new TextDecoder().decode(base64ToBytes(string));
-  }
-  return string;
-}
-
-function bytesToBase64(string, encoding) {
-  if (encoding === "base64") {
-    return string;
-  }
-  return stringToBytes(string).toBase64();
-}
-
-function bytesToHex(string, encoding) {
-  const bytes =
-    encoding === "base64" ? base64ToBytes(string) : stringToBytes(string);
-  return bytes.toHex();
-}
-
 class RequestListContextMenu {
   constructor(props) {
     this.props = props;
@@ -129,64 +104,41 @@ class RequestListContextMenu {
 
     copySubMenu.push({
       id: "request-list-context-copy-url",
-      l10nID: "network-request-list-copy-url",
+      label: L10N.getStr("netmonitor.context.copyUrl"),
+      accesskey: L10N.getStr("netmonitor.context.copyUrl.accesskey"),
       visible: !!clickedRequest,
       click: () => this.copyUrl(url),
     });
 
     copySubMenu.push({
       id: "request-list-context-copy-url-params",
-      l10nID: "network-request-list-copy-url-params",
+      label: L10N.getStr("netmonitor.context.copyUrlParams"),
+      accesskey: L10N.getStr("netmonitor.context.copyUrlParams.accesskey"),
       visible: !!(clickedRequest && getUrlQuery(url)),
       click: () => this.copyUrlParams(url),
     });
 
     copySubMenu.push({
       id: "request-list-context-copy-post-data",
-      l10nID: "network-request-list-copy-request-data",
-      l10nArgs: { method },
+      label: L10N.getFormatStr("netmonitor.context.copyRequestData", method),
+      accesskey: L10N.getStr("netmonitor.context.copyRequestData.accesskey"),
       // Menu item will be visible even if data hasn't arrived, so we need to check
       // *Available property and then fetch data lazily once user triggers the action.
       visible: !!(
         clickedRequest &&
         (requestPostDataAvailable || requestPostData)
       ),
-      submenu: [
-        {
-          id: "request-list-context-copy-post-data-text",
-          l10nID: "network-request-list-copy-data-as-text",
-          click: () =>
-            this.copyPostDataAs(
-              id,
-              formDataSections,
-              requestPostData,
-              "string"
-            ),
-        },
-        {
-          id: "request-list-context-copy-post-data-b64",
-          l10nID: "network-request-list-copy-data-as-b64",
-          click: () =>
-            this.copyPostDataAs(
-              id,
-              formDataSections,
-              requestPostData,
-              "base64"
-            ),
-        },
-        {
-          id: "request-list-context-copy-post-data-hex",
-          l10nID: "network-request-list-copy-data-as-hex",
-          click: () =>
-            this.copyPostDataAs(id, formDataSections, requestPostData, "hex"),
-        },
-      ],
+      click: () => this.copyPostData(id, formDataSections, requestPostData),
     });
 
     if (OS === "WINNT") {
       copySubMenu.push({
         id: "request-list-context-copy-as-curl-win",
-        l10nID: "network-request-list-copy-as-curl-windows",
+        label: L10N.getFormatStr(
+          "netmonitor.context.copyAsCurl.win",
+          L10N.getStr("netmonitor.context.copyAsCurl")
+        ),
+        accesskey: L10N.getStr("netmonitor.context.copyAsCurl.win.accesskey"),
         // Menu item will be visible even if data hasn't arrived, so we need to check
         // *Available property and then fetch data lazily once user triggers the action.
         visible: !!clickedRequest,
@@ -205,7 +157,11 @@ class RequestListContextMenu {
 
       copySubMenu.push({
         id: "request-list-context-copy-as-curl-posix",
-        l10nID: "network-request-list-copy-as-curl-posix",
+        label: L10N.getFormatStr(
+          "netmonitor.context.copyAsCurl.posix",
+          L10N.getStr("netmonitor.context.copyAsCurl")
+        ),
+        accesskey: L10N.getStr("netmonitor.context.copyAsCurl.posix.accesskey"),
         // Menu item will be visible even if data hasn't arrived, so we need to check
         // *Available property and then fetch data lazily once user triggers the action.
         visible: !!clickedRequest,
@@ -224,7 +180,8 @@ class RequestListContextMenu {
     } else {
       copySubMenu.push({
         id: "request-list-context-copy-as-curl",
-        l10nID: "network-request-list-copy-as-curl",
+        label: L10N.getStr("netmonitor.context.copyAsCurl"),
+        accesskey: L10N.getStr("netmonitor.context.copyAsCurl.accesskey"),
         // Menu item will be visible even if data hasn't arrived, so we need to check
         // *Available property and then fetch data lazily once user triggers the action.
         visible: !!clickedRequest,
@@ -243,7 +200,8 @@ class RequestListContextMenu {
 
     copySubMenu.push({
       id: "request-list-context-copy-as-powershell",
-      l10nID: "network-request-list-copy-as-powershell",
+      label: L10N.getStr("netmonitor.context.copyAsPowerShell"),
+      accesskey: L10N.getStr("netmonitor.context.copyAsPowerShell.accesskey"),
       // Menu item will be visible even if data hasn't arrived, so we need to check
       // *Available property and then fetch data lazily once user triggers the action.
       visible: !!clickedRequest,
@@ -252,7 +210,8 @@ class RequestListContextMenu {
 
     copySubMenu.push({
       id: "request-list-context-copy-as-fetch",
-      l10nID: "network-request-list-copy-as-fetch",
+      label: L10N.getStr("netmonitor.context.copyAsFetch"),
+      accesskey: L10N.getStr("netmonitor.context.copyAsFetch.accesskey"),
       visible: !!clickedRequest,
       click: () =>
         this.copyAsFetch(id, url, method, requestHeaders, requestPostData),
@@ -265,7 +224,8 @@ class RequestListContextMenu {
 
     copySubMenu.push({
       id: "request-list-context-copy-request-headers",
-      l10nID: "network-request-list-copy-request-headers",
+      label: L10N.getStr("netmonitor.context.copyRequestHeaders"),
+      accesskey: L10N.getStr("netmonitor.context.copyRequestHeaders.accesskey"),
       // Menu item will be visible even if data hasn't arrived, so we need to check
       // *Available property and then fetch data lazily once user triggers the action.
       visible: !!(
@@ -277,7 +237,10 @@ class RequestListContextMenu {
 
     copySubMenu.push({
       id: "response-list-context-copy-response-headers",
-      l10nID: "network-request-list-copy-response-headers",
+      label: L10N.getStr("netmonitor.context.copyResponseHeaders"),
+      accesskey: L10N.getStr(
+        "netmonitor.context.copyResponseHeaders.accesskey"
+      ),
       // Menu item will be visible even if data hasn't arrived, so we need to check
       // *Available property and then fetch data lazily once user triggers the action.
       visible: !!(
@@ -289,35 +252,21 @@ class RequestListContextMenu {
 
     copySubMenu.push({
       id: "request-list-context-copy-response",
-      l10nID: "network-request-list-copy-response",
+      label: L10N.getStr("netmonitor.context.copyResponse"),
+      accesskey: L10N.getStr("netmonitor.context.copyResponse.accesskey"),
       // Menu item will be visible even if data hasn't arrived, so we need to check
       // *Available property and then fetch data lazily once user triggers the action.
       visible: !!(
         clickedRequest &&
         (responseContentAvailable || responseContent)
       ),
-      submenu: [
-        {
-          id: "request-list-context-copy-response-text",
-          l10nID: "network-request-list-copy-data-as-text",
-          click: () => this.copyResponseAs(id, responseContent, "string"),
-        },
-        {
-          id: "request-list-context-copy-response-b64",
-          l10nID: "network-request-list-copy-data-as-b64",
-          click: () => this.copyResponseAs(id, responseContent, "base64"),
-        },
-        {
-          id: "request-list-context-copy-response-hex",
-          l10nID: "network-request-list-copy-data-as-hex",
-          click: () => this.copyResponseAs(id, responseContent, "hex"),
-        },
-      ],
+      click: () => this.copyResponse(id, responseContent),
     });
 
     copySubMenu.push({
       id: "request-list-context-copy-image-as-data-uri",
-      l10nID: "network-request-list-copy-image-as-data-uri",
+      label: L10N.getStr("netmonitor.context.copyImageAsDataUri"),
+      accesskey: L10N.getStr("netmonitor.context.copyImageAsDataUri.accesskey"),
       visible: !!(
         clickedRequest &&
         (responseContentAvailable || responseContent) &&
@@ -334,7 +283,8 @@ class RequestListContextMenu {
 
     copySubMenu.push({
       id: "request-list-context-copy-all-as-har",
-      l10nID: "network-request-list-copy-all-as-har",
+      label: L10N.getStr("netmonitor.context.copyAllAsHar"),
+      accesskey: L10N.getStr("netmonitor.context.copyAllAsHar.accesskey"),
       visible: !!requests.length,
       click: () => HarMenuUtils.copyAllAsHar(requests, connector),
     });
@@ -382,25 +332,29 @@ class RequestListContextMenu {
 
     return [
       {
-        l10nID: "network-request-list-copy-value",
+        label: L10N.getStr("netmonitor.context.copyValue"),
+        accesskey: L10N.getStr("netmonitor.context.copyValue.accesskey"),
         visible: true,
         submenu: copySubMenu,
       },
       {
         id: "request-list-context-save-as-har",
-        l10nID: "network-request-list-save-as-har",
+        label: L10N.getStr("netmonitor.context.saveAsHar"),
+        accesskey: L10N.getStr("netmonitor.context.saveAsHar.accesskey"),
         visible: !!clickedRequest,
         click: () => HarMenuUtils.saveAsHar(clickedRequest, connector),
       },
       {
         id: "request-list-context-save-all-as-har",
-        l10nID: "network-request-list-save-all-as-har",
+        label: L10N.getStr("netmonitor.context.saveAllAsHar"),
+        accesskey: L10N.getStr("netmonitor.context.saveAllAsHar.accesskey"),
         visible: !!requests.length,
         click: () => HarMenuUtils.saveAllAsHar(requests, connector),
       },
       {
         id: "request-list-context-save-response-as",
-        l10nID: "network-request-list-save-response-as",
+        label: L10N.getStr("netmonitor.context.saveResponseAs"),
+        accesskey: L10N.getStr("netmonitor.context.saveResponseAs.accesskey"),
         visible: !!(
           (responseContentAvailable || responseContent) &&
           mimeType &&
@@ -416,7 +370,8 @@ class RequestListContextMenu {
       },
       {
         id: "request-list-context-resend-only",
-        l10nID: "network-request-list-resend",
+        label: L10N.getStr("netmonitor.context.resend.label"),
+        accesskey: L10N.getStr("netmonitor.context.resend.accesskey"),
         visible: !isCustom,
         click: () => {
           if (!newEditAndResendPref) {
@@ -430,7 +385,8 @@ class RequestListContextMenu {
 
       {
         id: "request-list-context-edit-resend",
-        l10nID: "network-request-list-edit-and-resend",
+        label: L10N.getStr("netmonitor.context.editAndResend"),
+        accesskey: L10N.getStr("netmonitor.context.editAndResend.accesskey"),
         visible: !isCustom,
         click: () => {
           this.fetchRequestHeaders(id).then(() => {
@@ -447,7 +403,7 @@ class RequestListContextMenu {
       // Request blocking
       {
         id: "request-list-context-block-url",
-        l10nID: "network-request-list-block-url",
+        label: L10N.getStr("netmonitor.context.blockURL"),
         visible: !hasMatchingBlockingRequestPattern(
           blockedUrls,
           clickedRequest.url
@@ -458,7 +414,7 @@ class RequestListContextMenu {
       },
       {
         id: "request-list-context-unblock-url",
-        l10nID: "network-request-list-unblock-url",
+        label: L10N.getStr("netmonitor.context.unblockURL"),
         visible: hasMatchingBlockingRequestPattern(
           blockedUrls,
           clickedRequest.url
@@ -476,7 +432,8 @@ class RequestListContextMenu {
       // Request overrides
       {
         id: "request-list-context-set-override",
-        l10nID: "network-request-list-set-override",
+        label: L10N.getStr("netmonitor.context.setOverride"),
+        accesskey: L10N.getStr("netmonitor.context.setOverride.accesskey"),
         visible:
           // Network overrides are disabled for remote debugging (bug 1881441).
           isLocalTab &&
@@ -491,7 +448,8 @@ class RequestListContextMenu {
       },
       {
         id: "request-list-context-remove-override",
-        l10nID: "network-request-list-remove-override",
+        label: L10N.getStr("netmonitor.context.removeOverride"),
+        accesskey: L10N.getStr("netmonitor.context.removeOverride.accesskey"),
         // Network overrides are disabled for remote debugging (bug 1881441).
         visible: isLocalTab && isOverridden,
         click: () =>
@@ -503,14 +461,16 @@ class RequestListContextMenu {
       },
       {
         id: "request-list-context-newtab",
-        l10nID: "network-request-list-open-in-new-tab",
+        label: L10N.getStr("netmonitor.context.newTab"),
+        accesskey: L10N.getStr("netmonitor.context.newTab.accesskey"),
         visible: !!clickedRequest,
         click: () =>
           this.openRequestInTab(id, url, requestHeaders, requestPostData),
       },
       {
         id: "request-list-context-open-in-debugger",
-        l10nID: "network-request-list-open-in-debugger",
+        label: L10N.getStr("netmonitor.context.openInDebugger"),
+        accesskey: L10N.getStr("netmonitor.context.openInDebugger.accesskey"),
         visible: !!(
           clickedRequest &&
           mimeType &&
@@ -520,7 +480,10 @@ class RequestListContextMenu {
       },
       {
         id: "request-list-context-open-in-style-editor",
-        l10nID: "network-request-list-open-in-style-editor",
+        label: L10N.getStr("netmonitor.context.openInStyleEditor"),
+        accesskey: L10N.getStr(
+          "netmonitor.context.openInStyleEditor.accesskey"
+        ),
         visible: !!(
           clickedRequest &&
           Services.prefs.getBoolPref("devtools.styleeditor.enabled") &&
@@ -531,7 +494,8 @@ class RequestListContextMenu {
       },
       {
         id: "request-list-context-perf",
-        l10nID: "network-request-list-start-performance-analysis",
+        label: L10N.getStr("netmonitor.context.perfTools"),
+        accesskey: L10N.getStr("netmonitor.context.perfTools.accesskey"),
         visible: !!requests.length,
         click: () => openStatistics(true),
       },
@@ -540,7 +504,8 @@ class RequestListContextMenu {
       },
       {
         id: "request-list-context-use-as-fetch",
-        l10nID: "network-request-list-use-as-fetch-in-console",
+        label: L10N.getStr("netmonitor.context.useAsFetch"),
+        accesskey: L10N.getStr("netmonitor.context.useAsFetch.accesskey"),
         visible: !!clickedRequest,
         click: () =>
           this.useAsFetch(id, url, method, requestHeaders, requestPostData),
@@ -574,14 +539,10 @@ class RequestListContextMenu {
       enabledBlockedUrls
     );
 
-    // Menu.popup() builds the menu in the top window, so the strings must be
-    // available there.
-    getTopWindow(window).MozXULElement.insertFTLIfNeeded(
-      "devtools/client/netmonitor.ftl"
-    );
     showMenu(menu, {
       screenX: event.screenX,
       screenY: event.screenY,
+      accesskeyConflictsBug: 2073896,
     });
   }
 
@@ -618,21 +579,13 @@ class RequestListContextMenu {
   }
 
   /**
-   * Copy request payload in the selected format.
+   * Copy the request form data parameters (or raw payload) from
+   * the currently selected item.
    */
-  async copyPostDataAs(id, formDataSections, requestPostData, format) {
-    if (format !== "string") {
-      requestPostData =
-        requestPostData ||
-        (await this.props.connector.requestData(id, "requestPostData"));
-      const { text } = requestPostData.postData;
-      copyString(format === "base64" ? bytesToBase64(text) : bytesToHex(text));
-      return;
-    }
-
+  async copyPostData(id, formDataSections, requestPostData) {
     let params = [];
-    // Keep the existing formatted output for text. Encoded formats above use
-    // the raw payload instead of reparsing it, preserving its original form.
+    // Try to extract any form data parameters if formDataSections is already
+    // available, which is only true if RequestPanel has ever been mounted before.
     if (formDataSections) {
       formDataSections.forEach(section => {
         const paramsArray = parseQueryString(section);
@@ -656,23 +609,6 @@ class RequestListContextMenu {
       if (Services.appinfo.OS !== "WINNT") {
         string = string.replace(/\r/g, "");
       }
-    }
-    copyString(string);
-  }
-
-  async copyResponseAs(id, responseContent, format) {
-    responseContent =
-      responseContent ||
-      (await this.props.connector.requestData(id, "responseContent"));
-
-    const { encoding, text } = responseContent.content;
-    let string;
-    if (format === "string") {
-      string = bytesToString(text, encoding);
-    } else if (format === "base64") {
-      string = bytesToBase64(text, encoding);
-    } else {
-      string = bytesToHex(text, encoding);
     }
     copyString(string);
   }

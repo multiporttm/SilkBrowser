@@ -38,10 +38,7 @@
       // Let window.onerror have a chance to fire
       setTimeout(function() {
         setTimeout(function() {
-          indexedDB.deleteDatabase(window.location.pathname).onsuccess =
-            function() {
-              window.parent.postMessage("SimpleTest.finish();", "*");
-            };
+          window.parent.postMessage("SimpleTest.finish();", "*");
         }, 0);
       }, 0);
     }

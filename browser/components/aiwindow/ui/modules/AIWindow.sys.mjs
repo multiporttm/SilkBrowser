@@ -29,10 +29,9 @@ const PREF_SEMANTIC_HISTORY_SMARTWINDOW_FEATURE_GATE =
   "places.semanticHistory.smartwindow.featureGate";
 const PREF_FIRSTRUN_HAS_COMPLETED = "browser.smartwindow.firstrun.hasCompleted";
 
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   AITab: "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs",
-  AITabCreationNotification:
-    "moz-src:///browser/components/aiwindow/ui/modules/AITabCreationNotification.sys.mjs",
   getAllModelsData:
     "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   AIWindowTabStatesManager:
@@ -41,8 +40,6 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowMenu.sys.mjs",
   AIWindowToolbarButtons:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowToolbarButtons.sys.mjs",
-  AccessService:
-    "moz-src:///browser/components/aiwindow/models/AccessService.sys.mjs",
   AuthImplSelector:
     "moz-src:///browser/components/aiwindow/models/auth/AuthImplSelector.sys.mjs",
   AuthProvider:
@@ -53,19 +50,16 @@ const lazy = XPCOMUtils.declareLazy({
   HomePage: "resource:///modules/HomePage.sys.mjs",
   AIWindowUI:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
-  ChatConversation:
-    "moz-src:///browser/components/aiwindow/ui/modules/ChatConversation.sys.mjs",
   ChatStore:
     "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs",
-  createAITab:
-    "moz-src:///browser/components/aiwindow/models/tools/GeneratePageTool.sys.mjs",
   MemoryStore:
-    "moz-src:///browser/components/aiwindow/models/memories/MemoryStore.sys.mjs",
+    "moz-src:///browser/components/aiwindow/services/MemoryStore.sys.mjs",
   NewTabPagePreloading:
     "moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
   SessionStartup:
     "moz-src:///browser/components/sessionstore/SessionStartup.sys.mjs",
@@ -73,8 +67,6 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/memories/MemoriesSchedulers.sys.mjs",
   MonitorAgent:
     "moz-src:///browser/components/aiwindow/models/agents/MonitorAgent.sys.mjs",
-  ResearchAgent:
-    "moz-src:///browser/components/aiwindow/models/agents/ResearchAgent.sys.mjs",
   SmartActionsToolbar:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs",
   SmartWindowLocation:
@@ -83,12 +75,23 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowTelemetry.sys.mjs",
   TelemetryScheduler:
     "moz-src:///browser/components/aiwindow/models/TelemetryManager.sys.mjs",
-  hasFirstrunCompleted: {
-    pref: PREF_FIRSTRUN_HAS_COMPLETED,
-    onUpdate: (_pref, _previous, hasCompleted) =>
-      hasCompleted && AIWindow._startSchedulers(),
-  },
+  URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
+
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "l10n",
+  () => new Localization(["preview/aiWindow.ftl"], true)
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "hasFirstrunCompleted",
+  PREF_FIRSTRUN_HAS_COMPLETED,
+  false,
+  (_pref, _previous, hasCompleted) =>
+    hasCompleted && AIWindow._startSchedulers()
+);
 
 /**
  * AI Window Service
@@ -158,7 +161,6 @@ export const AIWindow = {
       this.onAuthProviderLogout
     );
     lazy.SmartWindowTelemetry.init();
-    lazy.AccessService.init();
     lazy.getAllModelsData(); // loads model data into cache for about:preferences
     lazy.NimbusFeatures.smartWindow.onUpdate(this.onNimbusUpdate);
     this._initialized = true;
@@ -208,7 +210,6 @@ export const AIWindow = {
     );
 
     lazy.NimbusFeatures.smartWindow.offUpdate(this.onNimbusUpdate);
-    lazy.AccessService.uninit();
 
     this._initialized = false;
   },
@@ -287,9 +288,12 @@ export const AIWindow = {
   },
 
   hasActiveChatInBrowser(browser) {
-    return !!lazy.AIWindowUI.findAiWindow(browser)?.classList.contains(
-      "chat-active"
-    );
+    const aiWindowElement =
+      browser?.contentDocument?.querySelector("ai-window");
+    if (!aiWindowElement) {
+      return false;
+    }
+    return aiWindowElement.classList.contains("chat-active");
   },
 
   _onAIWindowEnabledPrefChange() {
@@ -303,7 +307,6 @@ export const AIWindow = {
       this._onAccountLogout();
     }
     lazy.MonitorAgent.onBlockedStateChanged().catch(console.error);
-    lazy.ResearchAgent.onBlockedStateChanged().catch(console.error);
   },
 
   get isDefaultWindow() {
@@ -352,9 +355,7 @@ export const AIWindow = {
       await lazy.AuthProvider.maybeSignIn(win.gBrowser.selectedBrowser);
       return;
     }
-    await this._authorizeAndToggleWindow(win, "startup", {
-      where: "current",
-    });
+    await this._authorizeAndToggleWindow(win, "startup");
   },
 
   /**
@@ -572,49 +573,35 @@ export const AIWindow = {
 
   /**
    * Performs a search in the default search engine with
-   * passed query, in the current tab unless told otherwise.
+   * passed query in the current tab.
    *
    * @param {string} query
    * @param {Window} window
-   * @param {?nsISearchEngine} [defaultEngine] - The default search engine, when
-   *   the caller has already looked it up. Passing it means nothing is awaited
-   *   before the navigation starts.
-   * @param {object} [options]
-   * @param {string} [options.sapSource] - Where the search came from, for
-   *   telemetry, as a key of BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES.
-   * @param {string} [options.where] - Where to open the results, as for
-   *   openLinkIn. The sidebar keeps the focus only for the current tab.
-   * @param {?boolean} [options.inBackground] - Whether a new tab opens in the
-   *   background, or null for browser.tabs.loadInBackground.
    */
-  async performSearch(
-    query,
-    window,
-    defaultEngine,
-    {
-      sapSource = "smartwindow_assistant",
-      where = "current",
-      inBackground = false,
-    } = {}
-  ) {
+  async performSearch(query, window) {
+    let engine = null;
+    try {
+      engine = await lazy.SearchService.getDefault();
+    } catch (error) {
+      console.error(`Failed to get default search engine:`, error);
+    }
+
     const triggeringPrincipal =
       Services.scriptSecurityManager.getSystemPrincipal();
 
     await lazy.SearchUIUtils.loadSearch({
       window,
       searchText: query,
-      where,
+      where: "current",
+      usePrivate: false,
       triggeringPrincipal,
       policyContainer: null,
-      inBackground,
-      engine: defaultEngine,
+      engine,
       searchUrlType: null,
-      sapSource,
-      avoidBrowserFocus: where == "current",
+      sapSource: "smartwindow_assistant",
+      avoidBrowserFocus: true,
     });
-    if (where == "current") {
-      await lazy.AIWindowUI.focusSidebar(window);
-    }
+    await lazy.AIWindowUI.focusSidebar(window);
   },
 
   /**
@@ -643,72 +630,93 @@ export const AIWindow = {
     lazy.AIWindowUI.openSidebar(win, conversation);
     lazy.AIWindowUI.focusSidebar(win);
 
-    const aiBrowser = win.document.getElementById(lazy.AIWindowUI.BROWSER_ID);
-    const aiWindow = lazy.AIWindowUI.findAiWindow(aiBrowser);
-    if (aiWindow) {
-      aiWindow.reloadAndContinue(conversation);
-      return;
+    try {
+      const sidebar = win.document.getElementById("ai-window-box");
+      const aiBrowser = sidebar?.querySelector("#ai-window-browser");
+      const aiWindow = aiBrowser?.contentDocument?.querySelector("ai-window");
+      if (aiWindow?.reloadAndContinue) {
+        aiWindow.reloadAndContinue(conversation);
+        return;
+      }
+    } catch {
+      // Content may not be loaded yet
     }
 
     // Sidebar content isn't ready; set a flag for it to pick up on load
-    aiBrowser?.setAttribute("data-continue-streaming", "true");
+    try {
+      const sidebar = win.document.getElementById("ai-window-box");
+      const aiBrowser = sidebar?.querySelector("#ai-window-browser");
+      if (aiBrowser) {
+        aiBrowser.setAttribute("data-continue-streaming", "true");
+      }
+    } catch {
+      // Sidebar may not be available
+    }
   },
 
   /**
-   * Creates a Smart Page from the given tabs without involving a chat. The
-   * selected tab shows its progress in an infobar, then offers to open it or
-   * says it could not be created. Closing that tab or its window stops
-   * creation.
+   * Opens a new background tab whose chat asks for an AI Tab page built from
+   * the given tabs, as if the user had typed the request there. The current
+   * tab and its sidebar are left alone; the new tab decides for itself how to
+   * show its chat once selected.
    *
    * @param {Window} win
    * @param {string[]} urls - Non-http(s) URLs are dropped since the model
    *   cannot read them.
-   * @param {"tab_list"|"tab_group"|"toolbar"} source - Where the page was
-   *   requested from, for telemetry.
-   * @param {string} [focus] - What the page focuses on, like "Plan a weekend
-   *   in Lisbon".
+   * @param {"tab_list"|"tab_group"} source - Where the page was requested
+   *   from, for telemetry.
    */
-  async createAITab(win, urls, source, focus) {
+  createAITab(win, urls, source) {
     const pageUrls = lazy.AITab.selectContextUrls(urls);
     if (!pageUrls.length) {
       return;
     }
 
-    const tab = win.gBrowser.selectedTab;
-    const generation = new AbortController();
-    const stop = () => generation.abort();
-    const listeners = new AbortController();
-    tab.addEventListener("TabClose", stop, { signal: listeners.signal });
-    win.addEventListener("unload", stop, { signal: listeners.signal });
+    const text = [
+      lazy.l10n.formatValueSync("ai-tab-create-page-prompt", {
+        tabCount: pageUrls.length,
+      }),
+      ...pageUrls,
+    ].join("\n");
 
-    const notification = new lazy.AITabCreationNotification(tab);
-    await notification.showCreating({ onStop: stop });
+    lazy.URILoadingHelper.openTrustedLinkIn(win, AIWINDOW_URL, "tab", {
+      inBackground: true,
+      resolveOnContentBrowserCreated: browser => {
+        const submit = () =>
+          browser.contentDocument.querySelector("ai-window").submitChatMessage({
+            text,
+            submitType: "menu",
+            contextPageUrl: null,
+            aitabSource: source,
+          });
 
-    // A conversation of its own, so the page is built from these tabs alone
-    // and none of the user's chats ends up owning it.
-    const conversation = new lazy.ChatConversation({});
-    conversation.aitabSource = source;
-    let result;
-    try {
-      result = await lazy.createAITab(
-        { url_list: pageUrls, focus },
-        conversation,
-        generation.signal
-      );
-    } catch (error) {
-      console.error("Failed to create a Smart Page:", error);
-    } finally {
-      listeners.abort();
-    }
+        // AIWINDOW_URL is the Smart Window's new tab page, so this may be the
+        // preloaded new tab browser, whose ai-window connected before it had a
+        // tab and will not connect again.
+        if (browser.contentDocument?.querySelector("ai-window")?.conversation) {
+          submit();
+          return;
+        }
 
-    if (generation.signal.aborted) {
-      return;
-    }
-    if (!result?.uiData) {
-      await notification.showFailed();
-      return;
-    }
-    await notification.showReady(result.uiData.properties);
+        // Otherwise the chat page is still loading; submit once its element
+        // connects, or give up if the tab is closed first.
+        const tab = win.gBrowser.getTabForBrowser(browser);
+        const controller = new AbortController();
+        const { signal } = controller;
+        tab.addEventListener("TabClose", () => controller.abort(), { signal });
+        win.addEventListener(
+          "ai-window:connected",
+          event => {
+            if (event.detail.tab !== tab) {
+              return;
+            }
+            controller.abort();
+            submit();
+          },
+          { signal }
+        );
+      },
+    });
   },
 
   /**
@@ -716,8 +724,8 @@ export const AIWindow = {
    *
    * @param {string} trigger - The reason the Smart Window was opened: switch,
    *   menu, new_window, open_browser, undo_close, keyboard_shortcut, settings,
-   *   bedrock, asrouter, or other. Messaging surfaces append their own
-   *   value as asrouter-<source>
+   *   bedrock, asrouter, or other. Messaging surfaces may supply their own
+   *   value instead of asrouter
    * @param {ChromeWindow} [win] - The window that was opened. Omit when it is
    *   not available yet, in which case the tab count is reported as 0
    */
@@ -740,7 +748,7 @@ export const AIWindow = {
    *
    * @param {string} trigger - The entry point requesting the launch: switch,
    *   menu, keyboard_shortcut, startup, settings, bedrock, asrouter, or other.
-   *   Messaging surfaces append their own value as asrouter-<source>
+   *   Messaging surfaces may supply their own value instead of asrouter
    * @param {boolean} openNewWindow - Whether a new window will be opened
    */
   recordLaunchCommandTelemetry(trigger, openNewWindow) {
@@ -898,7 +906,7 @@ export const AIWindow = {
     return startTime ? Date.now() - startTime : 0;
   },
 
-  async _authorizeAndToggleWindow(win, trigger, { where = "tab" } = {}) {
+  async _authorizeAndToggleWindow(win, trigger) {
     const authorized = await lazy.AuthProvider.maybeSignIn(
       win.gBrowser.selectedBrowser
     );
@@ -913,13 +921,7 @@ export const AIWindow = {
       Services.scriptSecurityManager.getSystemPrincipal();
 
     if (!lazy.hasFirstrunCompleted) {
-      if (where === "tab") {
-        win.gBrowser.selectedTab = win.gBrowser.addTab(FIRSTRUN_URL, {
-          triggeringPrincipal,
-        });
-      } else {
-        win.gBrowser.loadURI(FIRSTRUN_URI, { triggeringPrincipal });
-      }
+      win.gBrowser.loadURI(FIRSTRUN_URI, { triggeringPrincipal });
     } else if (trigger === "startup") {
       // Startup navigation to about:newtab may still be pending when
       // _reconcileNewTabPages runs. Redirect any affected tabs to the
@@ -935,28 +937,7 @@ export const AIWindow = {
     return true;
   },
 
-  /**
-   * @param {Browser} [browser] - The browser of the window to switch, or the
-   *   opener of the new window.
-   * @param {boolean} [openNewWindow] - Whether to open a new window instead of
-   *   switching the current one.
-   * @param {string} [trigger] - The entry point requesting the launch.
-   * @param {object} [options]
-   * @param {"current"|"tab"} [options.where] - Where onboarding opens when it
-   *   hasn't been completed. "tab" opens it in a new foreground tab, keeping
-   *   the current page. "current" loads it in the current tab. Only applies
-   *   when switching the current window.
-   * @param {boolean} [options.touAccepted] - Whether the entry point already
-   *   showed the Terms of Use and the user accepted them by choosing to
-   *   launch. Records consent so the Terms of Use modal is skipped.
-   * @returns {Promise<boolean>} Whether Smart Window was launched
-   */
-  async launchWindow(
-    browser,
-    openNewWindow = false,
-    trigger = "other",
-    { where = "tab", touAccepted = false } = {}
-  ) {
+  async launchWindow(browser, openNewWindow = false, trigger = "other") {
     try {
       // Early return when Smart Window is blocked from AI Control
       if (this.isBlocked) {
@@ -975,17 +956,8 @@ export const AIWindow = {
         return false;
       }
 
-      if (touAccepted === true) {
-        lazy.AuthProvider.recordToUConsent(trigger);
-      }
-
       if (!openNewWindow) {
-        // Awaited so a sign-in error is caught below and resolves to false.
-        return await this._authorizeAndToggleWindow(
-          browser.documentGlobal,
-          trigger,
-          { where }
-        );
+        return this._authorizeAndToggleWindow(browser.documentGlobal, trigger);
       }
 
       const isAuthorized = await lazy.AuthProvider.hasAccess();
@@ -997,9 +969,7 @@ export const AIWindow = {
       const newWin = await windowPromise;
 
       if (!isAuthorized) {
-        return this._authorizeAndToggleWindow(newWin, trigger, {
-          where: "current",
-        });
+        return this._authorizeAndToggleWindow(newWin, trigger);
       }
 
       // The new window already has the ai-window attribute; toggleAIWindow
@@ -1118,17 +1088,18 @@ export const AIWindow = {
    * @returns {SmartbarInput | null}
    */
   getSmartbarForWindow(window) {
-    // The selected tab may show another page, or its Smartbar may not be
-    // created yet.
-    return (
-      lazy.AIWindowUI.findAiWindow(window.gBrowser.selectedBrowser)?.smartbar ??
-      null
-    );
+    // In principle we could be called when some other tab is loaded, even in
+    // a remote process, which means contentDocument would be null.
+    // Even if we _do_ have aiWindow.html loaded, the smartbar might not be in
+    // the DOM yet (it gets constructed lazily) - hence the nullchecks.
+    let { contentDocument } = window.gBrowser.selectedBrowser;
+    let aiWindowCE = contentDocument?.querySelector("ai-window");
+    return aiWindowCE?.shadowRoot.getElementById("ai-window-smartbar");
   },
 
   // AIFeature interface implementation
   // (see toolkit/components/ml/AIFeature.sys.mjs and
-  // browser/components/preferences/OnDeviceModelManager.sys.mjs)
+  // browser/components/preferences/OnDeviceModelManager.mjs)
   /**
    * Returns the unique identifier
    *
@@ -1269,7 +1240,7 @@ XPCOMUtils.defineLazyPreferenceGetter(
   AIWindow,
   "AIWindowEnabledPref",
   PREF_SMARTWINDOW_ENABLED,
-  null,
+  false,
   AIWindow._onAIWindowEnabledPrefChange.bind(AIWindow)
 );
 
@@ -1277,7 +1248,7 @@ XPCOMUtils.defineLazyPreferenceGetter(
   AIWindow,
   "AIControlSmartWindow",
   PREF_AI_CONTROL_SMARTWINDOW,
-  null,
+  "default",
   AIWindow._onAIWindowEnabledPrefChange.bind(AIWindow)
 );
 
@@ -1285,6 +1256,6 @@ XPCOMUtils.defineLazyPreferenceGetter(
   AIWindow,
   "AIControlDefault",
   PREF_AI_CONTROL_DEFAULT,
-  null,
+  "available",
   AIWindow._onAIWindowEnabledPrefChange.bind(AIWindow)
 );

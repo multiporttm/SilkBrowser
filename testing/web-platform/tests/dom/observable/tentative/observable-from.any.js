@@ -1002,7 +1002,7 @@ promise_test(async t => {
 }, "from(): Aborting async iterable midway through iteration both stops iteration " +
    "and invokes `IteratorRecord#return()");
 
-test(t => {
+test(() => {
   const iterable = {
     [Symbol.iterator]() {
       return {
@@ -1010,16 +1010,11 @@ test(t => {
         next() {
           return {value: this.val, done: this.val++ === 10 ? true : false};
         },
-        // Not returning an Object results in a TypeError being reported.
+        // Not returning an Object results in a TypeError being thrown.
         return(reason) {},
       };
     },
   };
-
-  let reportedError = null;
-  const onError = e => reportedError = e.error;
-  self.addEventListener("error", onError);
-  t.add_cleanup(() => self.removeEventListener("error", onError));
 
   let thrownError = null;
   const ac = new AbortController();
@@ -1033,13 +1028,12 @@ test(t => {
     }
   }, {signal: ac.signal});
 
-  assert_equals(thrownError, null, "abort() does not throw");
-  assert_not_equals(reportedError, null, "A TypeError was reported");
-  assert_true(reportedError instanceof TypeError);
-  assert_true(reportedError.message.includes('return()'));
-  assert_true(reportedError.message.includes('Object'));
-}, "from(): Sync iterable: `Iterator#return()` must return an Object, or a " +
-   "TypeError is reported");
+  assert_not_equals(thrownError, null, "abort() threw an Error");
+  assert_true(thrownError instanceof TypeError);
+  assert_true(thrownError.message.includes('return()'));
+  assert_true(thrownError.message.includes('Object'));
+}, "from(): Sync iterable: `Iterator#return()` must return an Object, or an " +
+   "error is thrown");
 // This test is just like the above but for async iterables. It asserts that a
 // Promise is rejected when `return()` does not return an Object.
 promise_test(async t => {
@@ -1333,14 +1327,9 @@ promise_test(async t => {
   assert_true(generatorFinalized);
 }, "from(): Async generator finally block run when Observable errors");
 
-// Test what happens when `return()` throws an error upon abort. The abort
-// algorithm that closes the iterator has no caller to propagate an exception
-// to (and the one on the stack may belong to a different realm entirely), so
-// the error is reported to the subscriber's global rather than thrown out of
-// `abort()`.
-test(t => {
+// Test what happens when `return()` throws an error upon abort.
+test(() => {
   const results = [];
-  const thrownError = new Error('return() error');
   const iterable = {
     [Symbol.iterator]() {
       return {
@@ -1351,27 +1340,18 @@ test(t => {
         },
         return() {
           results.push('return() about to throw an error');
-          throw thrownError;
+          throw new Error('return() error');
         },
       };
     }
   };
 
-  const onError = e => {
-    assert_equals(e.error, thrownError, 'Reported error is the thrown object');
-    results.push(`Error reported: ${e.error.message}`);
-  };
-  self.addEventListener('error', onError);
-  t.add_cleanup(() => self.removeEventListener('error', onError));
-
   const ac = new AbortController();
-  ac.signal.addEventListener('abort', () => results.push('abort event fired'));
   const source = Observable.from(iterable);
   source.subscribe(v => {
     if (v === 3) {
       try {
         ac.abort();
-        results.push('No error thrown synchronously');
       } catch (e) {
         results.push(`AbortController#abort() threw an error: ${e.message}`);
       }
@@ -1384,12 +1364,10 @@ test(t => {
     'next() called',
     'next() called',
     'return() about to throw an error',
-    'Error reported: return() error',
-    'abort event fired',
-    'No error thrown synchronously',
+    'AbortController#abort() threw an error: return() error',
   ]);
-}, "from(): Sync iterable: error thrown from IteratorRecord#return() is " +
-   "reported to the global, not thrown synchronously from abort()");
+}, "from(): Sync iterable: error thrown from IteratorRecord#return() can be " +
+   "synchronously caught");
 promise_test(async t => {
   const results = [];
   const iterable = {

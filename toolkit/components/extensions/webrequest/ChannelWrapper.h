@@ -19,7 +19,6 @@
 #include "mozilla/WeakPtr.h"
 
 #include "mozilla/DOMEventTargetHelper.h"
-#include "mozilla/dom/Element.h"
 #include "nsCOMPtr.h"
 #include "nsCycleCollectionParticipant.h"
 #include "nsIChannel.h"
@@ -41,6 +40,7 @@ class nsITraceableChannel;
 namespace mozilla {
 namespace dom {
 class ContentParent;
+class Element;
 }  // namespace dom
 namespace extensions {
 

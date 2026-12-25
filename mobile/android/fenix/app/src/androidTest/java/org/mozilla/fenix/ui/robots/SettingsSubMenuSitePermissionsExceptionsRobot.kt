@@ -5,57 +5,48 @@
 package org.mozilla.fenix.ui.robots
 
 import android.util.Log
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.ComposeTestRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.hasSibling
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
+import androidx.test.uiautomator.UiSelector
 import org.hamcrest.CoreMatchers.allOf
 import org.hamcrest.CoreMatchers.containsString
 import org.mozilla.fenix.R
 import org.mozilla.fenix.helpers.Constants.TAG
 import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
+import org.mozilla.fenix.helpers.MatcherHelper.assertUIObjectIsGone
+import org.mozilla.fenix.helpers.MatcherHelper.itemContainingText
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
+import org.mozilla.fenix.helpers.TestHelper.mDevice
+import org.mozilla.fenix.helpers.TestHelper.packageName
 import org.mozilla.fenix.helpers.click
-import org.mozilla.fenix.settings.sitepermissions.ui.SITE_PERMISSIONS_EXCEPTIONS_ITEM_TEST_TAG
-import org.mozilla.fenix.settings.sitepermissions.ui.SITE_PERMISSIONS_EXCEPTIONS_LIST_TEST_TAG
 
 /** Implementation of Robot Pattern for the settings Site Permissions Notification sub menu. */
-class SettingsSubMenuSitePermissionsExceptionsRobot(private val composeTestRule: ComposeTestRule) {
+class SettingsSubMenuSitePermissionsExceptionsRobot {
     fun verifyExceptionsEmptyList() {
         Log.i(TAG, "verifyExceptionsEmptyList: Waiting for $waitingTime ms for empty exceptions list to exist")
-        composeTestRule.waitUntil(waitingTime) { isEmptyMessageDisplayed() }
+        mDevice.findObject(UiSelector().text(getStringResource(R.string.no_site_exceptions))).waitForExists(waitingTime)
         Log.i(TAG, "verifyExceptionsEmptyList: Waited for $waitingTime ms for empty exceptions list to exist")
         Log.i(TAG, "verifyExceptionsEmptyList: Trying to verify that the empty exceptions list is displayed")
-        composeTestRule.onNodeWithText(getStringResource(R.string.no_site_exceptions)).assertIsDisplayed()
+        onView(withText(R.string.no_site_exceptions)).check(matches(isDisplayed()))
         Log.i(TAG, "verifyExceptionsEmptyList: Verified that the empty exceptions list is displayed")
     }
 
     fun verifyExceptionCreated(url: String, shouldBeDisplayed: Boolean) {
-        val tag = "$SITE_PERMISSIONS_EXCEPTIONS_ITEM_TEST_TAG.$url"
-        Log.i(TAG, "verifyExceptionCreated: Waiting for $waitingTime ms for the exceptions screen to load")
-        composeTestRule.waitUntil(waitingTime) {
-            if (shouldBeDisplayed) {
-                composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-            } else {
-                isExceptionsListDisplayed() || isEmptyMessageDisplayed()
-            }
+        if (shouldBeDisplayed) {
+            Log.i(TAG, "verifyExceptionCreated: Waiting for $waitingTime ms for exceptions list to exist")
+            exceptionsList().waitForExists(waitingTime)
+            Log.i(TAG, "verifyExceptionCreated: Waited for $waitingTime ms for exceptions list to exist")
+            Log.i(TAG, "verifyExceptionCreated: Trying to verify that $url is displayed in the exceptions list")
+            onView(withText(containsString(url))).check(matches(isDisplayed()))
+            Log.i(TAG, "verifyExceptionCreated: Verified that $url is displayed in the exceptions list")
+        } else {
+            assertUIObjectIsGone(itemContainingText(url))
         }
-        Log.i(TAG, "verifyExceptionCreated: Waited for $waitingTime ms for the exceptions screen to load")
-        Log.i(TAG, "verifyExceptionCreated: Trying to verify that $url is displayed: $shouldBeDisplayed")
-        val exception = composeTestRule.onNodeWithTag(tag)
-        if (shouldBeDisplayed) exception.assertIsDisplayed() else exception.assertDoesNotExist()
-        Log.i(TAG, "verifyExceptionCreated: Verified that $url is displayed: $shouldBeDisplayed")
     }
 
     fun verifyClearPermissionsDialog() {
@@ -125,11 +116,10 @@ class SettingsSubMenuSitePermissionsExceptionsRobot(private val composeTestRule:
 
     fun openSiteExceptionsDetails(url: String) {
         Log.i(TAG, "openSiteExceptionsDetails: Waiting for $waitingTime ms for exceptions list to exist")
-        waitForExceptionsList()
+        exceptionsList().waitForExists(waitingTime)
         Log.i(TAG, "openSiteExceptionsDetails: Waited for $waitingTime ms for exceptions list to exist")
         Log.i(TAG, "openSiteExceptionsDetails: Trying to click $url exception")
-        composeTestRule.onNodeWithTag("$SITE_PERMISSIONS_EXCEPTIONS_ITEM_TEST_TAG.$url").performClick()
-        composeTestRule.waitForIdle()
+        onView(withText(containsString(url))).click()
         Log.i(TAG, "openSiteExceptionsDetails: Clicked $url exception")
     }
 
@@ -157,14 +147,10 @@ class SettingsSubMenuSitePermissionsExceptionsRobot(private val composeTestRule:
     // Click button for resetting all permissions for all websites
     fun clickClearPermissionsOnAllSites() {
         Log.i(TAG, "clickClearPermissionsOnAllSites: Waiting for $waitingTime ms for exceptions list to exist")
-        waitForExceptionsList()
+        exceptionsList().waitForExists(waitingTime)
         Log.i(TAG, "clickClearPermissionsOnAllSites: Waited for $waitingTime ms for exceptions list to exist")
         Log.i(TAG, "clickClearPermissionsOnAllSites: Trying to click the \"Clear permissions on all sites\" button")
-        val clearAllText = getStringResource(R.string.clear_permissions_on_all_sites)
-        composeTestRule
-            .onNodeWithTag(SITE_PERMISSIONS_EXCEPTIONS_LIST_TEST_TAG)
-            .performScrollToNode(hasText(clearAllText))
-        composeTestRule.onNodeWithText(clearAllText).performClick()
+        onView(withId(R.id.delete_all_site_permissions_button)).check(matches(isDisplayed())).click()
         Log.i(TAG, "clickClearPermissionsOnAllSites: Clicked the \"Clear permissions on all sites\" button")
     }
 
@@ -211,19 +197,6 @@ class SettingsSubMenuSitePermissionsExceptionsRobot(private val composeTestRule:
         )
     }
 
-    private fun isEmptyMessageDisplayed() =
-        composeTestRule
-            .onAllNodesWithText(getStringResource(R.string.no_site_exceptions))
-            .fetchSemanticsNodes()
-            .isNotEmpty()
-
-    private fun isExceptionsListDisplayed() =
-        composeTestRule.onAllNodesWithTag(SITE_PERMISSIONS_EXCEPTIONS_LIST_TEST_TAG).fetchSemanticsNodes().isNotEmpty()
-
-    private fun waitForExceptionsList() {
-        composeTestRule.waitUntil(waitingTime) { isExceptionsListDisplayed() }
-    }
-
     fun clickOK() {
         Log.i(TAG, "clickOK: Trying to click the \"Ok\" dialog button")
         onView(withText(R.string.clear_permissions_positive)).click()
@@ -251,3 +224,5 @@ class SettingsSubMenuSitePermissionsExceptionsRobot(private val composeTestRule:
 }
 
 private fun goBackButton() = onView(allOf(withContentDescription("Navigate up")))
+
+private fun exceptionsList() = mDevice.findObject(UiSelector().resourceId("$packageName:id/exceptions"))

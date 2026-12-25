@@ -52,6 +52,7 @@
 #include "nsIScriptError.h"
 #include "nsIScriptGlobalObject.h"
 #include "nsIScriptObjectPrincipal.h"
+#include "nsIStringBundle.h"
 #include "nsIThreadRetargetableRequest.h"
 #include "nsIURIMutator.h"
 #include "nsIURL.h"
@@ -183,7 +184,8 @@ class WebSocketImpl final : public nsIInterfaceRequestor,
   void DisconnectInternal();
 
   nsresult ConsoleError();
-  void PrintErrorOnConsole(const nsACString& aL10nId, const nsACString& aURL);
+  void PrintErrorOnConsole(const char* aBundleURI, const char* aError,
+                           nsTArray<nsString>&& aFormatStrings);
 
   nsresult DoOnMessageAvailable(const nsACString& aMsg, bool isBinary) const;
 
@@ -348,16 +350,18 @@ namespace {
 
 class PrintErrorOnConsoleRunnable final : public WorkerMainThreadRunnable {
  public:
-  PrintErrorOnConsoleRunnable(WebSocketImpl* aImpl, const nsACString& aL10nId,
-                              const nsACString& aURL)
+  PrintErrorOnConsoleRunnable(WebSocketImpl* aImpl, const char* aBundleURI,
+                              const char* aError,
+                              nsTArray<nsString>&& aFormatStrings)
       : WorkerMainThreadRunnable(aImpl->mWorkerRef->Private(),
                                  "WebSocket :: print error on console"_ns),
         mImpl(aImpl),
-        mL10nId(aL10nId),
-        mURL(aURL) {}
+        mBundleURI(aBundleURI),
+        mError(aError),
+        mFormatStrings(std::move(aFormatStrings)) {}
 
   bool MainThreadRun() override {
-    mImpl->PrintErrorOnConsole(mL10nId, mURL);
+    mImpl->PrintErrorOnConsole(mBundleURI, mError, std::move(mFormatStrings));
     return true;
   }
 
@@ -365,21 +369,24 @@ class PrintErrorOnConsoleRunnable final : public WorkerMainThreadRunnable {
   // Raw pointer because this runnable is sync.
   WebSocketImpl* mImpl;
 
-  const nsCString mL10nId;
-  const nsCString mURL;
+  const char* mBundleURI;
+  const char* mError;
+  nsTArray<nsString> mFormatStrings;
 };
 
 }  // namespace
 
-void WebSocketImpl::PrintErrorOnConsole(const nsACString& aL10nId,
-                                        const nsACString& aURL) {
+void WebSocketImpl::PrintErrorOnConsole(const char* aBundleURI,
+                                        const char* aError,
+                                        nsTArray<nsString>&& aFormatStrings) {
   // This method must run on the main thread.
 
   if (!NS_IsMainThread()) {
     MOZ_ASSERT(mWorkerRef);
 
     RefPtr<PrintErrorOnConsoleRunnable> runnable =
-        new PrintErrorOnConsoleRunnable(this, aL10nId, aURL);
+        new PrintErrorOnConsoleRunnable(this, aBundleURI, aError,
+                                        std::move(aFormatStrings));
     ErrorResult rv;
     runnable->Dispatch(mWorkerRef->Private(), Killing, rv);
     // XXXbz this seems totally broken.  We should be propagating this out, but
@@ -391,6 +398,14 @@ void WebSocketImpl::PrintErrorOnConsole(const nsACString& aL10nId,
   }
 
   nsresult rv;
+  nsCOMPtr<nsIStringBundleService> bundleService =
+      do_GetService(NS_STRINGBUNDLE_CONTRACTID, &rv);
+  NS_ENSURE_SUCCESS_VOID(rv);
+
+  nsCOMPtr<nsIStringBundle> strBundle;
+  rv = bundleService->CreateBundle(aBundleURI, getter_AddRefs(strBundle));
+  NS_ENSURE_SUCCESS_VOID(rv);
+
   nsCOMPtr<nsIConsoleService> console(
       do_GetService(NS_CONSOLESERVICE_CONTRACTID, &rv));
   NS_ENSURE_SUCCESS_VOID(rv);
@@ -399,10 +414,13 @@ void WebSocketImpl::PrintErrorOnConsole(const nsACString& aL10nId,
       do_CreateInstance(NS_SCRIPTERROR_CONTRACTID, &rv));
   NS_ENSURE_SUCCESS_VOID(rv);
 
+  // Localize the error message
   nsAutoString message;
-  AutoTArray<intl::FluentArg, 1> args = {intl::FluentArg("url"_ns, aURL)};
-  rv = nsContentUtils::FormatFluentString(FluentResourceFile::DOM, aL10nId,
-                                          args, message);
+  if (!aFormatStrings.IsEmpty()) {
+    rv = strBundle->FormatStringFromName(aError, aFormatStrings, message);
+  } else {
+    rv = strBundle->GetStringFromName(aError, message);
+  }
   NS_ENSURE_SUCCESS_VOID(rv);
 
   if (mInnerWindowID) {
@@ -559,10 +577,15 @@ nsresult WebSocketImpl::ConsoleError() {
     }
   }
 
+  nsTArray<nsString> formatStrings;
+  CopyUTF8toUTF16(mURI, *formatStrings.AppendElement());
+
   if (mWebSocket->ReadyState() < WebSocket::OPEN) {
-    PrintErrorOnConsole("dom-connection-failure"_ns, mURI);
+    PrintErrorOnConsole("chrome://global/locale/appstrings.properties",
+                        "connectionFailure", std::move(formatStrings));
   } else {
-    PrintErrorOnConsole("dom-connection-interrupted"_ns, mURI);
+    PrintErrorOnConsole("chrome://global/locale/appstrings.properties",
+                        "netInterrupt", std::move(formatStrings));
   }
   /// todo some specific errors - like for message too large
   return NS_OK;
@@ -1750,7 +1773,8 @@ nsresult WebSocketImpl::Init(nsIGlobalObject* aWindowGlobal, JSContext* aCx,
       !nsMixedContentBlocker::IsPotentiallyTrustworthyLoopbackURL(
           originDoc->GetDocumentURI())) {
     // let's use the old specification before the upgrade for logging
-    nsAutoCString originalURI(mURI);
+    AutoTArray<nsString, 2> params;
+    CopyUTF8toUTF16(mURI, *params.AppendElement());
 
     // upgrade the request from ws:// to wss:// and mark as secure
     mURI.ReplaceSubstring("ws://", "wss://");
@@ -1759,8 +1783,8 @@ nsresult WebSocketImpl::Init(nsIGlobalObject* aWindowGlobal, JSContext* aCx,
     }
     mSecure = true;
 
-    CSP_LogLocalizedStr("csp-upgrade-insecure-request"_ns,
-                        {{"url"_ns, originalURI}, {"scheme"_ns, "wss"_ns}},
+    params.AppendElement(u"wss"_ns);
+    CSP_LogLocalizedStr("upgradeInsecureRequest", params,
                         ""_ns,   // aSourceFile
                         u""_ns,  // aScriptSample
                         0,       // aLineNumber

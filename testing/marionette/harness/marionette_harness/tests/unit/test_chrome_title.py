@@ -22,7 +22,7 @@ class TestTitleChrome(ChromeHandlerMixin, WindowManagerMixin, MarionetteTestCase
         try:
             self.close_all_windows()
         finally:
-            super().tearDown()
+            super(TestTitleChrome, self).tearDown()
 
     @parameterized("XUL", PAGE_XUL)
     @parameterized("XHTML", PAGE_XHTML)

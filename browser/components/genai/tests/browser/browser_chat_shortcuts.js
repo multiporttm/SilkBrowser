@@ -11,14 +11,6 @@ const { SearchService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/search/SearchService.sys.mjs"
 );
 
-add_setup(async function () {
-  // Bug 2097793 will revisit these tests for when Highlight to Search is on
-  // by default.
-  await SpecialPowers.pushPrefEnv({
-    set: [["browser.highlightToSearch.featureGate", false]],
-  });
-});
-
 /**
  * Check that shortcuts aren't shown by default
  */
@@ -338,37 +330,6 @@ add_task(async function test_selection_menu_position_stays_in_page() {
     });
     await SpecialPowers.popPrefEnv();
   }
-});
-
-/**
- * Check that the menu is placed inside the page area to begin with, rather
- * than being moved there after it is shown.
- */
-add_task(async function test_selection_menu_opens_inside_page_area() {
-  await SpecialPowers.pushPrefEnv({
-    set: [
-      ...MORE_ACTIONS_PREFS,
-      ["browser.highlightToSearch.featureGate", true],
-    ],
-  });
-  await BrowserTestUtils.withNewTab(EDGE_PAGE, async browser => {
-    const panel = document.getElementById("selection-shortcut-action-panel");
-    browser.style.marginInline = "300px";
-    await TestUtils.waitForCondition(
-      () => browser.getBoundingClientRect().left >= 300,
-      "The page area is narrower than the window, as with a sidebar"
-    );
-    const browserLeft = browser.screenX;
-    const browserRight = browserLeft + browser.getBoundingClientRect().width;
-    const shown = BrowserTestUtils.waitForEvent(panel, "popupshown");
-    await selectNodeAndMouseUp(browser, { id: "right" });
-    await shown;
-    const rect = panel.getOuterScreenRect();
-    Assert.greaterOrEqual(rect.x, browserLeft, "Not past the left edge");
-    Assert.lessOrEqual(rect.right, browserRight, "Not past the right edge");
-    await hideSelectionMenu(panel);
-  });
-  await SpecialPowers.popPrefEnv();
 });
 
 /**
@@ -729,7 +690,6 @@ add_task(async function test_show_shortcuts() {
   Services.fog.testResetFOG();
   await SpecialPowers.pushPrefEnv({
     set: [
-      ["browser.highlightToSearch.featureGate", false],
       ["browser.ml.chat.shortcuts", true],
       ["browser.ml.chat.shortcut.onboardingMouseoverCount", 0],
       ["browser.ml.chat.provider", "http://localhost:8080"],
@@ -1211,17 +1171,16 @@ add_task(async function test_panel_actions_layout() {
     Assert.deepEqual(
       buttons.map(button => button.id),
       [
-        "copy-action-button",
-        "search-action-button",
         "ai-action-button",
+        "search-action-button",
+        "copy-action-button",
         "more-actions-button",
       ],
       "Panel holds the four controls in the correct order"
     );
 
-    const aiActionButton = document.getElementById("ai-action-button");
-    Assert.ok(!aiActionButton.hidden, "AI action is visible");
-    for (const button of buttons.filter(b => b != aiActionButton)) {
+    Assert.ok(!buttons[0].hidden, "AI action is visible");
+    for (const button of buttons.slice(1)) {
       Assert.ok(button.hidden, `${button.id} is hidden`);
       Assert.equal(
         button.getBoundingClientRect().width,
@@ -1249,7 +1208,7 @@ add_task(async function test_panel_actions_layout() {
         `${buttons[i].id} follows ${buttons[i - 1].id} along the row`
       );
     }
-    for (const button of buttons.filter(b => b != aiActionButton)) {
+    for (const button of buttons.slice(1)) {
       button.hidden = true;
     }
 
@@ -1277,14 +1236,12 @@ add_task(async function test_panel_actions_layout() {
     }
 
     Assert.equal(
-      aiActionButton.buttonEl.getAttribute("aria-label"),
+      buttons[0].buttonEl.getAttribute("aria-label"),
       "Ask about this text",
       "AI action uses the provider-agnostic label"
     );
     Assert.stringMatches(
-      document
-        .getElementById("search-action-button")
-        .buttonEl.getAttribute("aria-label"),
+      buttons[1].buttonEl.getAttribute("aria-label"),
       /^Search .+ for “hi”$/,
       "Search action names the engine and the selection"
     );

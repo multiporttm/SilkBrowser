@@ -73,9 +73,7 @@ NS_IMETHODIMP DecryptingInputStreamBase::SetEOF() {
 }
 
 NS_IMETHODIMP DecryptingInputStreamBase::GetCloneable(bool* aCloneable) {
-  MutexAutoLock lock(mMutex);
-  *aCloneable = mBaseStream && mBaseCloneableInputStream &&
-                (*mBaseCloneableInputStream)->GetCloneable();
+  *aCloneable = true;
   return NS_OK;
 }
 

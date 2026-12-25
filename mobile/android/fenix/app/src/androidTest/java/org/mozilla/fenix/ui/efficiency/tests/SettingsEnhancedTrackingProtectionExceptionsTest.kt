@@ -28,8 +28,7 @@ class SettingsEnhancedTrackingProtectionExceptionsTest : BaseTest() {
     fun clearWebsitesFromTheETPExceptionsListTest() {
         val trackingPage = mockWebServer.enhancedTrackingProtectionAsset
         val trackingUrl = trackingPage.url.toString()
-        // Tracking protection exceptions are stored with a trailing slash after the origin.
-        val trackingSiteUrl = "${trackingPage.origin}/"
+        val trackingHost = trackingPage.url.host.toString()
 
         on.browserPage.navigateToPage(trackingUrl)
         on.unifiedTrustPanel
@@ -39,9 +38,9 @@ class SettingsEnhancedTrackingProtectionExceptionsTest : BaseTest() {
 
         on.settingsEnhancedTrackingProtectionExceptions
             .navigateToPage()
-            .verifySiteExceptionExists(trackingSiteUrl, shouldExist = true)
-        on.settingsEnhancedTrackingProtectionExceptions.mozClick(ETPExceptions.REMOVE_SITE_BUTTON(trackingSiteUrl))
-        on.settingsEnhancedTrackingProtectionExceptions.verifySiteExceptionExists(trackingSiteUrl, shouldExist = false)
+            .verifySiteExceptionExists(trackingHost, shouldExist = true)
+        on.settingsEnhancedTrackingProtectionExceptions.mozClick(ETPExceptions.REMOVE_SITE_BUTTON)
+        on.settingsEnhancedTrackingProtectionExceptions.verifySiteExceptionExists(trackingHost, shouldExist = false)
 
         on.home.navigateToPage()
         on.browserPage.navigateToPage(trackingUrl)

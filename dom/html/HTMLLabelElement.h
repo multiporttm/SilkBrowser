@@ -47,7 +47,6 @@ class HTMLLabelElement final : public nsGenericHTMLElement {
                      ErrorResult& aError) override;
 
   // nsIContent
-  virtual void GetEventTargetParent(EventChainPreVisitor& aVisitor) override;
   MOZ_CAN_RUN_SCRIPT_BOUNDARY
   virtual nsresult PostHandleEvent(EventChainPostVisitor& aVisitor) override;
   MOZ_CAN_RUN_SCRIPT

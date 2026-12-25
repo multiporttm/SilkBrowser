@@ -55,16 +55,15 @@ nsresult PKCS11Token::refreshTokenInfo() {
   if (mIsInternalCryptoToken) {
     nsresult rv;
     if (PK11_IsFIPS()) {
-      rv = GetPIPNSSString("pipnss-fips140-token-description"_ns, mTokenName);
+      rv = GetPIPNSSBundleString("Fips140TokenDescription", mTokenName);
     } else {
-      rv = GetPIPNSSString("pipnss-token-description"_ns, mTokenName);
+      rv = GetPIPNSSBundleString("TokenDescription", mTokenName);
     }
     if (NS_FAILED(rv)) {
       return rv;
     }
   } else if (mIsInternalKeyToken) {
-    nsresult rv =
-        GetPIPNSSString("pipnss-private-token-description"_ns, mTokenName);
+    nsresult rv = GetPIPNSSBundleString("PrivateTokenDescription", mTokenName);
     if (NS_FAILED(rv)) {
       return rv;
     }
@@ -80,7 +79,7 @@ nsresult PKCS11Token::refreshTokenInfo() {
 
   // Set the Manufacturer field
   if (mIsInternalCryptoToken || mIsInternalKeyToken) {
-    rv = GetPIPNSSString("pipnss-manufacturer-id"_ns, mTokenManufacturerID);
+    rv = GetPIPNSSBundleString("ManufacturerID", mTokenManufacturerID);
     if (NS_FAILED(rv)) {
       return rv;
     }
@@ -372,7 +371,7 @@ PKCS11Token::GetHasPassword(bool* hasPassword) {
   return NS_OK;
 }
 
-#if !defined(MOZ_NO_SMART_CARDS)
+#if defined(NIGHTLY_BUILD) && !defined(MOZ_NO_SMART_CARDS)
 nsresult PKCS11Token::GetTokenInfo(TokenInfo& tokenInfo) {
   tokenInfo.moduleID() = PK11_GetModuleID(mSlot.get());
   tokenInfo.slotID() = PK11_GetSlotID(mSlot.get());
@@ -611,4 +610,4 @@ RemotePKCS11Token::GetHasPassword(bool* hasPassword) {
   *hasPassword = mTokenInfo.hasPassword();
   return NS_OK;
 }
-#endif  // !MOZ_NO_SMART_CARDS
+#endif  // NIGHTLY_BUILD && !MOZ_NO_SMART_CARDS

@@ -23,7 +23,6 @@
 #include "nsContainerFrame.h"
 #include "nsContentUtils.h"
 #include "nsIFrame.h"
-#include "nsITimer.h"
 #include "nsLayoutUtils.h"
 #include "nsRefreshDriver.h"
 
@@ -46,69 +45,6 @@ NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(DOMIntersectionObserver)
   NS_INTERFACE_MAP_ENTRY(nsISupports)
   NS_INTERFACE_MAP_ENTRY(DOMIntersectionObserver)
 NS_INTERFACE_MAP_END
-
-// https://w3c.github.io/IntersectionObserver/#intersectionobserverregistration
-class IntersectionRegistration final : public nsISupports {
-  ~IntersectionRegistration() = default;
-
- public:
-  IntersectionRegistration(Element& aTarget,
-                           DOMIntersectionObserver& aObserver);
-
-  NS_DECL_CYCLE_COLLECTING_ISUPPORTS_FINAL
-  NS_DECL_CYCLE_COLLECTION_CLASS(IntersectionRegistration)
-
-  // Removes the registration from both the observer and the target.
-  void Detach();
-
-  // Value can be:
-  //   -2:   Makes sure next calculated threshold always differs, leading to a
-  //         notification task being scheduled.
-  //   -1:   Non-intersecting.
-  //   >= 0: Intersecting, valid index of aObserver->mThresholds.
-  enum ObservationState : int32_t { Uninitialized = -2, NotIntersecting = -1 };
-  int32_t mPreviousThresholdIndex = Uninitialized;
-  DOMHighResTimeStamp mLastUpdateTime = 0;
-
- private:
-  RefPtr<Element> mTarget;
-  RefPtr<DOMIntersectionObserver> mObserver;
-};
-
-NS_IMPL_CYCLE_COLLECTION_CLASS(IntersectionRegistration)
-
-NS_IMPL_CYCLE_COLLECTION_UNLINK_BEGIN(IntersectionRegistration)
-  tmp->Detach();
-NS_IMPL_CYCLE_COLLECTION_UNLINK_END
-
-NS_IMPL_CYCLE_COLLECTION_TRAVERSE_BEGIN(IntersectionRegistration)
-  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mTarget)
-  NS_IMPL_CYCLE_COLLECTION_TRAVERSE(mObserver)
-NS_IMPL_CYCLE_COLLECTION_TRAVERSE_END
-
-NS_IMPL_CYCLE_COLLECTING_ADDREF(IntersectionRegistration)
-NS_IMPL_CYCLE_COLLECTING_RELEASE(IntersectionRegistration)
-
-NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(IntersectionRegistration)
-  NS_INTERFACE_MAP_ENTRY(nsISupports)
-NS_INTERFACE_MAP_END
-
-IntersectionRegistration::IntersectionRegistration(
-    Element& aTarget, DOMIntersectionObserver& aObserver)
-    : mTarget(&aTarget), mObserver(&aObserver) {
-  aTarget.BindObject(this);
-}
-
-void IntersectionRegistration::Detach() {
-  RefPtr<Element> target = std::move(mTarget);
-  RefPtr<DOMIntersectionObserver> observer = std::move(mObserver);
-  if (!target) {
-    return;
-  }
-  observer->ForgetTarget(*target);
-  // This can release the last reference to us.
-  target->UnbindObject(this);
-}
 
 NS_IMPL_CYCLE_COLLECTING_ADDREF(DOMIntersectionObserver)
 NS_IMPL_CYCLE_COLLECTING_RELEASE(DOMIntersectionObserver)
@@ -152,14 +88,8 @@ DOMIntersectionObserver::DOMIntersectionObserver(
   NodeOwnedObjectList<DOMIntersectionObserver>::Add(this);
 }
 
-DOMIntersectionObserver::~DOMIntersectionObserver() {
-  NodeOwnedObjectList<DOMIntersectionObserver>::Remove(this);
-  Disconnect();
-  MOZ_RELEASE_ASSERT(!mDelayTimer, "Should be cleared in Disconnect()");
-}
-
 bool DOMIntersectionObserver::HasOwnerInCCGenerationDocument() const {
-  for (const auto& [target, registration] : mObservationTargets) {
+  for (const auto& [target, thresholdIndex] : mObservationTargets) {
     if (nsCCUncollectableMarker::IsInCCGenerationDocument(*target)) {
       return true;
     }
@@ -258,11 +188,14 @@ already_AddRefed<DOMIntersectionObserver> DOMIntersectionObserver::Constructor(
   // (This is implicit given `observer->mThresholds`)
 
   // 10. Let delay be the value of options.delay.
+  // TODO: https://bugzilla.mozilla.org/show_bug.cgi?id=1896900
+
   // 11. If options.trackVisibility is true and delay is less than 100, set
   // delay to 100.
   // TODO: https://bugzilla.mozilla.org/show_bug.cgi?id=1896900
+
   // 12. Set this’s internal [[delay]] slot to options.delay to delay.
-  observer->mDelay = aOptions.mDelay;
+  // TODO: https://bugzilla.mozilla.org/show_bug.cgi?id=1896900
 
   // 13. Set this’s internal [[trackVisibility]] slot to
   // options.trackVisibility.
@@ -370,9 +303,11 @@ void DOMIntersectionObserver::Observe(Element& aTarget) {
   // 3. Append intersectionObserverRegistration to target’s internal
   // [[RegisteredIntersectionObservers]] slot.
   // 4. Add target to observer’s internal [[ObservationTargets]] slot.
-  // The target takes ownership of the registration.
-  mObservationTargets.Set(&aTarget,
-                          new IntersectionRegistration(aTarget, *this));
+  aTarget.BindObject(this, [](nsISupports* aObserver, nsINode* aTarget) {
+    static_cast<DOMIntersectionObserver*>(aObserver)->UnlinkTarget(
+        *aTarget->AsElement());
+  });
+  mObservationTargets.Set(&aTarget, Uninitialized);
 
   Connect();
   if (mDocument) {
@@ -389,13 +324,24 @@ void DOMIntersectionObserver::Unobserve(Element& aTarget) {
   // [[RegisteredIntersectionObservers]] slot, if present.
   // 2. Remove target from this’s internal [[ObservationTargets]] slot, if
   // present
-  if (IntersectionRegistration** entry = mObservationTargets.Get(&aTarget)) {
-    RefPtr<IntersectionRegistration> registration = *entry;
-    registration->Detach();
+  if (!mObservationTargets.Delete(&aTarget)) {
+    return;
+  }
+
+  aTarget.UnbindObject(this);
+
+  if (mObservationTargets.IsEmpty()) {
+    Disconnect();
   }
 }
 
-void DOMIntersectionObserver::ForgetTarget(Element& aTarget) {
+// Inner step of
+// https://w3c.github.io/IntersectionObserver/#dom-intersectionobserver-disconnect
+void DOMIntersectionObserver::UnlinkTarget(Element& aTarget) {
+  // 1. Remove the IntersectionObserverRegistration record whose observer
+  // property is equal to this from target’s internal
+  // [[RegisteredIntersectionObservers]] slot.
+  // 2. Remove target from this’s internal [[ObservationTargets]] slot.
   mObservationTargets.Delete(&aTarget);
 
   if (mObservationTargets.IsEmpty()) {
@@ -421,27 +367,19 @@ void DOMIntersectionObserver::Disconnect() {
   }
 
   mConnected = false;
-  if (mDocument) {
-    mDocument->RemoveIntersectionObserver(*this);
-  }
-  if (mDelayTimer) {
-    mDelayTimer->Cancel();
-    mDelayTimer = nullptr;
-  }
-  AutoTArray<RefPtr<IntersectionRegistration>, 8> registrations;
-  for (const auto& [target, registration] : mObservationTargets) {
-    registrations.AppendElement(registration);
-  }
-  mObservationTargets.Clear();
   // 1. For each target in this’s internal [[ObservationTargets]] slot:
-  for (auto& registration : registrations) {
+  for (const auto& [target, thresholdIndex] : mObservationTargets) {
     // 2. Remove the IntersectionObserverRegistration record whose observer
     // property is equal to this from target’s internal
     // [[RegisteredIntersectionObservers]] slot.
     // 3. Remove target from this’s internal [[ObservationTargets]] slot.
-    registration->Detach();
+    target->UnbindObject(this);
   }
-  // Releasing the registrations can release the last reference to us.
+
+  mObservationTargets.Clear();
+  if (mDocument) {
+    mDocument->RemoveIntersectionObserver(*this);
+  }
 }
 
 // https://w3c.github.io/IntersectionObserver/#dom-intersectionobserver-takerecords
@@ -568,7 +506,8 @@ static Maybe<nsRect> ComputeTheIntersection(
       }
       target = containerFrame;
     } else {
-      auto clipAxes = containerFrame->ShouldApplyOverflowClipping();
+      const auto& disp = *containerFrame->StyleDisplay();
+      auto clipAxes = containerFrame->ShouldApplyOverflowClipping(&disp);
       // 3.4 If container has a content clip or a css clip-path property, update
       // intersectionRect by applying container’s clip.
 
@@ -629,10 +568,6 @@ static Maybe<nsRect> ComputeTheIntersection(
   if (aRemoteDocumentVisibleRect) {
     MOZ_ASSERT(aRoot->PresContext()->IsRootContentDocumentInProcess() &&
                !aRoot->PresContext()->IsRootContentDocumentCrossProcess());
-
-    if (aRemoteDocumentVisibleRect->IsEmpty()) {
-      return Nothing();
-    }
 
     intersectionRect = intersectionRectRelativeToRoot.EdgeInclusiveIntersection(
         *aRemoteDocumentVisibleRect);
@@ -727,14 +662,7 @@ static Maybe<OopIframeMetrics> GetOopIframeMetrics(
   Maybe<LayoutDeviceRect> remoteDocumentVisibleRect =
       browserChild->GetTopLevelViewportVisibleRectInSelfCoords();
   if (!remoteDocumentVisibleRect) {
-    // Without the transform from the parent we know nothing yet. With it, no
-    // visible rect means that nothing of this document is visible: keep the
-    // root so the target is still measured, with an empty visible rect.
-    if (!browserChild->GetTopLevelViewportVisibleRectInBrowserCoords()) {
-      return Some(OopIframeMetrics{});
-    }
-    return Some(
-        OopIframeMetrics{inProcessRootFrame, inProcessRootRect, nsRect()});
+    return Some(OopIframeMetrics{});
   }
 
   return Some(OopIframeMetrics{
@@ -762,7 +690,7 @@ IntersectionInput DOMIntersectionObserver::ComputeInput(
     const Document& aDocument, const nsINode* aRoot,
     const IntersectionObserverMargin* aRootMargin,
     const IntersectionObserverMargin* aScrollMargin) {
-  // 2.1. Let rootBounds be observer's root intersection rectangle.
+  // 1 - Let rootBounds be observer's root intersection rectangle.
   //  ... but since the intersection rectangle depends on the target, we defer
   //      the inflation until later.
   // NOTE: |rootRect| and |rootFrame| will be root in the same process. In
@@ -862,7 +790,7 @@ IntersectionOutput DOMIntersectionObserver::Intersect(
 }
 
 // https://w3c.github.io/IntersectionObserver/#update-intersection-observations-algo
-// (steps 2.2.4 - 2.2.8)
+// (steps 2.1 - 2.5)
 IntersectionOutput DOMIntersectionObserver::Intersect(
     const IntersectionInput& aInput, nsIFrame* aTargetFrame, BoxToUse aBoxToUse,
     IsForProximityToViewport aIsForProximityToViewport) {
@@ -890,16 +818,15 @@ IntersectionOutput DOMIntersectionObserver::Intersect(
     return {isSimilarOrigin};
   }
 
-  // 2.2.5. If the intersection root is not the implicit root, and target is
+  // 2.2. If the intersection root is not the implicit root, and target is
   // not in the same Document as the intersection root, skip to step 11.
   if (!aInput.mIsImplicitRoot &&
       aInput.mRootNode->OwnerDoc() != target->OwnerDoc()) {
     return {isSimilarOrigin};
   }
 
-  // 2.2.6. If the intersection root is an element and target is not a
-  // descendant of the intersection root in the containing block chain, skip to
-  // step 11.
+  // 2.3. If the intersection root is an element and target is not a descendant
+  // of the intersection root in the containing block chain, skip to step 11.
   //
   // NOTE(emilio): We also do this if target is the implicit root, pending
   // clarification in
@@ -921,7 +848,7 @@ IntersectionOutput DOMIntersectionObserver::Intersect(
     }
   }
 
-  // 2.2.7. Set targetRect to the DOMRectReadOnly obtained by running the
+  // 2.4. Set targetRect to the DOMRectReadOnly obtained by running the
   // getBoundingClientRect() algorithm on target. We compute the box relative to
   // self first, then transform.
   nsLayoutUtils::GetAllInFlowRectsFlags flags{
@@ -933,7 +860,8 @@ IntersectionOutput DOMIntersectionObserver::Intersect(
       nsLayoutUtils::GetAllInFlowRectsUnion(aTargetFrame, aTargetFrame, flags);
 
   if (aBoxToUse == BoxToUse::OverflowClip) {
-    auto clipAxes = aTargetFrame->ShouldApplyOverflowClipping();
+    const auto& disp = *aTargetFrame->StyleDisplay();
+    auto clipAxes = aTargetFrame->ShouldApplyOverflowClipping(&disp);
     if (!clipAxes.isEmpty()) {
       targetRectRelativeToTarget = OverflowAreas::GetOverflowClipRect(
           targetRectRelativeToTarget, targetRectRelativeToTarget, clipAxes,
@@ -951,7 +879,7 @@ IntersectionOutput DOMIntersectionObserver::Intersect(
   MOZ_ASSERT_IF(aIsForProximityToViewport == IsForProximityToViewport::Yes,
                 aBoxToUse == BoxToUse::OverflowClip);
 
-  // 2.2.8. Let intersectionRect be the result of running the compute the
+  // 2.5. Let intersectionRect be the result of running the compute the
   // intersection algorithm on target and observer’s intersection root.
   bool preservesAxisAlignedRectangles = false;
   Maybe<nsRect> intersectionRect = ComputeTheIntersection(
@@ -980,54 +908,36 @@ IntersectionOutput DOMIntersectionObserver::Intersect(
 // https://w3c.github.io/IntersectionObserver/#update-intersection-observations-algo
 // (step 2)
 void DOMIntersectionObserver::Update(Document& aDocument,
-                                     DOMHighResTimeStamp aTime) {
-  // 2.1. Let rootBounds be observer's root intersection rectangle.
+                                     DOMHighResTimeStamp time) {
   auto input = ComputeInput(aDocument, mRoot, &mRootMargin, &mScrollMargin);
 
-  // 2.2. For each target in observer's internal [[ObservationTargets]] slot,
+  // 2. For each target in observer’s internal [[ObservationTargets]] slot,
   // processed in the same order that observe() was called on each target:
-  auto nextUpdateTime = std::numeric_limits<DOMHighResTimeStamp>::infinity();
   mObservationTargets.ForEachLiveEntry([&](auto& aObservation) {
-    // 2.2.1. Let registration be the IntersectionObserverRegistration record
-    // in target's internal [[RegisteredIntersectionObservers]] slot whose
-    // observer property is equal to observer.
-    auto& [target, entry] = aObservation;
-    IntersectionRegistration& registration = *entry;
-    // 2.2.2. If (time - registration.lastUpdateTime < observer.delay), skip
-    // further processing for target.
-    if (registration.mPreviousThresholdIndex !=
-            IntersectionRegistration::Uninitialized &&
-        aTime - registration.mLastUpdateTime < mDelay) {
-      nextUpdateTime =
-          std::min(nextUpdateTime, registration.mLastUpdateTime + mDelay);
-      return;
-    }
-    // 2.2.3. Set registration.lastUpdateTime to time.
-    registration.mLastUpdateTime = aTime;
-
-    // 2.2.4 - 2.2.8.
+    auto& [target, previousThresholdIndex] = aObservation;
+    // 2.1 - 2.4.
     IntersectionOutput output = Intersect(input, *target);
 
-    // 2.2.9. Let targetArea be targetRect’s area.
+    // 2.5. Let targetArea be targetRect’s area.
     int64_t targetArea = (int64_t)output.mTargetRect.Width() *
                          (int64_t)output.mTargetRect.Height();
 
-    // 2.2.10. Let intersectionArea be intersectionRect’s area.
+    // 2.6. Let intersectionArea be intersectionRect’s area.
     int64_t intersectionArea =
         !output.mIntersectionRect
             ? 0
             : (int64_t)output.mIntersectionRect->Width() *
                   (int64_t)output.mIntersectionRect->Height();
 
-    // 2.2.11. Let isIntersecting be true if targetRect and rootBounds intersect
-    // or are edge-adjacent, even if the intersection has zero area (because
+    // 2.7. Let isIntersecting be true if targetRect and rootBounds intersect or
+    // are edge-adjacent, even if the intersection has zero area (because
     // rootBounds or targetRect have zero area); otherwise, let isIntersecting
     // be false.
     const bool isIntersecting = output.Intersects();
 
-    // 2.2.12. If targetArea is non-zero, let intersectionRatio be
-    // intersectionArea divided by targetArea. Otherwise, let intersectionRatio
-    // be 1 if isIntersecting is true, or 0 if isIntersecting is false.
+    // 2.8. If targetArea is non-zero, let intersectionRatio be intersectionArea
+    // divided by targetArea. Otherwise, let intersectionRatio be 1 if
+    // isIntersecting is true, or 0 if isIntersecting is false.
     double intersectionRatio;
     if (targetArea > 0.0) {
       intersectionRatio =
@@ -1036,7 +946,7 @@ void DOMIntersectionObserver::Update(Document& aDocument,
       intersectionRatio = isIntersecting ? 1.0 : 0.0;
     }
 
-    // 2.2.13. Set thresholdIndex to the index of the first entry in
+    // 2.9 Let thresholdIndex be the index of the first entry in
     // observer.thresholds whose value is greater than intersectionRatio, or the
     // length of observer.thresholds if intersectionRatio is greater than or
     // equal to the last entry in observer.thresholds.
@@ -1059,49 +969,21 @@ void DOMIntersectionObserver::Update(Document& aDocument,
       }
     }
 
-    // Steps 2.2.14 - 2.2.21.
-    const bool updated = registration.mPreviousThresholdIndex != thresholdIndex;
-    registration.mPreviousThresholdIndex = thresholdIndex;
+    // Steps 2.10 - 2.15.
+    const bool updated = previousThresholdIndex != thresholdIndex;
+    previousThresholdIndex = thresholdIndex;
 
     if (updated) {
       // See https://github.com/w3c/IntersectionObserver/issues/432 about
       // why we use thresholdIndex > 0 rather than isIntersecting for the
       // entry's isIntersecting value.
       QueueIntersectionObserverEntry(
-          target, aTime,
+          target, time,
           output.mIsSimilarOrigin ? Some(output.mRootBounds) : Nothing(),
           output.mTargetRect, output.mIntersectionRect, thresholdIndex > 0,
           intersectionRatio);
     }
   });
-
-  if (nextUpdateTime != std::numeric_limits<DOMHighResTimeStamp>::infinity()) {
-    ScheduleDelayedUpdate(nextUpdateTime - aTime);
-  }
-}
-
-// Makes sure that targets skipped because of the delay get processed once it
-// expires, even if nothing else schedules a rendering update.
-void DOMIntersectionObserver::ScheduleDelayedUpdate(
-    DOMHighResTimeStamp aDelayMs) {
-  if (mDelayTimer) {
-    // The pending timer is guaranteed to fire sooner than any new deadline.
-    return;
-  }
-  // Weak capture, timer is canceled on Disconnect().
-  NS_NewTimerWithCallback(
-      getter_AddRefs(mDelayTimer),
-      [self = MOZ_KnownLive(this)](nsITimer*) {
-        self->mDelayTimer = nullptr;
-        if (!self->mDocument) {
-          return;
-        }
-        if (nsPresContext* pc = self->mDocument->GetPresContext()) {
-          pc->RefreshDriver()->EnsureIntersectionObservationsUpdateHappens();
-        }
-      },
-      uint32_t(std::ceil(aDelayMs)), nsITimer::TYPE_ONE_SHOT,
-      "DOMIntersectionObserver::ScheduleDelayedUpdate"_ns);
 }
 
 void DOMIntersectionObserver::QueueIntersectionObserverEntry(

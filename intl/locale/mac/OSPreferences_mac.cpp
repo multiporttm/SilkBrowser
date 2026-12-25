@@ -93,7 +93,7 @@ static CFLocaleRef CreateCFLocaleFor(const nsACString& aLocale) {
   OSPreferences::GetInstance()->GetSystemLocale(systemLocale);
 
   if (aLocale.IsEmpty()) {
-    LocaleService::GetInstance()->GetAppLocale(reqLocale);
+    LocaleService::GetInstance()->GetAppLocaleAsBCP47(reqLocale);
   } else {
     reqLocale.Assign(aLocale);
   }

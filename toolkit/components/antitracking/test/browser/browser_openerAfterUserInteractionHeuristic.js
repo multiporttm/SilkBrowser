@@ -29,6 +29,9 @@ add_setup(async function () {
         "privacy.restrict3rdpartystorage.heuristic.opened_window_after_interaction",
         true,
       ],
+      // Disable the plain window.open heuristic so that only the
+      // opener-after-user-interaction heuristic can grant the permission.
+      ["privacy.restrict3rdpartystorage.heuristic.window_open", false],
     ],
   });
 

@@ -140,11 +140,7 @@ export class SearchSettings {
    *
    * This is a deep copy of #settings.
    *
-   * @type {{
-   *   version?: number,
-   *   engines?: Record<string, unknown>[],
-   *   metaData?: Record<string, unknown>,
-   * }}
+   * @type {object}
    */
   #cachedSettings = {};
 
@@ -504,29 +500,6 @@ export class SearchSettings {
     let engines = [...this.#searchService._engines.values()];
     let engine = engines.find(e => e._name == engineName);
     if (engine) {
-      engine._metaData[property] = value;
-      this._delayedWrite();
-    }
-  }
-
-  /**
-   * Sets an attribute in the saved _metaData of a config engine. This also
-   * works for config engines that are not currently loaded, as their saved
-   * settings are persisted.
-   *
-   * @param {string} engineId
-   *   The id of the engine.
-   * @param {string} property
-   *   The name of the attribute to set.
-   * @param {*} value
-   *   The value to set.
-   */
-  setSavedConfigEngineMetaDataAttribute(engineId, property, value) {
-    let engine = this.#settings.engines?.find(
-      e => e._isConfigEngine && e.id == engineId
-    );
-    if (engine) {
-      engine._metaData ??= {};
       engine._metaData[property] = value;
       this._delayedWrite();
     }

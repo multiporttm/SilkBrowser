@@ -8,10 +8,9 @@
 
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkTypes.h"
-#include "include/private/SkMath.h"
-#include "include/private/SkOnlyStackAllocatable.h"
+#include "include/private/base/SkMath.h"
+#include "src/base/SkTSort.h"
 #include "src/core/SkPathPriv.h"
-#include "src/core/SkTSort.h"
 #include "src/pathops/SkOpSegment.h"
 #include "src/pathops/SkOpSpan.h"
 #include "src/pathops/SkPathOpsDebug.h"
@@ -195,8 +194,6 @@ bool SkPathWriter::changedSlopes(const SkOpPtT* ptT) const {
 
 class DistanceLessThan {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     DistanceLessThan(double* distances) : fDistances(distances) { }
     double* fDistances;
     bool operator()(const int one, const int two) const {
@@ -266,7 +263,7 @@ void SkPathWriter::assemble() {
             *runsPtr = opPtT;
         } while (true);
         partWriter.finishContour();
-        const TArray<SkPathBuilder>& partPartials = partWriter.fPartials;
+        const TArray<SkPathBuilder>& partPartials = partWriter.partials();
         if (partPartials.empty()) {
             continue;
         }
@@ -282,14 +279,13 @@ void SkPathWriter::assemble() {
             partial = reverse;
         }
     }
-    STArray<8, int, true> sLink, eLink;
+    SkTDArray<int> sLink, eLink;
     int linkCount = endCount / 2; // number of partial contours
-    sLink.reserve_exact(linkCount);
-    eLink.reserve_exact(linkCount);
+    sLink.append(linkCount);
+    eLink.append(linkCount);
     int rIndex, iIndex;
     for (rIndex = 0; rIndex < linkCount; ++rIndex) {
-        sLink.push_back(SK_MaxS32);
-        eLink.push_back(SK_MaxS32);
+        sLink[rIndex] = eLink[rIndex] = SK_MaxS32;
     }
     const int entries = endCount * (endCount - 1) / 2;  // folded triangle
     STArray<8, double, true> distances(entries);

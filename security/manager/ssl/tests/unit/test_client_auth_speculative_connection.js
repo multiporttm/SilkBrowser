@@ -66,9 +66,7 @@ add_task(async function run_test() {
     "network.dns.localDomains",
     "requireclientauth.example.com"
   );
-  let uri = Services.io.newURI(
-    `https://requireclientauth.example.com:${gTLSServerPort}`
-  );
+  let uri = Services.io.newURI("https://requireclientauth.example.com:8443");
   let principal = Services.scriptSecurityManager.createContentPrincipal(
     uri,
     {}

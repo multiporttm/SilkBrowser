@@ -8,9 +8,7 @@ ggml_fp16_t ggml_table_gelu_f16[1 << 16];
 // precomputed quick gelu table for f16 (128 KB)
 ggml_fp16_t ggml_table_gelu_quick_f16[1 << 16];
 
-void ggml_vec_dot_f32(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc) {
-   const float * GGML_RESTRICT x = (const float *) vx;
-   const float * GGML_RESTRICT y = (const float *) vy;
+void ggml_vec_dot_f32(int n, float * GGML_RESTRICT s, size_t bs, const float * GGML_RESTRICT x, size_t bx, const float * GGML_RESTRICT y, size_t by, int nrc) {
    assert(nrc == 1);
    GGML_UNUSED(nrc);
    GGML_UNUSED(bx);
@@ -138,9 +136,7 @@ void ggml_vec_dot_f32(int n, float * GGML_RESTRICT s, size_t bs, const void * GG
     *s = sumf;
 }
 
-void ggml_vec_dot_bf16(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc) {
-    const ggml_bf16_t * GGML_RESTRICT x = (const ggml_bf16_t *) vx;
-    const ggml_bf16_t * GGML_RESTRICT y = (const ggml_bf16_t *) vy;
+void ggml_vec_dot_bf16(int n, float * GGML_RESTRICT s, size_t bs, ggml_bf16_t * GGML_RESTRICT x, size_t bx, ggml_bf16_t * GGML_RESTRICT y, size_t by, int nrc) {
     assert(nrc == 1);
     GGML_UNUSED(nrc);
     GGML_UNUSED(bx);
@@ -265,9 +261,7 @@ void ggml_vec_dot_bf16(int n, float * GGML_RESTRICT s, size_t bs, const void * G
     *s = sumf;
 }
 
-void ggml_vec_dot_f16(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, size_t bx, const void * GGML_RESTRICT vy, size_t by, int nrc) {
-    const ggml_fp16_t * GGML_RESTRICT x = (const ggml_fp16_t *) vx;
-    const ggml_fp16_t * GGML_RESTRICT y = (const ggml_fp16_t *) vy;
+void ggml_vec_dot_f16(int n, float * GGML_RESTRICT s, size_t bs, ggml_fp16_t * GGML_RESTRICT x, size_t bx, ggml_fp16_t * GGML_RESTRICT y, size_t by, int nrc) {
     assert(nrc == 1);
     GGML_UNUSED(nrc);
     GGML_UNUSED(bx);

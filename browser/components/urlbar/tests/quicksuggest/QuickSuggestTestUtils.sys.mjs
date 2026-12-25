@@ -96,7 +96,12 @@ const DEFAULT_CONFIG = {
 // test utils object so they can be easily accessed. Be careful about assuming a
 // particular property will be defined because depending on the scope -- browser
 // test or xpcshell test -- some may not be.
-const TEST_SCOPE_PROPERTIES = ["Assert", "info", "registerCleanupFunction"];
+const TEST_SCOPE_PROPERTIES = [
+  "Assert",
+  "EventUtils",
+  "info",
+  "registerCleanupFunction",
+];
 
 /** @typedef {() => Promise<void>} cleanupFunctionType */
 
@@ -106,6 +111,9 @@ const TEST_SCOPE_PROPERTIES = ["Assert", "info", "registerCleanupFunction"];
 class _QuickSuggestTestUtils {
   /** @type {Assert} */
   Assert = undefined;
+
+  /** @type {object} */
+  EventUtils = undefined;
 
   /** @type {(message:string) => void} */
   info = undefined;
@@ -485,6 +493,8 @@ class _QuickSuggestTestUtils {
       heuristic: false,
       payload: {
         title: fullKeyword,
+        subtitle: title,
+        bottomTextL10n: { id: "urlbar-result-action-sponsored" },
         url,
         originalUrl,
         requestId,
@@ -500,18 +510,6 @@ class _QuickSuggestTestUtils {
         telemetryType: "adm_sponsored",
       },
     };
-
-    if (lazy.UrlbarPrefs.get("uiImprovements2098337.featureGate")) {
-      result.payload.reasonL10n = { id: "urlbar-result-action-sponsored" };
-      if (bestMatchType == lazy.UrlbarShared.BEST_MATCH_TYPE.LARGE) {
-        result.payload.description = title;
-      } else {
-        result.payload.subtitle = title;
-      }
-    } else {
-      result.payload.subtitle = title;
-      result.payload.bottomTextL10n = { id: "urlbar-result-action-sponsored" };
-    }
 
     if (result.payload.source == "rust") {
       result.payload.iconBlob = iconBlob;
@@ -599,6 +597,7 @@ class _QuickSuggestTestUtils {
       payload: {
         title: fullKeyword,
         subtitle: title,
+        bottomTextL10n: { id: "urlbar-result-suggestion-recommended" },
         url,
         icon,
         iconBlob,
@@ -608,17 +607,6 @@ class _QuickSuggestTestUtils {
         isSponsored: false,
       },
     };
-
-    if (!lazy.UrlbarPrefs.get("uiImprovements2098337.featureGate")) {
-      result.payload.bottomTextL10n = {
-        id: "urlbar-result-suggestion-recommended",
-      };
-    } else {
-      result.payload.reasonL10n = {
-        id: "urlbar-result-suggestion-recommended",
-      };
-      result.showUrlOnHover = true;
-    }
 
     if (source == "rust") {
       result.payload.suggestionObject = new lazy.Suggestion.Wikipedia({
@@ -1080,6 +1068,9 @@ class _QuickSuggestTestUtils {
         source,
         provider,
         telemetryType: "yelp",
+        bottomTextL10n: {
+          id: "urlbar-result-action-sponsored",
+        },
         url,
         originalUrl,
         title,
@@ -1089,12 +1080,6 @@ class _QuickSuggestTestUtils {
         subtitleL10n: { id: "urlbar-result-yelp-subtitle" },
       },
     };
-
-    if (lazy.UrlbarPrefs.get("uiImprovements2098337.featureGate")) {
-      result.payload.reasonL10n = { id: "urlbar-result-action-sponsored" };
-    } else {
-      result.payload.bottomTextL10n = { id: "urlbar-result-action-sponsored" };
-    }
 
     if (source == "rust") {
       result.payload.suggestionObject = new lazy.Suggestion.Yelp({
@@ -1134,7 +1119,7 @@ class _QuickSuggestTestUtils {
   } = {}) {
     if (!temperatureUnit) {
       temperatureUnit =
-        Services.locale.regionalPrefsLocale == "en-US" ? "f" : "c";
+        Services.locale.regionalPrefsLocales[0] == "en-US" ? "f" : "c";
     }
 
     if (!titleL10n) {
@@ -1289,16 +1274,14 @@ class _QuickSuggestTestUtils {
       );
     }
 
-    let label = row._elements.get(
-      result.payload.reasonL10n ? "reason" : "bottomLabel"
-    );
-    this.Assert.ok(label, "Result label should exist");
+    let bottomLabel = row._elements.get("bottomLabel");
+    this.Assert.ok(bottomLabel, "Result bottom label should exist");
     this.Assert.deepEqual(
-      window.document.l10n.getAttributes(label),
+      window.document.l10n.getAttributes(bottomLabel),
       isSponsored
         ? { id: "urlbar-result-action-sponsored", args: null }
         : { id: "urlbar-result-suggestion-recommended", args: null },
-      "Result label should have correct l10n"
+      "Result bottom label should have correct l10n"
     );
 
     this.Assert.ok(
@@ -1552,7 +1535,7 @@ class _QuickSuggestTestUtils {
       "Region is now " + newRegion
     );
     this.Assert.equal(
-      Services.locale.appLocale,
+      Services.locale.appLocaleAsBCP47,
       newLocale,
       "App locale is now " + newLocale
     );

@@ -37,7 +37,6 @@ class MoveEmitterARM64 {
   void assertDone() { MOZ_ASSERT(!inCycle_); }
 
   MemOperand cycleSlot();
-  Address toAddress(const MoveOperand& operand) const;
   MemOperand toMemOperand(const MoveOperand& operand) const;
   ARMRegister toARMReg32(const MoveOperand& operand) const {
     MOZ_ASSERT(operand.isGeneralReg());
@@ -47,7 +46,7 @@ class MoveEmitterARM64 {
     if (operand.isGeneralReg()) {
       return ARMRegister(operand.reg(), 64);
     } else {
-      return MacroAssembler::toARMRegister(operand.base(), 64);
+      return ARMRegister(operand.base(), 64);
     }
   }
   ARMFPRegister toFPReg(const MoveOperand& operand, MoveOp::Type t) const {

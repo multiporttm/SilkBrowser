@@ -6,6 +6,7 @@ use api::{FontKey, FontInstanceKey, IdNamespace};
 use glyph_rasterizer::{FontInstance, GlyphFormat, GlyphCacheKey, GlyphRasterizer};
 use crate::internal_types::{FrameId, FrameStamp, FastHashMap};
 use crate::resource_cache::ResourceClassCache;
+use std::sync::Arc;
 use crate::texture_cache::{EvictionNotice, TextureCache};
 use crate::texture_cache::TextureCacheHandle;
 
@@ -27,6 +28,7 @@ pub enum GlyphCacheEntry {
     Blank,
     // A glyph that has been submitted to the font backend for rasterization,
     // but is still pending a result.
+    #[allow(dead_code)]
     Pending,
 }
 
@@ -41,11 +43,24 @@ impl GlyphCacheEntry {
     }
 }
 
+#[allow(dead_code)]
+#[cfg_attr(feature = "capture", derive(Serialize))]
+#[cfg_attr(feature = "replay", derive(Deserialize))]
+#[derive(Clone)]
+pub enum CachedGlyphData {
+    Memory(Arc<Vec<u8>>),
+    Gpu,
+}
+
 #[cfg_attr(feature = "capture", derive(Serialize))]
 #[cfg_attr(feature = "replay", derive(Deserialize))]
 #[derive(Default)]
 pub struct GlyphKeyCacheInfo {
     eviction_notice: EvictionNotice,
+    #[cfg(debug_assertions)]
+    #[allow(dead_code)]
+    #[cfg_attr(feature = "replay", serde(default))]
+    last_frame_used: FrameId,
 }
 
 pub type GlyphKeyCache = ResourceClassCache<GlyphCacheKey, GlyphCacheEntry, GlyphKeyCacheInfo>;
@@ -91,6 +106,10 @@ impl GlyphCache {
         let cache = self.glyph_key_caches
                         .entry(font.clone())
                         .or_insert_with(GlyphKeyCache::new);
+        #[cfg(debug_assertions)]
+        {
+            cache.user_data.last_frame_used = self.current_frame;
+        }
         cache
     }
 

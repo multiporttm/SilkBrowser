@@ -255,7 +255,8 @@ this.DateTimeBoxWidget = class {
       `<div class="datetimebox" id="datetimebox" xmlns="http://www.w3.org/1999/xhtml" role="none">
         <link rel="stylesheet" type="text/css" href="resource://content-accessible/datetimebox.css" />
         <div class="datetime-input-box-wrapper" id="input-box-wrapper" role="presentation">
-          <span id="edit-wrapper">
+          <span class="datetime-input-edit-wrapper"
+                     id="edit-wrapper">
             <!-- Each of the date/time input types will append their input child
                - elements here -->
           </span>
@@ -335,16 +336,13 @@ this.DateTimeBoxWidget = class {
     aL10nId,
     aPlaceholderId,
     aIsNumeric,
-    aIsDate,
     aMinDigits,
     aMaxLength,
     aMinValue,
     aMaxValue,
     aPageUpDownInterval
   ) {
-    let root = this.shadowRoot.getElementById(
-      aIsDate ? "edit-wrapper-date" : "edit-wrapper-time"
-    );
+    let root = this.shadowRoot.getElementById("edit-wrapper");
     let field = this.shadowRoot.createElementAndAppendChildAt(root, "span");
     field.classList.add("datetime-edit-field");
     field.setAttribute("aria-valuetext", "");
@@ -379,20 +377,13 @@ this.DateTimeBoxWidget = class {
       field.setAttribute("maxlength", aMaxLength);
       // Set spinbutton ARIA role
       field.setAttribute("role", "spinbutton");
-
-      if (this.mIsRTL) {
-        // Force the direction to be "ltr", so that the field stays in the
-        // same order even when it's empty (with placeholder).
-        field.style.direction = "ltr";
-      }
     } else {
       // Set generic textbox ARIA role
       field.setAttribute("role", "textbox");
     }
 
     if (this.mIsRTL) {
-      // By using "embed", the text inside the element is still displayed
-      // based on its directionality.
+      // Set "embed" so that the field does not change order based on contents.
       field.style.unicodeBidi = "embed";
     }
 
@@ -424,31 +415,25 @@ this.DateTimeBoxWidget = class {
     }
   }
 
-  advanceToNextField(aReverse, aAdjacent) {
+  advanceToNextField(aReverse) {
     this.log("advanceToNextField");
 
-    const inputBoxWrapper = this.shadowRoot.getElementById("input-box-wrapper");
-    let fields = [
-      ...inputBoxWrapper.querySelectorAll("span.datetime-edit-field"),
-    ];
-    if (aAdjacent) {
-      fields = fields.sort((a, b) => {
-        // Use the position of the field so that changes in directionality do not affect field advance.
-        return a.getBoundingClientRect().left - b.getBoundingClientRect().left;
-      });
-    }
-
-    const currentIndex = fields.indexOf(this.mLastFocusedElement);
-    const nextIndex = currentIndex + (aReverse ? -1 : 1);
-
-    if (nextIndex < 0 || nextIndex >= fields.length) {
-      if (!aReverse) {
-        this.setInputValueFromFields();
-      }
+    let focusedInput = this.mLastFocusedElement;
+    let next = aReverse
+      ? focusedInput.previousElementSibling
+      : focusedInput.nextElementSibling;
+    if (!next && !aReverse) {
+      this.setInputValueFromFields();
       return;
     }
 
-    fields[nextIndex].focus();
+    while (next) {
+      if (next.matches("span.datetime-edit-field")) {
+        next.focus();
+        break;
+      }
+      next = aReverse ? next.previousElementSibling : next.nextElementSibling;
+    }
   }
 
   setPickerState(aIsOpen) {
@@ -468,7 +453,9 @@ this.DateTimeBoxWidget = class {
 
     let editRoot = this.shadowRoot.getElementById("edit-wrapper");
 
-    for (let child of editRoot.querySelectorAll("span.datetime-edit-field")) {
+    for (let child of editRoot.querySelectorAll(
+      ":scope > span.datetime-edit-field"
+    )) {
       this.setFieldTabIndexAttribute(child);
     }
   }
@@ -746,9 +733,7 @@ this.DateTimeBoxWidget = class {
       }
       case "ArrowRight":
       case "ArrowLeft": {
-        if (aEvent.originalTarget != this.mPickerButton) {
-          this.advanceToNextField(aEvent.key == "ArrowLeft", true);
-        }
+        this.advanceToNextField(!(aEvent.key == "ArrowRight"));
         aEvent.preventDefault();
         break;
       }
@@ -805,18 +790,9 @@ this.DateTimeBoxWidget = class {
     }
   }
 
-  isDatePart(type) {
-    return type == "year" || type == "month" || type == "day";
-  }
-
-  createEditWrapper(root, id) {
-    const wrapper = this.shadowRoot.createElementAndAppendChildAt(root, "span");
-    wrapper.id = id;
-    wrapper.classList = "datetime-input-edit-wrapper";
-    return wrapper;
-  }
-
   buildEditFields() {
+    let root = this.shadowRoot.getElementById("edit-wrapper");
+
     let options = {};
 
     if (this.shouldShowTime()) {
@@ -831,40 +807,13 @@ this.DateTimeBoxWidget = class {
       options.year = options.month = options.day = "numeric";
     }
 
-    const formatter = Intl.DateTimeFormat(this.mLocales, options);
-    const formatterParts = formatter.formatToParts(Date.now());
-    const firstPartIsTime = !this.isDatePart(
-      formatterParts.find(part => part.type != "literal").type
-    );
-    const rootWrapper = this.shadowRoot.getElementById("edit-wrapper");
-    let rootDate, rootSeparator, rootTime;
-    if (firstPartIsTime) {
-      rootTime = this.createEditWrapper(rootWrapper, "edit-wrapper-time");
-      if (this.shouldShowDate()) {
-        rootSeparator = this.createEditWrapper(
-          rootWrapper,
-          "edit-wrapper-separator"
-        );
-        rootDate = this.createEditWrapper(rootWrapper, "edit-wrapper-date");
-      }
-    } else {
-      rootDate = this.createEditWrapper(rootWrapper, "edit-wrapper-date");
-      if (this.shouldShowTime()) {
-        rootSeparator = this.createEditWrapper(
-          rootWrapper,
-          "edit-wrapper-separator"
-        );
-        rootTime = this.createEditWrapper(rootWrapper, "edit-wrapper-time");
-      }
-    }
-    let previousPartIsDate = false;
-    formatterParts.forEach((part, index, parts) => {
+    let formatter = Intl.DateTimeFormat(this.mLocales, options);
+    formatter.formatToParts(Date.now()).map(part => {
       switch (part.type) {
         case "year":
           this.mYearField = this.createEditFieldAndAppend(
             "datetime-year",
             "datetime-year-placeholder",
-            true,
             true,
             this.mYearLength,
             this.mMaxYear.toString().length,
@@ -879,7 +828,6 @@ this.DateTimeBoxWidget = class {
             "datetime-month",
             "datetime-month-placeholder",
             true,
-            true,
             this.mMonthDayLength,
             this.mMonthDayLength,
             this.mMinMonth,
@@ -892,7 +840,6 @@ this.DateTimeBoxWidget = class {
           this.mDayField = this.createEditFieldAndAppend(
             "datetime-day",
             "datetime-day-placeholder",
-            true,
             true,
             this.mMonthDayLength,
             this.mMonthDayLength,
@@ -907,7 +854,6 @@ this.DateTimeBoxWidget = class {
             "datetime-hour",
             "datetime-time-placeholder",
             true,
-            false,
             this.mMaxLength,
             this.mMaxLength,
             this.mMinHour,
@@ -921,7 +867,6 @@ this.DateTimeBoxWidget = class {
             "datetime-minute",
             "datetime-time-placeholder",
             true,
-            false,
             this.mMaxLength,
             this.mMaxLength,
             this.mMinMinute,
@@ -935,7 +880,6 @@ this.DateTimeBoxWidget = class {
             "datetime-second",
             "datetime-time-placeholder",
             true,
-            false,
             this.mMaxLength,
             this.mMaxLength,
             this.mMinSecond,
@@ -947,7 +891,7 @@ this.DateTimeBoxWidget = class {
             // Intl.DateTimeFormat does not support millisecond, so we
             // need to handle this on our own.
             let span = this.shadowRoot.createElementAndAppendChildAt(
-              rootTime,
+              root,
               "span"
             );
             span.textContent = this.mMillisecSeparatorText;
@@ -955,7 +899,6 @@ this.DateTimeBoxWidget = class {
               "datetime-millisecond",
               "datetime-time-placeholder",
               true,
-              false,
               this.mMillisecMaxLength,
               this.mMillisecMaxLength,
               this.mMinMillisecond,
@@ -969,7 +912,6 @@ this.DateTimeBoxWidget = class {
           this.mDayPeriodField = this.createEditFieldAndAppend(
             "datetime-dayperiod",
             "datetime-time-placeholder",
-            false,
             false
           );
           this.addEventListenersToField(this.mDayPeriodField);
@@ -978,27 +920,13 @@ this.DateTimeBoxWidget = class {
           this.mDayPeriodField.setAttribute("aria-autocomplete", "inline");
           break;
         default: {
-          const isDateTimeSeparator =
-            parts.length > index + 1 &&
-            this.isDatePart(parts[index + 1].type) !== previousPartIsDate;
-          let spanRoot;
-          if (isDateTimeSeparator) {
-            spanRoot = rootSeparator;
-          } else if (previousPartIsDate) {
-            spanRoot = rootDate;
-          } else {
-            spanRoot = rootTime;
-          }
           let span = this.shadowRoot.createElementAndAppendChildAt(
-            spanRoot,
+            root,
             "span"
           );
           span.textContent = part.value;
           break;
         }
-      }
-      if (part.type != "literal") {
-        previousPartIsDate = this.isDatePart(part.type);
       }
     });
   }

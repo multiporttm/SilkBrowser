@@ -14,8 +14,8 @@
 
 namespace SkSL {
 
-class VarDeclaration;
 struct Program;
+class VarDeclaration;
 
 namespace PipelineStage {
     class Callbacks {

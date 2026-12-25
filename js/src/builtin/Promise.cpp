@@ -29,9 +29,8 @@
 #include "vm/Iteration.h"
 #include "vm/JSContext.h"
 #include "vm/JSObject.h"
-#include "vm/List.h"         // js::ListObject
-#include "vm/PlainObject.h"  // js::PlainObject
-#include "vm/Probes.h"
+#include "vm/List.h"           // js::ListObject
+#include "vm/PlainObject.h"    // js::PlainObject
 #include "vm/PromiseObject.h"  // js::PromiseObject
 #include "vm/SelfHosting.h"
 #include "vm/Warnings.h"  // js::WarnNumberASCII
@@ -445,31 +444,6 @@ namespace {
 mozilla::Atomic<uint64_t> gIDGenerator(0);
 }  // namespace
 
-// https://tc39.es/ecma262/#sec-ispromise
-static bool IsPromise(HandleValue arg) {
-  // Step 1. If arg is not an Object, return false.
-  if (!arg.isObject()) {
-    return false;
-  }
-
-  // Step 2. If arg does not have a [[PromiseState]] internal slot, return
-  // false.
-  //
-  // Step 3. Return true.
-  JS::AutoAssertNoGC nogc;
-
-  JSObject* obj = &arg.toObject();
-  if (obj->is<PromiseObject>()) {
-    return true;
-  }
-
-  if (!IsWrapper(obj)) {
-    return false;
-  }
-
-  return obj->canUnwrapAs<PromiseObject>();
-}
-
 // Returns true if the following properties haven't been mutated:
 // - On the original Promise.prototype object: "constructor" and "then"
 // - On the original Promise constructor: "resolve" and @@species
@@ -750,14 +724,10 @@ static bool AbruptRejectPromise(JSContext* cx, CallArgs& args,
 }
 
 class PromiseJobObject : public NativeObject {
- protected:
+ public:
   enum Slots {
     // Shared slots:
-
-    // The promise this job is associated with, as reported to the host by
-    // JS::JSMicroTaskRef::maybeGetPromise: a reaction's result promise, or the
-    // promise a thenable job resolves. Can be null.
-    PromiseForHost = 0,
+    Promise = 0,                    // see comment in PromiseReaction
     IncumbentGlobalRepresentative,  // See comment in PromiseReaction
     OptionalHostDefinedData,
 
@@ -766,13 +736,12 @@ class PromiseJobObject : public NativeObject {
     SlotCount,
   };
 
- public:
-  JSObject* promiseForHost() const {
-    return getFixedSlot(Slots::PromiseForHost).toObjectOrNull();
+  JSObject* promise() const {
+    return getFixedSlot(Slots::Promise).toObjectOrNull();
   }
 
-  void initPromiseForHost(JSObject* obj) {
-    initFixedSlot(Slots::PromiseForHost, ObjectOrNullValue(obj));
+  void initPromise(JSObject* obj) {
+    initFixedSlot(Slots::Promise, ObjectOrNullValue(obj));
   }
 
   Value getIncumbentGlobalRepresentative() const {
@@ -809,7 +778,7 @@ class PromiseJobObject : public NativeObject {
 // PromiseReaction is written against; the inline representation
 // on the stack (PromiseReactionStackStorage) provides the same accessors.
 class PromiseReactionObjectStorage : public PromiseJobObject {
- protected:
+ public:
   enum Slots {
     // This is the promise-like object that gets resolved with the result of
     // this reaction, if any. If this reaction record was created with .then or
@@ -826,7 +795,7 @@ class PromiseReactionObjectStorage : public PromiseJobObject {
     // - When you resolve one promise to another. When you pass a promise P1 to
     //   the 'fulfill' function of a promise P2, so that resolving P1 resolves
     //   P2 in the same way, P1 gets a reaction record with the
-    //   REACTION_FLAG_FORWARDING flag set and whose
+    //   REACTION_FLAG_DEFAULT_RESOLVING_HANDLER flag set and whose
     //   Slots::SpecializedReactionState slot holds P2.
     //
     // - When you await a promise. When an async function or generator awaits a
@@ -835,14 +804,14 @@ class PromiseReactionObjectStorage : public PromiseJobObject {
     //   REACTION_FLAG_ASYNC_FUNCTION or REACTION_FLAG_ASYNC_GENERATOR flag set
     //   and whose Slots::SpecializedReactionState slot holds the generator
     //   object. (Typically V is a promise, so resolving P to V gives V a
-    //   REACTION_FLAG_FORWARDING reaction record as described
+    //   REACTION_FLAGS_DEFAULT_RESOLVING_HANDLER reaction record as described
     //   above.)
     //
     // - When JS::AddPromiseReactions{,IgnoringUnhandledRejection} cause the
     //   reaction to be created. (These functions act as if they had created a
     //   promise to invoke the appropriate provided reaction function, without
     //   actually allocating a promise for them.)
-    ResultPromise = PromiseJobObject::Slots::PromiseForHost,
+    Promise = PromiseJobObject::Slots::Promise,
 
     // The host defined data for this reaction record. Can be null.
     // See step 5 in https://html.spec.whatwg.org/#hostmakejobcallback
@@ -864,7 +833,7 @@ class PromiseReactionObjectStorage : public PromiseJobObject {
     // The slot value is either a callable object, an integer constant from
     // the |PromiseHandler| enum, or null. If the value is null, either the
     // REACTION_FLAG_DEBUGGER_DUMMY or the
-    // REACTION_FLAG_FORWARDING flag must be set.
+    // REACTION_FLAG_DEFAULT_RESOLVING_HANDLER flag must be set.
     //
     // After setting the target state for a PromiseReaction, the slot of the
     // no longer used handler gets reused to store the argument of the active
@@ -893,7 +862,7 @@ class PromiseReactionObjectStorage : public PromiseJobObject {
     //   the (internal) generator object for this promise reaction.
     // - When the REACTION_FLAG_ASYNC_GENERATOR flag is set, this slot stores
     //   the async generator object for this promise reaction.
-    // - When the REACTION_FLAG_FORWARDING flag is set, this
+    // - When the REACTION_FLAG_DEFAULT_RESOLVING_HANDLER flag is set, this
     //   slot stores the promise to resolve when conceptually "calling" the
     //   OnFulfilled or OnRejected handlers.
     // - When the REACTION_FLAG_ASYNC_FROM_SYNC_ITERATOR is set, this slot
@@ -903,13 +872,10 @@ class PromiseReactionObjectStorage : public PromiseJobObject {
     SlotCount,
   };
 
- public:
   int32_t flags() const { return getFixedSlot(Slots::Flags).toInt32(); }
   void setFlags(int32_t flags) {
     setFixedSlot(Slots::Flags, Int32Value(flags));
   }
-
-  JSObject* resultPromise() const { return promiseForHost(); }
 
   Value onFulfilled() const { return getFixedSlot(Slots::OnFulfilled); }
   Value onRejected() const { return getFixedSlot(Slots::OnRejected); }
@@ -944,13 +910,13 @@ class PromiseReactionObjectStorage : public PromiseJobObject {
   }
 
   // Initialize the slots which come from the spec's PromiseReaction record.
-  // [[Type]] is set later, see selectHandlerAndArgument.
-  void initReaction(JSObject* resultPromise, const Value& onFulfilled,
+  // [[Type]] is set later, see setTargetStateAndHandlerArg.
+  void initReaction(JSObject* promise, const Value& onFulfilled,
                     const Value& onRejected, JSObject* resolve,
                     JSObject* reject,
                     const Value& incumbentGlobalRepresentative,
                     const Value& optionalHostDefinedData) {
-    initPromiseForHost(resultPromise);
+    initPromise(promise);
     initFixedSlot(Slots::Flags, Int32Value(0));
     initFixedSlot(Slots::OnFulfilled, onFulfilled);
     initFixedSlot(Slots::OnRejected, onRejected);
@@ -988,9 +954,9 @@ class PromiseReaction : public Base {
   static constexpr uint32_t REACTION_FLAG_FULFILLED = 0x2;
 
   // If this flag is set, this reaction record is created for resolving
-  // one promise P1 to another promise P2; the reaction is attached to P2 and
-  // Slots::SpecializedReactionState holds P1 (the forwarding target).
-  static constexpr uint32_t REACTION_FLAG_FORWARDING = 0x4;
+  // one promise P1 to another promise P2, and Slots::SpecializedReactionState
+  // slot holds P2.
+  static constexpr uint32_t REACTION_FLAG_DEFAULT_RESOLVING_HANDLER = 0x4;
 
   // If this flag is set, this reaction record is created for async function
   // and Slots::SpecializedReactionState slot holds internal generator object
@@ -1021,14 +987,14 @@ class PromiseReaction : public Base {
 
   static constexpr uint32_t REACTION_FLAGS_ALL =
       REACTION_FLAG_RESOLVED | REACTION_FLAG_FULFILLED |
-      REACTION_FLAG_FORWARDING | REACTION_FLAG_ASYNC_FUNCTION |
+      REACTION_FLAG_DEFAULT_RESOLVING_HANDLER | REACTION_FLAG_ASYNC_FUNCTION |
       REACTION_FLAG_ASYNC_GENERATOR | REACTION_FLAG_DEBUGGER_DUMMY |
       REACTION_FLAG_IGNORE_UNHANDLED_REJECTION |
       REACTION_FLAG_ASYNC_FROM_SYNC_ITERATOR;
 
   // Reaction kinds that use the SpecializedReactionState field.
   static constexpr uint32_t REACTION_FLAGS_WITH_SPECIALIZED_STATE =
-      REACTION_FLAG_FORWARDING | REACTION_FLAG_ASYNC_FUNCTION |
+      REACTION_FLAG_DEFAULT_RESOLVING_HANDLER | REACTION_FLAG_ASYNC_FUNCTION |
       REACTION_FLAG_ASYNC_GENERATOR | REACTION_FLAG_ASYNC_FROM_SYNC_ITERATOR;
 
  public:
@@ -1051,7 +1017,7 @@ class PromiseReaction : public Base {
     return flags & REACTION_FLAG_FULFILLED ? JS::PromiseState::Fulfilled
                                            : JS::PromiseState::Rejected;
   }
-  void selectHandlerAndArgument(JS::PromiseState state, const Value& arg) {
+  void setTargetStateAndHandlerArg(JS::PromiseState state, const Value& arg) {
     MOZ_ASSERT(targetState() == JS::PromiseState::Pending);
     MOZ_ASSERT(state != JS::PromiseState::Pending,
                "Can't revert a reaction to pending.");
@@ -1080,26 +1046,22 @@ class PromiseReaction : public Base {
                : UnhandledRejectionBehavior::Report;
   }
 
-  // A forwarding reaction is created when a promise X is resolved with another
-  // promise P (i.e. X's resolve function is called with P). It is attached to
-  // P and, instead of calling a handler, settles forwardingTarget() (X) with
-  // P's fulfillment value or rejection reason.
-  void initForwarding(PromiseObject* forwardingTarget) {
-    setFlagOnInitialState(REACTION_FLAG_FORWARDING);
-    this->setSpecializedReactionState(ObjectValue(*forwardingTarget));
+  void setIsDefaultResolvingHandler(PromiseObject* promiseToResolve) {
+    setFlagOnInitialState(REACTION_FLAG_DEFAULT_RESOLVING_HANDLER);
+    this->setSpecializedReactionState(ObjectValue(*promiseToResolve));
   }
-  bool isForwarding() const {
+  bool isDefaultResolvingHandler() const {
     int32_t flags = this->flags();
-    return flags & REACTION_FLAG_FORWARDING;
+    return flags & REACTION_FLAG_DEFAULT_RESOLVING_HANDLER;
   }
-  PromiseObject* forwardingTarget() {
-    MOZ_ASSERT(isForwarding());
+  PromiseObject* defaultResolvingPromise() {
+    MOZ_ASSERT(isDefaultResolvingHandler());
     return &this->specializedReactionState()
                 .toObject()
                 .template as<PromiseObject>();
   }
 
-  void initAsyncFunction(AsyncFunctionGeneratorObject* genObj) {
+  void setIsAsyncFunction(AsyncFunctionGeneratorObject* genObj) {
     MOZ_ASSERT(this->realm() == genObj->nonCCWRealm());
     setFlagOnInitialState(REACTION_FLAG_ASYNC_FUNCTION);
     this->setSpecializedReactionState(ObjectValue(*genObj));
@@ -1118,7 +1080,7 @@ class PromiseReaction : public Base {
     return res;
   }
 
-  void initAsyncGenerator(AsyncGeneratorObject* generator) {
+  void setIsAsyncGenerator(AsyncGeneratorObject* generator) {
     setFlagOnInitialState(REACTION_FLAG_ASYNC_GENERATOR);
     this->setSpecializedReactionState(ObjectValue(*generator));
   }
@@ -1133,7 +1095,7 @@ class PromiseReaction : public Base {
                 .template as<AsyncGeneratorObject>();
   }
 
-  void initAsyncFromSyncIterator(AsyncFromSyncIteratorObject* iterator) {
+  void setIsAsyncFromSyncIterator(AsyncFromSyncIteratorObject* iterator) {
     setFlagOnInitialState(REACTION_FLAG_ASYNC_FROM_SYNC_ITERATOR);
     this->setSpecializedReactionState(ObjectValue(*iterator));
   }
@@ -1148,7 +1110,7 @@ class PromiseReaction : public Base {
                 .template as<AsyncFromSyncIteratorObject>();
   }
 
-  void initDebuggerDummy() {
+  void setIsDebuggerDummy() {
     setFlagOnInitialState(REACTION_FLAG_DEBUGGER_DUMMY);
   }
   bool isDebuggerDummy() const {
@@ -1159,28 +1121,28 @@ class PromiseReaction : public Base {
   // Specialized reactions carry a promise to resolve, an async function's
   // generator, an async generator, or an async-from-sync iterator. This is the
   // specializedReactionState() field, separate from the result promise in
-  // resultPromise().
+  // promise().
   bool hasSpecializedReactionState() const {
     int32_t flags = this->flags();
     return flags & REACTION_FLAGS_WITH_SPECIALIZED_STATE;
   }
 
-  Value selectedHandler() {
+  Value handler() {
     MOZ_ASSERT(targetState() != JS::PromiseState::Pending);
     return targetState() == JS::PromiseState::Fulfilled ? this->onFulfilled()
                                                         : this->onRejected();
   }
 
   // Get the handler for a target state, before the state
-  // transition has happened in selectHandlerAndArgument
-  Value handlerForTargetState(JS::PromiseState targetState) {
+  // transition has happened in setTargetStateAndHandlerArg
+  Value targetStateHandler(JS::PromiseState targetState) {
     MOZ_ASSERT(this->targetState() == JS::PromiseState::Pending);
     MOZ_ASSERT(targetState != JS::PromiseState::Pending);
 
     return targetState == JS::PromiseState::Fulfilled ? this->onFulfilled()
                                                       : this->onRejected();
   }
-  Value handlerArgument() {
+  Value handlerArg() {
     MOZ_ASSERT(targetState() != JS::PromiseState::Pending);
     return targetState() == JS::PromiseState::Fulfilled ? this->onFulfilledArg()
                                                         : this->onRejectedArg();
@@ -1212,7 +1174,7 @@ const JSClass PromiseReactionRecord::class_ = {
 // needed by StackPromiseReaction.
 class MOZ_STACK_CLASS PromiseReactionStackStorage {
   enum Slot {
-    ResultPromise,
+    Promise,
     Flags,
     OnFulfilled,
     OnRejected,
@@ -1243,9 +1205,7 @@ class MOZ_STACK_CLASS PromiseReactionStackStorage {
 
   Realm* realm() const { return realm_; }
 
-  JSObject* resultPromise() const {
-    return slots_[ResultPromise].get().toObjectOrNull();
-  }
+  JSObject* promise() const { return slots_[Promise].get().toObjectOrNull(); }
 
   int32_t flags() const { return slots_[Flags].get().toInt32(); }
   void setFlags(int32_t flags) { slots_[Flags].set(Int32Value(flags)); }
@@ -1278,12 +1238,12 @@ class MOZ_STACK_CLASS PromiseReactionStackStorage {
     return slots_[OptionalHostDefinedData];
   }
 
-  void initReaction(JSObject* resultPromise, const Value& onFulfilled,
+  void initReaction(JSObject* promise, const Value& onFulfilled,
                     const Value& onRejected, JSObject* resolve,
                     JSObject* reject,
                     const Value& incumbentGlobalRepresentative,
                     const Value& optionalHostDefinedData) {
-    slots_[ResultPromise].set(ObjectOrNullValue(resultPromise));
+    slots_[Promise].set(ObjectOrNullValue(promise));
     slots_[Flags].set(Int32Value(0));
     slots_[OnFulfilled].set(onFulfilled);
     slots_[OnRejected].set(onRejected);
@@ -1358,7 +1318,7 @@ class MOZ_STACK_CLASS StackPromiseReaction
   explicit StackPromiseReaction(JSContext* cx) : PromiseReaction(cx) {}
 
   // Read fields of an InlinePromiseReaction MicroTask without unpacking it.
-  static JSObject* maybeResultPromise(const JS::MicroTask& task) {
+  static JSObject* maybePromise(const JS::MicroTask& task) {
     if (!(MicroTaskQueueElement::jsBits(task) & InlineHasPromise)) {
       return nullptr;
     }
@@ -1412,7 +1372,8 @@ class MOZ_STACK_CLASS StackPromiseReaction
 
     int32_t flags = promise->embeddedReactionFlags();
     bool hasSpecializedState = flags & REACTION_FLAGS_WITH_SPECIALIZED_STATE;
-    Value promiseOrSpecializedState = promise->embeddedReactionPromiseOrState();
+    Value promiseOrSpecializedState = promise->getFixedSlot(
+        PromiseObject::EMBEDDED_REACTION_PROMISE_OR_SPECIALIZED_STATE_SLOT);
     JSObject* resultPromise = hasSpecializedState
                                   ? nullptr
                                   : promiseOrSpecializedState.toObjectOrNull();
@@ -1423,9 +1384,10 @@ class MOZ_STACK_CLASS StackPromiseReaction
 
     initReaction(resultPromise,
                  /* onFulfilled = */
-                 promise->embeddedReactionOnFulfilled(),
+                 promise->getFixedSlot(PromiseObject::REACTIONS_OR_RESULT_SLOT),
                  /* onRejected = */
-                 promise->embeddedReactionOnRejected(),
+                 promise->getFixedSlot(
+                     PromiseObject::EMBEDDED_REACTION_ON_REJECTED_SLOT),
                  /* resolve = */ nullptr, /* reject = */ nullptr,
                  incumbentGlobalRepresentative,
                  /* optionalHostDefinedData = */ NullValue());
@@ -1456,7 +1418,7 @@ class MOZ_STACK_CLASS StackPromiseReaction
     // Embedded reactions share a slot for the result promise and specialized
     // reaction state. The reaction kind determines which one is present, so we
     // cannot embed a reaction that needs both.
-    if (hasSpecializedReactionState() && this->resultPromise()) {
+    if (hasSpecializedReactionState() && this->promise()) {
       return false;
     }
 
@@ -1484,14 +1446,22 @@ class MOZ_STACK_CLASS StackPromiseReaction
     uint32_t flags = uint32_t(this->flags());
     MOZ_ASSERT((flags & ~InlineFlagsMask) == 0);
 
-    // The embedded slot holds either the specialized state or the result
-    // promise; canEmbedInPromise rejects reactions that have both.
-    MOZ_ASSERT_IF(hasSpecializedReactionState(), !resultPromise());
-    promise->initEmbeddedReaction(
-        flags, !getIncumbentGlobalRepresentative().isNull(), onFulfilled(),
-        onRejected(),
+    uint32_t promiseFlags =
+        uint32_t(promise->flags()) | PROMISE_FLAG_EMBEDDED_REACTION |
+        (flags << PROMISE_FLAG_EMBEDDED_REACTION_FLAGS_SHIFT);
+    if (!getIncumbentGlobalRepresentative().isNull()) {
+      promiseFlags |= PROMISE_FLAG_EMBEDDED_REACTION_REALM_INCUMBENT;
+    }
+    promise->setFixedSlotTyped(PromiseObject::FLAGS_SLOT,
+                               Int32Value(int32_t(promiseFlags)));
+    promise->setFixedSlot(PromiseObject::REACTIONS_OR_RESULT_SLOT,
+                          onFulfilled());
+    promise->setFixedSlot(PromiseObject::EMBEDDED_REACTION_ON_REJECTED_SLOT,
+                          onRejected());
+    promise->setFixedSlot(
+        PromiseObject::EMBEDDED_REACTION_PROMISE_OR_SPECIALIZED_STATE_SLOT,
         hasSpecializedReactionState() ? specializedReactionState()
-                                      : ObjectOrNullValue(resultPromise()));
+                                      : ObjectOrNullValue(this->promise()));
   }
 
   // Whether this reaction, not yet enqueued, can be represented as a
@@ -1511,7 +1481,7 @@ class MOZ_STACK_CLASS StackPromiseReaction
       return false;
     }
 
-    if (JSObject* promise = this->resultPromise()) {
+    if (JSObject* promise = this->promise()) {
       // Handle only real promise objects.
       if (!promise->is<PromiseObject>()) {
         return false;
@@ -1530,7 +1500,7 @@ class MOZ_STACK_CLASS StackPromiseReaction
     // The job must run in the handler's realm, which must be the current
     // realm. Like CanUseSameRealmEnqueue this mimics GetFunctionRealm, but
     // gives up on anything which could fail, such as wrappers and proxies.
-    Value targetHandler = handlerForTargetState(targetState);
+    Value targetHandler = targetStateHandler(targetState);
     if (targetHandler.isObject() &&
         GetFunctionRealmIfSimple(&targetHandler.toObject()) != currentRealm) {
       return false;
@@ -1546,14 +1516,14 @@ class MOZ_STACK_CLASS StackPromiseReaction
     uint32_t bits = uint32_t(flags());
     MOZ_ASSERT((bits & ~InlineFlagsMask) == 0);
 
-    JSObject* promise = this->resultPromise();
+    JSObject* promise = this->promise();
     if (promise) {
       bits |= InlineHasPromise;
     }
     return MicroTaskQueueElement::MakeMicroTask(
         MicroTaskQueueElement::Kind::InlinePromiseReaction, bits,
         ObjectValue(promise ? *promise : cx->global()->getObjectPrototype()),
-        selectedHandler(), handlerArgument(), specializedReactionState(),
+        handler(), handlerArg(), specializedReactionState(),
         getIncumbentGlobalRepresentative(), flowId);
   }
 };
@@ -1565,8 +1535,8 @@ static PromiseReactionRecord* NewReactionRecordFromStack(
   if (!reaction) {
     return nullptr;
   }
-  reaction->initReaction(data.resultPromise(), data.onFulfilled(),
-                         data.onRejected(), data.resolve(), data.reject(),
+  reaction->initReaction(data.promise(), data.onFulfilled(), data.onRejected(),
+                         data.resolve(), data.reject(),
                          data.getIncumbentGlobalRepresentative(),
                          data.getOptionalHostDefinedData());
   reaction->setFlags(data.flags());
@@ -1589,7 +1559,8 @@ static PromiseReactionRecord* NewReactionRecordFromStack(
   }
 
   promise->clearEmbeddedReaction();
-  promise->setReactions(ObjectValue(*reaction));
+  promise->setFixedSlot(PromiseObject::REACTIONS_OR_RESULT_SLOT,
+                        ObjectValue(*reaction));
   return true;
 }
 
@@ -1598,29 +1569,23 @@ static PromiseReactionRecord* NewReactionRecordFromStack(
 class ThenableJobObject : public PromiseJobObject {
  protected:
   enum Slots {
-    // These slots come directly after the PromiseJobObject slots.
-    ResolutionValue = PromiseJobObject::Slots::SlotCount,
-    ThenMethod,
+    // These slots come directoy after the PromiseJobObject slots.
+    Thenable = PromiseJobObject::Slots::SlotCount,
+    Then,
     SlotCount
   };
 
  public:
   static const JSClass class_;
 
-  JSObject* promiseToResolve() const { return promiseForHost(); }
+  Value thenable() const { return getFixedSlot(Slots::Thenable); }
 
-  Value resolutionValue() const { return getFixedSlot(Slots::ResolutionValue); }
+  void initThenable(const Value& val) { initFixedSlot(Slots::Thenable, val); }
 
-  void initResolutionValue(const Value& val) {
-    initFixedSlot(Slots::ResolutionValue, val);
-  }
+  JSObject* then() const { return getFixedSlot(Slots::Then).toObjectOrNull(); }
 
-  JSObject* thenMethod() const {
-    return getFixedSlot(Slots::ThenMethod).toObjectOrNull();
-  }
-
-  void initThenMethod(JSObject* obj) {
-    initFixedSlot(Slots::ThenMethod, ObjectOrNullValue(obj));
+  void initThen(JSObject* obj) {
+    initFixedSlot(Slots::Then, ObjectOrNullValue(obj));
   }
 };
 
@@ -1637,17 +1602,15 @@ const JSClass ThenableJobObject::class_ = {
 // The routine a ThenableJobObject runs is chosen by the
 // js::MicroTaskQueueElement::Kind it is enqueued under, not by anything stored
 // on the job.
-ThenableJobObject* NewThenableJob(JSContext* cx, HandleObject promiseToResolve,
-                                  HandleValue resolutionValue,
-                                  HandleObject thenMethod,
+ThenableJobObject* NewThenableJob(JSContext* cx, HandleObject promise,
+                                  HandleValue thenable, HandleObject then,
                                   HandleObject incumbentGlobalRepresentative,
                                   HandleObject optionalHostDefinedData) {
   cx->check(optionalHostDefinedData);
   // MG:XXX: Boy isn't it silly that we have to root here, only to get the
   // allocation site...
   RootedObject stack(
-      cx, JS::MaybeGetPromiseAllocationSiteFromPossiblyWrappedPromise(
-              promiseToResolve));
+      cx, JS::MaybeGetPromiseAllocationSiteFromPossiblyWrappedPromise(promise));
   if (!cx->compartment()->wrap(cx, &stack)) {
     return nullptr;
   }
@@ -1657,9 +1620,9 @@ ThenableJobObject* NewThenableJob(JSContext* cx, HandleObject promiseToResolve,
     return nullptr;
   }
 
-  job->initPromiseForHost(promiseToResolve);
-  job->initThenMethod(thenMethod);
-  job->initResolutionValue(resolutionValue);
+  job->initPromise(promise);
+  job->initThen(then);
+  job->initThenable(thenable);
   job->initIncumbentGlobalRepresentative(
       ObjectOrNullValue(incumbentGlobalRepresentative));
   job->initOptionalHostDefinedData(ObjectOrNullValue(optionalHostDefinedData));
@@ -1967,40 +1930,6 @@ static bool Promise_then_impl(JSContext* cx, HandleValue promiseVal,
                               HandleValue onFulfilled, HandleValue onRejected,
                               MutableHandleValue rval, bool rvalExplicitlyUsed);
 
-// Whether resolving |promise| with |resolution|, whose "then" property is
-// |thenVal|, can skip storing and calling |thenVal| because it is the original
-// Promise.prototype.then of the current realm. Both must be unwrapped Promise
-// objects, so the builtin thenable job doesn't need to cope with wrappers.
-static bool CanResolveWithBuiltinThenableJob(JSContext* cx, JSObject* promise,
-                                             JSObject* resolution,
-                                             const Value& thenVal) {
-  return resolution->is<PromiseObject>() && promise->is<PromiseObject>() &&
-         IsNativeFunction(thenVal, Promise_then) &&
-         thenVal.toObject().as<JSFunction>().realm() == cx->realm();
-}
-
-// Like CanResolveWithBuiltinThenableJob, but decided without looking up the
-// "then" property: for a promise with the default properties, the lookup is
-// unobservable and finds the original Promise.prototype.then of the current
-// realm.
-static bool CanResolveWithBuiltinThenableJobWithoutLookup(
-    JSContext* cx, JSObject* promise, JSObject* resolution) {
-  bool result =
-      resolution->is<PromiseObject>() && promise->is<PromiseObject>() &&
-      IsPromiseWithDefaultProperties(&resolution->as<PromiseObject>(), cx);
-#ifdef DEBUG
-  if (result) {
-    Value thenVal;
-    bool found =
-        GetPropertyPure(cx, resolution, NameToId(cx->names().then), &thenVal);
-    MOZ_ASSERT(found);
-    MOZ_ASSERT(
-        CanResolveWithBuiltinThenableJob(cx, promise, resolution, thenVal));
-  }
-#endif
-  return result;
-}
-
 /**
  * ES2022 draft rev d03c1ec6e235a5180fa772b6178727c17974cb14
  *
@@ -2039,11 +1968,6 @@ static bool CanResolveWithBuiltinThenableJobWithoutLookup(
 
     // Step 7.b. Return RejectPromise(promise, selfResolutionError).
     return RejectMaybeWrappedPromise(cx, promise, selfResolutionError, stack);
-  }
-
-  // Steps 9-15 for a resolution whose "then" property needn't be looked up.
-  if (CanResolveWithBuiltinThenableJobWithoutLookup(cx, promise, resolution)) {
-    return EnqueuePromiseResolveThenableBuiltinJob(cx, promise, resolution);
   }
 
   // Step 9. Let then be Get(resolution, "then").
@@ -2093,13 +2017,32 @@ static bool CanResolveWithBuiltinThenableJobWithoutLookup(
   //          NewPromiseResolveThenableJob(promise, resolution,
   //                                       thenJobCallback).
   // Step 15. Perform HostEnqueuePromiseJob(job.[[Job]], job.[[Realm]]).
-  if (CanResolveWithBuiltinThenableJob(cx, promise, resolution, thenVal)) {
-    return EnqueuePromiseResolveThenableBuiltinJob(cx, promise, resolution);
+
+  // If the resolution object is a built-in Promise object and the
+  // `then` property is the original Promise.prototype.then function
+  // from the current realm, we skip storing/calling it.
+  // Additionally we require that |promise| itself is also a built-in
+  // Promise object, so the fast path doesn't need to cope with wrappers.
+  bool isBuiltinThen = false;
+  if (resolution->is<PromiseObject>() && promise->is<PromiseObject>() &&
+      IsNativeFunction(thenVal, Promise_then) &&
+      thenVal.toObject().as<JSFunction>().realm() == cx->realm()) {
+    isBuiltinThen = true;
   }
 
-  RootedField<Value, 4> promiseVal(roots, ObjectValue(*promise));
-  return EnqueuePromiseResolveThenableJob(cx, promiseVal, resolutionVal,
-                                          thenVal);
+  if (!isBuiltinThen) {
+    RootedField<Value, 4> promiseVal(roots, ObjectValue(*promise));
+    if (!EnqueuePromiseResolveThenableJob(cx, promiseVal, resolutionVal,
+                                          thenVal)) {
+      return false;
+    }
+  } else {
+    if (!EnqueuePromiseResolveThenableBuiltinJob(cx, promise, resolution)) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -2241,12 +2184,8 @@ static bool IsThenableJobKind(MicroTaskQueueElement::Kind kind) {
 class MOZ_RAII StackThenableJob {
   // Indices into the extra payload of an InlineThenable MicroTask.
   enum class InlineThenableSlot : size_t {
-    // The value the promise is resolved with. A thenable, except for
-    // DeferredResolve jobs.
-    ResolutionValue,
-    // The thenable's already looked-up `then` method. Null unless the job kind
-    // is ResolveThenable.
-    ThenMethod,
+    Thenable,
+    Then,
     OptionalHostDefinedData,
     IncumbentGlobalRepresentative,
     Count,
@@ -2262,23 +2201,22 @@ class MOZ_RAII StackThenableJob {
 
   MicroTaskQueueElement::Kind kind_;
   RootedTuple<JSObject*, Value, JSObject*, JSObject*, JSObject*> roots_;
-  RootedField<JSObject*, 0> promiseToResolve_;
-  RootedField<Value, 1> resolutionValue_;
-  RootedField<JSObject*, 2> thenMethod_;
+  RootedField<JSObject*, 0> promise_;
+  RootedField<Value, 1> thenable_;
+  RootedField<JSObject*, 2> then_;
   RootedField<JSObject*, 3> incumbentGlobalRepresentative_;
   RootedField<JSObject*, 4> optionalHostDefinedData_;
 
  public:
   StackThenableJob(JSContext* cx, MicroTaskQueueElement::Kind kind,
-                   JSObject* promiseToResolve, const Value& resolutionValue,
-                   JSObject* thenMethod,
+                   JSObject* promise, const Value& thenable, JSObject* then,
                    JSObject* incumbentGlobalRepresentative,
                    JSObject* optionalHostDefinedData)
       : kind_(kind),
         roots_(cx),
-        promiseToResolve_(roots_, promiseToResolve),
-        resolutionValue_(roots_, resolutionValue),
-        thenMethod_(roots_, thenMethod),
+        promise_(roots_, promise),
+        thenable_(roots_, thenable),
+        then_(roots_, then),
         incumbentGlobalRepresentative_(roots_, incumbentGlobalRepresentative),
         optionalHostDefinedData_(roots_, optionalHostDefinedData) {
     MOZ_ASSERT(IsThenableJobKind(kind));
@@ -2287,8 +2225,7 @@ class MOZ_RAII StackThenableJob {
   StackThenableJob(JSContext* cx, MicroTaskQueueElement::Kind kind,
                    ThenableJobObject* job)
       : StackThenableJob(
-            cx, kind, job->promiseToResolve(), job->resolutionValue(),
-            job->thenMethod(),
+            cx, kind, job->promise(), job->thenable(), job->then(),
             job->getIncumbentGlobalRepresentative().toObjectOrNull(),
             job->getOptionalHostDefinedData().toObjectOrNull()) {}
 
@@ -2298,8 +2235,8 @@ class MOZ_RAII StackThenableJob {
             cx,
             MicroTaskQueueElement::Kind(MicroTaskQueueElement::jsBits(task)),
             &MicroTaskQueueElement::value(task).toObject(),
-            extra(task, InlineThenableSlot::ResolutionValue),
-            extra(task, InlineThenableSlot::ThenMethod).toObjectOrNull(),
+            extra(task, InlineThenableSlot::Thenable),
+            extra(task, InlineThenableSlot::Then).toObjectOrNull(),
             extra(task, InlineThenableSlot::IncumbentGlobalRepresentative)
                 .toObjectOrNull(),
             extra(task, InlineThenableSlot::OptionalHostDefinedData)
@@ -2320,21 +2257,21 @@ class MOZ_RAII StackThenableJob {
   }
 
   MicroTaskQueueElement::Kind kind() const { return kind_; }
-  HandleObject promiseToResolve() const { return promiseToResolve_; }
-  HandleValue resolutionValue() const { return resolutionValue_; }
-  HandleObject thenMethod() const { return thenMethod_; }
+  HandleObject promise() const { return promise_; }
+  HandleValue thenable() const { return thenable_; }
+  HandleObject then() const { return then_; }
 
   // Whether this job can be represented as an InlineThenable MicroTask.
   bool canInline(JSContext* cx) const {
-    if (!promiseToResolve_->is<PromiseObject>()) {
+    if (!promise_->is<PromiseObject>()) {
       // Inline jobs require an unwrapped PromiseObject.
       return false;
     }
-    if (promiseToResolve_->nonCCWRealm() != cx->realm()) {
+    if (promise_->nonCCWRealm() != cx->realm()) {
       // Inline jobs use the promise to identify the execution realm.
       return false;
     }
-    if (promiseToResolve_->as<PromiseObject>().allocationSite()) {
+    if (promise_->as<PromiseObject>().allocationSite()) {
       // Inline jobs have no slot for an allocation stack.
       return false;
     }
@@ -2344,14 +2281,13 @@ class MOZ_RAII StackThenableJob {
   JS::MicroTask toInlineMicroTask(uint64_t flowId) const {
     return MicroTaskQueueElement::MakeMicroTask(
         MicroTaskQueueElement::Kind::InlineThenable, uint32_t(kind_),
-        ObjectValue(*promiseToResolve_), resolutionValue_,
-        ObjectOrNullValue(thenMethod_),
+        ObjectValue(*promise_), thenable_, ObjectOrNullValue(then_),
         ObjectOrNullValue(optionalHostDefinedData_),
         ObjectOrNullValue(incumbentGlobalRepresentative_), flowId);
   }
 
   ThenableJobObject* toObject(JSContext* cx) const {
-    return NewThenableJob(cx, promiseToResolve_, resolutionValue_, thenMethod_,
+    return NewThenableJob(cx, promise_, thenable_, then_,
                           incumbentGlobalRepresentative_,
                           optionalHostDefinedData_);
   }
@@ -2390,12 +2326,12 @@ static bool CanUseSameRealmEnqueue(JSContext* cx, HandleObject reactionObj,
   }
 
   // Handle only real promise objects
-  JSObject* reactionPromise = reaction->resultPromise();
+  JSObject* reactionPromise = reaction->promise();
   if (reactionPromise && !reactionPromise->is<PromiseObject>()) {
     return false;
   }
 
-  Value targetHandler = reaction->handlerForTargetState(targetState);
+  Value targetHandler = reaction->targetStateHandler(targetState);
 
   // This mimics AutoFunctionOrCurrentRealm on handler, however we
   // don't handle anything but the simplest cases, returning false
@@ -2501,10 +2437,10 @@ static bool CanUseSameRealmEnqueue(JSContext* cx, HandleObject reactionObj,
   //       reaction object and capture it.
   //       Also, set reaction.[[Type]] is represented by targetState here.
   cx->check(handlerArg);
-  reaction->selectHandlerAndArgument(targetState, handlerArg);
+  reaction->setTargetStateAndHandlerArg(targetState, handlerArg);
 
   RootedField<Value, 2> reactionVal(roots, ObjectValue(*reaction));
-  RootedField<Value, 3> handler(roots, reaction->selectedHandler());
+  RootedField<Value, 3> handler(roots, reaction->handler());
 
   // NewPromiseReactionJob
   // Step 2. Let handlerRealm be null.
@@ -2570,7 +2506,7 @@ static bool CanUseSameRealmEnqueue(JSContext* cx, HandleObject reactionObj,
   // If after all this we do have an object, wrap it in case we entered the
   // handler's compartment above, because we should pass objects from a
   // single compartment to the enqueuePromiseJob callback.
-  RootedField<JSObject*, 4> promise(roots, reaction->resultPromise());
+  RootedField<JSObject*, 4> promise(roots, reaction->promise());
   if (promise) {
     if (promise->is<PromiseObject>()) {
       if (!cx->compartment()->wrap(cx, &promise)) {
@@ -2665,12 +2601,12 @@ static bool CanUseSameRealmEnqueue(JSContext* cx, HandleObject reactionObj,
   //       reaction object and capture it.
   //       Also, set reaction.[[Type]] is represented by targetState here.
   cx->check(handlerArg);
-  reaction->selectHandlerAndArgument(targetState, handlerArg);
+  reaction->setTargetStateAndHandlerArg(targetState, handlerArg);
 
   // NewPromiseReactionJob
   // Checked in CanUseSameRealmEnqueue: the reaction's promise is either null
   // or a PromiseObject.
-  RootedField<JSObject*, 2> promise(roots, reaction->resultPromise());
+  RootedField<JSObject*, 2> promise(roots, reaction->promise());
 
   // NewPromiseReactionJob
   // Step 1 (reordered). Let job be a new Job Abstract Closure with no
@@ -2706,7 +2642,7 @@ static bool CanUseSameRealmEnqueue(JSContext* cx, HandleObject reactionObj,
     JS::PromiseState targetState) {
   MOZ_ASSERT(cx->realm() == reaction->realm());
   cx->check(handlerArg);
-  reaction->selectHandlerAndArgument(targetState, handlerArg);
+  reaction->setTargetStateAndHandlerArg(targetState, handlerArg);
 
   uint64_t flowId = MarkEnqueueJobFlow(cx);
 
@@ -2730,7 +2666,32 @@ static void SettlePromise(JSContext* cx, Handle<PromiseObject*> promise,
   MOZ_ASSERT(state != JS::PromiseState::Pending);
   MOZ_ASSERT(!promise->hasEmbeddedReaction());
 
-  promise->setSettledResult(state, valueOrReason);
+  // FulfillPromise
+  // Step 3. Set promise.[[PromiseResult]] to value.
+  // RejectPromise
+  // Step 3. Set promise.[[PromiseResult]] to reason.
+  //
+  // Step 4. Set promise.[[PromiseFulfillReactions]] to undefined.
+  // Step 5. Set promise.[[PromiseRejectReactions]] to undefined.
+  //
+  // The same slot is used for the reactions list and the result, so setting
+  // the result also removes the reactions list.
+  promise->setFixedSlot(PromiseObject::REACTIONS_OR_RESULT_SLOT, valueOrReason);
+
+  // FulfillPromise
+  // Step 6. Set promise.[[PromiseState]] to fulfilled.
+  // RejectPromise
+  // Step 6. Set promise.[[PromiseState]] to rejected.
+  int32_t flags = promise->flags();
+  flags |= PROMISE_FLAG_RESOLVED;
+  if (state == JS::PromiseState::Fulfilled) {
+    flags |= PROMISE_FLAG_FULFILLED;
+  }
+  promise->setFixedSlotTyped(PromiseObject::FLAGS_SLOT, Int32Value(flags));
+
+  // Also null out the resolve/reject functions so they can be GC'd.
+  promise->setFixedSlotTyped(PromiseObject::REJECT_FUNCTION_SLOT,
+                             UndefinedValue());
 
   // onSettled observes the settled state, so it must come last.
   //
@@ -2921,24 +2882,6 @@ enum GetCapabilitiesExecutorSlots {
   return promise;
 }
 
-// Create a promise with default resolving functions which is already fulfilled
-// with |value|, as if it had been created pending and then resolved with
-// |value|. A primitive can't be a thenable, so this skips the resolution steps.
-[[nodiscard]] static PromiseObject* CreatePromiseObjectFulfilledWithPrimitive(
-    JSContext* cx, HandleValue value) {
-  MOZ_ASSERT(!value.isObject());
-
-  Rooted<PromiseObject*> promise(
-      cx, CreatePromiseObjectWithoutResolutionFunctions(
-              cx, PROMISE_FLAG_DEFAULT_RESOLVING_FUNCTIONS_ALREADY_RESOLVED));
-  if (!promise) {
-    return nullptr;
-  }
-
-  SettlePromise(cx, promise, value, JS::PromiseState::Fulfilled, nullptr);
-  return promise;
-}
-
 /**
  * ES2022 draft rev d03c1ec6e235a5180fa772b6178727c17974cb14
  *
@@ -2965,13 +2908,6 @@ enum GetCapabilitiesExecutorSlots {
 
   // Step 11. Return promise.
   return promise;
-}
-
-// Whether |C| is the original Promise constructor of the current realm, so
-// that constructing a promise with it is unobservable.
-static bool IsCurrentRealmPromiseConstructor(JSContext* cx, JSObject* C) {
-  return IsNativeFunction(C, PromiseConstructor) &&
-         C->nonCCWRealm() == cx->realm();
 }
 
 /**
@@ -3007,7 +2943,8 @@ static bool IsCurrentRealmPromiseConstructor(JSContext* cx, JSObject* C) {
   // For Promise.all and Promise.race we can only optimize away the creation
   // of the GetCapabilitiesExecutor function, and directly allocate the
   // result promise instead of invoking the Promise constructor.
-  if (IsCurrentRealmPromiseConstructor(cx, C)) {
+  if (IsNativeFunction(cVal, PromiseConstructor) &&
+      cVal.toObject().nonCCWRealm() == cx->realm()) {
     PromiseObject* promise;
     if (canOmitResolutionFunctions) {
       promise = CreatePromiseObjectWithoutResolutionFunctions(cx);
@@ -3261,14 +3198,14 @@ static bool ForEachReaction(JSContext* cx, HandleValue reactionsVal, F f) {
  * CreateResolvingFunctions abstract operation.
  */
 template <typename InlineOrObjectReaction>
-[[nodiscard]] static bool ForwardingPromiseReactionJob(
+[[nodiscard]] static bool DefaultResolvingPromiseReactionJob(
     JSContext* cx, const InlineOrObjectReaction& reaction) {
   MOZ_ASSERT(reaction->targetState() != JS::PromiseState::Pending);
 
   RootedTuple<PromiseObject*, Value, SavedFrame*, Value, JSObject*, JSObject*>
       roots(cx);
-  RootedField<PromiseObject*, 0> forwardingTarget(roots,
-                                                  reaction->forwardingTarget());
+  RootedField<PromiseObject*, 0> promiseToResolve(
+      roots, reaction->defaultResolvingPromise());
 
   // Testing functions allow to directly settle a promise without going
   // through the resolving functions. In that case the normal bookkeeping to
@@ -3278,17 +3215,17 @@ template <typename InlineOrObjectReaction>
   ResolutionMode resolutionMode = ResolveMode;
   RootedField<Value, 1> handlerResult(roots, UndefinedValue());
   RootedField<SavedFrame*, 2> unwrappedRejectionStack(roots);
-  if (forwardingTarget->state() == JS::PromiseState::Pending) {
-    RootedField<Value, 3> argument(roots, reaction->handlerArgument());
+  if (promiseToResolve->state() == JS::PromiseState::Pending) {
+    RootedField<Value, 3> argument(roots, reaction->handlerArg());
 
     // Step 1.e. Else, let handlerResult be
     //           Completion(HostCallJobCallback(handler, undefined,
     //                                          « argument »)).
     bool ok;
     if (reaction->targetState() == JS::PromiseState::Fulfilled) {
-      ok = ResolvePromiseInternal(cx, forwardingTarget, argument);
+      ok = ResolvePromiseInternal(cx, promiseToResolve, argument);
     } else {
-      ok = RejectPromiseInternal(cx, forwardingTarget, argument);
+      ok = RejectPromiseInternal(cx, promiseToResolve, argument);
     }
 
     if (!ok) {
@@ -3301,7 +3238,7 @@ template <typename InlineOrObjectReaction>
   }
 
   // Steps 1.f-i.
-  RootedField<JSObject*, 4> promiseObj(roots, reaction->resultPromise());
+  RootedField<JSObject*, 4> promiseObj(roots, reaction->promise());
   RootedField<JSObject*, 5> callee(roots);
   if (resolutionMode == ResolveMode) {
     callee = reaction->resolve();
@@ -3330,9 +3267,8 @@ template <typename InlineOrObjectReaction>
     JSContext* cx, const InlineOrObjectReaction& reaction) {
   MOZ_ASSERT(reaction->isAsyncFunction());
 
-  auto handler =
-      static_cast<PromiseHandler>(reaction->selectedHandler().toInt32());
-  RootedValue argument(cx, reaction->handlerArgument());
+  auto handler = static_cast<PromiseHandler>(reaction->handler().toInt32());
+  RootedValue argument(cx, reaction->handlerArg());
   Rooted<AsyncFunctionGeneratorObject*> generator(
       cx, reaction->asyncFunctionGenerator());
 
@@ -3408,8 +3344,8 @@ static bool RunPromiseReactionJob(JSContext* cx,
   RootedTuple<Value, AsyncGeneratorObject*, Value, Value, SavedFrame*,
               JSObject*, JSObject*>
       roots(cx);
-  if (reaction->isForwarding()) {
-    return ForwardingPromiseReactionJob(cx, reaction);
+  if (reaction->isDefaultResolvingHandler()) {
+    return DefaultResolvingPromiseReactionJob(cx, reaction);
   }
   if (reaction->isAsyncFunction()) {
     MOZ_RELEASE_ASSERT(reaction->asyncFunctionGenerator()->realm() ==
@@ -3417,11 +3353,10 @@ static bool RunPromiseReactionJob(JSContext* cx,
     return AsyncFunctionPromiseReactionJob(cx, reaction);
   }
   if (reaction->isAsyncGenerator()) {
-    RootedField<Value, 0> argument(roots, reaction->handlerArgument());
+    RootedField<Value, 0> argument(roots, reaction->handlerArg());
     RootedField<AsyncGeneratorObject*, 1> generator(roots,
                                                     reaction->asyncGenerator());
-    auto handler =
-        static_cast<PromiseHandler>(reaction->selectedHandler().toInt32());
+    auto handler = static_cast<PromiseHandler>(reaction->handler().toInt32());
     return AsyncGeneratorPromiseReactionJob(cx, handler, generator, argument);
   }
   if (reaction->isDebuggerDummy()) {
@@ -3432,9 +3367,9 @@ static bool RunPromiseReactionJob(JSContext* cx,
   // (implicit)
 
   // Step 1.c. Let handler be reaction.[[Handler]].
-  RootedField<Value, 0> handlerVal(roots, reaction->selectedHandler());
+  RootedField<Value, 0> handlerVal(roots, reaction->handler());
 
-  RootedField<Value, 2> argument(roots, reaction->handlerArgument());
+  RootedField<Value, 2> argument(roots, reaction->handlerArg());
 
   RootedField<Value, 3> handlerResult(roots);
   ResolutionMode resolutionMode = ResolveMode;
@@ -3520,7 +3455,7 @@ static bool RunPromiseReactionJob(JSContext* cx,
   }
 
   // Steps 1.f-i.
-  RootedField<JSObject*, 6> promiseObj(roots, reaction->resultPromise());
+  RootedField<JSObject*, 6> promiseObj(roots, reaction->promise());
   RootedField<JSObject*, 5> callee(roots);
   if (resolutionMode == ResolveMode) {
     callee = reaction->resolve();
@@ -3783,8 +3718,8 @@ static bool PromiseResolveBuiltinThenableJob(JSContext* cx,
  *
  * Returns true in *needsDeferral if the synchronous steps of resolving a
  * promise with `value` _might_ execute user code: e.g.
- * - a Proxy or other exotic object on the prototype chain, or an accessor with
- *   a getter for `"then"`.
+ * - a Proxy or other exotic object on the prototype chain, an accessor with a
+ *   getter for `"then"`, or a callable data-property `"then"`.
  *
  */
 static void RequiresDeferredPromiseResolution(HandleValue value, JSContext* cx,
@@ -3811,9 +3746,21 @@ static void RequiresDeferredPromiseResolution(HandleValue value, JSContext* cx,
 
   MOZ_ASSERT(prop.isNativeProperty());
 
-  // PropertyAccessCouldRunUserCode: Getter needs deferral.
   PropertyInfo propInfo = prop.propertyInfo();
-  *needsDeferral = propInfo.isAccessorProperty() && holder->hasGetter(propInfo);
+  if (propInfo.isAccessorProperty()) {
+    // PropertyAccessCouldRunUserCode: Getter needs deferral.
+    *needsDeferral = holder->hasGetter(propInfo);
+    return;
+  }
+
+  MOZ_ASSERT(propInfo.isDataProperty());
+
+  // Read the data property's value from the holder found by the lookup above,
+  // rather than looking "then" up a second time.
+  Value thenVal = holder->getSlot(propInfo.slot());
+
+  *needsDeferral = IsCallable(thenVal);
+  return;
 }
 
 /**
@@ -3914,7 +3861,7 @@ static void RequiresDeferredPromiseResolution(HandleValue value, JSContext* cx,
  * SafePromiseResolve (promiseCapability, resolution)
  *
  * Resolves `promise` with `resolution`. If the synchronous resolution steps
- * might run user code (Proxy or other exotic object, or a "then" getter),
+ * might run user code (Proxy, accessor, or callable "then" data property),
  * mark the promise's resolving functions as no-ops and defer the actual
  * PerformPromiseResolution steps to a freshly-enqueued microtask.
  *
@@ -4025,52 +3972,6 @@ static JSFunction* GetResolveFunctionFromPromise(PromiseObject* promise) {
   return GetResolveFunctionFromReject(rejectFun);
 }
 
-static gc::AllocKind PromiseObjectAllocKind() {
-  return gc::GetFinalizedAllocKindForClass(
-      gc::GetGCObjectKind(&PromiseObject::class_), &PromiseObject::class_);
-}
-
-/* static */
-SharedShape* GlobalObject::createPromiseShapeWithDefaultProto(JSContext* cx) {
-  MOZ_ASSERT(!cx->global()->data().promiseShapeWithDefaultProto);
-
-  RootedObject proto(
-      cx, GlobalObject::getOrCreatePromisePrototype(cx, cx->global()));
-  if (!proto) {
-    return nullptr;
-  }
-
-  SharedShape* shape = SharedShape::getInitialShape(
-      cx, &PromiseObject::class_, cx->realm(), TaggedProto(proto),
-      PromiseObjectAllocKind());
-  if (!shape) {
-    return nullptr;
-  }
-
-  cx->global()->data().promiseShapeWithDefaultProto.init(shape);
-  return shape;
-}
-
-// Allocate a PromiseObject with %Promise.prototype% as its prototype. As with
-// NewObjectWithClassProto, the caller initializes the promise's state.
-static PromiseObject* NewPromiseObjectWithDefaultProto(JSContext* cx) {
-  Rooted<SharedShape*> shape(cx,
-                             GlobalObject::getPromiseShapeWithDefaultProto(cx));
-  if (!shape) {
-    return nullptr;
-  }
-
-  gc::Heap heap = GetInitialHeap(GenericObject, &PromiseObject::class_);
-  auto* promise = NativeObject::create<PromiseObject>(
-      cx, PromiseObjectAllocKind(), heap, shape);
-  if (!promise) {
-    return nullptr;
-  }
-
-  probes::CreateObject(cx, promise);
-  return promise;
-}
-
 /**
  * ES2022 draft rev d03c1ec6e235a5180fa772b6178727c17974cb14
  *
@@ -4098,9 +3999,7 @@ CreatePromiseObjectInternal(JSContext* cx, HandleObject proto /* = nullptr */,
   //             « [[PromiseState]], [[PromiseResult]],
   //               [[PromiseFulfillReactions]], [[PromiseRejectReactions]],
   //               [[PromiseIsHandled]] »).
-  PromiseObject* promise =
-      proto ? NewObjectWithClassProto<PromiseObject>(cx, proto)
-            : NewPromiseObjectWithDefaultProto(cx);
+  PromiseObject* promise = NewObjectWithClassProto<PromiseObject>(cx, proto);
   if (!promise) {
     return nullptr;
   }
@@ -6861,30 +6760,41 @@ static bool PromiseAllSettledKeyedRejectElementFunction(JSContext* cx,
   // PromiseResolve
   // Step 1. Assert: Type(C) is Object.
   // (implicit)
-  //
-  // Step 2. If IsPromise(x) is true, then
-  if (IsPromise(argVal)) {
+  if (argVal.isObject()) {
     RootedObject xObj(cx, &argVal.toObject());
-
-    // Step 2.a. Let xConstructor be ? Get(x, "constructor").
-    RootedValue ctorVal(cx);
-    if (!GetProperty(cx, xObj, xObj, cx->names().constructor, &ctorVal)) {
-      return nullptr;
+    bool isPromise = false;
+    if (xObj->is<PromiseObject>()) {
+      isPromise = true;
+    } else if (IsWrapper(xObj)) {
+      // Treat instances of Promise from other compartments as Promises
+      // here, too.
+      // It's important to do the GetProperty for the `constructor`
+      // below through the wrapper, because wrappers can change the
+      // outcome, so instead of unwrapping and then performing the
+      // GetProperty, just check here and then operate on the original
+      // object again.
+      if (xObj->canUnwrapAs<PromiseObject>()) {
+        isPromise = true;
+      }
     }
 
-    // Step 2.b. If SameValue(xConstructor, C) is true, return x.
-    if (ctorVal == ObjectValue(*C)) {
-      return xObj;
+    // PromiseResolve
+    // Step 2. If IsPromise(x) is true, then
+    if (isPromise) {
+      // Step 2.a. Let xConstructor be ? Get(x, "constructor").
+      RootedValue ctorVal(cx);
+      if (!GetProperty(cx, xObj, xObj, cx->names().constructor, &ctorVal)) {
+        return nullptr;
+      }
+
+      // Step 2.b. If SameValue(xConstructor, C) is true, return x.
+      if (ctorVal == ObjectValue(*C)) {
+        return xObj;
+      }
     }
   }
 
   // PromiseResolve
-  // Steps 3-5 for the current realm's %Promise% and a primitive, which can't be
-  // a thenable: resolving the new promise just fulfills it.
-  if (!argVal.isObject() && IsCurrentRealmPromiseConstructor(cx, C)) {
-    return CreatePromiseObjectFulfilledWithPrimitive(cx, argVal);
-  }
-
   // Step 3. Let promiseCapability be ? NewPromiseCapability(C).
   Rooted<PromiseCapability> capability(cx);
   if (!NewPromiseCapability(cx, C, &capability, true)) {
@@ -7052,7 +6962,25 @@ PromiseObject* PromiseObject::unforgeableResolveWithNonPromise(
     JSContext* cx, HandleValue value) {
   cx->check(value);
 
+#ifdef DEBUG
+  auto IsPromise = [](HandleValue value) {
+    if (!value.isObject()) {
+      return false;
+    }
+
+    JSObject* obj = &value.toObject();
+    if (obj->is<PromiseObject>()) {
+      return true;
+    }
+
+    if (!IsWrapper(obj)) {
+      return false;
+    }
+
+    return obj->canUnwrapAs<PromiseObject>();
+  };
   MOZ_ASSERT(!IsPromise(value), "must use unforgeableResolve with this value");
+#endif
 
   // Promise.resolve
   // Step 3. Return ? PromiseResolve(C, x).
@@ -7215,18 +7143,6 @@ static bool Promise_static_withResolvers(JSContext* cx, unsigned argc,
 
   // Step 7. Return obj.
   args.rval().setObject(*obj);
-  return true;
-}
-
-/**
- * Promise.isPromise ( arg )
- * https://tc39.es/proposal-native-promise-predicate/
- */
-static bool Promise_static_isPromise(JSContext* cx, unsigned argc, Value* vp) {
-  CallArgs args = CallArgsFromVp(argc, vp);
-
-  // Step 1. Return IsPromise(arg).
-  args.rval().setBoolean(IsPromise(args.get(0)));
   return true;
 }
 
@@ -7464,14 +7380,11 @@ static bool PromiseThenNewPromiseCapability(
 
   // Step 3. Let C be ? SpeciesConstructor(promise, %Promise%).
   // Step 4. Let resultCapability be ? NewPromiseCapability(C).
-  // With the default properties, C is known to be %Promise%.
   Rooted<PromiseCapability> resultCapability(cx);
-  if (!IsPromiseWithDefaultProperties(promise, cx)) {
-    if (!PromiseThenNewPromiseCapability(
-            cx, promise, CreateDependentPromise::SkipIfCtorUnobservable,
-            &resultCapability)) {
-      return false;
-    }
+  if (!PromiseThenNewPromiseCapability(
+          cx, promise, CreateDependentPromise::SkipIfCtorUnobservable,
+          &resultCapability)) {
+    return false;
   }
 
   // Step 5. Return PerformPromiseThen(promise, onFulfilled, onRejected,
@@ -7841,7 +7754,7 @@ template <typename T>
     JS::Handle<JS::Value> value, PromiseHandler onFulfilled,
     PromiseHandler onRejected) {
   auto extra = [&](const auto& reaction) {
-    reaction->initAsyncGenerator(generator);
+    reaction->setIsAsyncGenerator(generator);
   };
   return InternalAwait(cx, value, nullptr, onFulfilled, onRejected, extra);
 }
@@ -7858,7 +7771,7 @@ template <typename T>
   auto extra = [&](const auto& reaction) {
     MOZ_ASSERT(genObj->realm() == reaction->realm());
     MOZ_ASSERT(genObj->realm() == cx->realm());
-    reaction->initAsyncFunction(genObj);
+    reaction->setIsAsyncFunction(genObj);
   };
   if (!InternalAwait(cx, value, nullptr,
                      PromiseHandler::AsyncFunctionAwaitedFulfilled,
@@ -8149,7 +8062,7 @@ bool js::AsyncFromSyncIteratorMethod(JSContext* cx, CallArgs& args,
   //                                     onRejected, promiseCapability).
   auto extra = [&](const auto& reaction) {
     if (onRejected == PromiseHandler::AsyncFromSyncIteratorClose) {
-      reaction->initAsyncFromSyncIterator(asyncIter);
+      reaction->setIsAsyncFromSyncIterator(asyncIter);
     }
   };
   if (!InternalAwait(cx, value, resultPromise, onFulfilled, onRejected,
@@ -8405,7 +8318,7 @@ bool js::Promise_then(JSContext* cx, unsigned argc, Value* vp) {
   HandleValue onRejected = NullHandleValue;
 
   auto extraStep = [promiseToResolve](const auto& reaction) {
-    reaction->initForwarding(promiseToResolve);
+    reaction->setIsDefaultResolvingHandler(promiseToResolve);
   };
 
   // Steps 9-12.
@@ -8540,7 +8453,7 @@ template <typename InlineOrObjectReaction>
 
   if (reactionsVal.isUndefined()) {
     // If no reactions existed so far, just store the reaction record directly.
-    promise->setReactions(reactionVal);
+    promise->setFixedSlot(PromiseObject::REACTIONS_OR_RESULT_SLOT, reactionVal);
     return true;
   }
 
@@ -8571,7 +8484,8 @@ template <typename InlineOrObjectReaction>
     reactions->initDenseElement(0, reactionsVal);
     reactions->initDenseElement(1, reactionVal);
 
-    promise->setReactions(ObjectValue(*reactions));
+    promise->setFixedSlot(PromiseObject::REACTIONS_OR_RESULT_SLOT,
+                          ObjectValue(*reactions));
   } else {
     // Otherwise, just store the new reaction.
     MOZ_RELEASE_ASSERT(reactionsObj->is<NativeObject>());
@@ -8613,7 +8527,7 @@ template <typename InlineOrObjectReaction>
     return false;
   }
 
-  reaction->initDebuggerDummy();
+  reaction->setIsDebuggerDummy();
 
   return AddPromiseReaction(cx, promise, reaction);
 }
@@ -8666,7 +8580,7 @@ bool PromiseObject::dependentPromises(JSContext* cx,
     auto* reaction = &obj->as<PromiseReactionRecord>();
 
     // Not all reactions have a Promise on them.
-    JSObject* promiseObj = reaction->resultPromise();
+    JSObject* promiseObj = reaction->promise();
     if (promiseObj) {
       if (!values.growBy(1)) {
         return false;
@@ -8729,23 +8643,23 @@ bool PromiseObject::forEachReactionRecord(
       if (!builder.asyncGenerator(cx, generator)) {
         return false;
       }
-    } else if (reaction->isForwarding()) {
-      RootedField<PromiseObject*, 4> promise(roots,
-                                             reaction->forwardingTarget());
+    } else if (reaction->isDefaultResolvingHandler()) {
+      RootedField<PromiseObject*, 4> promise(
+          roots, reaction->defaultResolvingPromise());
       if (!builder.direct(cx, promise)) {
         return false;
       }
     } else {
       RootedField<JSObject*, 5> resolve(roots);
       RootedField<JSObject*, 6> reject(roots);
-      RootedField<JSObject*, 7> result(roots, reaction->resultPromise());
+      RootedField<JSObject*, 7> result(roots, reaction->promise());
 
-      Value v = reaction->onFulfilled();
+      Value v = reaction->getFixedSlot(PromiseReactionRecord::OnFulfilled);
       if (v.isObject()) {
         resolve = &v.toObject();
       }
 
-      v = reaction->onRejected();
+      v = reaction->getFixedSlot(PromiseReactionRecord::OnRejected);
       if (v.isObject()) {
         reject = &v.toObject();
       }
@@ -8950,8 +8864,8 @@ void PromiseReactionRecord::forEachReactionFlag(uint32_t flags, KnownF known,
       case REACTION_FLAG_FULFILLED:
         known("FULFILLED");
         break;
-      case REACTION_FLAG_FORWARDING:
-        known("FORWARDING");
+      case REACTION_FLAG_DEFAULT_RESOLVING_HANDLER:
+        known("DEFAULT_RESOLVING_HANDLER");
         break;
       case REACTION_FLAG_ASYNC_FUNCTION:
         known("ASYNC_FUNCTION");
@@ -8973,9 +8887,9 @@ void PromiseReactionRecord::forEachReactionFlag(uint32_t flags, KnownF known,
 }
 
 void PromiseReactionRecord::dumpOwnFields(js::JSONPrinter& json) const {
-  if (resultPromise()) {
+  if (promise()) {
     js::GenericPrinter& out = json.beginStringProperty("promise");
-    resultPromise()->dumpStringContent(out);
+    promise()->dumpStringContent(out);
     json.endStringProperty();
   }
 
@@ -9036,8 +8950,8 @@ void PromiseReactionRecord::dumpOwnFields(js::JSONPrinter& json) const {
       [&](uint32_t value) { json.value("Unknown(%08x)", value); });
   json.endInlineList();
 
-  if (isForwarding()) {
-    js::GenericPrinter& out = json.beginStringProperty("forwardingTarget");
+  if (isDefaultResolvingHandler()) {
+    js::GenericPrinter& out = json.beginStringProperty("promiseToResolve");
     getFixedSlot(SpecializedReactionState).dumpStringContent(out);
     json.endStringProperty();
   }
@@ -9212,69 +9126,45 @@ void PromiseObject::dumpOwnFields(js::JSONPrinter& json) const {
 void PromiseObject::dumpOwnStringContent(js::GenericPrinter& out) const {}
 #endif
 
-// The stack CanSkipAwait requires for skipping an await.
-enum class AwaitStack {
-  OnlyAsyncFrame,
-  Empty,
-};
-
-// We can skip `await` with an already resolved value only if no other JS code
-// is on the stack and the current job is the last job in the job queue. This
-// guarantees that any new job enqueued in the current turn will be executed
-// immediately after the current job.
+// We can skip `await` with an already resolved value only if the current frame
+// is the topmost JS frame and the current job is the last job in the job queue.
+// This guarantees that any new job enqueued in the current turn will be
+// executed immediately after the current job.
 //
-// There are two cases:
+// The predicate is split across the JSOp::CanSkipAwait op and this function:
 //
-//  * AwaitStack::OnlyAsyncFrame: the await is performed by JSOp::CanSkipAwait
-//    and can be skipped only if the async function's frame is the only JS
-//    frame. The predicate is split across the op and this function:
+//  - The op calls js::CanSkipAwait iff the stack frame is the first frame of
+//    its activation. Checking this in JIT code is much cheaper than checking it
+//    here in C++.
 //
-//    - The op calls js::CanSkipAwaitFromOp iff the stack frame is the first
-//      frame of its activation. Checking this in JIT code is much cheaper than
-//      checking it here in C++.
+//  - js::CanSkipAwait then requires the activation to have been entered to
+//    resume a suspended async function and to be the context's only activation.
 //
-//    - CanSkipAwait then requires the activation to have been entered to
-//      resume a suspended async function and to be the context's only
-//      activation.
-//
-//    This lets us avoid an expensive frame iteration in non-debug builds.
-//
-//  * AwaitStack::Empty: the await is performed by the runtime after the async
-//    generator has been suspended and can be skipped only if there are no JS
-//    activations on the stack.
-template <AwaitStack Stack>
-[[nodiscard]] static bool CanSkipAwait(JSContext* cx, HandleValue val,
-                                       bool* canSkip) {
+// This lets us avoid an expensive frame iteration in non-debug builds.
+[[nodiscard]] bool js::CanSkipAwait(JSContext* cx, HandleValue val,
+                                    bool* canSkip) {
   if (!cx->canSkipEnqueuingJobs) {
     *canSkip = false;
     return true;
   }
 
-  if constexpr (Stack == AwaitStack::OnlyAsyncFrame) {
-    // The op already established the stack frame is the first frame of its
-    // activation. Ensure the activation is a resume and the sole activation.
-    Activation* act = cx->activation();
-    if (!act->enteredForGeneratorResume() || act->prev()) {
-      *canSkip = false;
-      return true;
-    }
-
-    // In debug builds, assert our JS caller is the only frame on the stack.
-#ifdef DEBUG
-    FrameIter iter(cx);
-    MOZ_ASSERT(!iter.done());
-    MOZ_ASSERT(iter.isFunctionFrame(),
-               "CanSkipAwait is only used for functions");
-    MOZ_ASSERT(iter.calleeTemplate()->isAsync());
-    ++iter;
-    MOZ_ASSERT(iter.done());
-#endif
-  } else {
-    if (cx->activation()) {
-      *canSkip = false;
-      return true;
-    }
+  // The op already established the stack frame is the first frame of its
+  // activation. Ensure the activation is a resume and the sole activation.
+  Activation* act = cx->activation();
+  if (!act->enteredForGeneratorResume() || act->prev()) {
+    *canSkip = false;
+    return true;
   }
+
+  // In debug builds, assert our JS caller is the only frame on the stack.
+#ifdef DEBUG
+  FrameIter iter(cx);
+  MOZ_ASSERT(!iter.done());
+  MOZ_ASSERT(iter.isFunctionFrame(), "CanSkipAwait is only used for functions");
+  MOZ_ASSERT(iter.calleeTemplate()->isAsync());
+  ++iter;
+  MOZ_ASSERT(iter.done());
+#endif
 
   // Primitive values cannot be 'thenables', so we can trivially skip the
   // await operation.
@@ -9324,24 +9214,13 @@ template <AwaitStack Stack>
   return true;
 }
 
-[[nodiscard]] bool js::CanSkipAwaitFromOp(JSContext* cx, HandleValue val,
-                                          bool* canSkip) {
-  return CanSkipAwait<AwaitStack::OnlyAsyncFrame>(cx, val, canSkip);
-}
-
-[[nodiscard]] bool js::CanSkipAwaitAfterSuspend(JSContext* cx, HandleValue val,
-                                                bool* canSkip) {
-  return CanSkipAwait<AwaitStack::Empty>(cx, val, canSkip);
-}
-
-template <AwaitStack Stack>
-[[nodiscard]] static bool ExtractAwaitValue(JSContext* cx, HandleValue val,
-                                            MutableHandleValue resolved) {
+[[nodiscard]] bool js::ExtractAwaitValue(JSContext* cx, HandleValue val,
+                                         MutableHandleValue resolved) {
 // Ensure all callers of this are jumping past the
 // extract if it's not possible to extract.
 #ifdef DEBUG
   bool canSkip;
-  if (!CanSkipAwait<Stack>(cx, val, &canSkip)) {
+  if (!CanSkipAwait(cx, val, &canSkip)) {
     return false;
   }
   MOZ_ASSERT(canSkip == true);
@@ -9365,16 +9244,6 @@ template <AwaitStack Stack>
   return true;
 }
 
-[[nodiscard]] bool js::ExtractAwaitValueFromOp(JSContext* cx, HandleValue val,
-                                               MutableHandleValue resolved) {
-  return ExtractAwaitValue<AwaitStack::OnlyAsyncFrame>(cx, val, resolved);
-}
-
-[[nodiscard]] bool js::ExtractAwaitValueAfterSuspend(
-    JSContext* cx, HandleValue val, MutableHandleValue resolved) {
-  return ExtractAwaitValue<AwaitStack::Empty>(cx, val, resolved);
-}
-
 // Unwrap an object, and return the unwrapped ptr iff it's not a
 // dead object wrapper.
 static JSObject* UncheckedUnwrapToLive(JSObject* maybeWrapped) {
@@ -9388,15 +9257,14 @@ static JSObject* UncheckedUnwrapToLive(JSObject* maybeWrapped) {
 // Run a thenable job, whether it was held inline in the queue or allocated as a
 // ThenableJobObject.
 static bool RunThenableJob(JSContext* cx, const StackThenableJob& job) {
-  HandleObject promise = job.promiseToResolve();
-  HandleValue resolutionValue = job.resolutionValue();
-  HandleObject thenMethod = job.thenMethod();
+  HandleObject promise = job.promise();
+  HandleValue thenable = job.thenable();
+  HandleObject then = job.then();
   switch (job.kind()) {
     case MicroTaskQueueElement::Kind::ResolveThenable:
-      return PerformPromiseResolveThenable(cx, promise, resolutionValue,
-                                           thenMethod);
+      return PerformPromiseResolveThenable(cx, promise, thenable, then);
     case MicroTaskQueueElement::Kind::ResolveBuiltinThenable: {
-      RootedObject thenableObj(cx, &resolutionValue.toObject());
+      RootedObject thenableObj(cx, &thenable.toObject());
       return PromiseResolveBuiltinThenableJob(cx, promise, thenableObj);
     }
     case MicroTaskQueueElement::Kind::DeferredResolve: {
@@ -9404,7 +9272,7 @@ static bool RunThenableJob(JSContext* cx, const StackThenableJob& job) {
       if (unwrappedPromise->state() != JS::PromiseState::Pending) {
         return true;
       }
-      return PerformPromiseResolution(cx, unwrappedPromise, resolutionValue);
+      return PerformPromiseResolution(cx, unwrappedPromise, thenable);
     }
     default:
       break;
@@ -9610,7 +9478,7 @@ JS_PUBLIC_API JSObject* JS::JSMicroTaskRef::maybeGetPromise() && {
   }
   if (MicroTaskQueueElement::Kind(task_.kind()) ==
       MicroTaskQueueElement::Kind::InlinePromiseReaction) {
-    return StackPromiseReaction::maybeResultPromise(task_);
+    return StackPromiseReaction::maybePromise(task_);
   }
   JSObject* unwrapped = UncheckedUnwrapToLive(maybeWrappedObject());
   if (!unwrapped) {
@@ -9618,7 +9486,7 @@ JS_PUBLIC_API JSObject* JS::JSMicroTaskRef::maybeGetPromise() && {
   }
 
   MOZ_ASSERT(unwrapped->is<PromiseJobObject>());
-  return unwrapped->as<PromiseJobObject>().promiseForHost();
+  return unwrapped->as<PromiseJobObject>().promise();
 }
 
 JS_PUBLIC_API bool JS::JSMicroTaskRef::getFlowId(uint64_t* uid) && {
@@ -9695,7 +9563,6 @@ static const JSFunctionSpec promise_static_methods[] = {
     JS_FN("resolve", js::Promise_static_resolve, 1, 0),
     JS_FN("withResolvers", Promise_static_withResolvers, 0, 0),
     JS_FN("try", Promise_static_try, 1, 0),
-    JS_FN("isPromise", Promise_static_isPromise, 1, 0),
     JS_FS_END,
 };
 

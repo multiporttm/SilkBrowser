@@ -68,7 +68,6 @@ class nsHistory;
 class nsGlobalWindowObserver;
 class nsGlobalWindowInner;
 class nsDOMWindowUtils;
-class LazyFocusActionId;
 struct nsRect;
 class nsWindowRoot;
 class nsWindowSizes;
@@ -83,6 +82,7 @@ class ThrottledEventQueue;
 class ScrollContainerFrame;
 namespace dom {
 class BarProp;
+struct ChannelPixelLayout;
 class Console;
 class Crypto;
 class CustomElementRegistry;
@@ -91,6 +91,7 @@ class Document;
 class External;
 class Function;
 class Gamepad;
+enum class ImageBitmapFormat : uint8_t;
 class IntlUtils;
 class Location;
 class MediaQueryList;
@@ -437,17 +438,6 @@ class nsGlobalWindowOuter final : public mozilla::dom::EventTarget,
 
   bool IsCleanedUp() const { return mCleanedUp; }
 
-  enum class CloseQuitCheck : uint8_t { NotRun, Allowed, Vetoed };
-
-  CloseQuitCheck GetCloseQuitCheck() const {
-    MOZ_ASSERT(IsChromeWindow());
-    return mChromeFields.mCloseQuitCheck;
-  }
-  void ResetCloseQuitCheck() {
-    MOZ_ASSERT(IsChromeWindow());
-    mChromeFields.mCloseQuitCheck = CloseQuitCheck::NotRun;
-  }
-
   virtual void FirePopupBlockedEvent(
       nsIURI* aPopupURI, const nsAString& aPopupWindowName,
       const nsAString& aPopupWindowFeatures) override;
@@ -522,7 +512,7 @@ class nsGlobalWindowOuter final : public mozilla::dom::EventTarget,
   // kungFuDeathGrip in it.
   MOZ_CAN_RUN_SCRIPT_BOUNDARY void FocusOuter(
       mozilla::dom::CallerType aCallerType, bool aFromOtherProcess,
-      LazyFocusActionId& aActionId);
+      uint64_t aActionId);
   nsresult Focus(mozilla::dom::CallerType aCallerType) override;
   // TODO: Convert BlurOuter() to MOZ_CAN_RUN_SCRIPT and get rid of the
   // kungFuDeathGrip in it.
@@ -957,10 +947,6 @@ class nsGlobalWindowOuter final : public mozilla::dom::EventTarget,
 
   void SetDocShell(nsDocShell* aDocShell);
 
-  // Sends the command updates which were coalesced by UpdateCommands() in a
-  // content process to the parent process.
-  void SendPendingCommandUpdatesToParentProcess();
-
   // nsPIDOMWindow{Inner,Outer} should be able to see these helper methods.
   friend class nsPIDOMWindowInner;
   friend class nsPIDOMWindowOuter;
@@ -1099,22 +1085,11 @@ class nsGlobalWindowOuter final : public mozilla::dom::EventTarget,
     // The pointer being set indicates we've set the IsInFullscreenChange
     // flag on this pres shell.
     nsWeakPtr mFullscreenPresShell;
-    // A three-valued member that tracks whether this window has asked for and
-    // received approval to close. Used to prevent double-firing the
-    // quit-application-requested signal in edge cases where we're closing the
-    // last window and the quit path passes through both CanClose and
-    // RequestWindowClose.
-    CloseQuitCheck mCloseQuitCheck = CloseQuitCheck::NotRun;
   } mChromeFields;
 
   // Whether the chrome window is currently in a full screen transition. This
   // flag is updated from FullscreenTransitionTask.
   bool mIsInFullScreenTransition = false;
-
-  // In a content process, the actions passed to UpdateCommands() which have
-  // not been sent to the parent process yet. A runnable which sends them is
-  // pending iff this is non-empty.
-  AutoTArray<nsString, 1> mPendingCommandUpdateActions;
 
   friend class nsDOMWindowUtils;
   friend class mozilla::dom::BrowsingContext;

@@ -10,6 +10,10 @@ const {
   parseUserAgent,
 } = require("resource://devtools/client/responsive/utils/ua.js");
 
+const L10N = new LocalizationHelper(
+  "devtools/client/locales/device.properties",
+  true
+);
 addRDMTask(
   TEST_URL,
   async function ({ ui }) {
@@ -41,7 +45,7 @@ addRDMTask(
 
       is(
         header?.textContent,
-        getDeviceString(type),
+        L10N.getStr(`device.${type}`),
         `Got expected text for ${type} header`
       );
 

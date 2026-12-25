@@ -27,29 +27,16 @@
 
 import {
   AGENT_COMMANDS,
-  getAgentCommandKeyword,
-  isAgentCommandItemAvailable,
   parseAgentCommand,
 } from "chrome://browser/content/aiwindow/modules/AgentCommands.mjs";
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-const lazy = XPCOMUtils.declareLazy({
-  ChatStore:
-    "moz-src:///browser/components/aiwindow/ui/modules/ChatStore.sys.mjs",
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
   MonitorAgent:
     "moz-src:///browser/components/aiwindow/models/agents/MonitorAgent.sys.mjs",
   MonitorUIUtils:
     "moz-src:///browser/components/aiwindow/ui/modules/MonitorUIUtils.sys.mjs",
-  ResearchAgent:
-    "moz-src:///browser/components/aiwindow/models/agents/ResearchAgent.sys.mjs",
-  ResearchLimitError:
-    "moz-src:///browser/components/aiwindow/models/agents/ResearchAgent.sys.mjs",
-  normalizeTabs:
-    "moz-src:///browser/components/aiwindow/models/agents/ResearchAgent.sys.mjs",
-  sanitizeUntrustedContent:
-    "moz-src:///browser/components/aiwindow/models/ChatUtils.sys.mjs",
-  SmartWindowAvailability:
-    "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
   IntervalSchedule:
     "moz-src:///browser/components/aiwindow/models/agents/Schedule.sys.mjs",
   DailySchedule:
@@ -62,14 +49,20 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs",
   isAllowedWatchUrl:
     "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs",
-  console: () =>
-    console.createInstance({
-      logModule: "AgentUI",
-      maxLogLevelPref: "browser.smartwindow.agentUI.logLevel",
-    }),
-  l10n: () =>
-    new Localization(["preview/aiWindow.ftl", "browser/aiWindow.ftl"], true),
 });
+
+ChromeUtils.defineLazyGetter(lazy, "console", () =>
+  console.createInstance({
+    logModule: "AgentUI",
+    maxLogLevelPref: "browser.smartwindow.agentUI.logLevel",
+  })
+);
+
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "l10n",
+  () => new Localization(["preview/aiWindow.ftl"], true)
+);
 
 /**
  * uiType values rendered as agent cards in chat
@@ -77,18 +70,9 @@ const lazy = XPCOMUtils.declareLazy({
  */
 export const AGENT_UI_TYPES = Object.freeze({
   MONITOR_ITEM: "agent-monitor-item",
-  RESEARCH_CARD: "ai-research-card",
 });
 
 /**
- * Steps of the research card
- * Kept in sync with RESEARCH_CARD_STEPS in ai-research-card.mjs
- */
-export const RESEARCH_CARD_STEPS = Object.freeze({
-  STARTED: "started",
-});
-
-/**getAgentCommandKeyword
  * updateType values dispatched by agent cards
  * Kept in sync with the UI_UPDATE_TYPES map in ai-chat-content.mjs
  */
@@ -104,10 +88,9 @@ export const AGENT_UPDATE_TYPES = Object.freeze({
 
 // Default cadence for a newly created monitor
 const DEFAULT_MONITOR_CHECK_MINUTES = 60;
+const PREF_AGENT_ENABLED = "browser.smartwindow.agent.enabled";
 // Address of the tasks page, passed to chat messages as the $url variable.
 const TASKS_PAGE_URL = "about:smartwindowtasks";
-// Schedule frequencies the card offers, each with its own chat confirmation.
-const CARD_FREQUENCIES = Object.freeze(["daily", "weekly"]);
 
 /**
  * Actions of the outcomes the model is told about when the user acts on a
@@ -136,23 +119,13 @@ const MONITOR_OUTCOME_DESCRIPTIONS = Object.freeze({
     "User tried to create a watch task, but they already have the maximum number of active watch tasks. No watch task was created.",
 });
 
-/**
- * What the model is told after the research command, by outcome. Kept in
- * English, like MONITOR_OUTCOME_DESCRIPTIONS.
- */
-const RESEARCH_OUTCOME_DESCRIPTIONS = Object.freeze({
-  started:
-    "User started a research report on the topic above. It runs in the background and is listed on the Tasks page (about:smartwindowtasks). This chat can't change the report.",
-  no_topic:
-    "User ran the research command without a topic. No research report was started.",
-  limit_reached:
-    "User tried to start a research report, but the maximum number of reports are already running. No research report was started.",
-  failed:
-    "User tried to start a research report, but it couldn't start. No research report was started.",
-});
-
 // Most entries kept in a monitor's log. The "created" entry is always kept.
 const MAX_MONITOR_LOG_ENTRIES = 10;
+
+const MONITOR_STATUS_L10N_IDS = Object.freeze({
+  watching: "smartwindow-agent-monitor-status-watching",
+  paused: "smartwindow-agent-monitor-status-paused",
+});
 
 /**
  * Handles interactive updates from agent cards embedded in chat
@@ -216,152 +189,7 @@ export class AgentUI {
    */
   static #COMMAND_HANDLERS = {
     [AGENT_COMMANDS.WATCH]: this.#handleMonitorCommand.bind(this),
-    [AGENT_COMMANDS.RESEARCH]: this.#handleResearchCommand.bind(this),
   };
-
-  /**
-   * Starts a research report on the topic typed after /research and shows
-   * the research card in its started step
-   *
-   * @param {AgentCommandContext} context
-   * @param {object} context.text - The parsed command, its prompt is the topic
-   * @param {URL|string} [context.contextPageUrl] - The current tab, null in
-   *   full page mode or when the user removed it from the smartbar
-   * @param {Conversation} context.conversation - The conversation the command was submitted in
-   * @param {ChromeWindow} [context.window] - The browser window
-   */
-  static async #handleResearchCommand({
-    text,
-    contextPageUrl,
-    conversation,
-    window,
-  }) {
-    if (!conversation) {
-      return;
-    }
-    const { prompt, raw } = text;
-    if (raw) {
-      const userMessage = conversation.addUserMessage(raw);
-      conversation.emit("chat-conversation:message-update", userMessage);
-    }
-
-    const topic = prompt.trim();
-    if (!topic) {
-      this.#addResearchReply(
-        conversation,
-        "no_topic",
-        "smartwindow-research-chat-no-topic",
-        { command: `/${getAgentCommandKeyword(AGENT_COMMANDS.RESEARCH)}` }
-      );
-      this.#saveConversation(conversation);
-      return;
-    }
-
-    const tabs = this.#getResearchTabs(contextPageUrl, window);
-    let reportId;
-    try {
-      ({ reportId } = await lazy.ResearchAgent.startReport({
-        topic,
-        tabs,
-        conversation,
-      }));
-    } catch (error) {
-      lazy.console.error("Research failed to start", error);
-      if (error instanceof lazy.ResearchLimitError) {
-        this.#addResearchReply(
-          conversation,
-          "limit_reached",
-          "smartwindow-research-chat-limit-reached",
-          { count: error.limit },
-          { l10nName: "tasks", href: TASKS_PAGE_URL }
-        );
-      } else {
-        this.#addResearchReply(
-          conversation,
-          "failed",
-          "smartwindow-research-chat-failed"
-        );
-      }
-      this.#saveConversation(conversation);
-      return;
-    }
-
-    this.#addResearchReply(
-      conversation,
-      "started",
-      "smartwindow-research-chat-started"
-    );
-    conversation.addUIToolToCurrentMessage(`research-${reportId}`, {
-      uiType: AGENT_UI_TYPES.RESEARCH_CARD,
-      properties: { step: RESEARCH_CARD_STEPS.STARTED, reportId, tabs },
-    });
-    this.#saveConversation(conversation);
-  }
-
-  /**
-   * The tabs a research report reads: the current tab when it's a web page.
-   * Choosing more tabs, and asking the user about them, is left for later.
-   *
-   * @param {URL|string} [contextPageUrl] - The current tab
-   * @param {ChromeWindow} [window] - The browser window
-   * @returns {Array<{url: string, title: string}>}
-   * @private
-   */
-  static #getResearchTabs(contextPageUrl, window) {
-    if (!contextPageUrl) {
-      return [];
-    }
-    const url = String(contextPageUrl);
-    const selectedTab = window?.gBrowser?.selectedTab;
-    const title =
-      selectedTab?.linkedBrowser?.currentURI?.spec === url
-        ? selectedTab.label
-        : "";
-    return lazy.normalizeTabs([
-      { url, title: lazy.sanitizeUntrustedContent(title, true) },
-    ]);
-  }
-
-  /**
-   * Adds the localized reply to the research command, and what the model is
-   * told about it
-   *
-   * @param {Conversation} conversation - The active ChatConversation
-   * @param {string} outcome - Key of RESEARCH_OUTCOME_DESCRIPTIONS
-   * @param {string} l10nId - Fluent id of the reply
-   * @param {object} [l10nArgs] - Fluent variables of the reply
-   * @param {{ l10nName: string, href: string }} [link] - Link in the reply
-   * @private
-   */
-  static #addResearchReply(
-    conversation,
-    outcome,
-    l10nId,
-    l10nArgs = null,
-    link = null
-  ) {
-    const message = conversation.addAssistantWithL10nMessage(
-      l10nId,
-      l10nArgs,
-      link
-    );
-    if (message) {
-      message.content.body = RESEARCH_OUTCOME_DESCRIPTIONS[outcome];
-    }
-  }
-
-  /**
-   * Saves the conversation, since the research command doesn't go through the
-   * model, which saves it otherwise
-   *
-   * @param {Conversation} conversation - The active ChatConversation
-   * @private
-   */
-  static #saveConversation(conversation) {
-    lazy.ChatStore.updateConversation(conversation).catch(error =>
-      lazy.console.error("AgentUI: failed to save the conversation", error)
-    );
-  }
 
   /**
    * Handles the monitor create card for the current page
@@ -393,8 +221,7 @@ export class AgentUI {
       // display in full page mode.
       if (!isFullPage) {
         const message = conversation.addAssistantWithL10nMessage(
-          "smartwindow-tasks-chat-page-not-watchable",
-          { command: `/${getAgentCommandKeyword("watch")}` }
+          "smartwindow-agent-monitor-page-not-watchable"
         );
         this.#reportMonitorOutcome(
           message,
@@ -410,7 +237,7 @@ export class AgentUI {
     const activeCount = monitors.filter(monitor => monitor.enabled).length;
     if (activeCount >= lazy.TOTAL_NUM_MONITORS) {
       const message = conversation.addAssistantWithL10nMessage(
-        "smartwindow-tasks-chat-limit-reached",
+        "smartwindow-agent-monitor-limit-reached",
         { count: lazy.TOTAL_NUM_MONITORS },
         { l10nName: "tasks", href: TASKS_PAGE_URL }
       );
@@ -424,7 +251,7 @@ export class AgentUI {
 
     conversation.addAssistantMessage(
       "text",
-      await lazy.l10n.formatValue("smartwindow-tasks-chat-setup")
+      lazy.l10n.formatValueSync("smartwindow-agent-monitor-setup")
     );
     conversation.addUIToolToCurrentMessage(`monitor-${crypto.randomUUID()}`, {
       uiType: AGENT_UI_TYPES.MONITOR_ITEM,
@@ -446,13 +273,6 @@ export class AgentUI {
    * @returns {Promise<boolean>}
    */
   static async handleCreateMonitor({ message, updateData, conversation }) {
-    if (!CARD_FREQUENCIES.includes(updateData?.schedule?.frequency)) {
-      lazy.console.warn(
-        "AgentUI: cannot create a monitor without a daily or weekly schedule"
-      );
-      return false;
-    }
-
     const agent = message?.toolUIData?.properties?.agent ?? {};
     const args = this.#buildMonitorArgs(updateData, agent);
 
@@ -473,17 +293,17 @@ export class AgentUI {
 
     const monitorName =
       args.pageTitle ||
-      (await lazy.l10n.formatValue("smartwindow-tasks-chat-default-name"));
+      lazy.l10n.formatValueSync("smartwindow-agent-monitor-default-name");
     const watchUrlTitles = await lazy.MonitorUIUtils.resolveWatchUrlTitles(
       args.watchUrls
     );
-    const { l10nId, args: scheduleArgs } = this.#scheduleConfirmationL10n(
-      updateData?.schedule
-    );
     this.#setMessageL10n(
       message,
-      l10nId,
-      { monitorName, ...scheduleArgs },
+      "smartwindow-agent-monitor-watching",
+      {
+        monitorName,
+        schedule: this.#formatScheduleSummary(updateData?.schedule),
+      },
       { l10nName: "tasks", href: TASKS_PAGE_URL }
     );
     await this.#reportMonitorCreated(message, conversation, monitorId);
@@ -540,7 +360,7 @@ export class AgentUI {
    */
   static async #handleCancelMonitor({ message, conversation }) {
     message.toolUIDraft = null;
-    this.#setMessageL10n(message, "smartwindow-tasks-chat-canceled");
+    this.#setMessageL10n(message, "smartwindow-agent-monitor-canceled");
     this.#reportMonitorOutcome(
       message,
       conversation,
@@ -575,11 +395,6 @@ export class AgentUI {
       return false;
     }
 
-    // The card has already left edit mode. Saving notifies the monitor
-    // observer whose re-render must not reopen the form from the stale draft.
-    // If the save fails, put the draft back so the user's edits aren't lost.
-    const draft = message.toolUIDraft;
-    message.toolUIDraft = null;
     try {
       await lazy.MonitorAgent.updateMonitor(id, {
         monitorPrompt: updateData.condition,
@@ -588,7 +403,6 @@ export class AgentUI {
         schedule: this.#buildSchedule(updateData.schedule),
       });
     } catch (error) {
-      message.toolUIDraft = draft;
       lazy.console.error("AgentUI: failed to update monitor", error);
       return false;
     }
@@ -597,6 +411,7 @@ export class AgentUI {
     const watchUrlTitles = await lazy.MonitorUIUtils.resolveWatchUrlTitles(
       updateData.watchUrls
     );
+    message.toolUIDraft = null;
     message.toolUIData = {
       ...message.toolUIData,
       properties: {
@@ -662,8 +477,8 @@ export class AgentUI {
     const agent = message?.toolUIData?.properties?.agent ?? {};
     const monitorName =
       agent.monitorName ||
-      (await lazy.l10n.formatValue("smartwindow-tasks-chat-default-name"));
-    this.#setMessageL10n(message, "smartwindow-tasks-chat-deleted", {
+      lazy.l10n.formatValueSync("smartwindow-agent-monitor-default-name");
+    this.#setMessageL10n(message, "smartwindow-agent-monitor-deleted", {
       monitorName,
     });
     this.#recordWatchTask(message, {
@@ -1125,11 +940,14 @@ export class AgentUI {
    * Builds a card status chip for a monitor state
    *
    * @param {"watching"|"paused"} kind
-   * @returns {{ kind: string }}
+   * @returns {{ label: string, kind: string }}
    * @private
    */
   static #statusForKind(kind) {
-    return { kind };
+    return {
+      label: lazy.l10n.formatValueSync(MONITOR_STATUS_L10N_IDS[kind]),
+      kind,
+    };
   }
 
   /**
@@ -1179,40 +997,44 @@ export class AgentUI {
   }
 
   /**
-   * Picks the chat confirmation message for a schedule and its schedule args.
-   * The time is saved as "HH:MM" rather than a timestamp, so ai-chat-content
-   * can put it on the local clock the schedule runs on when it renders.
-   * handleCreateMonitor only accepts CARD_FREQUENCIES, and
-   * #buildSchedule has already validated the time and weekday.
+   * Formats a localized, readable cadence for a schedule (e.g.
+   * "daily at 9:00 AM" or "weekly on Monday at 9:00 AM")
    *
    * @param {object} [schedule] - '{ frequency: "daily"|"weekly", time: "HH:MM",
    *   weekday: string }' from the card submit event
-   * @returns {{l10nId: string, args: object}}
+   * @returns {string} The localized cadence
    * @private
    */
-  static #scheduleConfirmationL10n(schedule) {
-    switch (schedule?.frequency) {
-      case "weekly":
-        return {
-          l10nId: "smartwindow-tasks-chat-watching-weekly",
-          args: {
-            scheduleTime: schedule.time,
-            weekday: Number(schedule.weekday),
-          },
-        };
-      case "daily":
-      default:
-        return {
-          l10nId: "smartwindow-tasks-chat-watching-daily",
-          args: { scheduleTime: schedule?.time },
-        };
+  static #formatScheduleSummary(schedule) {
+    const [hour, minute] = String(schedule?.time ?? "")
+      .split(":")
+      .map(Number);
+    if (!Number.isInteger(hour) || !Number.isInteger(minute)) {
+      return "";
     }
+    const when = new Date();
+    when.setHours(hour, minute, 0, 0);
+    if (schedule.frequency === "weekly") {
+      const offset = (Number(schedule.weekday) - when.getDay() + 7) % 7;
+      when.setDate(when.getDate() + offset);
+      return lazy.l10n.formatValueSync(
+        "smartwindow-agent-monitor-schedule-weekly",
+        // DATETIME needs a numeric timestamp
+        { time: when.getTime() }
+      );
+    }
+    return lazy.l10n.formatValueSync(
+      "smartwindow-agent-monitor-schedule-daily",
+      // DATETIME needs a numeric timestamp
+      { time: when.getTime() }
+    );
   }
 
   /**
    * Routes a smartbar submission to an agent when it is an agent command
 
    * @param {object} context
+   * @param {string} [context.command] - Explicit command id from the palette
    * @param {string} context.value - Raw smartbar input
    * @param {string} [context.contextPageUrl] - Current page URL to seed the agent
    * @param {object} context.conversation - The active ChatConversation
@@ -1221,18 +1043,31 @@ export class AgentUI {
    * @returns {boolean} True when the input was recognized and handled as a command
    */
   static tryHandleCommand({
+    command,
     value,
     contextPageUrl,
     conversation,
     window,
     isFullPage = false,
   }) {
-    if (!lazy.SmartWindowAvailability.isAvailable("agent")) {
+    if (
+      !lazy.MonitorUIUtils.isMonitorRegionSupported() ||
+      !Services.prefs.getBoolPref(PREF_AGENT_ENABLED, false)
+    ) {
       return false;
     }
 
-    const parsedCommand = parseAgentCommand(value);
-    if (!parsedCommand || !isAgentCommandItemAvailable(parsedCommand.command)) {
+    // An explicit command from the palette takes priority
+    const parsed = parseAgentCommand(value);
+    const parsedCommand = command
+      ? {
+          command,
+          prompt: parsed?.prompt ?? "",
+          raw: value.trim(),
+        }
+      : parsed;
+
+    if (!parsedCommand) {
       return false;
     }
 

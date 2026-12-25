@@ -203,14 +203,9 @@ MatchResponderID(TrustDomain& trustDomain,
 
     case ResponderIDType::byKey:
     {
-      Reader keyHashReader;
-      Result rv = der::ExpectTagAndGetValueAtEnd(responderID, der::OCTET_STRING,
-                                                 keyHashReader);
-      if (rv != Success) {
-        return rv;
-      }
+      Reader input(responderID);
       Input keyHash;
-      rv = keyHashReader.SkipToEnd(keyHash);
+      Result rv = der::ExpectTagAndGetValue(input, der::OCTET_STRING, keyHash);
       if (rv != Success) {
         return rv;
       }

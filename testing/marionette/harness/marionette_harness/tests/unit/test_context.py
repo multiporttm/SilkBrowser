@@ -9,7 +9,7 @@ from marionette_harness import MarionetteTestCase
 
 class ContextTestCase(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(ContextTestCase, self).setUp()
 
         # shortcuts to improve readability of these tests
         self.chrome = self.marionette.CONTEXT_CHROME

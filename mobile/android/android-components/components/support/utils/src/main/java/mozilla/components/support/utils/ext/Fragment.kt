@@ -4,7 +4,6 @@
 
 package mozilla.components.support.utils.ext
 
-import android.annotation.SuppressLint
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DimenRes
 import androidx.fragment.app.Fragment
@@ -37,5 +36,5 @@ fun Fragment.requestInPlacePermissions(
  * @param resId Resource ID of the dimension.
  * @return The pixel size corresponding to the given dimension resource.
  */
-@SuppressLint("Resources.GetDimensionPixelSizeInsteadOfPixelSizeFor")
+@Suppress("Resources.GetDimensionPixelSizeInsteadOfPixelSizeFor")
 fun Fragment.pixelSizeFor(@DimenRes resId: Int) = resources.getDimensionPixelSize(resId)

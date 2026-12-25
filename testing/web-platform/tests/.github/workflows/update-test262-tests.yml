@@ -8,7 +8,7 @@ on:
 
 jobs:
   update-test262:
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout WPT repo
         uses: actions/checkout@v7

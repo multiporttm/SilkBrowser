@@ -8,23 +8,27 @@
 
 #include "include/core/SkData.h"
 #include "include/core/SkImageInfo.h"
-#include "include/private/SkAssert.h"
-#include "include/private/SkMalloc.h"
+#include "include/private/base/SkAssert.h"
 
 #include <utility>
 
-SkAutoPixmapStorage::SkAutoPixmapStorage() = default;
+SkAutoPixmapStorage::SkAutoPixmapStorage() : fStorage(nullptr) {}
 
-SkAutoPixmapStorage::~SkAutoPixmapStorage() = default;
+SkAutoPixmapStorage::~SkAutoPixmapStorage() {
+    this->freeStorage();
+}
 
-SkAutoPixmapStorage::SkAutoPixmapStorage(SkAutoPixmapStorage&& other) { *this = std::move(other); }
+SkAutoPixmapStorage::SkAutoPixmapStorage(SkAutoPixmapStorage&& other) : fStorage(nullptr) {
+    *this = std::move(other);
+}
 
 SkAutoPixmapStorage& SkAutoPixmapStorage::operator=(SkAutoPixmapStorage&& other) {
-    if (this != &other) {
-        this->fStorage = std::move(other.fStorage);
-        this->INHERITED::reset(other.info(), other.addr(), other.rowBytes());
-        other.INHERITED::reset();
-    }
+    this->fStorage = other.fStorage;
+    this->INHERITED::reset(other.info(), this->fStorage, other.rowBytes());
+
+    other.fStorage = nullptr;
+    other.INHERITED::reset();
+
     return *this;
 }
 
@@ -37,7 +41,7 @@ size_t SkAutoPixmapStorage::AllocSize(const SkImageInfo& info, size_t* rowBytes)
 }
 
 bool SkAutoPixmapStorage::tryAlloc(const SkImageInfo& info) {
-    this->reset();
+    this->freeStorage();
 
     size_t rb;
     size_t size = AllocSize(info, &rb);
@@ -48,8 +52,8 @@ bool SkAutoPixmapStorage::tryAlloc(const SkImageInfo& info) {
     if (nullptr == pixels) {
         return false;
     }
-    this->INHERITED::reset(info, pixels, rb);
-    fStorage.reset(pixels);
+    this->reset(info, pixels, rb);
+    fStorage = pixels;
     return true;
 }
 
@@ -62,7 +66,8 @@ void* SkAutoPixmapStorage::detachPixels() {
         return nullptr;
     }
 
-    void* data = fStorage.release();
+    void* data = fStorage;
+    fStorage = nullptr;
     this->INHERITED::reset();
 
     return data;
@@ -73,7 +78,8 @@ sk_sp<SkData> SkAutoPixmapStorage::detachPixelsAsData() {
         return nullptr;
     }
 
-    sk_sp<SkData> data = SkData::MakeFromMalloc(fStorage.release(), this->computeByteSize());
+    sk_sp<SkData> data = SkData::MakeFromMalloc(fStorage, this->computeByteSize());
+    fStorage = nullptr;
     this->INHERITED::reset();
 
     return data;

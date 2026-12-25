@@ -6,14 +6,9 @@ yamllint:
         - .taskcluster.yml
         - browser/config/
         - python/mozlint/
-        - python/mozperftest/
         - security/nss/.taskcluster.yml
         - taskcluster
-        - testing/awsy
         - testing/mozharness
-        - testing/performance
-        - testing/raptor
-        - testing/talos
         - tools
         - build/cargo
     extensions: ['yml', 'yaml']

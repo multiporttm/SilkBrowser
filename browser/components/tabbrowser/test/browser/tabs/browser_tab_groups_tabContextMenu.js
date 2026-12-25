@@ -381,7 +381,6 @@ add_task(async function test_tabGroupContextMenuMoveTabToGroupBasics() {
       // Items 0 and 1 are the "new group" item and a separator respectively
       // Note that groups should appear in order of most recently used to least
       const group2Item = submenu[2];
-      await document.l10n.translateElements([group2Item]);
       Assert.equal(
         group2Item.getAttribute("tab-group-id"),
         group2.id,
@@ -398,9 +397,15 @@ add_task(async function test_tabGroupContextMenuMoveTabToGroupBasics() {
       );
       Assert.ok(
         group2Item.style
-          .getPropertyValue("--tab-group-background-color")
+          .getPropertyValue("--tab-group-color")
           .includes("--tab-group-blue"),
         "group2 menu item chicklet has correct color"
+      );
+      Assert.ok(
+        group2Item.style
+          .getPropertyValue("--tab-group-color-invert")
+          .includes("--tab-group-blue-invert"),
+        "group2 menu item chicklet has correct inverted color"
       );
 
       const group1Item = submenu[3];
@@ -416,9 +421,15 @@ add_task(async function test_tabGroupContextMenuMoveTabToGroupBasics() {
       );
       Assert.ok(
         group1Item.style
-          .getPropertyValue("--tab-group-background-color")
+          .getPropertyValue("--tab-group-color")
           .includes("--tab-group-red"),
         "group1 menu item chicklet has correct color"
+      );
+      Assert.ok(
+        group1Item.style
+          .getPropertyValue("--tab-group-color-invert")
+          .includes("--tab-group-red-invert"),
+        "group1 menu item chicklet has correct inverted color"
       );
 
       Assert.equal(
@@ -812,9 +823,7 @@ add_task(async function test_tabGroupContextMenuSavedGroupsAndNoOpenGroups() {
     "The group was saved"
   );
 
-  tab = BrowserTestUtils.addTab(gBrowser, "https://example.com", {
-    skipAnimation: true,
-  });
+  tab = BrowserTestUtils.addTab(gBrowser, "https://example.com");
   await BrowserTestUtils.browserLoaded(tab.linkedBrowser);
   gBrowser.selectedTab = tab;
 
@@ -873,9 +882,15 @@ add_task(async function test_tabGroupContextMenuSavedGroupsAndNoOpenGroups() {
     );
     Assert.ok(
       savedGroupMenuItem.style
-        .getPropertyValue("--tab-group-background-color")
+        .getPropertyValue("--tab-group-color")
         .includes("--tab-group-blue"),
       "Saved group icon has correct color"
+    );
+    Assert.ok(
+      savedGroupMenuItem.style
+        .getPropertyValue("--tab-group-color-invert")
+        .includes("--tab-group-blue-invert"),
+      "Saved group icon has correct inverted color"
     );
   });
 
@@ -938,9 +953,7 @@ add_task(async function test_tabGroupContextMenuSavedGroupsAndOpenGroups() {
     label: "Test group",
   });
 
-  let tabToSelect = BrowserTestUtils.addTab(gBrowser, "https://example.com", {
-    skipAnimation: true,
-  });
+  let tabToSelect = BrowserTestUtils.addTab(gBrowser, "https://example.com");
 
   await Promise.allSettled([
     BrowserTestUtils.browserLoaded(openTab.linkedBrowser),
@@ -1015,9 +1028,7 @@ add_task(
       label: "Test group",
     });
 
-    let contextTab = BrowserTestUtils.addTab(gBrowser, "about:blank", {
-      skipAnimation: true,
-    });
+    let contextTab = BrowserTestUtils.addTab(gBrowser, "about:blank");
 
     await Promise.allSettled([
       BrowserTestUtils.browserLoaded(savedTab.linkedBrowser),
@@ -1069,9 +1080,7 @@ add_task(
       label: "Test group",
     });
 
-    let contextTab = BrowserTestUtils.addTab(gBrowser, "about:blank", {
-      skipAnimation: true,
-    });
+    let contextTab = BrowserTestUtils.addTab(gBrowser, "about:blank");
 
     await Promise.allSettled([
       BrowserTestUtils.browserLoaded(openTab.linkedBrowser),
@@ -1137,9 +1146,7 @@ add_task(async function test_tabGroupContextMenuSaveGroupAndRestore() {
     "There is one tab in the group"
   );
 
-  let tabToAdd = BrowserTestUtils.addTab(gBrowser, "https://example.com", {
-    skipAnimation: true,
-  });
+  let tabToAdd = BrowserTestUtils.addTab(gBrowser, "https://example.com");
   await BrowserTestUtils.browserLoaded(tabToAdd.linkedBrowser);
   gBrowser.selectedTab = tabToAdd;
 
@@ -1224,9 +1231,7 @@ add_task(
       "about:blank",
       "about:blank",
     ];
-    const tabsToAdd = urls.map(url =>
-      BrowserTestUtils.addTab(gBrowser, url, { skipAnimation: true })
-    );
+    const tabsToAdd = urls.map(url => BrowserTestUtils.addTab(gBrowser, url));
     await Promise.allSettled(
       tabsToAdd.map((tab, i) =>
         BrowserTestUtils.browserLoaded(tab.linkedBrowser, { wantLoad: urls[i] })
@@ -1464,11 +1469,7 @@ add_task(
 
     // Add a split view (one real tab + one about:newtab) to the saved group via
     // the context menu, exercising the "Add split view to group" UI path.
-    let splitRealTab = BrowserTestUtils.addTab(
-      gBrowser,
-      "https://example.com",
-      { skipAnimation: true }
-    );
+    let splitRealTab = BrowserTestUtils.addTab(gBrowser, "https://example.com");
     let splitNewTab = BrowserTestUtils.addTab(gBrowser, "about:newtab");
     await BrowserTestUtils.browserLoaded(splitRealTab.linkedBrowser);
     gBrowser.addTabSplitView([splitRealTab, splitNewTab]);

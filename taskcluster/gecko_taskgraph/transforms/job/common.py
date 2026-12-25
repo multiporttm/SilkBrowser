@@ -139,10 +139,9 @@ def support_vcs_checkout(config, job, taskdesc, repo_configs):
         repo_configs = _rewrite_repo_configs_for_git_mirror(config, repo_configs)
 
     env = taskdesc["worker"].setdefault("env", {})
-    repositories = {repo.prefix: repo.name for repo in repo_configs.values()}
-    if job["run"].get("comm-checkout", False):
-        repositories["comm"] = "Thunderbird"
-    env["REPOSITORIES"] = json.dumps(repositories)
+    env["REPOSITORIES"] = json.dumps({
+        repo.prefix: repo.name for repo in repo_configs.values()
+    })
     for repo_config in repo_configs.values():
         env.update({
             f"{repo_config.prefix.upper()}_{key}": value
@@ -167,7 +166,7 @@ def support_vcs_checkout(config, job, taskdesc, repo_configs):
             "COMM_HEAD_REPOSITORY": config.params["comm_head_repository"],
             "COMM_HEAD_REV": config.params["comm_head_rev"],
         })
-    elif job["run"].get("comm-checkout", False) and not env.get("COMM_HEAD_REPOSITORY"):
+    elif job["run"].get("comm-checkout", False):
         raise Exception(
             "Can't checkout from comm-* repository if not given a repository."
         )
@@ -259,18 +258,6 @@ def add_gradle(config, job, taskdesc, mode):
         if mode != "offline":
             raise Exception("use-gradle-cache requires use-gradle: offline")
         add_cache(job, taskdesc, "gradle-user-home", gradle_user_home)
-        toolchains = taskdesc.get("fetches", {}).get("toolchain", [])
-        if dependencies := next(
-            (t for t in toolchains if "android-gradle-dependencies" in t), None
-        ):
-            toolchains.append({
-                "name": dependencies,
-                "artifact": "public/build/gradle-user-home-seed.tar.zst",
-                "extract": False,
-            })
-            taskdesc["worker"]["env"]["MOZ_GRADLE_USER_HOME_SEED"] = (
-                f"{job['run']['workdir']}/fetches/gradle-user-home-seed.tar.zst"
-            )
 
 
 def get_expiration(config, policy="default"):

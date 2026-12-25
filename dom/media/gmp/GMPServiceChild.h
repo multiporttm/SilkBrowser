@@ -151,14 +151,14 @@ class GMPServiceChild : public PGMPServiceChild {
       : mService(aService) {}
 
   already_AddRefed<GMPContentParent> GetBridgedGMPContentParent(
-      GeckoChildID aOtherChildID, ipc::Endpoint<PGMPContentParent>&& endpoint);
+      ProcessId aOtherPid, ipc::Endpoint<PGMPContentParent>&& endpoint);
 
   void RemoveGMPContentParent(GMPContentParent* aGMPContentParent);
 
-  bool HasAlreadyBridgedTo(GeckoChildID aChildID) const;
+  bool HasAlreadyBridgedTo(base::ProcessId aPid) const;
 
   void GetAndBlockAlreadyBridgedTo(
-      nsTArray<GeckoChildID>& aAlreadyBridgedTo,
+      nsTArray<ProcessId>& aAlreadyBridgedTo,
       nsTArray<RefPtr<GMPContentParentCloseBlocker>>& aBlockers);
 
   static bool Create(Endpoint<PGMPServiceChild>&& aGMPService);
@@ -172,8 +172,7 @@ class GMPServiceChild : public PGMPServiceChild {
  private:
   ~GMPServiceChild() = default;
 
-  nsRefPtrHashtable<nsIntegralHashKey<GeckoChildID>, GMPContentParent>
-      mContentParents;
+  nsRefPtrHashtable<nsUint64HashKey, GMPContentParent> mContentParents;
 
   // Raw pointer to our owning service. The service owns us via a RefPtr in
   // mServiceChild, so it strictly outlives us.

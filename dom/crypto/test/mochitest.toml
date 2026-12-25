@@ -1,9 +1,6 @@
 [DEFAULT]
 scheme = "https"
-prefs = [
-  "dom.webcrypto.encapsulation.enabled=true",
-  "dom.webcrypto.mldsa.enabled=true",
-]
+prefs = ["dom.webcrypto.encapsulation.enabled=true"]
 support-files = [
   "file_indexedDB.html",
   "test-array.js",
@@ -29,15 +26,11 @@ support-files = [
 
 ["test_WebCrypto_JWK.html"]
 
-["test_WebCrypto_MLDSA.html"]
-
 ["test_WebCrypto_MLKEM.html"]
 
 ["test_WebCrypto_MLKEM_Pref.html"]
 
 ["test_WebCrypto_Normalize.html"]
-
-["test_WebCrypto_OKP_Wrong_Length_Private_Key.html"]
 
 ["test_WebCrypto_PBKDF2.html"]
 

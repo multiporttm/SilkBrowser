@@ -72,12 +72,10 @@ export var EnterprisePolicyTesting = {
   // file to disk.
   async setupPolicyEngineWithJsonForSearch(json, customSchema) {
     lazy.SearchService.reset();
-    // The SearchEngines policy, or any other caller, can initialise the search
-    // service and write its settings before the policies are all applied.
+    await EnterprisePolicyTesting.setupPolicyEngineWithJson(json, customSchema);
     let settingsWritten = lazy.SearchTestUtils.promiseSearchNotification(
       "write-settings-to-disk-complete"
     );
-    await EnterprisePolicyTesting.setupPolicyEngineWithJson(json, customSchema);
     await lazy.SearchService.init();
     await settingsWritten;
   },

@@ -63,9 +63,6 @@ class MockDecoderModule : public PlatformDecoderModule {
   MockDecoderModule() {
     ON_CALL(*this, SupportsMimeType)
         .WillByDefault(testing::Return(media::DecodeSupport::SoftwareDecode));
-    ON_CALL(*this, QueryDecodeSupport).WillByDefault([](const auto&) {
-      return QueryDecodeSupportPromise::CreateAndResolve(Nothing(), __func__);
-    });
   }
 
   RefPtr<CreateDecoderPromise> AsyncCreateDecoder(
@@ -88,21 +85,12 @@ class MockDecoderModule : public PlatformDecoderModule {
   MOCK_METHOD(media::DecodeSupportSet, SupportsMimeType,
               (const nsACString& aMimeType,
                DecoderDoctorDiagnostics* aDiagnostics),
-              (const, override));
-
-  MOCK_METHOD(RefPtr<QueryDecodeSupportPromise>, QueryDecodeSupport,
-              (const SupportDecoderParams& aParams), (const, override));
+              (const override));
 
   const char* Name() const override { return "Mock"; }
 
  protected:
   ~MockDecoderModule() override = default;
-
-  bool SupportsColorDepth(
-      gfx::ColorDepth aColorDepth,
-      DecoderDoctorDiagnostics* aDiagnostics) const override {
-    return true;
-  }
 };
 
 }  // namespace mozilla

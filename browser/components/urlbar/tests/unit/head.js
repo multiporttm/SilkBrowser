@@ -668,11 +668,7 @@ function makeTabSwitchResult(
  * @param {string} options.keyword
  *   The page's search keyword.
  * @param {string} [options.title]
- *   The title for the bookmarked keyword page. Ignored if `searchTerms` is set.
- * @param {string} [options.domain]
- *   The domain shown in the localized title of keyword searches.
- * @param {string} [options.searchTerms]
- *   The search terms shown in the localized title of keyword searches.
+ *   The title for the bookmarked keyword page.
  * @param {string} [options.iconUri]
  *   A URI for the engine's icon.
  * @param {string} [options.postData]
@@ -683,48 +679,20 @@ function makeTabSwitchResult(
  */
 function makeKeywordSearchResult(
   queryContext,
-  {
-    uri,
-    keyword,
-    title,
-    domain,
-    searchTerms,
-    iconUri,
-    postData,
-    heuristic = false,
-  }
+  { uri, keyword, title, iconUri, postData, heuristic = false }
 ) {
-  let payload = {
-    url: uri,
-    keyword,
-    input: queryContext.searchString,
-    postData: postData || null,
-    icon: typeof iconUri != "undefined" ? iconUri : `page-icon:${uri}`,
-  };
-  if (searchTerms) {
-    let args = { domain, searchTerms };
-    payload.titleL10n = {
-      id: "urlbar-result-bookmark-keyword-search",
-      args,
-      argsHighlights: Object.fromEntries(
-        Object.entries(args).map(([name, value]) => [
-          name,
-          UrlbarShared.getTokenMatches(
-            queryContext.tokens,
-            value,
-            UrlbarShared.HIGHLIGHT.TYPED
-          ),
-        ])
-      ),
-    };
-  } else {
-    payload.title = title || uri;
-  }
   return new UrlbarResult({
     type: UrlbarShared.RESULT_TYPE.KEYWORD,
     source: UrlbarShared.RESULT_SOURCE.BOOKMARKS,
     heuristic,
-    payload,
+    payload: {
+      title: title || uri,
+      url: uri,
+      keyword,
+      input: queryContext.searchString,
+      postData: postData || null,
+      icon: typeof iconUri != "undefined" ? iconUri : `page-icon:${uri}`,
+    },
   });
 }
 
@@ -785,7 +753,7 @@ function makeRemoteTabResult(
  *   The suggestion offered by the search engine.
  * @param {string} [options.tailPrefix]
  *   The characters placed at the end of a Google "tail" suggestion. See
- *   {@link https://source.firefox.dev/docs/browser/urlbar/nontechnical-overview.html#search-suggestions}
+ *   {@link https://firefox-source-docs.mozilla.org/browser/urlbar/nontechnical-overview.html#search-suggestions}
  * @param {*} [options.tail]
  *   The details of the URL bar tail
  * @param {number} [options.tailOffsetIndex]
@@ -918,11 +886,7 @@ function makeSearchResult(
       url: "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==",
       size: UrlbarProviderSearchSuggestions.RICH_ICON_SIZE,
     });
-    if (UrlbarPrefs.get("uiImprovements2098337.featureGate")) {
-      payload.subtitle = "description";
-    } else {
-      payload.description = "description";
-    }
+    payload.description = "description";
   }
 
   return new UrlbarResult({
@@ -1228,7 +1192,6 @@ async function check_results({
     exposureTelemetry: { optional: true },
     isRichSuggestion: { optional: true },
     richSuggestionIconVariation: { optional: true },
-    showUrlOnHover: { optional: true },
     bestMatchType: {
       validate(resultIndex, actualResult, key) {
         let expectedValue;

@@ -466,12 +466,6 @@ var FullScreen = {
 
       // In DOM fullscreen mode, we hide toolbars with CSS
       if (!document.fullscreenElement) {
-        if (
-          Services.prefs.getBoolPref("browser.fullscreen.autohide") &&
-          gNavToolbox.contains(document.commandDispatcher.focusedElement)
-        ) {
-          gBrowser.selectedBrowser.focus();
-        }
         this.hideNavToolbox(true);
       }
 
@@ -535,10 +529,10 @@ var FullScreen = {
     shiftSize = shiftSize.toFixed(2);
     let translate = shiftSize > 0 ? `0 ${shiftSize}px` : "";
     gNavToolbox.classList.toggle("fullscreen-floating-toolbox", shiftSize > 0);
-    let menubarShift = shiftSize > 0 ? `${shiftSize}px` : "";
-    for (let element of [gNavToolbox, gBrowser.tabpanels]) {
-      element.style.setProperty("--fullscreen-menubar-shift", menubarShift);
-    }
+    gNavToolbox.style.setProperty(
+      "--fullscreen-menubar-shift",
+      shiftSize > 0 ? `${shiftSize}px` : ""
+    );
     let elementsToTranslate = [
       gNavToolbox,
       document.getElementById("vertical-tabs"),
@@ -579,21 +573,21 @@ var FullScreen = {
     }
   },
 
-  async _logWarningPermissionPromptFS(l10nId) {
-    let uri = gBrowser.currentURI.spec;
-    let innerWindowID = gBrowser.selectedBrowser.innerWindowID;
-    let message = await document.l10n.formatValue(l10nId);
+  _logWarningPermissionPromptFS(actionStringKey) {
     let consoleMsg = Cc["@mozilla.org/scripterror;1"].createInstance(
       Ci.nsIScriptError
     );
+    let message = gBrowserBundle.GetStringFromName(
+      `permissions.fullscreen.${actionStringKey}`
+    );
     consoleMsg.initWithWindowID(
       message,
-      uri,
+      gBrowser.currentURI.spec,
       0,
       0,
       Ci.nsIScriptError.warningFlag,
       "FullScreen",
-      innerWindowID
+      gBrowser.selectedBrowser.innerWindowID
     );
     Services.console.logMessage(consoleMsg);
   },
@@ -607,7 +601,7 @@ var FullScreen = {
       ).filter(n => !n.dismissed).length
     ) {
       this.exitDomFullScreen();
-      this._logWarningPermissionPromptFS("perm-fullscreen-exited");
+      this._logWarningPermissionPromptFS("fullScreenCanceled");
     }
   },
 
@@ -685,7 +679,7 @@ var FullScreen = {
         /* withoutUserResponse = */ true
       );
       if (notifications.length) {
-        this._logWarningPermissionPromptFS("perm-fullscreen-prompt-canceled");
+        this._logWarningPermissionPromptFS("promptCanceled");
       }
     }
     document.documentElement.setAttribute("inDOMFullscreen", true);
@@ -778,7 +772,7 @@ var FullScreen = {
       // that if it dies we can continue cleanup.
       target.waitingForChildExitFullscreen = true;
       target.sendAsyncMessage("DOMFullscreen:CleanUp", {
-        isNotTheRequestSource: !!inProcessBC,
+        remoteFrameBC: inProcessBC,
       });
       if (inProcessBC) {
         return needToWaitForChildExit;
@@ -1009,15 +1003,9 @@ var FullScreen = {
 
   // The pointer can leave the window from the toolbox without crossing the
   // content area, e.g. onto a monitor above it. On macOS that is also how it
-  // reaches the revealed menubar, which should keep the toolbox up. Mouseouts
-  // from in-process subdocuments such as the sidebar panel also lack a
-  // relatedTarget when the pointer moves into this document, so ignore them.
+  // reaches the revealed menubar, which should keep the toolbox up.
   _onWindowMouseOut(aEvent) {
-    if (
-      !aEvent.relatedTarget &&
-      aEvent.originalTarget.ownerDocument == document &&
-      !this._menubarShift
-    ) {
+    if (!aEvent.relatedTarget && !this._menubarShift) {
       this.hideNavToolbox(true);
     }
   },
@@ -1198,12 +1186,13 @@ var FullScreen = {
       return;
     }
 
-    // a textbox in the toolbox is focused (location bar anyone?): don't collapse
-    // chrome unless we are kiosk mode
+    // a textbox in chrome is focused (location bar anyone?): don't collapse chrome
+    // unless we are kiosk mode
     let focused = document.commandDispatcher.focusedElement;
     if (
-      focused?.localName == "input" &&
-      gNavToolbox.contains(focused) &&
+      focused &&
+      focused.ownerDocument == document &&
+      focused.localName == "input" &&
       !BrowserHandler.kiosk
     ) {
       // But try collapse the chrome again when anything happens which can make

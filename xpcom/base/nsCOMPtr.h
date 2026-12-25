@@ -9,7 +9,7 @@
  * Having problems?
  *
  * See the documentation at:
- *   https://source.firefox.dev/docs/xpcom/refptr.html
+ *   https://firefox-source-docs.mozilla.org/xpcom/refptr.html
  *
  *
  * nsCOMPtr

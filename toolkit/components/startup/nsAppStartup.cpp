@@ -22,7 +22,6 @@
 #include "nsThreadUtils.h"
 #include "nsString.h"
 #include "mozilla/AppShutdown.h"
-#include "mozilla/AutoRestore.h"
 #include "mozilla/BackgroundHangMonitor.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/ProfilerMarkers.h"
@@ -37,8 +36,6 @@
 #include "nsAppRunner.h"
 #include "nsAppShellCID.h"
 #include "nsXPCOMCIDInternal.h"
-#include "nsXPCOMCID.h"
-#include "nsISupportsPrimitives.h"
 #include "mozilla/Services.h"
 #include "jsapi.h"
 #include "js/Date.h"
@@ -53,10 +50,6 @@
 #  include <windows.h>
 #elif defined(XP_DARWIN)
 #  include <mach/mach_time.h>
-#endif
-
-#ifdef XP_MACOSX
-#  include "nsIMacDockSupport.h"
 #endif
 
 #include "mozilla/IOInterposer.h"
@@ -162,7 +155,6 @@ nsAppStartup::nsAppStartup()
       mShuttingDown(false),
       mStartingUp(true),
       mAttemptingQuit(false),
-      mSuppressQuitRequest(false),
       mIsSafeModeNecessary(false),
       mStartupCrashAndHangTrackingEnded(false) {
   char* mozAppSilentStart = PR_GetEnv("MOZ_APP_SILENT_START");
@@ -381,9 +373,6 @@ nsAppStartup::Quit(uint32_t aMode, int aExitCode) {
     nsCOMPtr<nsIWindowMediator> mediator(
         do_GetService(NS_WINDOWMEDIATOR_CONTRACTID));
     if (mediator) {
-      mozilla::AutoRestore<bool> enumerationGuard(mSuppressQuitRequest);
-      mSuppressQuitRequest = true;
-
       mediator->GetEnumerator(nullptr, getter_AddRefs(windowEnumerator));
       if (windowEnumerator) {
         bool more;
@@ -648,90 +637,6 @@ nsAppStartup::ExitLastWindowClosingSurvivalArea(void) {
   }
 
   return NS_OK;
-}
-
-NS_IMETHODIMP
-nsAppStartup::CanQuit(const nsAString& aReason, bool* aResult) {
-  NS_ENSURE_ARG_POINTER(aResult);
-  *aResult = true;
-
-  // Early exit if we're already shutting down. mAttemptingQuit is never
-  // cleared, but every path that abandons a quit returns before Quit() sets it.
-  if (mShuttingDown || mAttemptingQuit) {
-    return NS_OK;
-  }
-
-  nsCOMPtr<nsIObserverService> obsService =
-      mozilla::services::GetObserverService();
-  nsCOMPtr<nsISupportsPRBool> cancelQuit =
-      do_CreateInstance(NS_SUPPORTS_PRBOOL_CONTRACTID);
-  if (!obsService || !cancelQuit) {
-    return NS_OK;
-  }
-
-  cancelQuit->SetData(false);
-  obsService->NotifyObservers(
-      cancelQuit, "quit-application-requested",
-      aReason.IsEmpty() ? nullptr : PromiseFlatString(aReason).get());
-
-  bool cancelled = false;
-  cancelQuit->GetData(&cancelled);
-  *aResult = !cancelled;
-  return NS_OK;
-}
-
-NS_IMETHODIMP
-nsAppStartup::CanCloseWindow(bool* aResult) {
-  NS_ENSURE_ARG_POINTER(aResult);
-  *aResult = true;
-
-#ifdef XP_MACOSX
-  // Closing the last window doesn't quit the application on macOS.
-  return NS_OK;
-#else
-#  ifdef XP_WIN
-  if (mAllowWindowless) {
-    return NS_OK;
-  }
-#  endif
-
-  // No need to count windows if Quit() already fired the quit request before it
-  // started closing windows. Early return to prevent double firing the signal.
-  if (mSuppressQuitRequest) {
-    return NS_OK;
-  }
-
-  // To check whether this window is the last one, we can't simply count up all
-  // registered windows since closed windows stay registered until they are
-  // destroyed. We count the number of registered-but-closed windows first, then
-  // subtract that from the count of things keeping the application alive.
-  int32_t closedWindows = 0;
-  nsCOMPtr<nsIWindowMediator> mediator(
-      do_GetService(NS_WINDOWMEDIATOR_CONTRACTID));
-  if (mediator) {
-    nsCOMPtr<nsISimpleEnumerator> windowEnumerator;
-    mediator->GetEnumerator(nullptr, getter_AddRefs(windowEnumerator));
-    bool more = false;
-    while (windowEnumerator &&
-           NS_SUCCEEDED(windowEnumerator->HasMoreElements(&more)) && more) {
-      nsCOMPtr<nsISupports> supports;
-      windowEnumerator->GetNext(getter_AddRefs(supports));
-      nsCOMPtr<nsPIDOMWindowOuter> domWindow(do_QueryInterface(supports));
-      if (domWindow && domWindow->Closed()) {
-        ++closedWindows;
-      }
-    }
-  }
-
-  // If anything besides this window would keep the application alive, don't
-  // call for a quit. This window hasn't deregistered itself yet, so it is
-  // still counted.
-  if (mConsiderQuitStopper - closedWindows >= 2) {
-    return NS_OK;
-  }
-
-  return CanQuit(u"lastwindow"_ns, aResult);
-#endif
 }
 
 //
@@ -1199,20 +1104,6 @@ nsAppStartup::CreateInstanceWithProfile(nsIToolkitProfile* aProfile,
     return NS_ERROR_FAILURE;
   }
 
-  nsAutoCString profileName;
-  nsresult rv = aProfile->GetName(profileName);
-  if (NS_WARN_IF(NS_FAILED(rv))) {
-    return rv;
-  }
-
-  // Build argument list: -P <profile_name> followed by any additional args
-  nsTArray<nsString> args = {u"-P"_ns, NS_ConvertUTF8toUTF16(profileName)};
-  args.AppendElements(aArgs);
-  return LaunchNewInstance(args);
-}
-
-NS_IMETHODIMP
-nsAppStartup::LaunchNewInstance(const nsTArray<nsString>& aArgs) {
   if (NS_WARN_IF(gAbsoluteArgv0Path.IsEmpty())) {
     return NS_ERROR_FAILURE;
   }
@@ -1222,28 +1113,6 @@ nsAppStartup::LaunchNewInstance(const nsTArray<nsString>& aArgs) {
   if (NS_WARN_IF(NS_FAILED(rv))) {
     return rv;
   }
-
-#ifdef XP_MACOSX
-  // Launching the app bundle through LaunchServices gives the new instance its
-  // own launchd job, instead of the one this instance was started in. The
-  // executable is in <bundle>.app/Contents/MacOS.
-  nsCOMPtr<nsIFile> appBundle = execPath;
-  for (int i = 0; i < 3 && appBundle; i++) {
-    nsCOMPtr<nsIFile> parent;
-    appBundle->GetParent(getter_AddRefs(parent));
-    appBundle = std::move(parent);
-  }
-  nsAutoString bundleName;
-  if (appBundle && NS_SUCCEEDED(appBundle->GetLeafName(bundleName)) &&
-      StringEndsWith(bundleName, u".app"_ns)) {
-    nsCOMPtr<nsIMacDockSupport> dockSupport =
-        do_GetService("@mozilla.org/widget/macdocksupport;1", &rv);
-    if (NS_WARN_IF(NS_FAILED(rv))) {
-      return rv;
-    }
-    return dockSupport->LaunchAppBundle(appBundle, aArgs);
-  }
-#endif
 
   nsCOMPtr<nsIProcess> process = do_CreateInstance(NS_PROCESS_CONTRACTID, &rv);
   if (NS_WARN_IF(NS_FAILED(rv))) {
@@ -1255,7 +1124,18 @@ nsAppStartup::LaunchNewInstance(const nsTArray<nsString>& aArgs) {
     return rv;
   }
 
-  nsTArray<const char16_t*> args(aArgs.Length());
+  nsAutoCString profileName;
+  rv = aProfile->GetName(profileName);
+  if (NS_WARN_IF(NS_FAILED(rv))) {
+    return rv;
+  }
+
+  NS_ConvertUTF8toUTF16 wideName(profileName);
+
+  // Build argument list: -P <profile_name> followed by any additional args
+  AutoTArray<const char16_t*, 2> args = {u"-P", wideName.get()};
+
+  // Add optional arguments if provided
   for (const auto& arg : aArgs) {
     args.AppendElement(arg.get());
   }

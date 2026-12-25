@@ -183,7 +183,6 @@
             data-l10n-id="urlbar-identity-button2"
             data-l10n-args='{"count":0}'
             data-l10n-attrs="aria-label"
-            aria-describedby="trust-icon-tooltip-label"
             urlbar-slot="site-info"
           >
             <image id="trust-icon"/>
@@ -198,9 +197,6 @@
             <span id="trust-icon-tracker-count-shortform-wrapper">
               <label id="trust-icon-tracker-count-shortform" />
             </span>
-            <tooltip id="trust-icon-tooltip">
-              <description id="trust-icon-tooltip-label" class="tooltip-label"/>
-            </tooltip>
           </box>
 
           <!-- Use onclick instead of normal popup= syntax since the popup
@@ -391,7 +387,7 @@
             <hbox id="translations-button"
                   class="urlbar-page-action"
                   role="button"
-                  data-l10n-id="urlbar-translations-button3"
+                  data-l10n-id="urlbar-translations-button2"
                   hidden="true">
               <image class="urlbar-icon" id="translations-button-icon" />
               <image class="urlbar-icon" id="translations-button-circle-arrows" />
@@ -428,9 +424,6 @@
                   class="urlbar-page-action">
               <image id="star-button"
                       class="urlbar-icon"/>
-              <html:div id="star-button-animatable-box">
-                <html:div id="star-button-sweep"/>
-              </html:div>
             </hbox>
           </hbox>
           <html:div class="search-one-offs"
@@ -477,7 +470,12 @@
                      data-l10n-id="toolbar-button-account"
                      cui-areatype="toolbar"
                      removable="true">
-        <label id="fxa-avatar-label" hidden="true"/>
+                    <hbox align="center">
+                      <div class="avatar-container">
+                        <image id="fxa-avatar-image"/>
+                      </div>
+                      <label id="fxa-avatar-label" hidden="true"/>
+                  </hbox>
       </toolbarbutton>
 
       <toolbarbutton id="unified-extensions-button"
@@ -488,6 +486,10 @@
                      overflows="false"
                      removable="false"/>
     </hbox>
+
+    <toolbarbutton id="document-pip-return-to-opener-button" class="toolbarbutton-1"
+                    data-l10n-id="browser-window-return-to-opener"
+                    command="cmd_returnToOpener"/>
 
     <toolbarbutton id="taskbar-tabs-audio" class="toolbarbutton-1 chromeclass-toolbar-additional"
                     removable="false" overflows="false"/>
@@ -536,9 +538,6 @@
                      data-l10n-id="appmenu-menu-button-closed2"/>
     </toolbaritem>
     <hbox class="titlebar-spacer" type="post-tabs"/>
-    <toolbarbutton id="document-pip-return-to-opener-button" class="toolbarbutton-1"
-                    data-l10n-id="browser-window-return-to-opener"
-                    command="cmd_returnToOpener"/>
 #include private-browsing-indicator.inc.xhtml
     <toolbarbutton class="content-analysis-indicator toolbarbutton-1 content-analysis-indicator-icon"/>
 #include titlebar-items.inc.xhtml
@@ -601,16 +600,6 @@
       </hbox>
     </toolbaritem>
   </toolbar>
-
-  <toolbar id="smart-actions-toolbar"
-           class="browser-toolbar"
-           context="toolbar-context-menu"
-           data-l10n-id="smart-actions-toolbar"
-           fullscreentoolbar="true"
-           hidden="true">
-    <toolbartabstop/>
-  </toolbar>
-
   <toolbar id="notifications-toolbar" class="browser-toolbar" nowindowdrag="" fullscreentoolbar="true">
     <!-- NOTE: This gets instantiated in-place -->
     <html:template id="tab-notification-deck-template">

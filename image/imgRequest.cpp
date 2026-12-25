@@ -17,7 +17,6 @@
 #include "imgRequestProxy.h"
 #include "mozilla/IntegerPrintfMacros.h"
 #include "mozilla/SizeOfState.h"
-#include "mozilla/dom/CacheablePerformanceTimingData.h"
 #include "mozilla/dom/Document.h"
 #include "nsComponentManagerUtils.h"
 #include "nsContentUtils.h"
@@ -641,7 +640,7 @@ NS_IMETHODIMP
 imgRequest::OnStartRequest(nsIRequest* aRequest) {
   LOG_SCOPE(gImgLog, "imgRequest::OnStartRequest");
 
-  bool rejectPart;
+  RefPtr<Image> image;
 
   if (nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aRequest)) {
     nsresult rv;
@@ -661,18 +660,14 @@ imgRequest::OnStartRequest(nsIRequest* aRequest) {
     MOZ_ASSERT(multiPartChannel || !mIsMultiPartChannel,
                "Stopped being multipart?");
 
-    // An existing image is only a MultipartImage if all previous parts were
-    // multipart too.  Leave our state alone otherwise, so that
-    // PrepareForNewPart doesn't treat the existing image as a MultipartImage.
-    rejectPart = mImage && !(multiPartChannel && mIsMultiPartChannel);
-    if (!rejectPart) {
-      mNewPartPending = true;
-      mIsMultiPartChannel = bool(multiPartChannel);
-    }
+    mNewPartPending = true;
+    image = mImage;
+    mIsMultiPartChannel = bool(multiPartChannel);
   }
 
-  if (rejectPart) {
-    NS_WARNING("Got a new part for an image that isn't multipart");
+  // If we're not multipart, we shouldn't have an image yet.
+  if (image && !multiPartChannel) {
+    MOZ_ASSERT_UNREACHABLE("Already have an image for a non-multipart request");
     Cancel(NS_IMAGELIB_ERROR_FAILURE);
     return NS_ERROR_FAILURE;
   }
@@ -812,17 +807,6 @@ imgRequest::OnStopRequest(nsIRequest* aRequest, nsresult status) {
     // loading compressed source data, which is part of our size calculus.
     UpdateCacheEntrySize();
 
-    // Keep what a reuse from the cache needs to report this load, unless this
-    // load itself was not reported.
-    bool reportTiming = false;
-    nsCOMPtr<nsITimedChannel> timedChannel = do_QueryInterface(aRequest);
-    if (timedChannel &&
-        NS_SUCCEEDED(timedChannel->GetReportResourceTiming(&reportTiming)) &&
-        reportTiming) {
-      nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aRequest);
-      mPerfData = std::make_unique<dom::CacheablePerformanceTimingData>(
-          timedChannel, httpChannel);
-    }
   } else if (isPartial) {
     // Remove the partial image from the cache.
     this->EvictFromCache();
@@ -958,12 +942,6 @@ static NewPartResult PrepareForNewPart(nsIRequest* aRequest,
       result.mImage = image::ImageFactory::CreateMultipartImage(
           partImage, aProgressTracker);
     } else {
-      if (!aExistingImage->IsMultipart()) {
-        MOZ_ASSERT_UNREACHABLE("New part for a non-multipart image?");
-        result.mImage = nullptr;
-        return result;
-      }
-
       // Transition to the new part.
       auto multipartImage = static_cast<MultipartImage*>(aExistingImage);
       multipartImage->BeginTransitionToPart(partImage);

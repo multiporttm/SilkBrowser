@@ -4,8 +4,6 @@
 
 package org.mozilla.fenix.debugsettings.info
 
-import mozilla.components.browser.state.store.BrowserStore
-import mozilla.components.feature.ipprotection.store.IPProtectionStore
 import mozilla.components.service.nimbus.NimbusApi
 import org.mozilla.fenix.utils.Settings
 
@@ -29,8 +27,6 @@ class DebugInfoProvider(private val repositories: List<DebugInfoRepository>) {
          * @param versionName The application version name.
          * @param deviceLocale The BCP-47 language tag of the current locale.
          * @param secretSettingsKeys The list of preference keys declared in secret settings.
-         * @param browserStore [BrowserStore] used to read the home search region.
-         * @param ipProtectionStore [IPProtectionStore] used to read the eligibility status.
          */
         fun create(
             settings: Settings,
@@ -38,15 +34,12 @@ class DebugInfoProvider(private val repositories: List<DebugInfoRepository>) {
             versionName: String,
             deviceLocale: String,
             secretSettingsKeys: List<String>,
-            browserStore: BrowserStore,
-            ipProtectionStore: IPProtectionStore,
         ): DebugInfoProvider =
             DebugInfoProvider(
                 repositories =
                     listOf(
                         BuildDebugInfoRepository(versionName),
-                        DeviceDebugInfoRepository(localeTag = deviceLocale, browserStore = browserStore),
-                        IPProtectionDebugInfoRepository(store = ipProtectionStore),
+                        DeviceDebugInfoRepository(localeTag = deviceLocale),
                         ConfigurationDebugInfoRepository(),
                         NimbusExperimentsDebugInfoRepository(nimbusApi),
                         HomepageDebugInfoRepository(settings),

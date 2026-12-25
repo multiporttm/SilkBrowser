@@ -43,13 +43,8 @@ struct Zone {
     Incremental = 1,
 
     // Additionally, memory fences may be required if concurrent marking is in
-    // use. This is also set for the atoms zone even if it's not being marked to
-    // enable initialization fences for atoms, which may be referred to from
-    // collecting zones.
-    Concurrent = 2,
-
-    // Both barriers.
-    IncrementalAndConcurrent = Incremental | Concurrent
+    // use.
+    Concurrent = 2
   };
 
   using BarrierState = mozilla::Atomic<uint32_t, mozilla::Relaxed>;
@@ -65,19 +60,14 @@ struct Zone {
 
   Zone(JSRuntime* runtime, JSTracer* barrierTracerArg, Kind kind)
       : runtime_(runtime), barrierTracer_(barrierTracerArg), kind_(kind) {
-    MOZ_ASSERT(!needsIncrementalBarrier());
+    MOZ_ASSERT(!needsMarkingBarrier());
   }
 
  public:
   bool needsMarkingBarrier() const { return needsMarkingBarrier_; }
-  // Test whether all flags in |flags| are set.
-  bool needsMarkingBarrier(BarrierFlags flags) const {
-    return (needsMarkingBarrier_ & flags) == flags;
+  bool needsMarkingBarrier(BarrierFlags kind) const {
+    return needsMarkingBarrier_ & kind;
   }
-  bool needsIncrementalBarrier() const {
-    return needsMarkingBarrier(Incremental);
-  }
-  uint32_t needsMarkingBarrierRaw() const { return needsMarkingBarrier_; }
 
   JSTracer* barrierTracer() {
     MOZ_ASSERT(needsMarkingBarrier(Incremental));

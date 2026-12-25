@@ -76,6 +76,8 @@ talos:
     - talos-pdfpaint
     - talos-pdfpaint-main-hwa
     - talos-pdfpaint-main-sw
+    # - talos-h1 Bug 1487031 - Disabled for not finding actionable regressions
+    # - talos-h2 Bug 1487031 - Disabled for not finding actionable regressions
 
 talos-profiling:
     - talos-bcv-profiling
@@ -103,6 +105,7 @@ browsertime:
     - browsertime-tp6-essential
     - browsertime-tp6-bytecode
     - browsertime-tp6-live
+    - browsertime-tp6-live-sheriffed
     - browsertime-tp6-webextensions
     - browsertime-benchmark
     - browsertime-benchmark-wasm
@@ -112,6 +115,7 @@ browsertime:
     - browsertime-media-seek
     - browsertime-custom
     - browsertime-first-install
+    - browsertime-responsiveness
     - browsertime-regression-tests
     - browsertime-upload
     - browsertime-speculation-rules
@@ -119,9 +123,7 @@ browsertime:
     - browsertime-throttled
     - browsertime-pageload-benchmark
     - browsertime-nav-bench
-    - browsertime-nav-bench-a11y
     - browsertime-indexeddb
-    - browsertime-opfs
     - browsertime-video-playback-latency
     - browsertime-network-bench
     - browsertime-webcodecs
@@ -134,10 +136,12 @@ browsertime-clang:
     - browsertime-tp6-essential
     - browsertime-tp6-bytecode
     - browsertime-tp6-live
+    - browsertime-tp6-live-sheriffed
     - browsertime-tp6-webextensions
     - browsertime-benchmark
     - browsertime-benchmark-wasm
     - browsertime-youtube-playback
+    - browsertime-responsiveness
 
 browsertime-profiling:
     - browsertime-tp6-profiling
@@ -229,20 +233,6 @@ linux-tests:
     - test-verify-path
     - test-verify-gpu
     - test-verify-wpt
-    - xpcshell
-
-linux-enterprise-tests:
-    - cppunittest
-    - firefox-ui-functional
-    - gtest
-    - marionette-integration
-    - marionette-unittest
-    - mochitest-browser-a11y
-    - mochitest-browser-chrome
-    - mochitest-browser-media
-    - mochitest-browser-translations
-    - mochitest-chrome
-    - telemetry-tests-client
     - xpcshell
 
 linux-2404-tsan-tests:
@@ -415,6 +405,22 @@ mingwclang-tests-debug:
     - mochitest-webgl2-ext
     - telemetry-tests-client
     - reftest
+
+# The following is the same as the above block, minus reftests.
+# Reftests were disabled due to frequent hangs; see bug 1642719
+# for re-enabling.
+mingwclang-win32-tests-debug:
+    - cppunittest
+    - firefox-ui-functional
+    - mochitest-a11y
+    - mochitest-chrome-gpu
+    - mochitest-plain-gpu
+    - mochitest-webgl1-core
+    - mochitest-webgl1-ext
+    - mochitest-webgl2-core
+    - mochitest-webgl2-ext
+    # - reftest - disabled, see bug 1642719
+    - telemetry-tests-client
 
 mingwclang-tests-opt:
     - cppunittest
@@ -593,6 +599,7 @@ macosx64-talos:
     - talos-pdfpaint
     - talos-pdfpaint-main-hwa
     - talos-pdfpaint-main-sw
+    # - talos-h1 # too long to unpack profile- Bug 1442893
 
 macosx2700-aarch64-perftests:
     - browsertime-benchmark
@@ -622,11 +629,6 @@ android14-x86_64-tests:
     - web-platform-tests-eme
     - web-platform-tests-webrtc
     - xpcshell
-
-# GeckoView Lite has no intentional content differences from the regular build (bug 1709640 comment 21):
-# only the Java API surface, which geckoview-junit covers, is tested on it.
-android14-x86_64-lite-tests:
-    - geckoview-junit
 
 android14-x86_64-appservices-tests:
     - cppunittest
@@ -659,7 +661,6 @@ android-hw-browsertime:
     - browsertime-tp6m
     - browsertime-tp6m-essential
     - browsertime-nav-bench-m
-    - browsertime-nav-bench-m-a11y
     - browsertime-tp6m-webextensions
     - browsertime-tp6m-live
     - browsertime-benchmark-speedometer2-mobile
@@ -674,6 +675,9 @@ android-hw-browsertime:
     - browsertime-hev3-connection-m
     - browsertime-doh-busy-site-m
 
+android-hw-browsertime-profiling:
+    - browsertime-tp6m-profiling
+
 android-hw-speedometer-tests:
     - browsertime-benchmark-speedometer2-mobile
     - browsertime-benchmark-speedometer3-mobile
@@ -686,14 +690,10 @@ android-em-arm64-benchmark-tests:
     - browsertime-benchmark-jetstream3
     - browsertime-youtube-playback-mobile
     - browsertime-nav-bench-m
-    - browsertime-nav-bench-m-a11y
     - browsertime-tp6m-essential
 
 android-hw-speedometer3-nightlyasrelease:
     - browsertime-benchmark-speedometer3-mobile
-
-android-hw-speedometer3-a11y:
-    - browsertime-benchmark-speedometer3-a11y-mobile
 
 android-hw-nav-bench-nightlyasrelease:
     - browsertime-nav-bench-m

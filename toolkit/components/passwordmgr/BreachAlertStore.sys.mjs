@@ -5,6 +5,7 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
+  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
 });
 
 import {
@@ -34,10 +35,7 @@ export class BreachAlertStorage {
       return BreachAlertStorage._instance;
     }
     BreachAlertStorage._instance = this;
-    this.#logger = console.createInstance({
-      logModule: "BreachAlertStorage",
-      maxLogLevelPref: "signon.loglevel",
-    });
+    this.#logger = lazy.LoginHelper.createLogger("BreachAlertStorage");
   }
 
   initialize() {

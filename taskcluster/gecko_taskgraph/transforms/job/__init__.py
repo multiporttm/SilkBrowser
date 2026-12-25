@@ -38,9 +38,7 @@ logger = logging.getLogger(__name__)
 
 
 class FetchArtifactSchema(Schema, kw_only=True):
-    # Only for toolchain and fetch entries, which default to the task's artifact.
-    name: TOptional[str] = None
-    artifact: TOptional[str] = None
+    artifact: str
     dest: TOptional[str] = None
     extract: TOptional[bool] = None
     verify_hash: TOptional[bool] = None
@@ -145,17 +143,6 @@ class JobDescriptionSchema(Schema, kw_only=True):
         # Exclusive: optimization and when are mutually exclusive
         if self.optimization is not None and self.when is not None:
             raise ValueError("'optimization' and 'when' are mutually exclusive")
-        for kind, entries in (self.fetches or {}).items():
-            for entry in entries:
-                if not isinstance(entry, FetchArtifactSchema):
-                    continue
-                if kind in ("fetch", "toolchain"):
-                    if entry.name is None:
-                        raise ValueError(f"'name' is required for {kind} fetches")
-                elif entry.name is not None or entry.artifact is None:
-                    raise ValueError(
-                        f"{kind} fetches require 'artifact' and don't take 'name'"
-                    )
 
 
 transforms = TransformSequence()
@@ -336,7 +323,7 @@ def add_perfherder_fetch_content_artifact(config, jobs):
 
 
 @transforms.add
-def use_fetches(config, jobs):  # noqa: PLR0912
+def use_fetches(config, jobs):
     artifact_names = {}
     extra_env = {}
     should_extract = {}
@@ -390,9 +377,7 @@ def use_fetches(config, jobs):  # noqa: PLR0912
         has_sccache = False
         for kind, artifacts in fetches.items():
             if kind in ("fetch", "toolchain"):
-                for entry in artifacts:
-                    fetch = entry if isinstance(entry, dict) else {"name": entry}
-                    fetch_name = fetch["name"]
+                for fetch_name in artifacts:
                     label = f"{kind}-{fetch_name}"
                     label = aliases.get(label, label)
                     if label not in artifact_names:
@@ -402,19 +387,14 @@ def use_fetches(config, jobs):  # noqa: PLR0912
                     if label in extra_env:
                         env.update(extra_env[label])
 
+                    path = artifact_names[label]
+
                     dependencies[label] = label
-                    job_fetch = {
-                        "artifact": fetch.get("artifact", artifact_names[label]),
+                    job_fetches.append({
+                        "artifact": path,
                         "task": f"<{label}>",
-                        "extract": fetch.get(
-                            "extract", should_extract.get(label, True)
-                        ),
-                    }
-                    if (dest := fetch.get("dest")) is not None:
-                        job_fetch["dest"] = dest
-                    if verify_hash := fetch.get("verify-hash"):
-                        job_fetch["verify-hash"] = verify_hash
-                    job_fetches.append(job_fetch)
+                        "extract": should_extract.get(label, True),
+                    })
 
                     if kind == "toolchain" and fetch_name.endswith("-sccache"):
                         has_sccache = True

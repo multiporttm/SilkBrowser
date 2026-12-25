@@ -20,27 +20,30 @@ class FenixSummarizationFeatureConfiguration(
     private val summarizationSettingsBinding: SummarizationSettingsBinding,
 ) : SummarizationFeatureDiscoveryConfiguration {
 
-    override val shouldShowFeature: Boolean
-        get() = summarizationSettingsBinding.isFeatureEnabled.value
+    override val isFeatureAvailable: Boolean
+        get() = settings.shakeToSummarizeFeatureFlagEnabled
+
+    override val canShowFeature: Boolean
+        get() = isFeatureAvailable && summarizationSettingsBinding.isFeatureEnabled.value
 
     override val showMenuItem: Boolean
-        get() = shouldShowFeature
+        get() = canShowFeature
 
     override val shouldHighlightMenuItem: Boolean
-        get() = shouldShowFeature && settings.shakeToSummarizeMenuItemExposureCount.underMaxCount()
+        get() = canShowFeature && settings.shakeToSummarizeMenuItemExposureCount.underMaxCount()
 
     override val shouldHighlightOverflowMenuItem: Boolean
-        get() = shouldShowFeature && settings.shakeToSummarizeMoreMenuItemInteractionCount.underMaxCount()
+        get() = canShowFeature && settings.shakeToSummarizeMoreMenuItemInteractionCount.underMaxCount()
 
     override val shouldToolbarShowCfr: Boolean
-        get() = shouldShowFeature && !settings.shakeToSummarizeToolbarCfrShown
+        get() = canShowFeature && !settings.shakeToSummarizeToolbarCfrShown
 
     /**
-     * We determine if we should highlight the toolbar by checking the feature is enabled & checking the number of
+     * We determine if we should highlight the toolbar by checking the feature flags & checking the number of
      * interactions
      */
     val shouldHighlightToolbarMenuButton: Boolean
-        get() = shouldShowFeature && settings.shakeToSummarizeToolbarInteractionCount.underMaxCount()
+        get() = canShowFeature && settings.shakeToSummarizeToolbarInteractionCount.underMaxCount()
 
     private val _toolbarMenuButtonHighlight = MutableStateFlow(shouldHighlightToolbarMenuButton)
     override val toolbarMenuButtonHighlight: Flow<Boolean>
@@ -61,25 +64,25 @@ class FenixSummarizationFeatureConfiguration(
     }
 
     private fun recordMenuItemExposure() {
-        if (shouldShowFeature && settings.shakeToSummarizeMenuItemExposureCount.underMaxCount()) {
+        if (canShowFeature && settings.shakeToSummarizeMenuItemExposureCount.underMaxCount()) {
             settings.shakeToSummarizeMenuItemExposureCount.increment()
         }
     }
 
     private fun recordCfrExposure() {
-        if (shouldShowFeature && !settings.shakeToSummarizeToolbarCfrShown) {
+        if (canShowFeature && !settings.shakeToSummarizeToolbarCfrShown) {
             settings.shakeToSummarizeToolbarCfrShown = true
         }
     }
 
     private fun recordMenuOverflowItemInteraction() {
-        if (shouldShowFeature && settings.shakeToSummarizeMoreMenuItemInteractionCount.underMaxCount()) {
+        if (canShowFeature && settings.shakeToSummarizeMoreMenuItemInteractionCount.underMaxCount()) {
             settings.shakeToSummarizeMoreMenuItemInteractionCount.increment()
         }
     }
 
     private fun recordToolbarOverflowMenuInteraction() {
-        if (shouldShowFeature && settings.shakeToSummarizeToolbarInteractionCount.underMaxCount()) {
+        if (canShowFeature && settings.shakeToSummarizeToolbarInteractionCount.underMaxCount()) {
             settings.shakeToSummarizeToolbarInteractionCount.increment()
 
             _toolbarMenuButtonHighlight.update { shouldHighlightToolbarMenuButton }

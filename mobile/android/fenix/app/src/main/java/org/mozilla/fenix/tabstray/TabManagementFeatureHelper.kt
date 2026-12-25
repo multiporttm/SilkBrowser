@@ -14,6 +14,9 @@ interface TabManagementFeatureHelper {
     /** Whether the Tab Manager opening animation is enabled. */
     val openingAnimationEnabled: Boolean
 
+    /** Whether the Tab Groups feature is enabled. */
+    val tabGroupsEnabled: Boolean
+
     /** Whether drag and drop is enabled for the Tab Groups feature. */
     val tabGroupsDragAndDropEnabled: Boolean
 
@@ -39,6 +42,9 @@ data object DefaultTabManagementFeatureHelper : TabManagementFeatureHelper {
     override val openingAnimationEnabled: Boolean
         get() = Config.channel.isDebug || FxNimbus.features.tabManagementEnhancements.value().openingAnimationEnabled
 
+    override val tabGroupsEnabled: Boolean
+        get() = Config.channel.isDebug || FxNimbus.features.tabGroups.value().enabled
+
     override val tabGroupsDragAndDropEnabled: Boolean
         get() = Config.channel.isDebug || FxNimbus.features.tabGroupsDragAndDrop.value().enabled
 
@@ -52,10 +58,12 @@ data object DefaultTabManagementFeatureHelper : TabManagementFeatureHelper {
         get() = Config.channel.isDebug || FxNimbus.features.tabGroupsOnboarding.value().enabled
 
     override val tabGroupsStripEnabled: Boolean
-        get() = Config.channel.isDebug || FxNimbus.features.tabGroupsStrip.value().enabled
+        get() = FxNimbus.features.tabGroupsStrip.value().enabled
 
+    // Opt in via Secret Settings. Defaulting this on adds a browser menu row that pushes Print out
+    // of the main menu's visible area, which the Print UI tests rely on.
     override val showTabGroupsInMenu: Boolean
-        get() = FxNimbus.features.tabGroupsMenu.value().enabled
+        get() = false
 }
 
 val LocalTabManagementFeatureHelper =

@@ -278,12 +278,10 @@ let resetTRRPrefs = () => {
 
 let _trrDnsOverrideSet = false;
 
-// trrURI: DoH endpoint to use instead of the default one, which is unreachable.
-async function loadTRRErrorPage(trrURI) {
+async function loadTRRErrorPage() {
   const oldProxyType = Services.prefs.getIntPref("network.proxy.type");
   resetTRRPrefs = function () {
     Services.prefs.clearUserPref("network.trr.mode");
-    Services.prefs.clearUserPref("network.trr.uri");
     Services.prefs.clearUserPref("network.dns.native-is-localhost");
     Services.prefs.setIntPref("network.proxy.type", oldProxyType);
   };
@@ -298,9 +296,6 @@ async function loadTRRErrorPage(trrURI) {
   }
 
   Services.prefs.setBoolPref("network.dns.native-is-localhost", true);
-  if (trrURI) {
-    Services.prefs.setStringPref("network.trr.uri", trrURI);
-  }
   Services.prefs.setIntPref("network.trr.mode", Ci.nsIDNSService.MODE_TRRONLY);
   // Disable proxy, otherwise TRR isn't used for name resolution.
   Services.prefs.setIntPref("network.proxy.type", 0);
@@ -329,10 +324,7 @@ async function loadTRRErrorPage(trrURI) {
 
 async function loadNetErrorPage(errorType, hostAndPort) {
   let browser, tab;
-  let url = `about:neterror?e=${errorType}`;
-  if (hostAndPort) {
-    url += `&u=http%3A%2F%2F${encodeURIComponent(hostAndPort)}%2F`;
-  }
+  const url = `about:neterror?e=${errorType}&u=http%3A%2F%2F${encodeURIComponent(hostAndPort)}%2F`;
   await BrowserTestUtils.openNewForegroundTab(
     gBrowser,
     () => {

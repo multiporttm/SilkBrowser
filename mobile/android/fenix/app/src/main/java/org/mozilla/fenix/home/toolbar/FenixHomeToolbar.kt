@@ -18,6 +18,17 @@ interface FenixHomeToolbar {
      */
     @Composable fun searchBackgroundColor(): Color? = null
 
-    /** Sets up the home screen toolbar. */
-    fun build()
+    /**
+     * Setups the home screen toolbar.
+     *
+     * @param middleSearchEnabled Whether middle search is enabled, and the address bar should be invisible.
+     */
+    fun build(middleSearchEnabled: Boolean)
+
+    /**
+     * Updates the visibility of the address bar.
+     *
+     * @param isVisible Whether the address bar should be visible or not.
+     */
+    fun updateAddressBarVisibility(isVisible: Boolean)
 }

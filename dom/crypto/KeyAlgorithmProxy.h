@@ -51,7 +51,7 @@ struct RsaHashedKeyAlgorithmStorage {
 // This class encapuslates a KeyAlgorithm object, and adds several
 // methods that make WebCrypto operations simpler.
 struct KeyAlgorithmProxy {
-  enum KeyAlgorithmType { AES, HMAC, RSA, EC, KDF, OKP, MLKEM, MLDSA };
+  enum KeyAlgorithmType { AES, HMAC, RSA, EC, KDF, OKP, MLKEM };
   KeyAlgorithmType mType;
 
   // Plain is always populated with the algorithm name
@@ -64,7 +64,6 @@ struct KeyAlgorithmProxy {
   KeyAlgorithm mKDF;
   KeyAlgorithm mEd;
   KeyAlgorithm mMlKem;
-  KeyAlgorithm mMlDsa;
 
   // Structured clone
   bool WriteStructuredClone(JSStructuredCloneWriter* aWriter) const;
@@ -131,12 +130,6 @@ struct KeyAlgorithmProxy {
     mType = MLKEM;
     mName = aName;
     mMlKem.mName = aName;
-  }
-
-  void MakeMlDsa(const nsString& aName) {
-    mType = MLDSA;
-    mName = aName;
-    mMlDsa.mName = aName;
   }
 };
 

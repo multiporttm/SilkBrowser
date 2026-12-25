@@ -14,6 +14,7 @@ ChromeUtils.defineLazyGetter(lazy, "screenshotsLocalization", () => {
 });
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
   ScreenshotsUtils:
     "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
   ShortcutUtils: "resource://gre/modules/ShortcutUtils.sys.mjs",
@@ -47,7 +48,7 @@ class ScreenshotsPreview extends MozLitElement {
   connectedCallback() {
     super.connectedCallback();
 
-    document.addEventListener("command", this);
+    window.addEventListener("keydown", this, true);
 
     this.updateL10nAttributes();
   }
@@ -73,17 +74,17 @@ class ScreenshotsPreview extends MozLitElement {
   }
 
   close() {
-    document.removeEventListener("command", this);
+    window.removeEventListener("keydown", this, true);
     window.close();
   }
 
   handleEvent(event) {
-    switch (event.target.id) {
-      case "screenshotsCopyKey":
-        this.saveToClipboard();
+    switch (event.type) {
+      case "click":
+        this.handleClick(event);
         break;
-      case "screenshotsDownloadKey":
-        this.saveToFile();
+      case "keydown":
+        this.handleKeydown(event);
         break;
     }
   }
@@ -107,6 +108,25 @@ class ScreenshotsPreview extends MozLitElement {
     }
   }
 
+  handleKeydown(event) {
+    switch (event.key) {
+      case this.copyKey.toLowerCase():
+        if (this.getAccelKey(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.saveToClipboard();
+        }
+        break;
+      case this.downloadKey.toLowerCase():
+        if (this.getAccelKey(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.saveToFile();
+        }
+        break;
+    }
+  }
+
   /**
    * If the image is complete and the height is greater than 0, we can resolve.
    * Otherwise wait for a load event on the image and resolve then.
@@ -126,6 +146,13 @@ class ScreenshotsPreview extends MozLitElement {
       }
       this.previewImg.addEventListener("load", onImageLoaded, { once: true });
     });
+  }
+
+  getAccelKey(event) {
+    if (lazy.AppConstants.platform === "macosx") {
+      return event.metaKey;
+    }
+    return event.ctrlKey;
   }
 
   /**

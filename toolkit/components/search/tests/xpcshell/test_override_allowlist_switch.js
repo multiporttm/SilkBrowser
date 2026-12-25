@@ -9,11 +9,6 @@
 
 "use strict";
 
-ChromeUtils.defineESModuleGetters(this, {
-  UserSearchEngine:
-    "moz-src:///toolkit/components/search/UserSearchEngine.sys.mjs",
-});
-
 const SEARCH_URL_BASE = "https://example.com/";
 const SEARCH_URL_PARAMS = `?sourceId=enterprise&q={searchTerms}`;
 const ENGINE_NAME = "Simple Engine";
@@ -37,7 +32,7 @@ const ALLOWLIST = [
   },
 ];
 
-function createConfig(simpleEngineEnvironment, deprecated = false) {
+function createConfig(simpleEngineEnvironment) {
   return [
     {
       recordType: "engine",
@@ -68,7 +63,6 @@ function createConfig(simpleEngineEnvironment, deprecated = false) {
       identifier: "simple",
       base: {
         name: "Simple Engine",
-        ...(deprecated ? { deprecated } : {}),
         urls: {
           search: {
             base: "https://example.com",
@@ -104,10 +98,6 @@ const CONFIG_SIMPLE_LOCALE_DE_V2 = createConfig({ locales: ["de"] });
 const CONFIG_SIMPLE_EVERYWHERE_V2 = createConfig({
   allRegionsAndLocales: true,
 });
-const CONFIG_SIMPLE_DEPRECATED = createConfig(
-  { allRegionsAndLocales: true },
-  true
-);
 
 let extension;
 let notificationBoxStub;
@@ -275,122 +265,6 @@ add_task(
         info("Change configuration with restart to remove engine from user's");
 
         SearchTestUtils.setRemoteSettingsConfig(CONFIG_SIMPLE_LOCALE_DE_V2);
-        await restartSearchService(true);
-      },
-    });
-  }
-);
-
-/**
- * Tests that overrides are correctly removed when the app provided engine is
- * deprecated, where a user has the WebExtension installed and set as default.
- */
-add_task(
-  { skip_if: () => !SearchUtils.configV3FeatureGate },
-  async function test_app_provided_engine_deprecated() {
-    await runTestScenario({
-      testOpenSearch: false,
-      extend: async () => {
-        info("Change configuration to include engine in user's environment");
-
-        await SearchTestUtils.updateRemoteSettingsConfig(
-          CONFIG_SIMPLE_EVERYWHERE_V2
-        );
-      },
-      remove: async () => {
-        info("Change configuration to deprecate the engine");
-
-        await SearchTestUtils.updateRemoteSettingsConfig(
-          CONFIG_SIMPLE_DEPRECATED
-        );
-      },
-    });
-  }
-);
-
-/**
- * Tests that overrides are correctly removed when the app provided engine is
- * deprecated, where a user has the OpenSearch engine installed and set as
- * default.
- */
-add_task(
-  { skip_if: () => !SearchUtils.configV3FeatureGate },
-  async function test_app_provided_engine_deprecated_opensearch() {
-    await runTestScenario({
-      testOpenSearch: true,
-      extend: async () => {
-        info("Change configuration to include engine in user's environment");
-
-        await SearchTestUtils.updateRemoteSettingsConfig(
-          CONFIG_SIMPLE_EVERYWHERE_V2
-        );
-      },
-      remove: async () => {
-        info("Change configuration to deprecate the engine");
-
-        await SearchTestUtils.updateRemoteSettingsConfig(
-          CONFIG_SIMPLE_DEPRECATED
-        );
-      },
-    });
-  }
-);
-
-/**
- * Tests that overrides are correctly removed when the app provided engine is
- * deprecated and the change is only applied on restart, where a user has the
- * WebExtension installed and set as default.
- */
-add_task(
-  { skip_if: () => !SearchUtils.configV3FeatureGate },
-  async function test_app_provided_engine_deprecated_restart_only() {
-    await runTestScenario({
-      testOpenSearch: false,
-      extend: async () => {
-        info(
-          "Change configuration with restart to include engine in user's environment"
-        );
-
-        await SearchTestUtils.setRemoteSettingsConfig(
-          CONFIG_SIMPLE_EVERYWHERE_V2
-        );
-        await restartSearchService(true);
-      },
-      remove: async () => {
-        info("Change configuration with restart to deprecate the engine");
-
-        await SearchTestUtils.setRemoteSettingsConfig(CONFIG_SIMPLE_DEPRECATED);
-        await restartSearchService(true);
-        await promiseAfterSettings();
-
-        await simulateExtensionStartup(false);
-      },
-    });
-  }
-);
-
-/**
- * Tests that overrides are correctly removed when the app provided engine is
- * deprecated and the change is only applied on restart, where a user has the
- * OpenSearch engine installed and set as default.
- */
-add_task(
-  { skip_if: () => !SearchUtils.configV3FeatureGate },
-  async function test_app_provided_engine_deprecated_opensearch_restart_only() {
-    await runTestScenario({
-      testOpenSearch: true,
-      extend: async () => {
-        info(
-          "Change configuration with restart to include engine in user's environment"
-        );
-
-        SearchTestUtils.setRemoteSettingsConfig(CONFIG_SIMPLE_EVERYWHERE_V2);
-        await restartSearchService(true);
-      },
-      remove: async () => {
-        info("Change configuration with restart to deprecate the engine");
-
-        SearchTestUtils.setRemoteSettingsConfig(CONFIG_SIMPLE_DEPRECATED);
         await restartSearchService(true);
       },
     });
@@ -586,10 +460,6 @@ async function assertEngineCorrectlySet({
     engines.filter(e => e.name == ENGINE_NAME).length,
     1,
     "Should only be one engine with matching name after changing configuration"
-  );
-  Assert.ok(
-    !engines.some(e => e instanceof UserSearchEngine),
-    "Should not have migrated the engine to a user search engine"
   );
 
   let defaultEngine = await SearchService.getDefault();

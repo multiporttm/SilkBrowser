@@ -9,7 +9,6 @@
 #define SkDWriteToPath_DEFINED
 
 #include "include/core/SkPathBuilder.h"
-#include "src/partition_alloc/raw_ptr.h"
 #include "src/utils/win/SkObjBase.h"
 
 #include <dwrite.h>
@@ -18,7 +17,7 @@
 class SkDWriteGeometrySink : public IDWriteGeometrySink {
 private:
     LONG fRefCount;
-    raw_ptr<SkPathBuilder> fBuilder;
+    SkPathBuilder* fBuilder;
     bool fStarted;
     D2D1_POINT_2F fCurrent;
 

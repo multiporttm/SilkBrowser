@@ -394,7 +394,8 @@ template <TextScanDirection direction>
       direction == TextScanDirection::Left && node ? node->Length() : 0;
   if (!node) {
     node = aPoint.GetContainer();
-    offset = aPoint.ValidOrInvalidOffset();
+    offset =
+        *aPoint.Offset(RangeBoundary::OffsetFilter::kValidOrInvalidOffsets);
   }
   while (node->HasChildNodes()) {
     if constexpr (direction == TextScanDirection::Left) {
@@ -447,7 +448,8 @@ template <TextScanDirection direction>
     BreakOnPunctuation aBreakOnPunctuation) {
   MOZ_ASSERT(aRangeBoundary.IsSetAndValid());
   nsINode* node = aRangeBoundary.GetContainer();
-  uint32_t offset = aRangeBoundary.ValidOrInvalidOffset();
+  uint32_t offset = *aRangeBoundary.Offset(
+      RangeBoundary::OffsetFilter::kValidOrInvalidOffsets);
 
   // Collect text content into this buffer.
   // The following algorithm pulls in the next text node if required
@@ -631,7 +633,8 @@ template <TextScanDirection direction>
     uint32_t offset =
         direction == TextScanDirection::Left ? text->Length() - 1 : 0;
     if (text == aBoundaryPoint.GetContainer()) {
-      offset = aBoundaryPoint.ValidOrInvalidOffset();
+      offset = *aBoundaryPoint.Offset(
+          RangeBoundary::OffsetFilter::kValidOrInvalidOffsets);
       if (offset && direction == TextScanDirection::Left) {
         // when looking left, the offset is _behind_ the actual char.
         // Therefore, the value is decremented, and incremented when returning.

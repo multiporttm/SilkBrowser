@@ -446,12 +446,12 @@ class _TopSites {
       }
 
       // Filter by locale.
-      if (topsite.exclude_locales?.includes(Services.locale.appLocale)) {
+      if (topsite.exclude_locales?.includes(Services.locale.appLocaleAsBCP47)) {
         return false;
       }
       if (
         topsite.include_locales?.length &&
-        !topsite.include_locales.includes(Services.locale.appLocale)
+        !topsite.include_locales.includes(Services.locale.appLocaleAsBCP47)
       ) {
         return false;
       }

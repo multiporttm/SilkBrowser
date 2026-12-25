@@ -25,7 +25,7 @@ plugins {
 
 // The OSS-licenses plugin is only needed for shipping builds, so skip it during
 // `mach lint` (which always passes `-Pandroid-lint`) to avoid unnecessary overhead.
-if (project.mozconfig.substs.MOZILLA_OFFICIAL && !project.hasProperty('android-lint')) {
+if (gradle.mozconfig.substs.MOZILLA_OFFICIAL && !project.hasProperty('android-lint')) {
     apply plugin: 'com.google.android.gms.oss-licenses-plugin'
 }
 
@@ -90,19 +90,19 @@ android {
         matchingFallbacks = ['release'] // Use on the "release" build type in dependencies (AARs)
 
         // Present in release builds.
-        if (project.mozconfig.substs.MOZ_INCLUDE_SOURCE_INFO) {
-            buildConfigField("String", "VCS_HASH", "\"" + project.mozconfig.source_repo.MOZ_SOURCE_STAMP + "\"")
+        if (gradle.mozconfig.substs.MOZ_INCLUDE_SOURCE_INFO) {
+            buildConfigField("String", "VCS_HASH", "\"" + gradle.mozconfig.source_repo.MOZ_SOURCE_STAMP + "\"")
         }
 
 	    // If building locally, just use debug signing. In official automation builds, the
 	    // files are signed using a separate service and not within gradle.
 	    // Also skip during buildconfig linting, and skip if the `disableDebugSigning` Gradle property is set.
-        if (!project.hasProperty("disableDebugSigning") && !project.hasProperty("localProperties.disableDebugSigning") && !project.mozconfig.substs.MOZ_AUTOMATION && System.getenv("MOZ_BUILD_CONFIG_LINT") != "1") {
+        if (!project.hasProperty("disableDebugSigning") && !gradle.hasProperty("localProperties.disableDebugSigning") && !gradle.mozconfig.substs.MOZ_AUTOMATION && System.getenv("MOZ_BUILD_CONFIG_LINT") != "1") {
             signingConfig = signingConfigs.debug
         }
 
-        if (project.hasProperty("localProperties.debuggable") ||
-            project.mozconfig.substs.MOZ_ANDROID_DEBUGGABLE) {
+        if (gradle.hasProperty("localProperties.debuggable") ||
+            gradle.mozconfig.substs.MOZ_ANDROID_DEBUGGABLE) {
             debuggable true
         }
     }
@@ -248,7 +248,7 @@ android {
                 include "arm64-v8a"
             } else {
                 include "armeabi-v7a", "arm64-v8a", "x86_64"
-                if (project.mozconfig.substs.MOZILLA_OFFICIAL || System.getenv("MOZ_BUILD_CONFIG_LINT") == "1") {
+                if (gradle.mozconfig.substs.MOZILLA_OFFICIAL || System.getenv("MOZ_BUILD_CONFIG_LINT") == "1") {
                     universalApk true
                 }
             }
@@ -261,6 +261,14 @@ android {
             // in the base APKs.
             enableSplit = false
         }
+    }
+
+    lint {
+        lintConfig = file("../../shared-lint.xml")
+        baseline = file("lint-baseline.xml")
+        sarifReport = true
+        sarifOutput = file("../build/reports/lint/lint-report.sarif.json")
+        abortOnError = false
     }
 
     // Exclude native libraries for unsupported architectures from third-party dependencies
@@ -311,8 +319,8 @@ androidComponents {
                 output.versionName.set(versionName)
                 output.versionCode.set(versionCodeOverride)
             }
-        } else if (project.hasProperty("localProperties.branchBuild.fenix.version")) {
-            def versionName = project.property("localProperties.branchBuild.fenix.version")
+        } else if (gradle.hasProperty("localProperties.branchBuild.fenix.version")) {
+            def versionName = gradle.getProperty("localProperties.branchBuild.fenix.version")
             project.logger.debug("versionName override: $versionName")
             variant.outputs.each { output ->
                 output.versionName.set(versionName)
@@ -352,7 +360,7 @@ android.defaultConfig.with {
 
     // Setting buildDate with every build ID changes the generated BuildConfig and slows down the
     // build, so debug builds (overridden below) use a fixed string instead.
-    def buildDate = LocalDateTime.parse(getBuildId(project.mozconfig.topobjdir, providers.environmentVariable("MOZ_BUILD_DATE").getOrNull()), DateTimeFormatter.ofPattern("yyyyMMddHHmmss")).toString()
+    def buildDate = LocalDateTime.parse(getBuildId(gradle.mozconfig.topobjdir, providers.environmentVariable("MOZ_BUILD_DATE").getOrNull()), DateTimeFormatter.ofPattern("yyyyMMddHHmmss")).toString()
     buildConfigField 'String', 'BUILD_DATE', '"' + buildDate + '"'
 
     try {
@@ -386,14 +394,14 @@ android.defaultConfig.with {
         buildConfigField 'String', 'GPS_INTEGRITY_TOKEN', '""'
     }
 
-    if (project.hasProperty("localProperties.glean.custom.server.url")) {
-        def url = project.property("localProperties.glean.custom.server.url")
+    if (gradle.hasProperty("localProperties.glean.custom.server.url")) {
+        def url = gradle.getProperty("localProperties.glean.custom.server.url")
         buildConfigField 'String', 'GLEAN_CUSTOM_URL', url
     } else {
         buildConfigField 'String', 'GLEAN_CUSTOM_URL', 'null'
     }
 
-    if (project.hasProperty("official") || project.hasProperty("localProperties.official")) {
+    if (project.hasProperty("official") || gradle.hasProperty("localProperties.official")) {
         buildConfigField 'Boolean', 'MOZILLA_OFFICIAL', 'true'
     } else {
         buildConfigField 'Boolean', 'MOZILLA_OFFICIAL', 'false'
@@ -415,14 +423,14 @@ android.buildTypes.debug.with {
     buildConfigField 'String', 'SENTRY_TOKEN', 'null'
     buildConfigField 'String', 'ADJUST_TOKEN', 'null'
 
-    if (project.hasProperty("localProperties.nimbus.remote-settings.url")) {
-        def url = project.property("localProperties.nimbus.remote-settings.url")
+    if (gradle.hasProperty("localProperties.nimbus.remote-settings.url")) {
+        def url = gradle.getProperty("localProperties.nimbus.remote-settings.url")
         buildConfigField 'String', 'NIMBUS_ENDPOINT', '"' + url + '"'
     } else {
         buildConfigField 'String', 'NIMBUS_ENDPOINT', 'null'
     }
 
-    if (project.hasProperty("disableLeakCanary") || project.hasProperty("localProperties.disableLeakCanary")) {
+    if (project.hasProperty("disableLeakCanary") || gradle.hasProperty("localProperties.disableLeakCanary")) {
         buildConfigField "boolean", "LEAKCANARY", "false"
     } else {
         buildConfigField "boolean", "LEAKCANARY", "true"
@@ -430,7 +438,7 @@ android.buildTypes.debug.with {
 
     // Read `secretSettings.*` entries from local.properties and pass them to the app.
     def secretSettingsPrefix = "localProperties.secretSettings."
-    def secretSettingsOverrides = project.ext.properties
+    def secretSettingsOverrides = gradle.ext.properties
             .findAll { it.key.startsWith(secretSettingsPrefix) }
             .collect { it.key.substring(secretSettingsPrefix.length()) + "=" + it.value.toString().trim().toLowerCase() }
             .join(";")
@@ -442,6 +450,7 @@ ext {
     // Enable expiration by major version.
     gleanExpireByVersion = Config.majorVersion(project)
     gleanNamespace = "mozilla.telemetry.glean"
+    gleanPythonEnvDir = gradle.mozconfig.substs.GRADLE_GLEAN_PARSER_VENV
     gleanYamlFiles = GleanIndex.getGleanYamlFiles(project)
 }
 apply plugin: "org.mozilla.telemetry.glean-gradle-plugin"
@@ -472,17 +481,18 @@ nimbus {
 }
 
 dependencies {
+    implementation project('longfox')
     implementation project(':components:browser-engine-gecko')
     implementation project(':components:compose-awesomebar')
     implementation project(':components:compose-base')
     implementation project(':components:compose-browser-toolbar')
+    implementation project(':components:compose-cfr')
     implementation project(':components:compose-draggable')
     implementation project(':components:compose-menu')
-    implementation project(':components:compose-settings')
     implementation project(':components:concept-awesomebar')
     implementation project(':components:concept-base')
     implementation project(':components:concept-engine')
-    implementation project(':components:concept-firefox-accounts')
+    implementation project(':components:concept-menu')
     implementation project(':components:concept-push')
     implementation project(':components:concept-storage')
     implementation project(':components:concept-sync')
@@ -491,9 +501,11 @@ dependencies {
     implementation project(':components:browser-domains')
     implementation project(':components:browser-errorpages')
     implementation project(':components:browser-icons')
+    implementation project(':components:browser-menu')
     implementation project(':components:browser-session-storage')
     implementation project(':components:browser-state')
     implementation project(':components:browser-storage-sync')
+    implementation project(':components:browser-tabstray')
     implementation project(':components:browser-thumbnails')
     implementation project(':components:browser-toolbar')
     implementation project(':components:feature-accounts')
@@ -511,7 +523,6 @@ dependencies {
     implementation project(':components:feature-importer')
     implementation project(':components:feature-intent')
     implementation project(':components:feature-ipprotection')
-    implementation project(':components:feature-keyboardshortcut')
     implementation project(':components:feature-logins')
     implementation project(':components:feature-media')
     implementation project(':components:feature-pictureinpicture')
@@ -532,7 +543,6 @@ dependencies {
     implementation project(':components:feature-syncedtabs')
     implementation project(':components:feature-toolbar')
     implementation project(':components:feature-tab-collections')
-    implementation project(':components:feature-tab-settings')
     implementation project(':components:feature-tabdata-coordinator')
     implementation project(':components:feature-tabgroups-storage')
     implementation project(':components:feature-tabs')
@@ -626,9 +636,7 @@ dependencies {
     implementation libs.androidx.navigation.ui
     implementation libs.androidx.navigation3.runtime
     implementation libs.androidx.navigation3.ui
-    implementation libs.androidx.navigationevent
     implementation libs.androidx.paging
-    implementation libs.androidx.paging.compose
     implementation libs.androidx.preference
     implementation libs.androidx.profileinstaller
     implementation libs.androidx.recyclerview
@@ -670,14 +678,12 @@ dependencies {
     testImplementation project(':components:support-test-fakes')
     testImplementation project(':components:support-test-libstate')
     testImplementation testFixtures(project(':components:support-utils'))
-    testImplementation testFixtures(project(':components:feature-tab-settings'))
     testImplementation testFixtures(project(':components:feature-tabgroups-storage'))
     testImplementation testFixtures(project(':components:feature-tabdata-coordinator'))
 
     testImplementation ComponentsDependencies.mozilla_appservices_full_megazord_libsForTests
 
     testImplementation libs.androidx.compose.ui.test
-    testImplementation libs.androidx.navigationevent.compose
     testImplementation libs.androidx.test.core
     testImplementation libs.androidx.test.espresso.intents
     testImplementation libs.androidx.test.junit
@@ -839,7 +845,8 @@ mozilla {
     ktfmtSourcePaths = ["src/**/*.kt", "!**/build/**/*.kt"]
     detektSourcePaths = [
         "**/src/**/*.kt",
-        "!**/build/**", "!**/resources/**", "!**/tmp/**"
+        "!**/build/**", "!**/resources/**", "!**/tmp/**",
+        "!**/longfox/**"
     ]
     detektConfig = "$projectDir/../config/detekt.yml"
     detektBaseline = "$projectDir/../config/detekt-baseline.xml"

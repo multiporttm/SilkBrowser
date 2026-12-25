@@ -18,22 +18,19 @@ const FRAMEBUSTING_PARENT_URL =
 const FRAMEBUSTING_FRAME_URL =
   EXAMPLE_FRAME_ROOT + "framebusting_intervention_frame.html";
 
-async function triggerFramebusting(
-  tab,
-  attrs = {},
-  params = {},
-  parentURL = FRAMEBUSTING_PARENT_URL,
-  frameURL = FRAMEBUSTING_FRAME_URL
-) {
+async function triggerFramebusting(tab, attrs = {}, params = {}) {
   info("Loading framebusting parent page...");
-  BrowserTestUtils.startLoadingURIString(tab.linkedBrowser, parentURL);
+  BrowserTestUtils.startLoadingURIString(
+    tab.linkedBrowser,
+    FRAMEBUSTING_PARENT_URL
+  );
   await BrowserTestUtils.browserLoaded(
     tab.linkedBrowser,
     /*includeSubFrames=*/ false,
-    parentURL
+    FRAMEBUSTING_PARENT_URL
   );
 
-  const url = new URL(frameURL);
+  const url = new URL(FRAMEBUSTING_FRAME_URL);
   for (const name in params) {
     url.searchParams.append(name, params[name]);
   }

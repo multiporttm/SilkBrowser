@@ -35,7 +35,7 @@ function getOsVersion() {
 /**
  * Create an object that provides general information about the client application.
  *
- * Components like Nimbus and ASRouter use this as part of the context for filter expressions,
+ * Components like Normandy RecipeRunner use this as part of the context for filter expressions,
  * so avoid adding non-getter functions as attributes, as filter expressions
  * cannot execute functions.
  *
@@ -199,7 +199,7 @@ export class ClientEnvironmentBase {
   }
 
   static get locale() {
-    return Services.locale.appLocale;
+    return Services.locale.appLocaleAsBCP47;
   }
 
   static get doNotTrack() {

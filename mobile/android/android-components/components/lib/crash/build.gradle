@@ -2,6 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+buildscript {
+    repositories {
+        gradle.configureMavenRepositories(delegate)
+    }
+
+    dependencies {
+        classpath libs.mozilla.glean.gradle.plugin
+    }
+}
+
 plugins {
     id 'com.android.library'
     alias(libs.plugins.dependency.analysis)
@@ -24,7 +34,7 @@ android {
         debug {
             // We use this in androidTest to disable tests which will fail without the crashreporter
             // enabled (since they rely on the crashtools binary).
-            buildConfigField 'boolean', 'MOZ_CRASHREPORTER', project.mozconfig.substs.MOZ_CRASHREPORTER ? 'true' : 'false';
+            buildConfigField 'boolean', 'MOZ_CRASHREPORTER', gradle.mozconfig.substs.MOZ_CRASHREPORTER ? 'true' : 'false';
         }
     }
 
@@ -45,7 +55,7 @@ androidComponents {
         // CrashReport.kt and friends are generated into the objdir by the build system (not a
         // Gradle task), so register the directory as a static source.
         variant.sources.java.addStaticSourceDirectory(
-            "${project.mozconfig.topobjdir}/mobile/android/android-components/components/lib/crash/src/main/java".toString()
+            "${gradle.mozconfig.topobjdir}/mobile/android/android-components/components/lib/crash/src/main/java".toString()
         )
     }
 }
@@ -59,9 +69,7 @@ dependencies {
     implementation project(':components:support-ktx')
     implementation project(':components:support-utils')
 
-    api libs.androidx.appcompat
-    api libs.androidx.fragment
-    implementation libs.androidx.activity
+    implementation libs.androidx.appcompat
     implementation libs.androidx.constraintlayout
     implementation libs.androidx.core
     implementation libs.androidx.recyclerview
@@ -96,6 +104,7 @@ dependencies {
 
 ext {
     gleanNamespace = "mozilla.telemetry.glean"
+    gleanPythonEnvDir = gradle.mozconfig.substs.GRADLE_GLEAN_PARSER_VENV
 }
 apply plugin: "org.mozilla.telemetry.glean-gradle-plugin"
 apply from: '../../../common-config.gradle'

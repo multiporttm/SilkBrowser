@@ -17,28 +17,22 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.LayoutBoundsHolder
-import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.text.Text
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.menu.data.BannerMenuItem
 import mozilla.components.compose.menu.data.MenuAttribution
 import mozilla.components.compose.menu.data.MenuItemsGroup
 import mozilla.components.compose.menu.store.MenuEvent
 import mozilla.components.compose.menu.store.MenuState
 import mozilla.components.compose.menu.store.MenuStore
 import mozilla.components.compose.menu.ui.ListMenuItemsGroup
-import mozilla.components.compose.menu.ui.LocalMenuViewport
 import mozilla.components.compose.menu.ui.MenuAttribution
 import mozilla.components.compose.menu.ui.MenuGridContainer
 import mozilla.components.compose.menu.ui.MenuItemIconRes
@@ -110,14 +104,11 @@ fun Menu(
                 scrollableGroups = scrollableGroups,
                 onInteraction = onInteraction,
                 topPadding =
-                    when {
-                        headerGroup == null -> AcornTheme.layout.space.static100
-                        headerGroup.isTitledGrid() -> AcornTheme.layout.space.static150
-                        scrollableGroups.firstOrNull()?.isBanner() == true -> AcornTheme.layout.space.static100
-                        else -> 0.dp
+                    if (headerGroup != null) {
+                        AcornTheme.layout.space.static150
+                    } else {
+                        AcornTheme.layout.space.static100
                     },
-                bottomPadding =
-                    if (footerGroup == null || footerGroup.isTitledGrid()) AcornTheme.layout.space.static100 else 0.dp,
                 modifier = Modifier.weight(1f, fill = false),
             )
 
@@ -137,39 +128,31 @@ fun Menu(
     }
 }
 
-private fun MenuItemsGroup.isBanner() = this is MenuItemsGroup.Row && items.singleOrNull() is BannerMenuItem
-
-private fun MenuItemsGroup.isTitledGrid() = this is MenuItemsGroup.Grid && showTitles
-
 @Composable
 private fun MenuContent(
     listState: LazyListState,
     scrollableGroups: List<MenuItemsGroup>,
     onInteraction: (MenuEvent) -> Unit,
     topPadding: Dp,
-    bottomPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val viewport = remember { LayoutBoundsHolder() }
-    CompositionLocalProvider(LocalMenuViewport provides viewport) {
-        LazyColumn(
-            state = listState,
-            modifier = modifier.fillMaxWidth().layoutBounds(viewport),
-            contentPadding =
-                PaddingValues(
-                    top = topPadding,
-                    bottom = bottomPadding,
-                ),
-            verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static150),
-        ) {
-            scrollableGroups.forEach { group ->
-                item(key = group.id) {
-                    MenuGroupContent(
-                        group,
-                        onInteraction,
-                        Modifier.padding(horizontal = AcornTheme.layout.space.static100),
-                    )
-                }
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding =
+            PaddingValues(
+                top = topPadding,
+                bottom = AcornTheme.layout.space.static100,
+            ),
+        verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static150),
+    ) {
+        scrollableGroups.forEach { group ->
+            item(key = group.id) {
+                MenuGroupContent(
+                    group,
+                    onInteraction,
+                    Modifier.padding(horizontal = AcornTheme.layout.space.static100),
+                )
             }
         }
     }
@@ -190,7 +173,6 @@ private fun MenuGroupContent(
                 onInteraction = onInteraction,
                 modifier = modifier,
                 isSticky = isSticky,
-                showTitles = group.showTitles,
                 backgroundColor = backgroundColor,
             )
         }
@@ -214,19 +196,8 @@ private fun MenuHeader(
     onInteraction: (MenuEvent) -> Unit,
     backgroundColor: Color,
 ) {
-    val isTitled = headerGroup.isTitledGrid()
-    Column(
-        modifier =
-            Modifier.background(backgroundColor)
-                .padding(top = if (isTitled) AcornTheme.layout.space.static100 else AcornTheme.layout.space.static150)
-    ) {
-        MenuGroupContent(
-            headerGroup,
-            onInteraction,
-            modifier = if (isTitled) Modifier else Modifier.padding(bottom = AcornTheme.layout.space.static100),
-            isSticky = true,
-            backgroundColor = backgroundColor,
-        )
+    Column(modifier = Modifier.background(backgroundColor).padding(top = AcornTheme.layout.space.static100)) {
+        MenuGroupContent(headerGroup, onInteraction, isSticky = true, backgroundColor = backgroundColor)
 
         if (showDivider) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -241,20 +212,12 @@ private fun MenuFooter(
     onInteraction: (MenuEvent) -> Unit,
     backgroundColor: Color,
 ) {
-    val isTitled = footerGroup.isTitledGrid()
-    val bottomPadding = if (isTitled) 0.dp else AcornTheme.layout.space.static150
-    Column(modifier = Modifier.background(backgroundColor).padding(bottom = bottomPadding)) {
+    Column(modifier = Modifier.background(backgroundColor)) {
         if (showDivider) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
 
-        MenuGroupContent(
-            footerGroup,
-            onInteraction,
-            modifier = if (isTitled) Modifier else Modifier.padding(top = AcornTheme.layout.space.static100),
-            isSticky = true,
-            backgroundColor = backgroundColor,
-        )
+        MenuGroupContent(footerGroup, onInteraction, isSticky = true, backgroundColor = backgroundColor)
     }
 }
 

@@ -761,6 +761,7 @@
             #TODO: -Ox optimize flags
             'PreprocessorDefinitions': [
               # Should be copied to mingw defines below
+              'NSS_BEVAND_ARCFOUR',
               'MPI_AMD64',
               'MP_ASSEMBLY_MULTIPLY',
               'NSS_USE_COMBA',
@@ -828,6 +829,7 @@
         'conditions': [
           [ 'target_arch=="x64"', {
             'defines': [
+              'NSS_BEVAND_ARCFOUR',
               'MPI_AMD64',
               'MP_ASSEMBLY_MULTIPLY',
               'NSS_USE_COMBA',

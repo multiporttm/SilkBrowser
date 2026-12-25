@@ -1138,10 +1138,6 @@ void PresShell::Destroy() {
     // We need to notify the destroying the nsPresContext to ESM for
     // suppressing to use from ESM.
     mPresContext->EventStateManager()->NotifyDestroyPresContext(mPresContext);
-
-    // No composite will report the pending paint-timed entries anymore.
-    mPresContext->NotifyPaintTimingPresentedForSubtree(TransactionId{},
-                                                       TimeStamp());
   }
 
   if (nsStyleSheetService* ss = nsStyleSheetService::GetInstance()) {
@@ -3064,7 +3060,7 @@ void PresShell::SlotAssignmentWillChange(Element& aElement,
                !Servo_Element_IsDisplayNone(aNewSlot)) {
       // Set the reframe bits...
       aNewSlot->NoteDescendantsNeedFramesForServo();
-      aElement.SetStyleFlags(NodeStyleFlags::NeedsFrame);
+      aElement.SetFlags(NODE_NEEDS_FRAME);
       // Now the style dirty bits. Note that we can't just do
       // aElement.NoteDirtyForServo(), because the new slot is not setup yet.
       aNewSlot->SetHasDirtyDescendantsForServo();
@@ -4221,16 +4217,6 @@ bool PresShell::ScrollFrameIntoView(
       // If the scroll position increased, that means our content moved up,
       // so our rect's offset should decrease
       rect += oldPosition - newPosition;
-
-      // Clip the rect to the scrollport so that ancestors only reveal the part
-      // of the target visible through this scroll container. If nothing is
-      // visible, keep the original rect as Chrome does, rather than clamping
-      // it (https://github.com/w3c/csswg-drafts/issues/13411, case #B; clamping
-      // is tracked in bug 2036965).
-      if (Maybe<nsRect> clipped =
-              rect.EdgeInclusiveIntersection(sf->GetScrollPortRect())) {
-        rect = *clipped;
-      }
 
       if (oldPosition != newPosition) {
         didScroll = true;
@@ -5713,55 +5699,27 @@ void PresShell::AddCanvasBackgroundColorItem(nsDisplayListBuilder* aBuilder,
   }
 
   const SingleCanvasBackground& canvasBg = mCanvasBackground.mViewport;
-  // The root element's clip-path/mask applies to the CSS canvas background
-  // (https://drafts.fxtf.org/compositing/#pagebackdrop), which the root
-  // scroll frame handles; only the backstop may be painted unclipped here.
-  nsIFrame* rootElementFrame = FrameConstructor()->GetRootElementFrame();
-  const bool maskedOrClipped =
-      rootElementFrame && SVGUtils::DetermineMaskUsage(rootElementFrame, false)
-                              .UsingMaskOrClipPath();
-
-  bool isCheckerboard = false;
-  const nscolor colorToPaint = [&]() -> nscolor {
-    if (maskedOrClipped) {
-      // Every canvas background item is clipped by the root element, so only
-      // the page backdrop may be painted here: the opaque default for a
-      // top-level document even when the backstop is transparent (e.g. with a
-      // non-opaque widget), transparent for a transparent container so the
-      // parent shows through the clipped-out area.
-      if (IsTransparentContainerElement()) {
-        return aBackstopColor;
-      }
-      return NS_ComposeColors(aBackstopColor,
-                              GetDefaultBackgroundColorToDraw());
-    }
-    const nscolor canvasColor =
-        NS_ComposeColors(aBackstopColor, canvasBg.mColor);
-    if (NS_GET_A(canvasColor) == 0 || !canvasBg.mCSSSpecified) {
-      // The canvas is transparent, or the default backdrop, which is never
-      // semi-transparent and is not painted by nsCanvasFrame.
-      return canvasColor;
-    }
-    if (NS_GET_A(canvasColor) == 255 &&
-        nsLayoutUtils::UsesAsyncScrolling(aFrame)) {
-      // With async scrolling, we'd like to have two instances of the
-      // background color: one that scrolls with the content and one underneath
-      // which does not scroll with the content, but which can be shown during
-      // checkerboarding and overscroll and the dynamic toolbar movement. We
-      // can only do that if the color is opaque.
-      isCheckerboard = true;
-      return canvasColor;
-    }
-    // The canvas is semi-transparent and will be drawn by nsCanvasFrame, so we
-    // can't draw behind it.
-    return NS_TRANSPARENT;
-  }();
-
-  if (NS_GET_A(colorToPaint) == 0) {
+  const nscolor bgcolor = NS_ComposeColors(aBackstopColor, canvasBg.mColor);
+  if (NS_GET_A(bgcolor) == 0) {
     return;
   }
 
-  MOZ_ASSERT(NS_GET_A(colorToPaint) == 255);
+  // With async scrolling, we'd like to have two instances of the background
+  // color: one that scrolls with the content and one underneath which does not
+  // scroll with the content, but which can be shown during checkerboarding and
+  // overscroll and the dynamic toolbar movement. We can only do that if the
+  // color is opaque.
+  //
+  // We also need to paint the background if CSS hasn't specified it (since
+  // otherwise nsCanvasFrame might not paint it). Note that non-CSS-specified
+  // backgrounds shouldn't ever be semi-transparent.
+  const bool forceUnscrolledItem =
+      nsLayoutUtils::UsesAsyncScrolling(aFrame) && NS_GET_A(bgcolor) == 255;
+  if (canvasBg.mCSSSpecified && !forceUnscrolledItem) {
+    return;
+  }
+
+  MOZ_ASSERT(NS_GET_A(bgcolor) == 255);
   const bool isRootContentDocumentCrossProcess =
       mPresContext->IsRootContentDocumentCrossProcess();
   MOZ_ASSERT_IF(
@@ -5772,12 +5730,12 @@ void PresShell::AddCanvasBackgroundColorItem(nsDisplayListBuilder* aBuilder,
           nsLayoutUtils::ExpandHeightForDynamicToolbar(
               mPresContext, aFrame->InkOverflowRectRelativeToSelf().Size()));
 
-  nsDisplaySolidColor* item = MakeDisplayItem<nsDisplaySolidColor>(
-      aBuilder, aFrame, aBounds, colorToPaint);
+  nsDisplaySolidColor* item =
+      MakeDisplayItem<nsDisplaySolidColor>(aBuilder, aFrame, aBounds, bgcolor);
   if (!item) {
     return;
   }
-  if (isCheckerboard && isRootContentDocumentCrossProcess) {
+  if (canvasBg.mCSSSpecified && isRootContentDocumentCrossProcess) {
     item->SetIsCheckerboardBackground();
   }
   AddDisplayItemToBottom(aBuilder, aList, item);
@@ -6769,8 +6727,6 @@ void PresShell::SyncPaintFallback(nsIFrame* aFrame, WindowRenderer* aRenderer) {
 
   PaintInternal(aFrame, aRenderer, PaintInternalFlags::PaintComposite);
   GetPresContext()->NotifyDidPaintForSubtree();
-  GetPresContext()->NotifyPaintTimingPresentedForSubtree(TransactionId{},
-                                                         TimeStamp());
 }
 
 void PresShell::PaintInternal(nsIFrame* aFrame, WindowRenderer* aRenderer,
@@ -6848,12 +6804,9 @@ void PresShell::PaintInternal(nsIFrame* aFrame, WindowRenderer* aRenderer,
     return;
   }
 
+  // Send an updated focus target with this transaction. Be sure to do this
+  // before we paint in the case this is an empty transaction.
   if (layerManager) {
-    // Switching refresh drivers can change the next transaction ID, which
-    // contentful paint notifications predict during display list building.
-    layerManager->SetTransactionIdAllocator(presContext->RefreshDriver());
-
-    // Send the focus target even for an empty transaction.
     layerManager->SetFocusTarget(focusTarget);
   }
 
@@ -6864,6 +6817,10 @@ void PresShell::PaintInternal(nsIFrame* aFrame, WindowRenderer* aRenderer,
     if (!(aFlags & PaintInternalFlags::PaintSyncDecodeImages) &&
         !(aFlags & PaintInternalFlags::PaintCompositeOffscreen) &&
         !aFrame->HasAnyStateBits(NS_FRAME_UPDATE_LAYER_TREE)) {
+      if (layerManager) {
+        layerManager->SetTransactionIdAllocator(presContext->RefreshDriver());
+      }
+
       if (aRenderer->EndEmptyTransaction(
               (aFlags & PaintInternalFlags::PaintComposite)
                   ? WindowRenderer::END_DEFAULT
@@ -6910,6 +6867,7 @@ void PresShell::PaintInternal(nsIFrame* aFrame, WindowRenderer* aRenderer,
                                  wr::ToColorF(ToDeviceColor(bgcolor)));
     WrFiltersHolder wrFilters;
 
+    layerManager->SetTransactionIdAllocator(presContext->RefreshDriver());
     layerManager->EndTransactionWithoutLayer(
         nullptr, nullptr, std::move(wrFilters), &data, 0, offscreen);
     return;
@@ -8898,14 +8856,6 @@ bool PresShell::EventHandler::MaybeDiscardOrDelayMouseEvent(
       eventTarget, aFrameToHandleEvent->PresContext(), aGUIEvent, u""_ns);
 
   suppressedListener->HandleEvent(*event);
-
-  Event* rawEvent = event.forget().take();
-  nsrefcnt refcnt = 0;
-  NS_RELEASE2(rawEvent, refcnt);
-  if (rawEvent) {
-    rawEvent->DuplicatePrivateData();
-  }
-
   return true;
 }
 
@@ -12217,7 +12167,7 @@ Maybe<MobileViewportManager::ManagerType> UseMobileViewportManager(
     }
   }
   if (ShouldSizeLayoutFromViewportInfo(aDocument)) {
-    return Some(MobileViewportManager::ManagerType::VisualAndLayoutViewport);
+    return Some(MobileViewportManager::ManagerType::VisualAndMetaViewport);
   }
   if (nsLayoutUtils::AllowZoomingForDocument(aDocument)) {
     return Some(MobileViewportManager::ManagerType::VisualViewportOnly);

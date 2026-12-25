@@ -4,6 +4,9 @@
 
 SPHINX_TREES["addon-manager"] = "docs"
 
+with Files("docs/**"):
+    SCHEDULES.exclusive = ["docs"]
+
 if CONFIG["MOZ_BUILD_APP"] == "browser":
     DEFINES["MOZ_BUILD_APP_IS_BROWSER"] = True
 

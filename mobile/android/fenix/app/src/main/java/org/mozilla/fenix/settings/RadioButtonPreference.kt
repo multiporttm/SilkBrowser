@@ -11,6 +11,7 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.widget.RadioButton
 import android.widget.TextView
 import androidx.core.content.edit
+import androidx.core.content.res.TypedArrayUtils.getAttr
 import androidx.core.content.withStyledAttributes
 import androidx.core.text.HtmlCompat
 import androidx.core.view.updateLayoutParams
@@ -23,6 +24,7 @@ import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.utils.view.GroupableRadioButton
 import org.mozilla.fenix.utils.view.uncheckAll
 
+@Suppress("RestrictedApi")
 open class RadioButtonPreference
 @JvmOverloads
 constructor(
@@ -50,7 +52,11 @@ constructor(
         context.withStyledAttributes(
             attrs,
             R.styleable.RadioButtonPreference,
-            preferenceR.attr.preferenceStyle,
+            getAttr(
+                context,
+                preferenceR.attr.preferenceStyle,
+                android.R.attr.preferenceStyle,
+            ),
             0,
         ) {
             defaultValue =
@@ -101,7 +107,6 @@ constructor(
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
-        holder.itemView.tag = key
 
         bindRadioButton(holder)
 

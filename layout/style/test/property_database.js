@@ -12241,13 +12241,6 @@ var gCSSProperties = {
     alias_for: "-moz-box-pack",
     subproperties: ["-moz-box-pack"],
   },
-  "-webkit-box-decoration-break": {
-    domProp: "webkitBoxDecorationBreak",
-    inherited: false,
-    type: CSS_TYPE_SHORTHAND_AND_LONGHAND,
-    alias_for: "box-decoration-break",
-    subproperties: ["box-decoration-break"],
-  },
   "-webkit-flex-direction": {
     domProp: "webkitFlexDirection",
     inherited: false,
@@ -12488,11 +12481,6 @@ var gCSSProperties = {
 }; // end of gCSSProperties
 
 if (IsCSSPropertyPrefEnabled("layout.css.line-clamp.enabled")) {
-  gCSSProperties["-webkit-line-clamp"].alias_for = "line-clamp";
-  gCSSProperties["-webkit-line-clamp"].legacy_mapping = {
-    1: "1 -webkit-legacy",
-    2: "2 -webkit-legacy",
-  };
   gCSSProperties["line-clamp"] = {
     domProp: "lineClamp",
     inherited: false,
@@ -12501,14 +12489,12 @@ if (IsCSSPropertyPrefEnabled("layout.css.line-clamp.enabled")) {
     other_values: [
       "1",
       "2",
-      "auto",
-      "no-ellipsis",
       "auto 3",
       "3 auto",
       "3 no-ellipsis",
       "3 -webkit-legacy",
     ],
-    invalid_values: ["0", "-1", "-webkit-legacy"],
+    invalid_values: ["0", "-1", "auto", "no-ellipsis", "-webkit-legacy"],
   };
 } else {
   gCSSProperties["-webkit-line-clamp"].subproperties = [];
@@ -12822,30 +12808,6 @@ gCSSProperties["text-justify"] = {
   other_values: ["none", "inter-word", "inter-character", "distribute"],
   invalid_values: [],
 };
-
-if (IsCSSPropertyPrefEnabled("layout.css.flow-alignment.enabled")) {
-  for (const prop of [
-    "align-content",
-    "justify-content",
-    "align-items",
-    "justify-items",
-    "align-self",
-    "justify-self",
-  ]) {
-    gCSSProperties[prop].other_values.push(
-      "flow-start",
-      "flow-end",
-      "safe flow-start",
-      "unsafe flow-end"
-    );
-  }
-  for (const prop of ["place-content", "place-items", "place-self"]) {
-    gCSSProperties[prop].other_values.push(
-      "flow-start flow-end",
-      "safe flow-start unsafe flow-end"
-    );
-  }
-}
 
 var isDisplayGridLanesEnabled = IsCSSPropertyPrefEnabled(
   "layout.css.display-grid-lanes.enabled"
@@ -14973,7 +14935,7 @@ if (IsCSSPropertyPrefEnabled("layout.css.link-parameters.enabled")) {
         .concat(basicShapeXywhRectValues)
         .concat(basicShapeShapeValues)
         .concat(basicShapeShapeValuesWithFillRule)
-        .map(i => `param(--a: ${i})`),
+        .map(i => `param(--a, ${i})`),
       invalid_values: [
         "param(--foo)",
         "param(--foo), param(--bar)",

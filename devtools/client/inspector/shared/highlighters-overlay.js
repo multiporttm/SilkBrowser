@@ -1607,7 +1607,10 @@ class HighlightersOverlay extends EventEmitter {
     if (nodeInfo.view != "rule") {
       return false;
     }
-    const isShape = nodeInfo.type === VIEW_NODE_SHAPE_POINT_TYPE;
+    const isShape =
+      nodeInfo.type === VIEW_NODE_SHAPE_POINT_TYPE &&
+      (nodeInfo.value.property === "clip-path" ||
+        nodeInfo.value.property === "shape-outside");
     const isEnabled =
       nodeInfo.value.enabled &&
       !nodeInfo.value.overridden &&

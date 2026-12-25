@@ -11,10 +11,10 @@ see https://wiki.mozilla.org/Buildbot/Talos/DataFormat
 
 import csv
 import json
+import os
 import re
-from pathlib import Path
 
-from talos import output, utils
+from talos import filter, output, utils
 
 
 class TalosResults:
@@ -23,16 +23,12 @@ class TalosResults:
     def __init__(self):
         self.results = []
         self.extra_options = []
-        self.tags = []
 
     def add(self, test_results):
         self.results.append(test_results)
 
     def add_extra_option(self, extra_option):
         self.extra_options.append(extra_option)
-
-    def add_tag(self, tag):
-        self.tags.append(tag)
 
     def has_results(self):
         return len(self.results) > 0
@@ -53,11 +49,12 @@ class TalosResults:
             try:
                 _output = output.GraphserverOutput(self)
                 results = _output()
-                _output.output(f"file://{Path.cwd() / 'results.out'}", results)
+                _output.output(
+                    "file://%s" % os.path.join(os.getcwd(), "results.out"), results
+                )
             except Exception:
                 pass
-            fail_msg = str(e).replace("\n", "\nRETURN:")
-            print(f"\nFAIL: {fail_msg}")
+            print("\nFAIL: %s" % str(e).replace("\n", "\nRETURN:"))
             raise e
 
 
@@ -82,7 +79,7 @@ class TestResults:
     def add(self, results, counter_results=None):
         """
         accumulate one cycle of results
-        - results : raw browser log output (string) for one cycle
+        - results : TalosResults instance or path to browser log
         - counter_results : counters accumulated for this cycle
         """
 
@@ -117,10 +114,10 @@ class Results:
     def filter(self, testname, filters):
         """
         filter the results set;
-        applies the ignore* filters first, then the other filters
-        filters are filter.Filter objects (see filter.prepare)
+        applies each of the filters in order to the results data
+        filters should be callables that take a list
         the last filter should return a scalar (float or int)
-        returns a list of [[{"filtered": value, "value": value}, page], ...]
+        returns a list of [[data, page], ...]
         """
         retval = []
         for result in self.results:
@@ -137,7 +134,11 @@ class Results:
 
             # apply the summarization filters
             for f in remaining_filters:
-                data = f.apply(data)
+                if f.func.__name__ == "v8_subtest":
+                    # for v8_subtest we need to page for reference data
+                    data = filter.v8_subtest(data, page)
+                else:
+                    data = f.apply(data)
 
             summary = {
                 "filtered": data,  # backward compatibility with perfherder
@@ -177,8 +178,7 @@ class TsResults(Results):
         self.results = []
         index = 0
 
-        # Legacy case where one test iteration reports multiple event values as
-        # JSON (firstpaint/userready); no current test does this
+        # Case where one test iteration may report multiple event values i.e. ts_paint
         if string.startswith("{"):
             jsonResult = json.loads(string)
             result = {"runs": {}}
@@ -223,7 +223,7 @@ class PageloaderResults(Results):
 
     def __init__(self, string, counter_results=None, format_pagename=True):
         """
-        - string : string of relevant part of browser dump
+        - string : string of relevent part of browser dump
         - counter_results : counter results dictionary
         """
 
@@ -323,10 +323,7 @@ class BrowserLogResults:
         global_counters=None,
     ):
         """
-        - results_raw : raw browser log output (string)
-        - format_pagename : whether to shorten page URLs to page names
-        - counter_results : counters accumulated for this cycle
-        - global_counters : xperf counters, accumulated across cycles
+        - shutdown : whether to record shutdown results or not
         """
 
         self.counter_results = counter_results
@@ -367,7 +364,9 @@ class BrowserLogResults:
             previous_tokens = tokens
             break
         else:
-            self.error(f"Could not find report in browser output: {self.report_tokens}")
+            self.error(
+                "Could not find report in browser output: %s" % self.report_tokens
+            )
 
         # parse the timestamps
         for attr, tokens in self.time_tokens:
@@ -377,16 +376,17 @@ class BrowserLogResults:
             # check for errors
             if not value:
                 self.error(
-                    f"Could not find {attr} in browser output: (tokens: {tokens})"
+                    "Could not find %s in browser output: (tokens: %s)" % (attr, tokens)
                 )
             try:
                 value = int(float(value))
             except ValueError:
-                self.error(f"Could not cast {attr} to an integer: {value}")
+                self.error("Could not cast %s to an integer: %s" % (attr, value))
             if _last_token < position:
                 self.error(
-                    f"{tokens} [character position: {_last_token}] found before {previous_tokens}"
-                    f" [character position: {position}]"
+                    "%s [character position: %s] found before %s"
+                    " [character position: %s]"
+                    % (tokens, _last_token, previous_tokens, position)
                 )
 
             # process
@@ -403,7 +403,7 @@ class BrowserLogResults:
         if not parts:
             return None, -1  # no match
         if len(parts) != 1:
-            self.error(f"Multiple matches for {start_token},{end_token}")
+            self.error("Multiple matches for %s,%s" % (start_token, end_token))
         return parts[0], last_token
 
     def results(self):
@@ -411,7 +411,7 @@ class BrowserLogResults:
 
         if self.format not in self.classes:
             raise utils.TalosError(
-                f"Unable to find a results class for format: {repr(self.format)}"
+                "Unable to find a results class for format: %s" % repr(self.format)
             )
 
         return self.classes[self.format](
@@ -459,10 +459,10 @@ class BrowserLogResults:
             return
 
         filename = "etl_output_thread_stats.csv"
-        if not Path(filename).exists():
+        if not os.path.exists(filename):
             raise utils.TalosError(
-                f"Error: we are looking for xperf results file {filename},"
-                " and didn't find it"
+                "Error: we are looking for xperf results file %s,"
+                " and didn't find it" % filename
             )
 
         contents = open(filename).read()
@@ -482,7 +482,7 @@ class BrowserLogResults:
             # Format for talos
             thread = values["thread"]
             counter = values["counter"].rsplit("_io_bytes", 1)[0]
-            counter_name = f"{thread}_{values['stage']}_{counter}io"
+            counter_name = "%s_%s_%sio" % (thread, values["stage"], counter)
             value = float(values["value"])
 
             # Accrue counter
@@ -492,10 +492,10 @@ class BrowserLogResults:
 
         if set(mainthread_counters).intersection(counter_results.keys()):
             filename = "etl_output.csv"
-            if not Path(filename).exists():
+            if not os.path.exists(filename):
                 raise utils.TalosError(
                     "Error: we are looking for xperf results file"
-                    f" {filename}, and didn't find it"
+                    " %s, and didn't find it" % filename
                 )
 
             contents = open(filename).read()
@@ -532,7 +532,8 @@ class BrowserLogResults:
 
         # we want to measure mtio on xperf runs.
         # this will be shoved into the xperf results as we ignore those
-        filename = Path(__file__).resolve().parent / "mainthread_io.json"
+        SCRIPT_DIR = os.path.abspath(os.path.realpath(os.path.dirname(__file__)))
+        filename = os.path.join(SCRIPT_DIR, "mainthread_io.json")
         try:
             contents = open(filename).read()
             counter_results.setdefault("mainthreadio", []).append(contents)

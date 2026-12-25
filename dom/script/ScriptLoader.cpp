@@ -498,7 +498,7 @@ nsContentPolicyType ScriptLoadRequestToContentPolicyType(
   if (aRequest->GetScriptLoadContext()->IsPreload()) {
     if (aRequest->IsModuleRequest()) {
       switch (aRequest->AsModuleRequest()->mModuleType) {
-        case JS::ModuleType::JavaScriptOrWasm:
+        case JS::ModuleType::JavaScript:
           return nsIContentPolicy::TYPE_INTERNAL_MODULE_PRELOAD;
         case JS::ModuleType::JSON:
           return nsIContentPolicy::TYPE_INTERNAL_JSON_PRELOAD;
@@ -520,7 +520,7 @@ nsContentPolicyType ScriptLoadRequestToContentPolicyType(
       case JS::ModuleType::Unknown:
       case JS::ModuleType::Bytes:
         MOZ_CRASH("Unexpected module type");
-      case JS::ModuleType::JavaScriptOrWasm:
+      case JS::ModuleType::JavaScript:
         return nsIContentPolicy::TYPE_INTERNAL_MODULE;
       case JS::ModuleType::JSON:
         return nsIContentPolicy::TYPE_JSON;
@@ -1059,28 +1059,18 @@ nsresult ScriptLoader::PrepareIncrementalStreamLoader(
   return rv;
 }
 
-void ScriptLoader::NotifyPreloadCoalescing(ScriptLoadRequest* aRequest) {
+void ScriptLoader::NotifyPreloadCoalescing(ModuleLoadRequest* aRequest) {
   ScriptLoadContext* context = aRequest->GetScriptLoadContext();
+  MOZ_ASSERT(aRequest->IsTopLevel());
   MOZ_ASSERT(context->IsLinkPreloadScript());
   MOZ_ASSERT(!context->Channel());
 
-  bool isModule = aRequest->IsModuleRequest();
   auto key = PreloadHashKey::CreateAsScript(
-      aRequest->URI(), aRequest->CORSMode(), aRequest->mKind);
-  if (isModule) {
-    MOZ_ASSERT(aRequest->AsModuleRequest()->IsTopLevel());
-    context->SetIsCoalescedModulePreload();
-  }
-  context->NotifyOpen(key, mDocument, /* aIsPreload = */ true, isModule);
-
-  if (isModule) {
-    context->NotifyPreloadCoalescingResult();
-  } else {
-    // A classic preload only gets here when served from the in-memory cache,
-    // so it has already completed successfully.
-    MOZ_ASSERT(aRequest->IsRetrievedFromMemoryCache());
-    context->NotifyStop(NS_OK);
-  }
+      aRequest->URI(), aRequest->CORSMode(), JS::loader::ScriptKind::eModule);
+  context->SetIsCoalescedModulePreload();
+  context->NotifyOpen(key, mDocument, /* aIsPreload = */ true,
+                      /* aIsModule = */ true);
+  context->NotifyPreloadCoalescingResult();
 }
 
 nsresult ScriptLoader::StartLoadInternal(ScriptLoadRequest* aRequest,
@@ -1485,7 +1475,7 @@ void ScriptLoader::EmulateNetworkEvents(ScriptLoadRequest* aRequest) {
 
   NotifyObserversForCachedScript(aRequest);
 
-  if (const auto* perfData = aRequest->mNetworkMetadata->GetPerfData()) {
+  {
     nsAutoCString name;
     nsString entryName;
     aRequest->URI()->GetSpec(name);
@@ -1494,7 +1484,8 @@ void ScriptLoader::EmulateNetworkEvents(ScriptLoadRequest* aRequest) {
     auto now = TimeStamp::Now();
 
     SharedSubResourceCacheUtils::AddPerformanceEntryForCache(
-        entryName, GetInitiatorType(aRequest), *perfData, now, now, mDocument);
+        entryName, GetInitiatorType(aRequest), aRequest->mNetworkMetadata, now,
+        now, mDocument);
   }
 }
 
@@ -1686,26 +1677,7 @@ bool ScriptLoader::ProcessExternalScript(nsIScriptElement* aElement,
     LOG(("ScriptLoadRequest (%p): Created request for external script",
          request.get()));
 
-    // A module that is already fetching or fetched is reused from the module
-    // map without opening a channel, so check the content policy here, as is
-    // done when a preload is used above.
-    nsresult rv = NS_OK;
-    if (request->IsModuleRequest() &&
-        mModuleLoader->ModuleMapContainsRequestURL(
-            request->AsModuleRequest())) {
-      rv = CheckContentPolicy(aElement, nonce, request, request->FetchOptions(),
-                              request->URI());
-      if (NS_FAILED(rv)) {
-        LOG(("ScriptLoader (%p): content policy check failed for module map",
-             this));
-      }
-    }
-
-    if (NS_SUCCEEDED(rv)) {
-      rv = StartLoad(request);
-    }
-
-    // rv is from either the content policy check or StartLoad.
+    nsresult rv = StartLoad(request);
     if (NS_FAILED(rv)) {
       ReportErrorToConsole(request, rv);
       // The script never loads, so nothing else unblocks rendering for it.
@@ -2054,16 +2026,8 @@ bool ScriptLoader::ProcessInlineScript(nsIScriptElement* aElement,
     //    result given source text and el's node document.
     nsAutoString source;
     aElement->GetScriptText(source);
-    nsTArray<nsString> warnings;
     auto speculationRuleSetResult = SpeculationRuleSet::Parse(
-        NS_ConvertUTF16toUTF8(source), request->BaseURL(), request->BaseURL(),
-        &warnings);
-    SpeculationRuleSet::ReportWarnings(
-        mDocument,
-        SourceLocation(mDocument->GetDocumentURI(),
-                       aElement->GetScriptLineNumber(),
-                       aElement->GetScriptColumnNumber().oneOriginValue()),
-        warnings);
+        NS_ConvertUTF16toUTF8(source), request->BaseURL(), request->BaseURL());
 
     // Like in the import map case above, we register the speculation rules here
     // instead of later in EvaluateScriptElement.
@@ -2149,17 +2113,6 @@ ScriptLoadRequest* ScriptLoader::LookupPreloadRequest(
   }
 #endif
 
-  const bool canTrustPreloadIntegrity =
-      aSRIMetadata.CanTrustBeDelegatedTo(request->mIntegrity);
-
-  // Don't cancel link preload requests, we want to deliver onload according
-  // the result of the load, cancellation would unexpectedly lead to error
-  // notification. Leave them registered as preloads.
-  if (request->GetScriptLoadContext()->IsLinkPreloadScript() &&
-      !canTrustPreloadIntegrity) {
-    return nullptr;
-  }
-
   // Found preloaded request. Note that a script-inserted script can steal a
   // preload!
   request->GetScriptLoadContext()->SetIsLoadRequest(aElement);
@@ -2207,9 +2160,13 @@ ScriptLoadRequest* ScriptLoader::LookupPreloadRequest(
     return nullptr;
   }
 
-  if (!canTrustPreloadIntegrity) {
-    MOZ_ASSERT(!request->GetScriptLoadContext()->IsLinkPreloadScript());
-    request->Cancel();
+  if (!aSRIMetadata.CanTrustBeDelegatedTo(request->mIntegrity)) {
+    // Don't cancel link preload requests, we want to deliver onload according
+    // the result of the load, cancellation would unexpectedly lead to error
+    // notification.
+    if (!request->GetScriptLoadContext()->IsLinkPreloadScript()) {
+      request->Cancel();
+    }
     return nullptr;
   }
 
@@ -5745,17 +5702,16 @@ void ScriptLoader::PreloadURI(
 
   ScriptKind scriptKind = ScriptKind::eClassic;
 
-  if (aType.LowerCaseEqualsASCII("module")) {
+  static const char kASCIIWhitespace[] = "\t\n\f\r ";
+
+  nsAutoString type(aType);
+  type.Trim(kASCIIWhitespace);
+  if (type.LowerCaseEqualsASCII("module")) {
     scriptKind = ScriptKind::eModule;
   }
 
-  // https://html.spec.whatwg.org/#prepare-the-script-element
-  // Only the JavaScript MIME type check ignores leading and trailing ASCII
-  // whitespace. See step 11.
-  nsAutoString trimmedType(aType);
-  trimmedType.Trim("\t\n\f\r ");
   if (scriptKind == ScriptKind::eClassic && !aType.IsEmpty() &&
-      !nsContentUtils::IsJavascriptMIMEType(trimmedType)) {
+      !nsContentUtils::IsJavascriptMIMEType(aType)) {
     // Unknown type.  Don't load it.
     return;
   }
@@ -5813,16 +5769,18 @@ void ScriptLoader::PreloadURI(
   // For a <link rel="modulepreload">, if the module is already fetching,
   // fetched, or in the in-memory navigation cache, no channel is created for a
   // network request, and so StartLoadInternal has not registered the request
-  // with the PreloadService.  The same applies to a classic
-  // <link rel="preload" as="script"> served from the in-memory cache.  We have
-  // to register before we return: PreloadService::PreloadOrCoalesce looks the
-  // preload up by key right after this and would otherwise find nothing and
-  // fire a spurious error event.
-  ScriptLoadContext* context = request->GetScriptLoadContext();
-  MOZ_ASSERT_IF(request->IsRetrievedFromMemoryCache(), !context->Channel());
-  if (context->IsLinkPreloadScript() && !context->Channel() &&
-      (request->IsModuleRequest() || request->IsRetrievedFromMemoryCache())) {
-    NotifyPreloadCoalescing(request);
+  // with the PreloadService. We use context->Channel() to identify these cases,
+  // and have to register before we return: PreloadService::PreloadOrCoalesce
+  // looks the preload up by key right after this and would otherwise find
+  // nothing and fire a spurious error event.
+  if (request->IsModuleRequest()) {
+    ModuleLoadRequest* moduleRequest = request->AsModuleRequest();
+    ScriptLoadContext* context = moduleRequest->GetScriptLoadContext();
+    MOZ_ASSERT_IF(moduleRequest->IsRetrievedFromMemoryCache(),
+                  !context->Channel());
+    if (context->IsLinkPreloadScript() && !context->Channel()) {
+      NotifyPreloadCoalescing(moduleRequest);
+    }
   }
 
   PreloadInfo* pi = mPreloads.AppendElement();

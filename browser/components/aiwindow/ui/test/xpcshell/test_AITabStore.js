@@ -6,13 +6,6 @@ do_get_profile();
 const { AITabStore } = ChromeUtils.importESModule(
   "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs"
 );
-const { AIStorage } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/ai/AIStorage.sys.mjs"
-);
-const { AITAB_PAGE_TYPES, DEFAULT_AITAB_PAGE_TYPE } =
-  ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs"
-  );
 
 const EXPECTED_COLUMNS = {
   uuid: "TEXT",
@@ -26,7 +19,6 @@ const EXPECTED_COLUMNS = {
   context_jsonb: "BLOB",
   components_jsonb: "BLOB",
   localstate_jsonb: "BLOB",
-  page_type: "INTEGER",
 };
 
 async function getTableColumns(conn, table) {
@@ -58,7 +50,11 @@ add_task(async function test_schema_version() {
     AITabStore.CURRENT_SCHEMA_VERSION,
     "Schema version matches the store's current version"
   );
-  Assert.equal(version, 5, "Schema version is 5 after the AIStorage migration");
+  Assert.equal(
+    version,
+    3,
+    "Schema version is 3 after the tool_conv_id migration"
+  );
 });
 
 add_task(async function test_aitab_pages_columns() {
@@ -78,7 +74,6 @@ add_task(async function test_aitab_pages_columns() {
   Assert.ok(columns.conv_id.notNull, "conv_id is NOT NULL");
   Assert.ok(columns.slug.notNull, "slug is NOT NULL");
   Assert.ok(columns.title.notNull, "title is NOT NULL");
-  Assert.ok(columns.page_type.notNull, "page_type is NOT NULL");
 
   // The chat a page belongs to is not optional; the conversation it was
   // composed in is unknown for every row written before the column existed.
@@ -174,21 +169,6 @@ add_task(async function test_minted_slugs_keep_counting() {
       title: "Weekend in Porto",
     });
     Assert.equal(page.slug, slug, `The next free slug is ${slug}`);
-  }
-});
-
-add_task(async function test_uuid_shaped_slugs_are_not_minted() {
-  // UUID-shaped ai: hosts are reserved for AI tasks, whatever their case.
-  for (const uuid of [
-    "14b87955-c9a2-48b9-8efb-32fc8d029dc8",
-    "24B87955-C9A2-48B9-8EFB-32FC8D029DC8",
-  ]) {
-    const page = await AITabStore.create({
-      convId: `conv-uuid-${uuid}`,
-      slug: uuid,
-      title: uuid,
-    });
-    Assert.equal(page.slug, `${uuid}_${todaySlugDate()}`, uuid);
   }
 });
 
@@ -347,115 +327,6 @@ add_task(async function test_one_conversation_can_hold_several_tabs() {
     "First",
     "The first tab is untouched"
   );
-});
-
-add_task(async function test_page_type_defaults_to_chat() {
-  const created = await AITabStore.create({
-    convId: "conv-default-type",
-    slug: "slug-default-type",
-    title: "No page type given",
-  });
-
-  Assert.equal(
-    created.pageType,
-    AITAB_PAGE_TYPES.CHAT,
-    "A page created without a type is a chat page"
-  );
-  Assert.equal(
-    (await AITabStore.getBySlug("slug-default-type")).pageType,
-    AITAB_PAGE_TYPES.CHAT,
-    "And reads back as one"
-  );
-});
-
-add_task(async function test_create_stores_the_page_type() {
-  const created = await AITabStore.create({
-    convId: "conv-digest",
-    slug: "slug-digest",
-    title: "Digest",
-    pageType: AITAB_PAGE_TYPES.DIGEST,
-  });
-
-  Assert.equal(created.pageType, AITAB_PAGE_TYPES.DIGEST, "It is returned");
-  Assert.equal(
-    (await AITabStore.getBySlug("slug-digest")).pageType,
-    AITAB_PAGE_TYPES.DIGEST,
-    "And persisted"
-  );
-});
-
-add_task(async function test_create_rejects_unknown_page_type() {
-  await Assert.rejects(
-    AITabStore.create({
-      convId: "conv-bad-type",
-      slug: "slug-bad-type",
-      title: "Unknown type",
-      pageType: 999,
-    }),
-    /unknown page type/,
-    "create() with a page type that is not registered is rejected"
-  );
-  Assert.equal(
-    await AITabStore.getBySlug("slug-bad-type"),
-    null,
-    "And nothing is stored"
-  );
-});
-
-add_task(async function test_edit_keeps_the_page_type() {
-  await AITabStore.create({
-    convId: "conv-keep-type",
-    slug: "slug-keep-type",
-    title: "Chat page",
-  });
-
-  const edited = await AITabStore.edit({
-    convId: "conv-keep-type",
-    slug: "slug-keep-type",
-    title: "Chat page, revised",
-    pageType: AITAB_PAGE_TYPES.DIGEST,
-  });
-
-  Assert.equal(
-    edited.pageType,
-    AITAB_PAGE_TYPES.CHAT,
-    "An edit keeps the stored type rather than the one it was given"
-  );
-  Assert.equal(
-    (await AITabStore.getBySlug("slug-keep-type")).pageType,
-    AITAB_PAGE_TYPES.CHAT,
-    "And so does the version it wrote"
-  );
-});
-
-add_task(async function test_edit_rejects_page_types_that_cannot_be_edited() {
-  for (const [name, pageType] of [
-    ["research", AITAB_PAGE_TYPES.RESEARCH],
-    ["digest", AITAB_PAGE_TYPES.DIGEST],
-  ]) {
-    const slug = `slug-locked-${name}`;
-    await AITabStore.create({
-      convId: `conv-locked-${name}`,
-      slug,
-      title: "Locked",
-      pageType,
-    });
-
-    await Assert.rejects(
-      AITabStore.edit({
-        convId: `conv-locked-${name}`,
-        slug,
-        title: "Rewritten",
-      }),
-      /cannot be edited/,
-      `edit() on a ${name} page is rejected`
-    );
-    Assert.deepEqual(
-      await AITabStore.getVersionsBySlug(slug),
-      [1],
-      `And no new version of the ${name} page is written`
-    );
-  }
 });
 
 add_task(async function test_edit_rejects_unknown_tab() {
@@ -640,184 +511,6 @@ add_task(async function test_delete_versions_before_spares_other_slugs() {
   );
 });
 
-async function readAIStorageDocument(slug) {
-  const origin = Services.io.newURI(`ai://${slug}`);
-  const response = await new CacheStorage(
-    "chrome",
-    Services.scriptSecurityManager.createContentPrincipal(origin, {})
-  ).match(`ai://${slug}/index.aitab`, { cacheName: "ai" });
-  return response ? response.json() : null;
-}
-
-add_task(async function test_pages_are_copied_to_ai_storage() {
-  Services.prefs.setBoolPref("network.ai-scheme.enabled", true);
-  registerCleanupFunction(() =>
-    Services.prefs.clearUserPref("network.ai-scheme.enabled")
-  );
-
-  await AITabStore.create({
-    convId: "conv-v4",
-    slug: "copied-slug",
-    title: "First version",
-    components: { surface: "v1" },
-  });
-  await AITabStore.edit({
-    convId: "conv-v4",
-    slug: "copied-slug",
-    title: "Latest version",
-    components: { surface: "v2" },
-  });
-  await AITabStore.create({
-    convId: "conv-v4",
-    slug: "other-copied-slug",
-    title: "Another page",
-  });
-  await AITabStore.connection.execute(
-    `INSERT INTO aitab_pages (uuid, conv_id, slug, version, title, created_at, updated_at)
-     VALUES ('uuid-bad-host', 'conv-v4', 'Not-A-Host', 1, 'Bad host', 0, 0)`
-  );
-
-  await AITabStore.applyMigrations(4);
-
-  Assert.deepEqual(
-    await readAIStorageDocument("copied-slug"),
-    { title: "Latest version", components: { surface: "v2" } },
-    "The latest version of a page is copied to its ai: origin"
-  );
-  Assert.ok(
-    await AIStorage.pageExists("other-copied-slug"),
-    "Every page stored before v5 is copied"
-  );
-  Assert.ok(
-    !(await AIStorage.pageExists("not-a-host")),
-    "A page whose slug is not an ai: host is skipped"
-  );
-});
-
-add_task(async function test_reserved_slugs_are_not_minted() {
-  const slug = await AITabStore.reserveSlug("reserved-page");
-  Assert.equal(slug, "reserved-page", "A free slug is reserved as asked");
-  Assert.equal(
-    await AITabStore.getBySlug(slug),
-    null,
-    "Reserving a slug stores nothing"
-  );
-
-  const dated = `reserved-page_${todaySlugDate()}`;
-  Assert.equal(
-    await AITabStore.reserveSlug("reserved-page"),
-    dated,
-    "A second reservation is datestamped to differeniate from the one already reserved"
-  );
-  const created = await AITabStore.create({
-    convId: "conv-reserved-clash",
-    slug: "reserved-page",
-    title: "Reserved page",
-  });
-  Assert.equal(
-    created.slug,
-    `${dated}_1`,
-    "A create is moved off both reserved slugs"
-  );
-
-  AITabStore.releaseSlug(slug);
-  AITabStore.releaseSlug(dated);
-  await AITabStore.deleteBySlug(created.slug);
-});
-
-add_task(async function test_create_reserved_keeps_the_reserved_slug() {
-  const slug = await AITabStore.reserveSlug("weekly-digest");
-  const page = await AITabStore.createReserved({
-    convId: "conv-create-reserved",
-    slug,
-    pageType: AITAB_PAGE_TYPES.DIGEST,
-    title: "Weekly digest",
-    components: { surface: {} },
-  });
-  AITabStore.releaseSlug(slug);
-
-  Assert.equal(page.slug, slug, "The page is stored under the reserved slug");
-  Assert.equal(page.version, 1, "It is the first version");
-  Assert.deepEqual(
-    await AITabStore.getBySlug(slug),
-    page,
-    "It loads by the reserved slug"
-  );
-  Assert.equal(
-    (
-      await AITabStore.create({
-        convId: "conv-after-release",
-        slug: "weekly-digest",
-        title: "Weekly digest",
-      })
-    ).slug,
-    `weekly-digest_${todaySlugDate()}`,
-    "Once stored, the table holds the slug"
-  );
-
-  await AITabStore.deleteBySlug(slug);
-  await AITabStore.deleteBySlug(`weekly-digest_${todaySlugDate()}`);
-});
-
-add_task(async function test_create_reserved_rejects_an_unreserved_slug() {
-  await Assert.rejects(
-    AITabStore.createReserved({
-      convId: "conv-unreserved",
-      slug: "never-reserved",
-      title: "Never reserved",
-    }),
-    /unreserved slug/,
-    "Only a reserved slug can be stored as one"
-  );
-  Assert.equal(await AITabStore.getBySlug("never-reserved"), null);
-});
-
-add_task(async function test_released_slugs_can_be_minted_again() {
-  const slug = await AITabStore.reserveSlug("abandoned-page");
-  AITabStore.releaseSlug(slug);
-
-  const page = await AITabStore.create({
-    convId: "conv-released",
-    slug: "abandoned-page",
-    title: "Abandoned page",
-  });
-  Assert.equal(page.slug, slug, "A released slug is free again");
-  await AITabStore.deleteBySlug(slug);
-});
-
-add_task(async function test_validated_slug_can_be_reserved_after_a_restart() {
-  const slug = await AITabStore.reserveSlug("lisbon-news-20261215-093000");
-  AITabStore.releaseSlug(slug);
-
-  // A new instance of the module stands in for the store after a restart: it
-  // opens the same database file, with none of this session's reservations.
-  const { AITabStore: restarted } = ChromeUtils.importESModule(
-    "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs?restarted"
-  );
-  Assert.notStrictEqual(restarted, AITabStore, "The store is a new instance");
-  // Windows cannot remove a database file that this connection still holds.
-  registerCleanupFunction(() => restarted.connection?.close());
-
-  const reserved = await restarted.reserveSlug(slug);
-  Assert.equal(reserved, slug, "The validated slug is reserved as is");
-  const page = await restarted.createReserved({
-    convId: "conv-restarted",
-    slug: reserved,
-    pageType: AITAB_PAGE_TYPES.DIGEST,
-    title: "Lisbon news",
-    components: { surface: {} },
-  });
-  restarted.releaseSlug(reserved);
-  Assert.equal(page.slug, slug, "The page is stored under the validated slug");
-  Assert.equal(
-    (await AITabStore.getBySlug(slug))?.uuid,
-    page.uuid,
-    "The page is in the shared database"
-  );
-
-  await restarted.deleteBySlug(slug);
-});
-
 /**
  * Migrates a v2 database forward for real. Every other test here runs against
  * a database created from the current schema, which already has the column, so
@@ -825,28 +518,6 @@ add_task(async function test_validated_slug_can_be_reserved_after_a_restart() {
  * connection instead of shipping a fixture database, which is why it goes
  * last: dropping the column discards the values the tests above stored in it.
  */
-add_task(async function test_page_type_is_added_to_a_v3_database() {
-  await AITabStore.connection.execute(
-    "ALTER TABLE aitab_pages DROP COLUMN page_type"
-  );
-  await AITabStore.connection.execute(
-    `INSERT INTO aitab_pages (uuid, conv_id, slug, version, title, created_at, updated_at)
-     VALUES ('uuid-v3', 'conv-v3', 'slug-v3', 1, 'Stored under v3', 0, 0)`
-  );
-
-  await AITabStore.applyMigrations(3);
-
-  const columns = await getTableColumns(AITabStore.connection, "aitab_pages");
-  Assert.ok(columns.page_type, "The column is added to a v3 database");
-  Assert.equal(columns.page_type.type, "INTEGER", "It is added as INTEGER");
-  Assert.ok(columns.page_type.notNull, "It is NOT NULL");
-  Assert.equal(
-    (await AITabStore.getBySlug("slug-v3")).pageType,
-    DEFAULT_AITAB_PAGE_TYPE,
-    "A page stored before the column existed reads back as the default type"
-  );
-});
-
 add_task(async function test_tool_conv_id_is_added_to_a_v2_database() {
   await AITabStore.connection.execute(
     "ALTER TABLE aitab_pages DROP COLUMN tool_conv_id"

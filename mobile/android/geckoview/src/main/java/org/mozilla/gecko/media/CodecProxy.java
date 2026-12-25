@@ -264,7 +264,7 @@ public final class CodecProxy {
     final boolean eos = info.flags == MediaCodec.BUFFER_FLAG_END_OF_STREAM;
 
     if (eos) {
-      return sendInput(Sample.createEOS(mSession));
+      return sendInput(Sample.EOS);
     }
 
     try {
@@ -337,7 +337,6 @@ public final class CodecProxy {
       }
       resetBuffers();
       mRemote.flush();
-      mSession++;
       mFlushed = true;
     } catch (final DeadObjectException e) {
       return false;
@@ -446,12 +445,8 @@ public final class CodecProxy {
     } catch (final NullPointerException npe) {
       // Sometimes NPE happens when unmarshalling IPC reply, but it's fine because
       // releasing/rendering has been done remotely already.
-      if (DEBUG) {
-        Log.d(
-            LOGTAG,
-            "ignore NPE when " + (render ? "render" : "release") + " output: " + sample,
-            npe);
-      }
+      Log.d(
+          LOGTAG, "ignore NPE when " + (render ? "render" : "release") + " output: " + sample, npe);
     }
     sample.dispose();
 

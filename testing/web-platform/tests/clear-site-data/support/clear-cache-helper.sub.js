@@ -106,8 +106,7 @@ function openTestPageHelper(test, firstUuid, testUrls, curIdx, assert, resolve) 
         }
     }), {once: true});
 
-    const win = window.open(testUrls[curIdx]);
-    test.add_cleanup(() => win?.close());
+    window.open(testUrls[curIdx]);
 }
 
 // Here's the set-up for this test: Step 1 and Step 2 are repeated for each param in params

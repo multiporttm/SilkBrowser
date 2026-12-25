@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use nsstring::{nsACString, nsCString, nsString};
+use nsstring::{nsACString, nsCString};
 use selectors::SelectorList;
 use style::gecko_bindings::structs::Element;
 use style::selector_parser::SelectorImpl;
@@ -103,7 +103,6 @@ pub unsafe extern "C" fn parse_speculation_rule_set(
     document_base_url: &nsACString,
     base_url: &nsACString,
     parse_error: &mut SpeculationRuleParseError,
-    mut warnings: Option<&mut ThinVec<nsString>>,
 ) -> *mut SpeculationRuleSet {
     // This will fail if this has already been called, but this isn't a problem because either way,
     // logging has been initialized.
@@ -118,12 +117,7 @@ pub unsafe extern "C" fn parse_speculation_rule_set(
         *parse_error = SpeculationRuleParseError::InvalidBaseUrl;
         return std::ptr::null_mut();
     };
-    match SpeculationRuleSet::parse(
-        &rules.to_utf8(),
-        &document_base_url,
-        &base_url,
-        &mut warnings,
-    ) {
+    match SpeculationRuleSet::parse(&rules.to_utf8(), &document_base_url, &base_url) {
         Ok(rules) => Box::leak(Box::new(rules)),
         Err(error) => {
             *parse_error = error;

@@ -24,9 +24,9 @@ class MainActivityTest {
         // by one and make it the expected value.
         val expectedValue =
             if (GleanTestMetrics.counter.testGetValue() != null) {
-                GleanTestMetrics.counter.testGetValue()!! + 1u
+                GleanTestMetrics.counter.testGetValue()!! + 1
             } else {
-                1u
+                1
             }
 
         // Simulate a click on the button.

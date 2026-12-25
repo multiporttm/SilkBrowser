@@ -49,6 +49,7 @@ class HistoryMetadataGroupFragmentStoreTest {
             HistoryMetadataGroupFragmentState(
                 items = emptyList(),
                 pendingDeletionItems = emptySet(),
+                isEmpty = true,
             )
         store = HistoryMetadataGroupFragmentStore(state)
     }
@@ -114,6 +115,15 @@ class HistoryMetadataGroupFragmentStoreTest {
         store.dispatch(HistoryMetadataGroupFragmentAction.DeleteAll)
 
         assertEquals(0, store.state.items.size)
+    }
+
+    @Test
+    fun `Test changing the empty state of HistoryMetadataGroupFragmentStore`() = runTest {
+        store.dispatch(HistoryMetadataGroupFragmentAction.ChangeEmptyState(false))
+        assertFalse(store.state.isEmpty)
+
+        store.dispatch(HistoryMetadataGroupFragmentAction.ChangeEmptyState(true))
+        assertTrue(store.state.isEmpty)
     }
 
     @Test

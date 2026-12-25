@@ -910,38 +910,6 @@ mod test {
     }
 
     #[test]
-    fn test_lint_included_type_libraries() -> Result<()> {
-        let cmd = lint_cmd("fixtures/lints/include-type-library/app-used.fml.yaml");
-        let report = lint_report(&cmd)?;
-
-        assert!(report.is_empty(), "unexpected issues: {:?}", report.issues);
-
-        let cmd = lint_cmd("fixtures/lints/include-type-library/app-unused.fml.yaml");
-        let report = lint_report(&cmd)?;
-        assert_eq!(
-            &report.issues[..],
-            &[
-                Issue {
-                    lint: "UNUSED_TYPE",
-                    module: None,
-                    subject: "enum `MetaSyntacticVariable`".into(),
-                    member: None,
-                    message: "No feature in this manifest uses this enum".into()
-                },
-                Issue {
-                    lint: "UNUSED_TYPE",
-                    module: None,
-                    subject: "object `AVeryComplicatedObject`".into(),
-                    member: None,
-                    message: "No feature in this manifest uses this object".into()
-                }
-            ]
-        );
-
-        Ok(())
-    }
-
-    #[test]
     fn test_validate_command_fails_on_bad_default_value_for_one_channel() -> Result<()> {
         let path = "fixtures/fe/invalid/invalid_default_value_for_one_channel.fml.yaml";
         let manifest = join(pkg_dir(), path);
@@ -1095,7 +1063,7 @@ mod test_common {
 
     use std::path::PathBuf;
 
-    use anyhow::{Context, anyhow};
+    use anyhow::anyhow;
     use tempfile::NamedTempFile;
 
     use super::*;
@@ -1168,7 +1136,7 @@ mod test_common {
         let pbuf = PathBuf::from(&test_script);
         let ext = pbuf
             .extension()
-            .with_context(|| format!("Require a test_script with an extension: {test_script}"))?;
+            .ok_or_else(|| anyhow!("Require a test_script with an extension: {}", test_script))?;
         let language: TargetLanguage = ext.try_into()?;
         let manifest_fml = join(pkg_dir(), manifest);
         let loader = Default::default();

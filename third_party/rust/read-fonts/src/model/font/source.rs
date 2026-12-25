@@ -1,32 +1,32 @@
 //! Font data sources.
 
-use super::{Blob, TableFunction};
+use super::{FontBlob, FontTableFunction};
 use alloc::sync::Arc;
 use types::Tag;
 
 /// Source for font data.
 #[derive(Clone)]
-pub enum Source {
+pub enum FontSource {
     /// A nice flat buffer.
-    Blob(Blob),
+    Blob(FontBlob),
     /// Lazy loader with per-table data provided by a function.
-    TableFunction(TableFunction),
+    TableFunction(FontTableFunction),
 }
 
-impl<T: Into<Blob>> From<T> for Source {
+impl<T: Into<FontBlob>> From<T> for FontSource {
     fn from(value: T) -> Self {
         Self::Blob(value.into())
     }
 }
 
-impl From<Arc<dyn Fn(Tag) -> Option<Blob> + Send + Sync>> for Source {
-    fn from(value: Arc<dyn Fn(Tag) -> Option<Blob> + Send + Sync>) -> Self {
-        Self::TableFunction(TableFunction::new(value))
+impl From<Arc<dyn Fn(Tag) -> Option<FontBlob> + Send + Sync>> for FontSource {
+    fn from(value: Arc<dyn Fn(Tag) -> Option<FontBlob> + Send + Sync>) -> Self {
+        Self::TableFunction(FontTableFunction::new(value))
     }
 }
 
-impl From<TableFunction> for Source {
-    fn from(value: TableFunction) -> Self {
+impl From<FontTableFunction> for FontSource {
+    fn from(value: FontTableFunction) -> Self {
         Self::TableFunction(value)
     }
 }

@@ -4,6 +4,10 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
+var gStringBundle = Services.strings.createBundle(
+  "chrome://browser/locale/sitePermissions.properties"
+);
+
 // Observer for browser-scoped permission changes. Dispatches
 // PermissionStateChange events on the associated browser element so that
 // UI consumers (identity panel, etc.) update.
@@ -35,8 +39,7 @@ Services.obs.addObserver(
 // user a notification as a permission has been requested that has been
 // blocked globally. We only want to notify the user in the case that
 // they actually requested the permission within the current page load
-// so will clear the flag on navigation. Each flag's value is the progress
-// listener that clears it.
+// so will clear the flag on navigation.
 const GloballyBlockedPermissions = {
   _stateByBrowser: new WeakMap(),
 
@@ -56,34 +59,34 @@ const GloballyBlockedPermissions = {
     if (entry[origin][id]) {
       return false;
     }
+    entry[origin][id] = true;
 
     // Clear the flag and remove the listener once the user has navigated.
     // WebProgress will report various things including hashchanges to us, the
     // navigation we care about is either leaving the current page or reloading.
     let { prePath } = browser.currentURI;
-    let listener = {
-      QueryInterface: ChromeUtils.generateQI([
-        "nsIWebProgressListener",
-        "nsISupportsWeakReference",
-      ]),
-      onLocationChange(aWebProgress, aRequest, aLocation, aFlags) {
-        let hasLeftPage =
-          aLocation.prePath != prePath ||
-          !(aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT);
-        let isReload = !!(
-          aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_RELOAD
-        );
+    browser.addProgressListener(
+      {
+        QueryInterface: ChromeUtils.generateQI([
+          "nsIWebProgressListener",
+          "nsISupportsWeakReference",
+        ]),
+        onLocationChange(aWebProgress, aRequest, aLocation, aFlags) {
+          let hasLeftPage =
+            aLocation.prePath != prePath ||
+            !(aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT);
+          let isReload = !!(
+            aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_RELOAD
+          );
 
-        if (aWebProgress.isTopLevel && (hasLeftPage || isReload)) {
-          GloballyBlockedPermissions.remove(browser, id, origin);
-          browser.removeProgressListener(this);
-        }
+          if (aWebProgress.isTopLevel && (hasLeftPage || isReload)) {
+            GloballyBlockedPermissions.remove(browser, id, origin);
+            browser.removeProgressListener(this);
+          }
+        },
       },
-    };
-    // Web progress only holds a weak reference to its listeners, so the entry
-    // keeps the listener alive until it clears the flag.
-    entry[origin][id] = listener;
-    browser.addProgressListener(listener, Ci.nsIWebProgress.NOTIFY_LOCATION);
+      Ci.nsIWebProgress.NOTIFY_LOCATION
+    );
     return true;
   },
 
@@ -126,37 +129,6 @@ const GloballyBlockedPermissions = {
       this._stateByBrowser.set(newBrowser, entry);
     }
   },
-};
-
-// Maps the labelID of a permission to the Fluent ID of its name.
-const PERMISSION_L10N_IDS = {
-  autoplay: "site-permissions-name-autoplay",
-  cookie: "site-permissions-name-cookie",
-  "desktop-notification": "site-permissions-name-desktop-notification",
-  camera: "site-permissions-name-camera",
-  microphone: "site-permissions-name-microphone",
-  screen: "site-permissions-name-screen",
-  speaker: "site-permissions-name-speaker",
-  install: "site-permissions-name-install",
-  "popup-only": "site-permissions-name-popup-only",
-  "popup-and-framebusting": "site-permissions-name-popup-and-framebusting",
-  "framebusting-only": "site-permissions-name-framebusting-only",
-  geo: "site-permissions-name-geo",
-  "clipboard-read": "site-permissions-name-clipboard-read",
-  localhost: "site-permissions-name-localhost",
-  "local-network": "site-permissions-name-local-network",
-  xr: "site-permissions-name-xr",
-  shortcuts: "site-permissions-name-shortcuts",
-  "focus-tab-by-prompt": "site-permissions-name-focus-tab-by-prompt",
-  "persistent-storage": "site-permissions-name-persistent-storage",
-  "persist-data-on-shutdown": "site-permissions-name-persist-data-on-shutdown",
-  canvas: "site-permissions-name-canvas",
-  midi: "site-permissions-name-midi",
-  "midi-sysex": "site-permissions-name-midi-sysex",
-  serial: "site-permissions-name-serial",
-  "open-protocol-handler": "site-permissions-name-open-protocol-handler",
-  "register-protocol-handler":
-    "site-permissions-name-register-protocol-handler",
 };
 
 /**
@@ -253,6 +225,9 @@ export var SitePermissions = {
   /**
    * Returns all custom permissions for a given browser.
    *
+   * To receive a more detailed, albeit less performant listing see
+   * SitePermissions.getAllPermissionDetailsForBrowser().
+   *
    * @param {Browser} browser
    *        The browser to fetch permission for.
    *
@@ -290,6 +265,30 @@ export var SitePermissions = {
     }
 
     return Object.values(permissions);
+  },
+
+  /**
+   * Returns a list of objects with detailed information on all permissions
+   * that are currently set for the given browser.
+   *
+   * @param {Browser} browser
+   *        The browser to fetch permission for.
+   *
+   * @return {Array<object>} a list of objects with the keys:
+   *           - id: the permissionID of the permission
+   *           - state: a constant representing the current permission state
+   *             (e.g. SitePermissions.ALLOW)
+   *           - scope: a constant representing how long the permission will
+   *             be kept.
+   *           - label: the localized label, or null if none is available.
+   */
+  getAllPermissionDetailsForBrowser(browser) {
+    return this.getAllForBrowser(browser).map(({ id, scope, state }) => ({
+      id,
+      scope,
+      state,
+      label: this.getPermissionLabel(id),
+    }));
   },
 
   /**
@@ -691,18 +690,18 @@ export var SitePermissions = {
   },
 
   /**
-   * Returns the Fluent ID of the label for the permission with the given ID,
-   * to be used in a UI for managing permissions.
+   * Returns the localized label for the permission with the given ID, to be
+   * used in a UI for managing permissions.
+   * If a permission is double keyed (has an additional key in the ID), the
+   * second key is split off and supplied to the string formatter as a variable.
    *
    * @param {string} permissionID
    *        The permission to get the label for. May include second key.
    *
-   * @return {string|null} the Fluent ID, or null if none is available. The
-   *         3rdPartyStorage and 3rdPartyFrameStorage permissions have no
-   *         Fluent ID: their label is the origin or site in the second key.
+   * @return {string} the localized label or null if none is available.
    */
-  getPermissionL10nId(permissionID) {
-    let [id] = permissionID.split(this.PERM_KEY_DELIMITER);
+  getPermissionLabel(permissionID) {
+    let [id, key] = permissionID.split(this.PERM_KEY_DELIMITER);
     if (!gPermissions.has(id)) {
       // Permission can't be found.
       return null;
@@ -715,19 +714,18 @@ export var SitePermissions = {
       return null;
     }
     if (id == "3rdPartyStorage" || id == "3rdPartyFrameStorage") {
-      return null;
+      // The key is the 3rd party origin or site, which we use for the label.
+      return key;
     }
     let labelID = gPermissions.get(id).labelID || id;
-    if (!Object.hasOwn(PERMISSION_L10N_IDS, labelID)) {
-      console.error(`Missing Fluent ID for permission label: ${labelID}`);
-      return null;
-    }
-    return PERMISSION_L10N_IDS[labelID];
+    return gStringBundle.formatStringFromName(`permission.${labelID}.label`, [
+      key,
+    ]);
   },
 
   /**
-   * Returns the Fluent ID of the label for the given permission state, to be
-   * used in a UI for managing permissions. The message has a label attribute.
+   * Returns the localized label for the given permission state, to be used in
+   * a UI for managing permissions.
    *
    * @param {string} permissionID
    *        The permission to get the label for.
@@ -735,60 +733,68 @@ export var SitePermissions = {
    * @param {SitePermissions state} state
    *        The state to get the label for.
    *
-   * @return {string | null} the Fluent ID or null if an unknown state was
-   *         passed.
+   * @return {string | null} the localized label or null if an
+   *         unknown state was passed.
    */
-  getMultichoiceStateL10nId(permissionID, state) {
+  getMultichoiceStateLabel(permissionID, state) {
     // If the permission has custom logic for getting its default value,
     // try that first.
     if (
       gPermissions.has(permissionID) &&
-      gPermissions.get(permissionID).getMultichoiceStateL10nId
+      gPermissions.get(permissionID).getMultichoiceStateLabel
     ) {
-      return gPermissions.get(permissionID).getMultichoiceStateL10nId(state);
+      return gPermissions.get(permissionID).getMultichoiceStateLabel(state);
     }
 
     switch (state) {
       case this.UNKNOWN:
       case this.PROMPT:
-        return "site-permissions-option-always-ask";
+        return gStringBundle.GetStringFromName("state.multichoice.alwaysAsk");
       case this.ALLOW:
-        return "site-permissions-option-allow";
+        return gStringBundle.GetStringFromName("state.multichoice.allow");
       case this.ALLOW_COOKIES_FOR_SESSION:
-        return "site-permissions-option-allow-for-session";
+        return gStringBundle.GetStringFromName(
+          "state.multichoice.allowForSession"
+        );
       case this.BLOCK:
-        return "site-permissions-option-block";
+        return gStringBundle.GetStringFromName("state.multichoice.block");
       default:
         return null;
     }
   },
 
   /**
-   * Returns the Fluent ID of the label for a permission's current state.
+   * Returns the localized label for a permission's current state.
    *
    * @param {SitePermissions state} state
    *        The state to get the label for.
+   * @param {string} id
+   *        The permission to get the state label for.
    * @param {SitePermissions scope} scope (optional)
    *        The scope to get the label for.
    *
-   * @return {string | null} the Fluent ID or null if an unknown state was
-   *         passed.
+   * @return {string | null} the localized label or null if an
+   *         unknown state was passed.
    */
-  getCurrentStateL10nId(state, scope = null) {
+  getCurrentStateLabel(state, id, scope = null) {
     switch (state) {
       case this.PROMPT:
-        return "site-permissions-state-always-ask";
+        return gStringBundle.GetStringFromName("state.current.prompt");
       case this.ALLOW:
         if (
           scope &&
           scope != this.SCOPE_PERSISTENT &&
           scope != this.SCOPE_POLICY
         ) {
-          return "site-permissions-state-allowed-temporarily";
+          return gStringBundle.GetStringFromName(
+            "state.current.allowedTemporarily"
+          );
         }
-        return "site-permissions-state-allowed";
+        return gStringBundle.GetStringFromName("state.current.allowed");
       case this.ALLOW_COOKIES_FOR_SESSION:
-        return "site-permissions-state-allowed-for-session";
+        return gStringBundle.GetStringFromName(
+          "state.current.allowedForSession"
+        );
       case this.BLOCK:
         if (
           scope &&
@@ -796,9 +802,11 @@ export var SitePermissions = {
           scope != this.SCOPE_POLICY &&
           scope != this.SCOPE_GLOBAL
         ) {
-          return "site-permissions-state-blocked-temporarily";
+          return gStringBundle.GetStringFromName(
+            "state.current.blockedTemporarily"
+          );
         }
-        return "site-permissions-state-blocked";
+        return gStringBundle.GetStringFromName("state.current.blocked");
       default:
         return null;
     }
@@ -846,15 +854,14 @@ let gPermissions = {
    *
    *  - labelID
    *    Use the given ID instead of the permission name for looking up strings.
-   *    It must be a key of PERMISSION_L10N_IDS. e.g. "localhost" to use
-   *    site-permissions-name-localhost
+   *    e.g. "desktop-notification2" to use permission.desktop-notification2.label
    *
    *  - states
    *    Array of permission states to be exposed to the user.
    *    Defaults to ALLOW, BLOCK and the default state (see getDefault).
    *
-   *  - getMultichoiceStateL10nId
-   *    Optional method to overwrite SitePermissions#getMultichoiceStateL10nId with custom label logic.
+   *  - getMultichoiceStateLabel
+   *    Optional method to overwrite SitePermissions#getMultichoiceStateLabel with custom label logic.
    */
   _permissions: {
     "autoplay-media": {
@@ -887,14 +894,20 @@ let gPermissions = {
         SitePermissions.BLOCK,
         SitePermissions.AUTOPLAY_BLOCKED_ALL,
       ],
-      getMultichoiceStateL10nId(state) {
+      getMultichoiceStateLabel(state) {
         switch (state) {
           case SitePermissions.AUTOPLAY_BLOCKED_ALL:
-            return "site-permissions-option-autoplay-block-all";
+            return gStringBundle.GetStringFromName(
+              "state.multichoice.autoplayblockall"
+            );
           case SitePermissions.BLOCK:
-            return "site-permissions-option-autoplay-block-audio";
+            return gStringBundle.GetStringFromName(
+              "state.multichoice.autoplayblock"
+            );
           case SitePermissions.ALLOW:
-            return "site-permissions-option-autoplay-allow-all";
+            return gStringBundle.GetStringFromName(
+              "state.multichoice.autoplayallow"
+            );
         }
         throw new Error(`Unknown state: ${state}`);
       },
@@ -920,6 +933,7 @@ let gPermissions = {
 
     "desktop-notification": {
       exactHostMatch: true,
+      labelID: "desktop-notification3",
     },
 
     camera: {
@@ -1005,12 +1019,6 @@ let gPermissions = {
       exactHostMatch: true,
     },
 
-    // Only set by enterprise policy. Shown in the permission panel, but not in
-    // Page Info, since users can't grant it.
-    "clipboard-read": {
-      exactHostMatch: true,
-    },
-
     "open-protocol-handler": {
       labelID: "open-protocol-handler",
       exactHostMatch: true,
@@ -1055,12 +1063,16 @@ let gPermissions = {
         return SitePermissions.UNKNOWN;
       },
       states: [SitePermissions.UNKNOWN, SitePermissions.ALLOW],
-      getMultichoiceStateL10nId(state) {
+      getMultichoiceStateLabel(state) {
         switch (state) {
           case SitePermissions.UNKNOWN:
-            return "site-permissions-option-clear-data-on-shutdown";
+            return gStringBundle.GetStringFromName(
+              "state.multichoice.clearDataOnShutdown"
+            );
           case SitePermissions.ALLOW:
-            return "site-permissions-option-persist-data-on-shutdown";
+            return gStringBundle.GetStringFromName(
+              "state.multichoice.persistDataOnShutdown"
+            );
         }
         throw new Error(`Unknown state: ${state}`);
       },

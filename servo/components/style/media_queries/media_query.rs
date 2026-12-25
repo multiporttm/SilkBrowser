@@ -8,20 +8,13 @@
 
 use crate::Atom;
 use crate::derives::*;
-use crate::dom::AttributeTracker;
-use crate::error_reporting::ContextualParseError;
-use crate::parser::{Parse, ParserContext};
-use crate::queries::boolean_expression::{BooleanExpr, BooleanExprTest, Operator};
-use crate::queries::feature::FeatureFlagsInfo;
-use crate::queries::moz_pref::MozPrefFeature;
-use crate::queries::{FeatureFlags, FeatureType, QueryFeatureExpression};
+use crate::parser::ParserContext;
+use crate::queries::{FeatureFlags, FeatureType, QueryCondition};
 use crate::str::string_as_ascii_lowercase;
-use crate::stylesheets::CustomMediaEvaluator;
-use crate::values::{CustomIdent, DashedIdent, computed};
-use cssparser::{Parser, Token, match_ignore_ascii_case};
-use selectors::kleene_value::KleeneValue;
+use crate::values::CustomIdent;
+use cssparser::{Parser, match_ignore_ascii_case};
 use std::fmt::{self, Write};
-use style_traits::{CssWriter, ParseError, StyleParseErrorKind, ToCss};
+use style_traits::{CssWriter, ParseError, ToCss};
 
 /// <https://drafts.csswg.org/mediaqueries/#mq-prefix>
 #[derive(Clone, Copy, Debug, Eq, MallocSizeOf, Parse, PartialEq, ToCss, ToShmem)]
@@ -74,7 +67,7 @@ pub struct MediaQuery {
     pub media_type: MediaQueryType,
     /// The condition that this media query contains. This cannot have `or`
     /// in the first level.
-    pub condition: Option<MediaCondition>,
+    pub condition: Option<QueryCondition>,
 }
 
 impl ToCss for MediaQuery {
@@ -127,9 +120,10 @@ impl MediaQuery {
 
     /// Returns whether this media query depends on the viewport.
     pub fn is_viewport_dependent(&self) -> bool {
-        self.condition
-            .as_ref()
-            .is_some_and(|c| c.feature_flags().contains(FeatureFlags::VIEWPORT_DEPENDENT))
+        self.condition.as_ref().is_some_and(|c| {
+            c.cumulative_flags()
+                .contains(FeatureFlags::VIEWPORT_DEPENDENT)
+        })
     }
 
     /// Parse a media query given css input.
@@ -146,14 +140,13 @@ impl MediaQuery {
             .unwrap_or_default();
 
         let condition = if explicit_media_type.is_none() {
-            Some(MediaCondition::parse(context, input)?)
+            Some(QueryCondition::parse(context, input, FeatureType::Media)?)
         } else if input.try_parse(|i| i.expect_ident_matching("and")).is_ok() {
-            // https://drafts.csswg.org/mediaqueries-5/#typedef-media-condition-without-or
-            let condition = MediaCondition::parse(context, input)?;
-            if matches!(condition, BooleanExpr::Operation(_, Operator::Or)) {
-                return Err(ParseError::custom(StyleParseErrorKind::UnspecifiedError));
-            }
-            Some(condition)
+            Some(QueryCondition::parse_disallow_or(
+                context,
+                input,
+                FeatureType::Media,
+            )?)
         } else {
             None
         };
@@ -192,113 +185,6 @@ impl MediaQueryType {
         match *self {
             MediaQueryType::All => true,
             MediaQueryType::Concrete(ref known_type) => *known_type == other,
-        }
-    }
-}
-
-/// A `<media-condition>`, which is a combination of media condition tests.
-/// https://drafts.csswg.org/mediaqueries-5/#typedef-media-condition
-pub type MediaCondition = BooleanExpr<MediaConditionTest>;
-
-/// A media condition test. Note that this is somewhat like the `<media-in-parens>`
-/// type in the specification, but the name doesn't match exactly because of the
-/// non-parenthesized `-moz-pref()` variant and the lack of `<general-enclosed>`,
-/// which is handled by the enclosing `MediaCondition` type.
-/// https://drafts.csswg.org/mediaqueries-5/#typedef-media-in-parens
-#[derive(Clone, Debug, MallocSizeOf, PartialEq, ToShmem)]
-pub enum MediaConditionTest {
-    /// A simple feature expression, implicitly parenthesized.
-    Feature(QueryFeatureExpression),
-    /// A custom media query reference in a boolean context, implicitly parenthesized.
-    Custom(DashedIdent),
-    /// A -moz-pref() query.
-    MozPref(MozPrefFeature),
-}
-
-impl Parse for MediaConditionTest {
-    fn parse(context: &ParserContext, input: &mut Parser) -> Result<Self, ParseError> {
-        match *input.next()? {
-            Token::ParenthesisBlock => input.parse_nested_block(|input| {
-                // Make sure to preserve this error as it's more generally relevant.
-                let feature_error = match input.try_parse(|input| {
-                    QueryFeatureExpression::parse_in_parenthesis_block(
-                        context,
-                        input,
-                        FeatureType::Media,
-                    )
-                }) {
-                    Ok(expr) => return Ok(Self::Feature(expr)),
-                    Err(e) => e,
-                };
-                if crate::pref!("layout.css.custom-media.enabled")
-                    && let Ok(custom) = input.try_parse(|input| DashedIdent::parse(context, input))
-                {
-                    return Ok(Self::Custom(custom));
-                }
-                Err(feature_error)
-            }),
-            Token::Function(ref name)
-                if name.eq_ignore_ascii_case("-moz-pref") && context.chrome_rules_enabled() =>
-            {
-                Ok(Self::MozPref(input.parse_nested_block(|input| {
-                    MozPrefFeature::parse(context, input)
-                })?))
-            },
-            _ => Err(ParseError::unexpected_token()),
-        }
-    }
-}
-
-impl ToCss for MediaConditionTest {
-    fn to_css<W>(&self, dest: &mut CssWriter<W>) -> fmt::Result
-    where
-        W: Write,
-    {
-        match self {
-            // NOTE(emilio): QueryFeatureExpression already includes the
-            // parenthesis.
-            Self::Feature(feature) => feature.to_css(dest),
-            Self::Custom(name) => {
-                dest.write_char('(')?;
-                name.to_css(dest)?;
-                dest.write_char(')')
-            },
-            Self::MozPref(feature) => {
-                dest.write_str("-moz-pref(")?;
-                feature.to_css(dest)?;
-                dest.write_char(')')
-            },
-        }
-    }
-}
-
-impl BooleanExprTest for MediaConditionTest {
-    fn evaluate(
-        &self,
-        context: &computed::Context,
-        custom: &mut CustomMediaEvaluator,
-        _: &mut AttributeTracker,
-    ) -> KleeneValue {
-        match self {
-            Self::Feature(feature) => feature.matches(context),
-            Self::Custom(name) => custom.matches(name, context),
-            Self::MozPref(feature) => feature.matches(context),
-        }
-    }
-
-    fn new_reporting_error<'a>(
-        css: &'a str,
-        error: ParseError,
-    ) -> Option<ContextualParseError<'a>> {
-        Some(ContextualParseError::InvalidMediaRule(css, error))
-    }
-}
-
-impl FeatureFlagsInfo for MediaConditionTest {
-    fn feature_flags(&self) -> FeatureFlags {
-        match self {
-            Self::Feature(feature) => feature.feature_flags(),
-            Self::Custom(_) | Self::MozPref(_) => FeatureFlags::empty(),
         }
     }
 }

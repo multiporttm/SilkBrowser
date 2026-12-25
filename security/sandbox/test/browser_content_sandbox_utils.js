@@ -16,8 +16,23 @@ function sanityChecks() {
     return;
   }
 
-  let level = GetEffectiveContentSandboxLevel();
-  info(`effective content sandbox level=${level}`);
+  let level = 0;
+  let prefExists = true;
+
+  // Read the security.sandbox.content.level pref.
+  // eslint-disable-next-line mozilla/use-default-preference-values
+  try {
+    level = Services.prefs.getIntPref("security.sandbox.content.level");
+  } catch (e) {
+    prefExists = false;
+  }
+
+  ok(prefExists, "pref security.sandbox.content.level exists");
+  if (!prefExists) {
+    return;
+  }
+
+  info(`security.sandbox.content.level=${level}`);
   Assert.greater(level, 0, "content sandbox is enabled.");
 
   let isFileIOSandboxed = isContentFileIOSandboxed(level);
@@ -90,7 +105,7 @@ function createFile(path) {
 // Report errno in .code if syscall returns -1.
 function createSymlink(path) {
   const { ctypes } = ChromeUtils.importESModule(
-    "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs"
+    "resource://gre/modules/ctypes.sys.mjs"
   );
 
   try {
@@ -148,7 +163,7 @@ function deleteFile(path) {
 // be safely serialized and run remotely by SpecialPowers.spawn.
 function unlinkNullPath() {
   const { ctypes } = ChromeUtils.importESModule(
-    "moz-src:///toolkit/components/ctypes/ctypes.sys.mjs"
+    "resource://gre/modules/ctypes.sys.mjs"
   );
 
   // AT_FDCWD on Linux.
@@ -276,7 +291,7 @@ function isContentFileIOSandboxed(level) {
   // varies across Windows, Mac, Linux, other.
   switch (Services.appinfo.OS) {
     case "WINNT":
-      fileIOSandboxMinLevel = 6;
+      fileIOSandboxMinLevel = 1;
       break;
     case "Darwin":
       fileIOSandboxMinLevel = 1;
@@ -296,7 +311,7 @@ function isContentFileIOSandboxed(level) {
 function minProfileReadSandboxLevel() {
   switch (Services.appinfo.OS) {
     case "WINNT":
-      return 6;
+      return 3;
     case "Darwin":
       return 2;
     case "Linux":
@@ -312,7 +327,7 @@ function minProfileReadSandboxLevel() {
 function minHomeReadSandboxLevel() {
   switch (Services.appinfo.OS) {
     case "WINNT":
-      return 6;
+      return 3;
     case "Darwin":
       return 3;
     case "Linux":
@@ -476,14 +491,13 @@ function GetFileBrowser() {
   return GetBrowserType("file");
 }
 
-function GetEffectiveContentSandboxLevel() {
-  return Cc["@mozilla.org/sandbox/sandbox-settings;1"].getService(
-    Ci.mozISandboxSettings
-  ).effectiveContentSandboxLevel;
+function GetSandboxLevel() {
+  // Current level
+  return Services.prefs.getIntPref("security.sandbox.content.level");
 }
 
 async function runTestsList(tests) {
-  let level = GetEffectiveContentSandboxLevel();
+  let level = GetSandboxLevel();
 
   // remove tests not enabled by the current sandbox level
   tests = tests.filter(test => test.minLevel <= level);

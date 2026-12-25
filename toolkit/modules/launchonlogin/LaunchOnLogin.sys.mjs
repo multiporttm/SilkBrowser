@@ -8,11 +8,11 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   WindowsLaunchOnLogin:
-    "moz-src:///toolkit/modules/launchonlogin/WindowsLaunchOnLogin.sys.mjs",
+    "resource://gre/modules/launchonlogin/WindowsLaunchOnLogin.sys.mjs",
   MacOSLaunchOnLogin:
-    "moz-src:///toolkit/modules/launchonlogin/MacOSLaunchOnLogin.sys.mjs",
+    "resource://gre/modules/launchonlogin/MacOSLaunchOnLogin.sys.mjs",
   UnsupportedLaunchOnLogin:
-    "moz-src:///toolkit/modules/launchonlogin/UnsupportedLaunchOnLogin.sys.mjs",
+    "resource://gre/modules/launchonlogin/UnsupportedLaunchOnLogin.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(lazy, "gImpl", () => {

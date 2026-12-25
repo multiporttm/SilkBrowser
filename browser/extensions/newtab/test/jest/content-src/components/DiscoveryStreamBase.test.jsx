@@ -14,6 +14,9 @@ import React from "react";
 // child components are mocked to render an identifiable marker we can query in
 // the DOM. HorizontalRule is intentionally left un-mocked because it renders a
 // trivial <hr class="ds-hr">.
+jest.mock("content-src/components/TopSites/TopSites", () => ({
+  TopSites: () => <div data-testid="topsites-mock" />,
+}));
 jest.mock(
   "content-src/components/DiscoveryStreamComponents/CardGrid/CardGrid",
   () => ({
@@ -61,6 +64,14 @@ jest.mock("content-src/components/Widgets/Widgets", () => ({
     <div data-testid="widgets-mock" data-placement={placement ?? ""} />
   ),
 }));
+jest.mock(
+  "content-src/components/CollapsibleSection/CollapsibleSection",
+  () => ({
+    CollapsibleSection: ({ children }) => (
+      <div data-testid="content-feed">{children}</div>
+    ),
+  })
+);
 jest.mock("content-src/components/ErrorBoundary/ErrorBoundary", () => ({
   ErrorBoundary: ({ children }) => <>{children}</>,
 }));
@@ -72,8 +83,13 @@ jest.mock("content-src/components/MessageWrapper/MessageWrapper", () => ({
 jest.mock(
   "content-src/components/ExternalComponentWrapper/ExternalComponentWrapper",
   () => ({
-    ExternalComponentWrapper: require("test/jest/test-utils")
-      .MockExternalComponentWrapper,
+    ExternalComponentWrapper: ({ type, className }) => (
+      <div
+        data-testid="asrouter-message"
+        data-type={type}
+        className={className}
+      />
+    ),
   })
 );
 
@@ -150,7 +166,7 @@ describe("<DiscoveryStreamBase>", () => {
   let wrapper;
   let instanceRef;
 
-  function mountComponent(props = {}, prefs = {}) {
+  function mountComponent(props = {}) {
     const defaultProps = {
       layout: [],
       feeds: { loaded: true },
@@ -172,7 +188,6 @@ describe("<DiscoveryStreamBase>", () => {
             "feeds.section.topstories": true,
             "feeds.system.topstories": true,
             "feeds.topsites": true,
-            ...prefs,
           },
         }}
         App={{
@@ -212,9 +227,7 @@ describe("<DiscoveryStreamBase>", () => {
 
   it("should render nothing with no layout", () => {
     expect(wrapper.container).not.toBeEmptyDOMElement();
-    expect(
-      wrapper.container.querySelector("section.ds-layout")
-    ).not.toBeInTheDocument();
+    expect(wrapper.queryByTestId("content-feed")).not.toBeInTheDocument();
   });
 
   it("should render a HorizontalRule component", () => {
@@ -263,17 +276,16 @@ describe("<DiscoveryStreamBase>", () => {
     ).toBeInTheDocument();
   });
 
-  it("should not render ReportContent when no reporting is enabled", () => {
-    expect(wrapper.queryByTestId("reportcontent-mock")).not.toBeInTheDocument();
-  });
+  it("should render TopSites", () => {
+    wrapper = mountComponent({
+      layout: [{ components: [{ properties: {}, type: "TopSites" }] }],
+    });
 
-  it("should render ReportContent when sponsored tile reporting is enabled", () => {
-    wrapper = mountComponent(
-      {},
-      { "discoverystream.reportAds.tiles.enabled": true }
-    );
-
-    expect(wrapper.getByTestId("reportcontent-mock")).toBeInTheDocument();
+    expect(
+      wrapper.container.querySelector(
+        ".ds-top-sites [data-testid='topsites-mock']"
+      )
+    ).toBeInTheDocument();
   });
 
   describe("#onStyleMount", () => {
@@ -314,10 +326,10 @@ describe("<DiscoveryStreamBase>", () => {
   });
 });
 
-describe("<DiscoveryStreamBase> layout", () => {
+describe("<DiscoveryStreamBase> ASRouterNewTabMessage positions", () => {
   // Layout includes TopSites (extracted and rendered separately) plus a
   // HorizontalRule so that layoutRender is non-empty after extraction,
-  // causing the content feed to render.
+  // causing the CollapsibleSection (content feed) to render.
   const POSITION_TEST_LAYOUT = [
     { components: [{ properties: {}, type: "TopSites" }] },
     { components: [{ type: "HorizontalRule" }] },
@@ -328,9 +340,10 @@ describe("<DiscoveryStreamBase> layout", () => {
     "feeds.system.topstories": true,
     "feeds.topsites": true,
     "widgets.system.enabled": true,
+    "nova.enabled": false,
   };
 
-  function mountLayout() {
+  function mountForPositionTest(messagesProps, prefsOverrides = {}) {
     return render(
       <DiscoveryStreamBase
         locale="en-US"
@@ -339,7 +352,8 @@ describe("<DiscoveryStreamBase> layout", () => {
           feeds: { loaded: true },
           spocs: { loaded: true, data: { spocs: null } },
         }}
-        Prefs={{ values: BASE_PREFS }}
+        Messages={messagesProps}
+        Prefs={{ values: { ...BASE_PREFS, ...prefsOverrides } }}
         App={{ locale: "en-US" }}
         document={{ documentElement: { lang: "en-US" } }}
         Sections={[{ id: "topstories", learnMore: { link: {} }, pref: {} }]}
@@ -348,22 +362,138 @@ describe("<DiscoveryStreamBase> layout", () => {
     );
   }
 
-  it("leaves top sites out of the feed", () => {
-    const { container } = mountLayout();
+  function makeMessages({ position, isVisible = true } = {}) {
+    return {
+      isVisible,
+      messageData: {
+        content: {
+          messageType: "ASRouterNewTabMessage",
+          ...(position !== undefined ? { position } : {}),
+        },
+      },
+    };
+  }
 
-    expect(container.querySelector(".ds-layout-topsites")).toBeNull();
-    expect(container.textContent).not.toContain("TopSites");
+  // Returns the index of an element in a pre-order traversal of the container,
+  // standing in for Enzyme's children() document-order comparisons.
+  function preOrderIndex(container, element) {
+    return [...container.querySelectorAll("*")].indexOf(element);
+  }
+
+  function findPositionIndices(container) {
+    const messageElement = container.querySelector(
+      "[data-testid='asrouter-message']"
+    );
+    const topSitesElement = container.querySelector(".ds-layout-topsites");
+    const widgetsElement = container.querySelector(".ds-layout-widgets");
+    const contentFeedElement = container.querySelector(
+      "[data-testid='content-feed']"
+    );
+
+    return {
+      messageIdx: messageElement
+        ? preOrderIndex(container, messageElement)
+        : -1,
+      topSitesIdx: topSitesElement
+        ? preOrderIndex(container, topSitesElement)
+        : -1,
+      widgetsIdx: widgetsElement
+        ? preOrderIndex(container, widgetsElement)
+        : -1,
+      contentFeedIdx: contentFeedElement
+        ? preOrderIndex(container, contentFeedElement)
+        : -1,
+    };
+  }
+
+  it("does not render ASRouterNewTabMessage when there is no message", () => {
+    const { container } = mountForPositionTest(null);
+    expect(
+      container.querySelectorAll("[data-testid='asrouter-message']")
+    ).toHaveLength(0);
+  });
+
+  it("does not render ASRouterNewTabMessage when isVisible is false", () => {
+    const { container } = mountForPositionTest(
+      makeMessages({ isVisible: false })
+    );
+    expect(
+      container.querySelectorAll("[data-testid='asrouter-message']")
+    ).toHaveLength(0);
+  });
+
+  it("renders exactly one ASRouterNewTabMessage for any configured position", () => {
+    for (const position of [
+      // ABOVE_TOPSITES is intentionally skipped, since for non-Nova, it's rendered
+      // by Base.jsx, since it makes it easier for browser_asrouter_newtab_message
+      // to test it that way.
+      "ABOVE_WIDGETS",
+      "ABOVE_CONTENT_FEED",
+    ]) {
+      const { container, unmount } = mountForPositionTest(
+        makeMessages({ position })
+      );
+      expect(
+        container.querySelectorAll("[data-testid='asrouter-message']")
+      ).toHaveLength(1);
+      unmount();
+    }
+  });
+
+  it("renders ASRouterNewTabMessage after TopSites and before Widgets for ABOVE_WIDGETS", () => {
+    const { container } = mountForPositionTest(
+      makeMessages({ position: "ABOVE_WIDGETS" })
+    );
+    const { messageIdx, topSitesIdx, widgetsIdx } =
+      findPositionIndices(container);
+
+    expect(topSitesIdx).toBeGreaterThan(-1);
+    expect(widgetsIdx).toBeGreaterThan(-1);
+    expect(messageIdx).toBeGreaterThan(-1);
+    expect(messageIdx).toBeGreaterThan(topSitesIdx);
+    expect(messageIdx).toBeLessThan(widgetsIdx);
+  });
+
+  it("renders ASRouterNewTabMessage after Widgets and before the content feed for ABOVE_CONTENT_FEED", () => {
+    const { container } = mountForPositionTest(
+      makeMessages({ position: "ABOVE_CONTENT_FEED" })
+    );
+    const { messageIdx, widgetsIdx, contentFeedIdx } =
+      findPositionIndices(container);
+
+    expect(widgetsIdx).toBeGreaterThan(-1);
+    expect(contentFeedIdx).toBeGreaterThan(-1);
+    expect(messageIdx).toBeGreaterThan(-1);
+    expect(messageIdx).toBeGreaterThan(widgetsIdx);
+    expect(messageIdx).toBeLessThan(contentFeedIdx);
+  });
+
+  // @nova-cleanup(remove-conditional): Delete this test; it only exists to cover the !novaEnabled guard in DiscoveryStreamBase.
+  // When Nova is enabled, Base.jsx is responsible for rendering the
+  // ASRouterNewTabMessages, rather than DiscoveryStreamBase.
+  it("does not render ASRouterNewTabMessage when Nova is enabled", () => {
+    const { container } = mountForPositionTest(
+      makeMessages({ position: "ABOVE_TOPSITES" }),
+      {
+        "nova.enabled": true,
+      }
+    );
+    expect(
+      container.querySelectorAll("[data-testid='asrouter-message']")
+    ).toHaveLength(0);
   });
 
   // Bug 2061741: the side-by-side layouts need one element to place beside the
   // widgets and to paint a panel behind.
   describe("layout-content-column", () => {
     it("wraps the content feed but not the widgets", () => {
-      const { container } = mountLayout();
+      const { container } = mountForPositionTest(null);
       const column = container.querySelector(".layout-content-column");
 
       expect(column).not.toBeNull();
-      expect(column.querySelector("section.ds-layout")).not.toBeNull();
+      expect(
+        column.querySelector("[data-testid='content-feed']")
+      ).not.toBeNull();
       expect(column.querySelector(".ds-layout-widgets")).toBeNull();
       expect(container.querySelector(".ds-layout-widgets")).not.toBeNull();
     });
@@ -378,7 +508,8 @@ describe("<DiscoveryStreamBase> layout", () => {
             feeds: { loaded: true },
             spocs: { loaded: true, data: { spocs: null } },
           }}
-          Prefs={{ values: BASE_PREFS }}
+          Messages={null}
+          Prefs={{ values: { ...BASE_PREFS, "nova.enabled": true } }}
           App={{ locale: "en-US" }}
           document={{ documentElement: { lang: "en-US" } }}
           Sections={[{ id: "topstories", learnMore: { link: {} }, pref: {} }]}
@@ -396,6 +527,7 @@ describe("<DiscoveryStreamBase> layout", () => {
   describe("thematic spaces", () => {
     const THEMATIC_PREFS = {
       ...BASE_PREFS,
+      "nova.enabled": true,
       "pageLayouts.variant": "spaces-thematic-v1",
       "widgets.enabled": true,
       "widgets.system.lists.enabled": true,
@@ -418,6 +550,7 @@ describe("<DiscoveryStreamBase> layout", () => {
             },
             spocs: { loaded: true, data: { spocs: null } },
           }}
+          Messages={null}
           Prefs={{
             values: {
               ...THEMATIC_PREFS,

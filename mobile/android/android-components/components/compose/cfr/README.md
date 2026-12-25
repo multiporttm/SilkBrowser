@@ -5,12 +5,12 @@ A standard Contextual Feature Recommendation popup using Jetpack Compose.
 ## Usage
 
 ```kotlin
-CfrPopup(
+CFRPopup(
     anchor = <View>,
-    properties = CfrPopupProperties(
+    properties = CFRPopupProperties(
         popupWidth = 256.dp,
         popupAlignment = INDICATOR_CENTERED_IN_ANCHOR,
-        popupBodyColors = CfrPopupBackground.Colors(
+        popupBodyColors = CFRPopupBackground.Colors(
             listOf(
                 ContextCompat.getColor(context, R.color.color1),
                 ContextCompat.getColor(context, R.color.color2)

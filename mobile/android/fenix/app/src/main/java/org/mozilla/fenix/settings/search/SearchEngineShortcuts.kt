@@ -89,11 +89,11 @@ fun SearchEngineShortcuts(
     Surface {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             item {
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Title(title = categoryTitle)
 
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             items(
@@ -132,7 +132,7 @@ internal object SearchEngineShortcutsTestTag {
 private fun Title(title: String) {
     SettingsSectionHeader(
         text = title,
-        modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.static200),
+        modifier = Modifier.padding(horizontal = 16.dp),
     )
 }
 
@@ -148,7 +148,7 @@ private fun SearchItem(
 ) {
     val isMenuExpanded: MutableState<Boolean> = remember { mutableStateOf(false) }
 
-    Row(modifier = Modifier.defaultMinSize(minHeight = 56.dp).padding(start = FirefoxTheme.layout.space.static50)) {
+    Row(modifier = Modifier.defaultMinSize(minHeight = 56.dp).padding(start = 4.dp)) {
         Checkbox(
             modifier = Modifier.align(Alignment.CenterVertically).testTag(SearchEngineShortcutsTestTag.checkbox(name)),
             checked = isEnabled,
@@ -167,14 +167,11 @@ private fun SearchItem(
                 ),
         )
 
-        Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.width(16.dp))
 
         Text(
             text = name,
-            modifier =
-                Modifier.align(Alignment.CenterVertically)
-                    .padding(vertical = FirefoxTheme.layout.space.static100)
-                    .weight(1f),
+            modifier = Modifier.align(Alignment.CenterVertically).padding(vertical = 8.dp).weight(1f),
             style = FirefoxTheme.typography.body1,
         )
 
@@ -213,7 +210,7 @@ private fun SearchItem(
                 }
             }
         } else {
-            Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.width(16.dp))
         }
     }
 }
@@ -221,10 +218,7 @@ private fun SearchItem(
 @Composable
 private fun AddEngineButton(onAddEngineClicked: () -> Unit) {
     Row(
-        modifier =
-            Modifier.defaultMinSize(minHeight = 56.dp).padding(start = FirefoxTheme.layout.space.static50).clickable {
-                onAddEngineClicked()
-            }
+        modifier = Modifier.defaultMinSize(minHeight = 56.dp).padding(start = 4.dp).clickable { onAddEngineClicked() }
     ) {
         Spacer(modifier = Modifier.width(68.dp))
 
@@ -235,18 +229,15 @@ private fun AddEngineButton(onAddEngineClicked: () -> Unit) {
                 stringResource(id = R.string.search_engine_add_custom_search_engine_button_content_description),
         )
 
-        Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.width(16.dp))
 
         Text(
-            modifier =
-                Modifier.align(Alignment.CenterVertically)
-                    .padding(vertical = FirefoxTheme.layout.space.static100)
-                    .weight(1f),
+            modifier = Modifier.align(Alignment.CenterVertically).padding(vertical = 8.dp).weight(1f),
             text = stringResource(id = R.string.search_engine_add_custom_search_engine_title),
             style = FirefoxTheme.typography.body1,
         )
 
-        Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static200))
+        Spacer(modifier = Modifier.width(16.dp))
     }
 }
 

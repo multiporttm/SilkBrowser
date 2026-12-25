@@ -52,7 +52,6 @@ const pickMessage = ({
   icon,
   countArg,
   cta,
-  ctaL10nId,
 }) => ({
   variant,
   messageId,
@@ -60,7 +59,6 @@ const pickMessage = ({
   icon,
   countArg,
   cta,
-  ctaL10nId,
 });
 
 // What the widget is showing, for widget_variant. Undefined when nothing true
@@ -207,7 +205,7 @@ function Privacy({ dispatch, widgetsMayBeMaximized, widgetEnabledMap }) {
 
   const etpOff = privacyData?.etpOff;
   // Message decision chosen by PrivacyFeed's selector (Bug 2050954).
-  const { variant, messageId, category, icon, countArg, cta, ctaL10nId } =
+  const { variant, messageId, category, icon, countArg, cta } =
     lockedDecision ?? privacyData ?? {};
   // Left live so a count refresh can clear "100+", but only honored while the
   // feed's pick is this tab's message, so another tab's daily cap can't leak in.
@@ -526,7 +524,6 @@ function Privacy({ dispatch, widgetsMayBeMaximized, widgetEnabledMap }) {
         type: at.OPEN_LINK,
         data: {
           url: "https://support.mozilla.org/kb/firefox-new-tab-widgets",
-          where: "tab",
         },
       })
     );
@@ -601,13 +598,13 @@ function Privacy({ dispatch, widgetsMayBeMaximized, widgetEnabledMap }) {
     />
   );
 
-  // CTA button for messages that carry one (`cta`), labeled by `ctaL10nId`.
-  // Value-only messages render as moz-button text.
+  // CTA button for messages that carry one (`cta`); its label is the message's
+  // `-cta` companion Fluent id. Value-only messages render as moz-button text.
   const ctaButton =
-    cta && ctaL10nId ? (
+    cta && messageId ? (
       <moz-button
         className="privacy-cta"
-        data-l10n-id={ctaL10nId}
+        data-l10n-id={`${messageId}-cta`}
         onClick={handleCtaClick}
         size={isLarge ? undefined : "small"}
         type="primary"

@@ -21,9 +21,7 @@ add_task(async function run_test() {
       if (mozinfo.os == "win") {
         Assert.ok("SystemMemoryUsePercentage" in extra);
         Assert.ok("TotalVirtualMemory" in extra);
-        // TODO: add back a check for `AvailableVirtualMemory` once
-        // rust-minidump supports inferring it from the dump. We'll have to
-        // tweak this test to run the `minidump-analyzer` first.
+        Assert.ok("AvailableVirtualMemory" in extra);
         Assert.ok("TotalPageFile" in extra);
         Assert.ok("AvailablePageFile" in extra);
       } else if (mozinfo.os == "linux") {

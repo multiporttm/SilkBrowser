@@ -22,7 +22,6 @@ import org.mozilla.gecko.annotation.JNITarget;
 
 public final class GeckoLoader {
   private static final String LOGTAG = "GeckoLoader";
-  private static final boolean DEBUG = false;
 
   private static File sGREDir;
 
@@ -104,6 +103,7 @@ public final class GeckoLoader {
     }
   }
 
+  @SuppressWarnings("deprecation") // for Build.CPU_ABI
   public static synchronized void setupGeckoEnvironment(
       final Context context,
       final boolean isChildProcess,
@@ -124,8 +124,12 @@ public final class GeckoLoader {
       putenv("HOME=" + profilePath);
 
       // setup the downloads path
-      final File f = Environment.getDownloadCacheDirectory();
+      File f = Environment.getDownloadCacheDirectory();
       putenv("EXTERNAL_STORAGE=" + f.getPath());
+
+      // setup the app-specific cache path
+      f = context.getCacheDir();
+      putenv("CACHE_DIRECTORY=" + f.getPath());
 
       final android.os.UserManager um =
           (android.os.UserManager) context.getSystemService(Context.USER_SERVICE);
@@ -144,11 +148,6 @@ public final class GeckoLoader {
     }
 
     if (!GeckoAppShell.isIsolatedProcess()) {
-      // Setup the app-specific cache path. This is not available to isolated
-      // processes, but is required by the GPU process (which is never
-      // isolated) to work around a Samsung driver bug. See bug 1954587.
-      putenv("CACHE_DIRECTORY=" + context.getCacheDir().getPath());
-
       final File f = context.getExternalFilesDir(null);
       if (f != null) {
         putenv("PUBLIC_STORAGE=" + f.getPath());
@@ -172,6 +171,8 @@ public final class GeckoLoader {
       putenv(
           "MOZ_ANDROID_CRASH_HANDLER=" + context.getPackageName() + "/" + crashHandler.getName());
     }
+
+    putenv("MOZ_ANDROID_CPU_ABI=" + Build.CPU_ABI);
 
     // env from extras could have reset out linker flags; set them again.
     loadLibsSetupLocked(context);
@@ -209,7 +210,7 @@ public final class GeckoLoader {
       throw new IllegalStateException("Invalid library path for libmozglue.so: " + mozglue);
     }
     final String base = mozglue.substring(0, lastSlash);
-    if (DEBUG) Log.d(LOGTAG, "Library base=" + base);
+    Log.d(LOGTAG, "Library base=" + base);
     return base;
   }
 
@@ -295,7 +296,7 @@ public final class GeckoLoader {
           final byte[] bytes = new byte[1024];
           int read;
 
-          if (DEBUG) Log.d(LOGTAG, "Copying " + libPath + " to " + outPath);
+          Log.d(LOGTAG, "Copying " + libPath + " to " + outPath);
           boolean failed = false;
           try {
             while ((read = in.read(bytes, 0, 1024)) != -1) {

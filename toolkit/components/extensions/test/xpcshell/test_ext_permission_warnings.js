@@ -4,10 +4,14 @@ let { ExtensionTestCommon } = ChromeUtils.importESModule(
   "resource://testing-common/ExtensionTestCommon.sys.mjs"
 );
 
-const { PERMISSION_L10N, PERMISSIONS_WITH_MESSAGE, permissionToL10nId } =
-  ChromeUtils.importESModule(
-    "resource://gre/modules/ExtensionPermissionMessages.sys.mjs"
-  );
+const {
+  PERMISSION_L10N,
+  PERMISSION_L10N_ID_OVERRIDES,
+  PERMISSIONS_WITH_MESSAGE,
+  permissionToL10nId,
+} = ChromeUtils.importESModule(
+  "resource://gre/modules/ExtensionPermissionMessages.sys.mjs"
+);
 
 const EXTENSION_L10N_PATHS = [
   "toolkit/global/extensions.ftl",
@@ -98,13 +102,14 @@ webext-perms-description-test-proxy = Custom description for the proxy permissio
   // or add non-toolkit fluent files with permission strings of APIs defined
   // outside of toolkit.
   PERMISSION_L10N.addResourceIds(["mock.ftl"]);
-  const originalDownloadsId = PERMISSIONS_WITH_MESSAGE.get("downloads");
-  const originalProxyId = PERMISSIONS_WITH_MESSAGE.get("proxy");
-  PERMISSIONS_WITH_MESSAGE.set(
+  PERMISSION_L10N_ID_OVERRIDES.set(
     "downloads",
     "webext-perms-description-test-downloads"
   );
-  PERMISSIONS_WITH_MESSAGE.set("proxy", "webext-perms-description-test-proxy");
+  PERMISSION_L10N_ID_OVERRIDES.set(
+    "proxy",
+    "webext-perms-description-test-proxy"
+  );
 
   let mockCleanup = () => {
     // Make sure cleanup is executed only once.
@@ -112,8 +117,8 @@ webext-perms-description-test-proxy = Custom description for the proxy permissio
 
     // Remove the permission string mapping.
     PERMISSION_L10N.removeResourceIds(["mock.ftl"]);
-    PERMISSIONS_WITH_MESSAGE.set("downloads", originalDownloadsId);
-    PERMISSIONS_WITH_MESSAGE.set("proxy", originalProxyId);
+    PERMISSION_L10N_ID_OVERRIDES.delete("downloads");
+    PERMISSION_L10N_ID_OVERRIDES.delete("proxy");
     l10nReg.removeSources(["mock"]);
   };
   registerCleanupFunction(mockCleanup);
@@ -139,7 +144,10 @@ webext-perms-description-test-proxy = Custom description for the proxy permissio
 
 // Tests that permission description data is internally consistent
 add_task(async function permission_message_consistence() {
-  for (let [perm] of PERMISSIONS_WITH_MESSAGE) {
+  for (let perm of PERMISSIONS_WITH_MESSAGE) {
+    ok(permissionToL10nId(perm), `Message is provided for ${perm}`);
+  }
+  for (let [perm] of PERMISSION_L10N_ID_OVERRIDES) {
     ok(permissionToL10nId(perm), `Message is provided for ${perm}`);
   }
 });
@@ -611,25 +619,6 @@ add_task(async function unprivileged_with_mozillaAddons() {
     ],
     "Expected warnings for unprivileged add-on with mozillaAddons permission."
   );
-});
-
-// "ai:" urls are expected to be only matched by internal callers
-// (e.g. JSWindowActor "matches"); no extension, privileged or not,
-// can request them.
-add_task(async function ai_scheme_is_not_a_permitted_origin() {
-  for (const isPrivileged of [false, true]) {
-    let manifestPermissions = await getManifestPermissions({
-      isPrivileged,
-      manifest: {
-        permissions: ["mozillaAddons", "http://a/", "ai://*/*"],
-      },
-    });
-    deepEqual(
-      manifestPermissions.origins,
-      ["http://a/"],
-      `ai://*/* is dropped (isPrivileged=${isPrivileged})`
-    );
-  }
 });
 
 // Tests that an update with less permissions has no warning.

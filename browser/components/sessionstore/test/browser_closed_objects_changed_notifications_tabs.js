@@ -36,10 +36,7 @@ async function openTab(window, url) {
 
 async function openAndCloseTab(window, url) {
   let tab = await openTab(window, url);
-  await Promise.all([
-    TestUtils.topicObserved(TOPIC),
-    promiseRemoveTabAndSessionState(tab),
-  ]);
+  await promiseRemoveTabAndSessionState(tab);
 }
 
 function countingObserver() {
@@ -95,14 +92,11 @@ add_task(async function test_closedObjectsChangedNotifications() {
 
   info("Undoing close of remaining closed tab.");
   let tab = SessionStore.undoCloseTab(win, 0);
-  await Promise.all([TestUtils.topicObserved(TOPIC), promiseTabRestored(tab)]);
+  await promiseTabRestored(tab);
   assertNotificationCount(4);
 
   info("Closing tab again.");
-  await Promise.all([
-    TestUtils.topicObserved(TOPIC),
-    promiseRemoveTabAndSessionState(tab),
-  ]);
+  await promiseRemoveTabAndSessionState(tab);
   assertNotificationCount(5);
 
   info("Purging session history.");

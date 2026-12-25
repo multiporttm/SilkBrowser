@@ -11,19 +11,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -40,6 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
@@ -53,7 +54,6 @@ import mozilla.components.compose.base.menu.MenuItem
 import mozilla.components.compose.base.snackbar.Snackbar
 import mozilla.components.compose.base.snackbar.displaySnackbar
 import mozilla.components.compose.base.text.Text
-import mozilla.components.compose.base.textfield.SecureTextField
 import mozilla.components.compose.base.textfield.TextField
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
@@ -71,7 +71,6 @@ internal fun LoginDetailsScreen(store: LoginsStore) {
     val deletionDialogState = state.loginDeletionDialogState
     if (deletionDialogState is LoginDeletionDialogState.Presenting) {
         LoginDeletionDialog(
-            isPerDeviceSyncCopyEnabled = state.isPerDeviceSyncCopyEnabled,
             onCancelTapped = { store.dispatch(LoginDeletionDialogAction.CancelTapped) },
             onDeleteTapped = { store.dispatch(LoginDeletionDialogAction.DeleteTapped) },
         )
@@ -86,7 +85,10 @@ internal fun LoginDetailsScreen(store: LoginsStore) {
             )
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.imePadding(),
+            ) {
                 Snackbar(snackbarData = it)
             }
         },
@@ -97,13 +99,13 @@ internal fun LoginDetailsScreen(store: LoginsStore) {
         ) {
             Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
             LoginDetailsUrl(store = store, url = detailState.login.url)
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+            Spacer(modifier = Modifier.height(8.dp))
             LoginDetailsUsername(
                 store = store,
                 snackbarHostState = snackbarHostState,
                 username = detailState.login.username,
             )
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+            Spacer(modifier = Modifier.height(8.dp))
             LoginDetailsPassword(
                 store = store,
                 snackbarHostState = snackbarHostState,
@@ -113,6 +115,7 @@ internal fun LoginDetailsScreen(store: LoginsStore) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LoginDetailTopBar(
     store: LoginsStore,
@@ -275,8 +278,9 @@ private fun LoginDetailsPassword(
     val coroutineScope = rememberCoroutineScope()
     val passwordSnackbarText = stringResource(R.string.logins_password_copied)
 
-    SecureTextField(
-        state = remember(password) { TextFieldState(password) },
+    TextField(
+        value = password,
+        onValueChange = {},
         isEnabled = false,
         placeholder = "",
         errorText = "",
@@ -323,18 +327,17 @@ private fun LoginDetailsPassword(
                 )
             }
         },
-        textObfuscationMode =
+        visualTransformation =
             if (isPasswordVisible) {
-                TextObfuscationMode.Visible
+                VisualTransformation.None
             } else {
-                TextObfuscationMode.System
+                PasswordVisualTransformation()
             },
     )
 }
 
 @Composable
 private fun LoginDeletionDialog(
-    isPerDeviceSyncCopyEnabled: Boolean,
     onCancelTapped: () -> Unit,
     onDeleteTapped: () -> Unit,
 ) {
@@ -342,12 +345,7 @@ private fun LoginDeletionDialog(
         onDismissRequest = onCancelTapped,
         text = {
             Text(
-                text =
-                    if (isPerDeviceSyncCopyEnabled) {
-                        stringResource(R.string.login_deletion_confirmation_3, stringResource(R.string.app_name))
-                    } else {
-                        stringResource(R.string.login_deletion_confirmation_2)
-                    },
+                text = stringResource(R.string.login_deletion_confirmation_2),
                 style = FirefoxTheme.typography.body2,
             )
         },
@@ -401,30 +399,13 @@ private fun LoginDetailsScreenPreview(@PreviewParameter(PreviewThemeProvider::cl
     }
 }
 
-@Preview(showSystemUi = true)
+@Preview
 @Composable
 private fun LoginDeletionDialogPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
     FirefoxTheme(theme) {
-        Surface {
-            LoginDeletionDialog(
-                isPerDeviceSyncCopyEnabled = false,
-                onCancelTapped = {},
-                onDeleteTapped = {},
-            )
-        }
-    }
-}
-
-@Preview(showSystemUi = true)
-@Composable
-private fun LoginDeletionDialogPerDeviceSyncCopyPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    FirefoxTheme(theme) {
-        Surface {
-            LoginDeletionDialog(
-                isPerDeviceSyncCopyEnabled = true,
-                onCancelTapped = {},
-                onDeleteTapped = {},
-            )
-        }
+        LoginDeletionDialog(
+            onCancelTapped = {},
+            onDeleteTapped = {},
+        )
     }
 }

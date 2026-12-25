@@ -5,15 +5,15 @@ package org.mozilla.fenix.tabgroups.flow
 
 import mozilla.components.lib.state.Middleware
 import mozilla.components.lib.state.Store
-import org.mozilla.fenix.components.metrics.MetricsUtils.TabGroupAccessPoint
+import org.mozilla.fenix.components.metrics.MetricsUtils
 import org.mozilla.fenix.tabgroups.TabGroupTelemetry
 import org.mozilla.fenix.tabstray.redux.action.TabGroupAction
 
 /** Class that handles telemetry for the tab group flow. */
-class TabGroupFlowTelemetryMiddleware(accessPoint: TabGroupAccessPoint) :
-    Middleware<TabGroupFlowState, TabGroupAction> {
+class TabGroupFlowTelemetryMiddleware : Middleware<TabGroupFlowState, TabGroupAction> {
 
-    private val tabGroupTelemetry: TabGroupTelemetry = TabGroupTelemetry(accessPoint)
+    private val tabGroupTelemetry: TabGroupTelemetry =
+        TabGroupTelemetry(tabGroupAccessPoint = MetricsUtils.TabGroupAccessPoint.BROWSER_MENU)
 
     override fun invoke(
         store: Store<TabGroupFlowState, TabGroupAction>,
@@ -37,30 +37,15 @@ class TabGroupFlowTelemetryMiddleware(accessPoint: TabGroupAccessPoint) :
                 tabGroupTelemetry.recordSaveClicked(context = store.state)
             }
 
-            is TabGroupAction.ExistingGroupSelectedForMove -> {
-                if (store.state.groupEmptiedByMoving(action.tabId) == null) {
-                    tabGroupTelemetry.recordTabMovedToGroup(1)
-                }
-            }
-
-            is TabGroupAction.TabAddedToNewTabGroup -> {
-                if (store.state.entryPoint is TabGroupFlowEntryPoint.MoveTabToGroup) {
-                    tabGroupTelemetry.recordTabMovedToGroup(1)
-                } else {
-                    tabGroupTelemetry.recordTabAddedToGroup(1)
-                }
-            }
-
             is TabGroupAction.TabAddedToExistingTabGroup,
-            is TabGroupAction.AddNewTabToGroupClicked -> {
+            is TabGroupAction.TabMovedToExistingTabGroup -> {
                 tabGroupTelemetry.recordTabAddedToGroup(1)
             }
 
-            is TabGroupAction.MoveTabAndDeleteGroupConfirmed -> {
-                tabGroupTelemetry.recordTabMovedToGroup(1)
+            is TabGroupAction.TabAddedToNewTabGroup -> {
+                tabGroupTelemetry.recordTabAddedToGroup(1)
             }
 
-            TabGroupAction.MoveTabAndDeleteGroupCanceled,
             TabGroupAction.AddToNewTabGroup,
             TabGroupAction.AddToTabGroup,
             is TabGroupAction.CloseTabAndDeleteGroupConfirmed,

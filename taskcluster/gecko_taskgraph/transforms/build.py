@@ -34,27 +34,6 @@ def set_ccov_attribute(config, jobs):
 
 
 @transforms.add
-def resolve_keyed_by_project(config, jobs):
-    """Resolve the settings that can differ per project. A setting resolving to
-    null is removed, so that the later transforms apply their default."""
-    project = config.params["project"]
-    for job in jobs:
-        env = job.get("worker", {}).get("env", {})
-        fields = [
-            (job.get("treeherder", {}), "tier"),
-            (job, "optimization"),
-        ] + [(env, name) for name in env]
-        for container, field in fields:
-            value = container.get(field)
-            if not (isinstance(value, dict) and list(value) == ["by-project"]):
-                continue
-            resolve_keyed_by(container, field, item_name=job["name"], project=project)
-            if container[field] is None:
-                del container[field]
-        yield job
-
-
-@transforms.add
 def set_defaults(config, jobs):
     """Set defaults, including those that differ per worker implementation"""
     for job in jobs:
@@ -164,19 +143,9 @@ def _label(config, job):
     return job.get("label", f"{config.kind}-{job['name']}")
 
 
-# The artifact job guessed from the target would be the plain opt build, so
-# sanitizer builds name theirs with MOZ_ARTIFACT_JOB.
-SANITIZER_ARTIFACT_JOBS = {
-    "linux64-asan-opt",
-    "linux64-tsan-opt",
-    "win64-asan-opt",
-}
-SUPPORTED_ARTIFACT_JOBS = ARTIFACT_JOBS | SANITIZER_ARTIFACT_JOBS
-
-
 def _supports_artifact_build(job, env):
     return (
-        job.get("index", {}).get("job-name") in SUPPORTED_ARTIFACT_JOBS
+        job.get("index", {}).get("job-name") in ARTIFACT_JOBS
         # If tests aren't packaged, then we are not able to rebuild all the packages
         and env.get("MOZ_AUTOMATION_PACKAGE_TESTS") == "1"
     )
@@ -240,13 +209,8 @@ def use_artifact(config, jobs):
         ):
             job["treeherder"]["symbol"] = add_suffix(job["treeherder"]["symbol"], "a")
             job["worker"]["env"]["USE_ARTIFACT"] = "1"
-            job_name = job["index"]["job-name"]
-            if job_name in SANITIZER_ARTIFACT_JOBS:
-                job["worker"]["env"]["MOZ_ARTIFACT_JOB"] = job_name
             job["attributes"]["artifact-build"] = True
-            # Artifact builds don't compile anything, so they have no full
-            # symbols for upload-symbols to upload.
-            job["attributes"].pop("enable-full-crashsymbols", None)
+            # Artifact builds don't compile anything.
             job["use-sccache"] = False
             toolchains = job.get("fetches", {}).get("toolchain")
             if toolchains:
@@ -265,7 +229,6 @@ def use_artifact(config, jobs):
 def use_profile_data(config, jobs):
     for job in jobs:
         use_pgo = job.pop("use-pgo", False)
-        use_cs_pgo = job.pop("use-cs-pgo", False)
         disable_pgo = config.params["try_task_config"].get("disable-pgo", False)
         artifact_build = job["attributes"].get("artifact-build")
         if not use_pgo or disable_pgo or artifact_build:
@@ -280,8 +243,6 @@ def use_profile_data(config, jobs):
         else:
             name = use_pgo
         dependencies = f"generate-profile-{name}"
-        if use_cs_pgo:
-            dependencies = f"generate-cs-profile-{name}"
         job.setdefault("dependencies", {})["generate-profile"] = dependencies
         job.setdefault("fetches", {})["generate-profile"] = ["profdata.tar.xz"]
         job["worker"]["env"].update({"TASKCLUSTER_PGO_PROFILE_USE": "1"})
@@ -295,10 +256,7 @@ def use_profile_data(config, jobs):
 
         if job.get("use-sccache"):
             raise Exception(
-                "use-sccache is not supported with use-pgo in {}: the profile "
-                "changes on every push, so the cache would only miss".format(
-                    job["name"]
-                )
+                "use-sccache is incompatible with use-pgo in {}".format(job["name"])
             )
 
         yield job

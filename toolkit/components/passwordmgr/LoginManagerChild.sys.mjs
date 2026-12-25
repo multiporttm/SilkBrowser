@@ -41,7 +41,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
 import { PrivateBrowsingUtils } from "resource://gre/modules/PrivateBrowsingUtils.sys.mjs";
 import { CreditCard } from "resource://gre/modules/CreditCard.sys.mjs";
-import { LoginHelperDOM } from "moz-src:///toolkit/components/passwordmgr/shared/LoginHelperDOM.sys.mjs";
+import { Logic } from "resource://gre/modules/LoginManager.shared.sys.mjs";
 
 const lazy = {};
 
@@ -66,10 +66,7 @@ XPCOMUtils.defineLazyServiceGetter(
 );
 
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
-  let logger = console.createInstance({
-    logModule: "LoginManagerChild",
-    maxLogLevelPref: "signon.loglevel",
-  });
+  let logger = lazy.LoginHelper.createLogger("LoginManagerChild");
   return logger.log.bind(logger);
 });
 
@@ -214,7 +211,7 @@ const observer = {
   },
 
   handleInput(aEvent, docState, field, loginManagerChild, ownerDocument) {
-    let isPasswordType = LoginHelperDOM.isPasswordFieldType(field);
+    let isPasswordType = lazy.LoginHelper.isPasswordFieldType(field);
     // React to input into fields filled with generated passwords.
     if (
       docState.generatedPasswordFields.has(field) &&
@@ -225,7 +222,7 @@ const observer = {
       docState._stopTreatingAsGeneratedPasswordField(field);
     }
 
-    if (!isPasswordType && !LoginHelperDOM.isUsernameFieldType(field)) {
+    if (!isPasswordType && !lazy.LoginHelper.isUsernameFieldType(field)) {
       return;
     }
 
@@ -401,11 +398,6 @@ export class LoginFormState {
   possiblePasswords = new Set();
 
   /**
-   * Whether a record removal flow will reopen the dropdown when it ends.
-   */
-  removalPending = false;
-
-  /**
    * Keeps track of the formLike of nodes (form or formless password field)
    * that we are watching when they are removed from DOM.
    */
@@ -450,9 +442,9 @@ export class LoginFormState {
 
   storeUserInput(field) {
     if (field.value && lazy.LoginHelper.captureInputChanges) {
-      if (LoginHelperDOM.isPasswordFieldType(field)) {
+      if (lazy.LoginHelper.isPasswordFieldType(field)) {
         this.possiblePasswords.add(field.value);
-      } else if (LoginHelperDOM.isUsernameFieldType(field)) {
+      } else if (lazy.LoginHelper.isUsernameFieldType(field)) {
         this.possibleUsernames.add(field.value);
       }
     }
@@ -460,7 +452,7 @@ export class LoginFormState {
 
   /**
    * Returns true if the input field is considered an email field by
-   * 'LoginHelperDOM.isInferredEmailField'.
+   * 'LoginHelper.isInferredEmailField'.
    *
    * @param {Element} element the field to check.
    * @returns {boolean} True if the element is likely an email field
@@ -472,7 +464,7 @@ export class LoginFormState {
 
     let result = this.#cachedIsInferredEmailField.get(inputElement);
     if (result === undefined) {
-      result = LoginHelperDOM.isInferredEmailField(inputElement);
+      result = lazy.LoginHelper.isInferredEmailField(inputElement);
       this.#cachedIsInferredEmailField.set(inputElement, result);
     }
 
@@ -481,7 +473,7 @@ export class LoginFormState {
 
   /**
    * Returns true if the input field is considered a username field by
-   * 'LoginHelperDOM.isInferredUsernameField'. The main purpose of this method
+   * 'LoginHelper.isInferredUsernameField'. The main purpose of this method
    * is to cache the result because _getFormFields has many call sites and we
    * want to avoid applying the heuristic every time.
    *
@@ -491,7 +483,7 @@ export class LoginFormState {
   isProbablyAUsernameField(inputElement) {
     let result = this.#cachedIsInferredUsernameField.get(inputElement);
     if (result === undefined) {
-      result = LoginHelperDOM.isInferredUsernameField(inputElement);
+      result = lazy.LoginHelper.isInferredUsernameField(inputElement);
       this.#cachedIsInferredUsernameField.set(inputElement, result);
     }
 
@@ -523,11 +515,11 @@ export class LoginFormState {
       // form looks like a sign-in or sign-up form.
       if (
         this.isProbablyAUsernameField(inputElement) ||
-        LoginHelperDOM.isInferredLoginForm(formElement)
+        lazy.LoginHelper.isInferredLoginForm(formElement)
       ) {
         // This is where we collect hints that indicate this is not a username
         // login form.
-        if (!LoginHelperDOM.isInferredNonUsernameField(inputElement)) {
+        if (!lazy.LoginHelper.isInferredNonUsernameField(inputElement)) {
           result = true;
         }
       }
@@ -743,18 +735,6 @@ export class LoginFormState {
       actor.markAsAutoCompletableField(focusedField);
     }
 
-    // The removal flow reopens the dropdown itself once it ends.
-    if (this.removalPending) {
-      return;
-    }
-
-    // showPopup() toggles, and focus must not close an open dropdown.
-    if (
-      lazy.gFormFillService.QueryInterface(Ci.nsIAutoCompleteInput).popupOpen
-    ) {
-      return;
-    }
-
     lazy.log("Opening the autocomplete popup.");
     lazy.gFormFillService.showPopup();
   }
@@ -815,7 +795,7 @@ export class LoginFormState {
       }
 
       // Ignore input fields whose type are not username compatiable, ex, hidden.
-      if (!LoginHelperDOM.isUsernameFieldType(element)) {
+      if (!lazy.LoginHelper.isUsernameFieldType(element)) {
         continue;
       }
 
@@ -984,7 +964,7 @@ export class LoginFormState {
       return;
     }
 
-    const confirmPasswordInput = LoginHelperDOM.findConfirmationField(
+    const confirmPasswordInput = Logic.findConfirmationField(
       passwordField,
       lazy.LoginFormFactory
     );
@@ -1112,7 +1092,7 @@ export class LoginFormState {
 
       for (let i = pwFields[0].index - 1; i >= 0; i--) {
         let element = form.elements[i];
-        if (!LoginHelperDOM.isUsernameFieldType(element, { ignoreConnect })) {
+        if (!lazy.LoginHelper.isUsernameFieldType(element, { ignoreConnect })) {
           continue;
         }
 
@@ -1267,7 +1247,7 @@ export class LoginFormState {
     // If the element is not a login form field, return all null.
     if (
       !aField.hasBeenTypePassword &&
-      !LoginHelperDOM.isUsernameFieldType(aField)
+      !lazy.LoginHelper.isUsernameFieldType(aField)
     ) {
       return noResult;
     }
@@ -1301,7 +1281,7 @@ export class LoginFormState {
     if (
       !HTMLInputElement.isInstance(aField) ||
       (!aField.hasBeenTypePassword &&
-        !LoginHelperDOM.isUsernameFieldType(aField)) ||
+        !lazy.LoginHelper.isUsernameFieldType(aField)) ||
       aField.nodePrincipal.isNullPrincipal ||
       aField.nodePrincipal.schemeIs("about") ||
       !aField.ownerDocument
@@ -1411,12 +1391,7 @@ export class LoginManagerChild extends JSWindowActorChild {
         this.#onUseGeneratedPassword(msg.data.inputElementIdentifier);
         break;
       }
-      case "PasswordManager:removalPending": {
-        this.stateForDocument(this.document).removalPending = true;
-        break;
-      }
       case "PasswordManager:repopulateAutocompletePopup": {
-        this.stateForDocument(this.document).removalPending = false;
         this.repopulateAutocompletePopup();
         break;
       }
@@ -1467,13 +1442,7 @@ export class LoginManagerChild extends JSWindowActorChild {
   repopulateAutocompletePopup() {
     // Clear the cache of previous autocomplete results to show new options.
     lazy.gFormFillService.QueryInterface(Ci.nsIAutoCompleteInput);
-    const { controller } = lazy.gFormFillService;
-    controller.resetInternalState();
-    // showPopup() toggles. Refocus may have reopened it already, so refresh.
-    if (lazy.gFormFillService.popupOpen) {
-      controller.startSearch(controller.searchString);
-      return;
-    }
+    lazy.gFormFillService.controller.resetInternalState();
     lazy.gFormFillService.showPopup();
   }
 
@@ -1548,7 +1517,7 @@ export class LoginManagerChild extends JSWindowActorChild {
    * @param {boolean} options.showPrimaryPassword - whether to show a primary password prompt
    */
   _getLoginDataFromParent(form, options) {
-    let actionOrigin = LoginHelperDOM.getFormActionOrigin(form);
+    let actionOrigin = lazy.LoginHelper.getFormActionOrigin(form);
     let messageData = { actionOrigin, options };
     let resultPromise = this.sendQuery(
       "PasswordManager:findLogins",
@@ -2161,7 +2130,7 @@ export class LoginManagerChild extends JSWindowActorChild {
       return;
     }
 
-    if (LoginHelperDOM.isUsernameFieldType(acInputField)) {
+    if (lazy.LoginHelper.isUsernameFieldType(acInputField)) {
       this.onUsernameAutocompleted(acInputField, [login]);
     } else if (acInputField.hasBeenTypePassword) {
       // Ensure the field gets re-masked and edits don't overwrite the generated
@@ -2555,7 +2524,7 @@ export class LoginManagerChild extends JSWindowActorChild {
       let { login: autoFilledLogin } =
         docState.fillsByRootElement.get(form.rootElement) || {};
       let browsingContextId = win.windowGlobalChild.browsingContext.id;
-      let formActionOrigin = LoginHelperDOM.getFormActionOrigin(form);
+      let formActionOrigin = lazy.LoginHelper.getFormActionOrigin(form);
 
       detail = {
         browsingContextId,
@@ -2698,7 +2667,7 @@ export class LoginManagerChild extends JSWindowActorChild {
     let loginOrigin = lazy.LoginHelper.getLoginOrigin(
       form.ownerDocument.documentURI
     );
-    let formActionOrigin = LoginHelperDOM.getFormActionOrigin(form);
+    let formActionOrigin = lazy.LoginHelper.getFormActionOrigin(form);
     logins = logins.filter(l => {
       let formActionMatches = lazy.LoginHelper.isOriginMatching(
         l.formActionOrigin,
@@ -2834,7 +2803,7 @@ export class LoginManagerChild extends JSWindowActorChild {
           if (!clobberUsername) {
             usernameField = null;
           }
-        } else if (LoginHelperDOM.isUsernameFieldType(inputElement)) {
+        } else if (lazy.LoginHelper.isUsernameFieldType(inputElement)) {
           usernameField = inputElement;
         } else {
           throw new Error("Unexpected input element type.");
@@ -3184,7 +3153,7 @@ export class LoginManagerChild extends JSWindowActorChild {
     const formOrigin = lazy.LoginHelper.getLoginOrigin(
       input.ownerDocument.documentURI
     );
-    const actionOrigin = LoginHelperDOM.getFormActionOrigin(form);
+    const actionOrigin = lazy.LoginHelper.getFormActionOrigin(form);
     const autocompleteInfo = input.getAutocompleteInfo();
     const hasBeenTypePassword = input.hasBeenTypePassword;
 
@@ -3194,8 +3163,7 @@ export class LoginManagerChild extends JSWindowActorChild {
       forcePasswordGeneration = this.isPasswordGenerationForcedOn(input);
       // Run the Fathom model only if the password field does not have the
       // autocomplete="new-password" attribute.
-      isProbablyANewPasswordField =
-        LoginHelperDOM.isProbablyANewPasswordField(input);
+      isProbablyANewPasswordField = Logic.isProbablyANewPasswordField(input);
     }
 
     const scenarioName = lazy.FormScenarios.detect({ input }).signUpForm

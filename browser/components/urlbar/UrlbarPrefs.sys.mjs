@@ -33,9 +33,6 @@ const PREF_URLBAR_BRANCH = "browser.urlbar.";
 // names and Nimbus feature names are both kept as keys in UrlbarPref's map. For
 // a list of Nimbus features, see toolkit/components/nimbus/FeatureManifest.yaml.
 const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
-  // Feature gate for the <moz-urlbar> on about:privatebrowsing.
-  ["aboutprivatebrowsing.featureGate", false],
-
   // Whether we announce to screen readers when tab-to-search results are
   // inserted.
   ["accessibility.tabToSearch.announceResults", true],
@@ -206,7 +203,7 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
   // fills only the space left after the other (non-semantic) result groups, so
   // semantic results never evict them. When false, semantic results share the
   // general group with plain history results.
-  ["suggest.semanticHistory.separateGroup", true],
+  ["suggest.semanticHistory.separateGroup", false],
 
   // Whether a semantic history search starting with an origin or URL, like
   // "example.com some topic" or "example.com/some-topic", only searches pages
@@ -481,12 +478,9 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
   // search host.
   ["scotchBonnet.persistSearchMode", false],
 
-  // If true, an email address typed without a protocol, e.g. "user@host.com",
-  // is searched for instead of being visited as a URL with user info.
-  ["searchEmailAddresses", false],
-
   // Whether the search button declines to be the target of the toolbar tab
-  // stop in front of the input.
+  // stop in front of the input. The shipping default is set in firefox.js,
+  // where it's enabled on Nightly only.
   ["searchModeSwitcher.skipTabStop", false],
 
   // Feature gate pref for search restrict keywords being shown in the urlbar.
@@ -553,11 +547,6 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
   // The number of times the user has clicked the "Show less frequently" command
   // for sports suggestions.
   ["sports.showLessFrequentlyCount", 0],
-
-  // Whether a page load keeps the value the user is editing in the address
-  // bar, showing the page's address in a footer instead, until the address bar
-  // loses focus.
-  ["stickyEdit.featureGate", false],
 
   // If `browser.urlbar.addons.featureGate` is true, this controls whether
   // addon suggestions are turned on.
@@ -658,15 +647,12 @@ const PREF_URLBAR_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
   // Yelp realtime suggestions are turned on.
   ["suggest.yelpRealtime", true],
 
-  // Temporary feature gate pref for urlbar UI changes in bug 2098337.
-  ["uiImprovements2098337.featureGate", false],
-
   // Whether history results with the same title and URL excluding the ref
   // will be deduplicated.
   ["deduplication.enabled", true],
 
   // semanticHistory search query minLength threshold to be enabled.
-  ["suggest.semanticHistory.minLength", 8],
+  ["suggest.semanticHistory.minLength", 5],
 
   // When using switch to tabs, if set to true this will move the tab into the
   // active window.
@@ -816,6 +802,7 @@ const PREF_OTHER_DEFAULTS = /** @type {PreferenceDefinition[]} */ ([
   ["browser.search.suggest.enabled.private", false],
   ["browser.search.widget.new", true],
   ["browser.settings-redesign.enabled", true],
+  ["browser.smartwindow.agent.enabled", false],
   ["browser.smartwindow.smartbarMentions.logLevel", "Error"],
   ["keyword.enabled", true],
   ["privacy.query_stripping.strip_on_share.enabled", true],
@@ -1313,26 +1300,6 @@ class Preferences {
   }
 
   /**
-   * Returns whether a change to the given pref changes the results a search
-   * shows.
-   *
-   * @param {string} pref
-   *   The name of the pref, relative to `browser.urlbar.` if the pref is in
-   *   that branch.
-   * @returns {boolean}
-   */
-  affectsResults(pref) {
-    return (
-      pref.startsWith("suggest.") ||
-      pref == "browser.search.suggest.enabled" ||
-      pref == "browser.search.suggest.enabled.private" ||
-      pref == "showSearchSuggestionsFirst" ||
-      pref == "smartbar.showSearchSuggestionsFirst" ||
-      pref == "quicksuggest.online.enabled"
-    );
-  }
-
-  /**
    * Gets a pref but allows the `scotchBonnet.enableOverride` pref to
    * short circuit them so one pref can be used to enable multiple
    * features.
@@ -1383,8 +1350,7 @@ class Preferences {
         );
       }
       case "searchbar":
-      case "newtab_searchbar":
-      case "private_newtab_searchbar": {
+      case "newtab_searchbar": {
         // This is a temporary placeholder until searchbar gets its own config.
         return this.#getOrCacheResultGroups(key, () =>
           makeDefaultResultGroups({

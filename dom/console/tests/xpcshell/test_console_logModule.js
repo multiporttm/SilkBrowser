@@ -41,7 +41,6 @@ add_task(async function test_logModule_names_the_module() {
 
 add_task(async function test_prefix_alone_names_the_module() {
   let ci = console.createInstance({
-    // eslint-disable-next-line mozilla/console-prefix-requires-log-module
     prefix: "testVerbose",
     maxLogLevel: "Off",
   });
@@ -55,49 +54,30 @@ add_task(async function test_prefix_alone_names_the_module() {
 add_task(async function test_printed_prefix() {
   const tests = [
     {
-      create: dump =>
-        console.createInstance({
-          logModule: "testWarn",
-          maxLogLevel: "All",
-          dump,
-        }),
+      options: { logModule: "testWarn" },
       label: "testWarn",
     },
     {
-      create: dump =>
-        console.createInstance({
-          logModule: "testWarn",
-          prefix: "Some prefix",
-          maxLogLevel: "All",
-          dump,
-        }),
+      options: { logModule: "testWarn", prefix: "Some prefix" },
       label: "testWarn: Some prefix",
     },
     {
-      create: dump =>
-        console.createInstance({
-          logModule: "testWarn",
-          prefix: "testWarn",
-          maxLogLevel: "All",
-          dump,
-        }),
+      options: { logModule: "testWarn", prefix: "testWarn" },
       label: "testWarn",
     },
     {
-      create: dump =>
-        console.createInstance({
-          // eslint-disable-next-line mozilla/console-prefix-requires-log-module
-          prefix: "Some prefix",
-          maxLogLevel: "All",
-          dump,
-        }),
+      options: { prefix: "Some prefix" },
       label: "Some prefix",
     },
   ];
 
-  for (const { create, label } of tests) {
+  for (const { options, label } of tests) {
     let dumped = [];
-    let ci = create(message => dumped.push(message));
+    let ci = console.createInstance({
+      ...options,
+      maxLogLevel: "All",
+      dump: message => dumped.push(message),
+    });
     let endConsoleListening = TestUtils.listenForConsoleMessages();
     ci.log(42);
     let events = await endConsoleListening();

@@ -119,23 +119,20 @@ pub fn opt_in_with_branch(
     writer: &mut Writer,
     experiment_slug: &str,
     branch: &str,
-    language: Option<&str>,
 ) -> Result<Vec<EnrollmentChangeEvent>> {
     let mut events = vec![];
     if let Ok(Some(exp)) = db
         .get_store(StoreId::Experiments)
         .get::<Experiment, Writer>(writer, experiment_slug)
     {
-        if let Ok(enrollment) = ExperimentEnrollment::from_explicit_opt_in(
+        let enrollment = ExperimentEnrollment::from_explicit_opt_in(
             &exp,
             branch,
             EnrolledReason::OptIn,
-            language,
             &mut events,
-        ) {
-            db.get_store(StoreId::Enrollments)
-                .put(writer, experiment_slug, &enrollment)?;
-        }
+        );
+        db.get_store(StoreId::Enrollments)
+            .put(writer, experiment_slug, &enrollment.unwrap())?;
     } else {
         events.push(EnrollmentChangeEvent {
             experiment_slug: experiment_slug.to_string(),
@@ -143,7 +140,6 @@ pub fn opt_in_with_branch(
             reason: Some("does-not-exist".to_string()),
             change: EnrollmentChangeEventType::EnrollFailed,
             feature_ids: vec![],
-            language: language.map(Into::into),
         });
     }
 
@@ -155,7 +151,6 @@ pub fn enroll_in_firefox_lab(
     writer: &mut Writer,
     slug: &str,
     feature_conflict: Option<bool>,
-    language: Option<&str>,
 ) -> Result<FirefoxLabsEnrollResult> {
     let mut events = vec![];
 
@@ -190,23 +185,19 @@ pub fn enroll_in_firefox_lab(
                     &experiment,
                     &experiment.branches[0].slug,
                     EnrolledReason::FirefoxLabsOptIn,
-                    language,
                     &mut events,
                 )?;
                 db.get_store(StoreId::Enrollments)
                     .put(writer, slug, &new_enrollment)?;
-                if new_enrollment.status.is_enrolled() {
-                    FirefoxLabsEnrollStatus::Enrolled
-                } else {
-                    FirefoxLabsEnrollStatus::Error
-                }
+
+                FirefoxLabsEnrollStatus::Enrolled
             }
 
             Err(_) => FirefoxLabsEnrollStatus::Error,
         },
     };
 
-    if status != FirefoxLabsEnrollStatus::Enrolled && events.is_empty() {
+    if status != FirefoxLabsEnrollStatus::Enrolled {
         events.push(EnrollmentChangeEvent {
             experiment_slug: slug.to_string(),
             branch_slug: "N/A".to_string(),
@@ -223,7 +214,6 @@ pub fn enroll_in_firefox_lab(
             ),
             change: EnrollmentChangeEventType::EnrollFailed,
             feature_ids: vec![],
-            language: language.map(Into::into),
         });
     }
 
@@ -281,7 +271,6 @@ pub fn unenroll_from_firefox_lab(
             ),
             change: EnrollmentChangeEventType::UnenrollFailed,
             feature_ids: vec![],
-            language: None,
         });
     }
 
@@ -376,7 +365,6 @@ pub fn opt_out(
                 reason: Some("does-not-exist".to_string()),
                 change: EnrollmentChangeEventType::UnenrollFailed,
                 feature_ids: vec![],
-                language: None,
             });
         }
     }
@@ -415,7 +403,6 @@ pub fn unenroll_for_pref(
                 reason: Some("does-not-exist".to_string()),
                 change: EnrollmentChangeEventType::UnenrollFailed,
                 feature_ids: vec![],
-                language: None,
             });
         }
     }

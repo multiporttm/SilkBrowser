@@ -11,6 +11,7 @@ if CONFIG["ENABLE_TESTS"] and CONFIG["OS_ARCH"] == "WINNT":
         "minidumpwriter.cpp",
     ]
     USE_STATIC_MSVCRT = True
-    WIN32_WIDE_ENTRY = True
+    if CONFIG["CC_TYPE"] in ("clang", "gcc"):
+        WIN32_EXE_LDFLAGS += ["-municode"]
 
 NO_PGO = True

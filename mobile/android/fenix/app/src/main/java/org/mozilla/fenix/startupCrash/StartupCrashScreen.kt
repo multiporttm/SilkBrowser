@@ -152,7 +152,6 @@ private fun ScreenText() {
                     stringResource(R.string.firefox),
                 ),
             style = FirefoxTheme.typography.headline5,
-            textAlign = TextAlign.Center,
         )
 
         Text(

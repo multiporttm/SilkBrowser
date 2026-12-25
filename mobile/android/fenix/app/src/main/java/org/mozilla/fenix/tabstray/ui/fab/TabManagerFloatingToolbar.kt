@@ -542,7 +542,7 @@ private fun TabManagerFloatingToolbarPreview(
         Surface {
             TabManagerFloatingToolbar(
                 state = state,
-                modifier = Modifier.padding(all = FirefoxTheme.layout.space.static200),
+                modifier = Modifier.padding(all = 16.dp),
                 onAction = store::dispatch,
                 onOpenNewNormalTabClicked = {},
                 onOpenNewPrivateTabClicked = {},

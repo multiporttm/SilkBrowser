@@ -11,15 +11,14 @@ channels:
   - release
 features:
   pdfjs:
-    no-lint: [MISSING_CONTACTS]
-    description: Configuration for pdf.js in Gecko.
+    description: "PDF.js features"
     variables:
       download-button:
-        description: Display the download button.
+        description: "Download button"
         type: Boolean
         default: true
 
       open-in-app-button:
-        description: Display the "open in app" button.
+        description: "Open in app button"
         type: Boolean
         default: true

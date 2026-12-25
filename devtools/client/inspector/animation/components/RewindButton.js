@@ -30,7 +30,7 @@ class RewindButton extends PureComponent {
         event.stopPropagation();
         rewindAnimationsCurrentTime();
       },
-      title: getStr("animation-inspector-rewind-button-title"),
+      title: getStr("timeline.rewindButtonTooltip"),
     });
   }
 }

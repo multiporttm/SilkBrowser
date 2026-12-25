@@ -5,7 +5,7 @@ from mozperftest.metrics.notebook.utilities import flat
 
 
 class SingleJsonRetriever:
-    """Flattens JSON data into the standardized data format."""
+    """Transforms perfherder data into the standardized data format."""
 
     entry_number = 0
 

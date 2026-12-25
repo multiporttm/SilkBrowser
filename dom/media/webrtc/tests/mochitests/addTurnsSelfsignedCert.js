@@ -15,11 +15,12 @@ var gCertOverrides = Cc["@mozilla.org/security/certoverride;1"].getService(
 );
 
 addMessageListener("add-turns-certs", certs => {
+  var port = 5349;
   certs.forEach(certDescription => {
     var cert = gCertMaker.constructX509FromBase64(certDescription.cert);
     gCertOverrides.rememberValidityOverride(
       certDescription.hostname,
-      certDescription.port,
+      port,
       {},
       cert,
       false

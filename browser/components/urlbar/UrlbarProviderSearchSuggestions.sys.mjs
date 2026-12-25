@@ -536,11 +536,6 @@ export class UrlbarProviderSearchSuggestions extends UrlbarProvider {
           title = query;
         }
 
-        let descriptionKey = lazy.UrlbarPrefs.get(
-          "uiImprovements2098337.featureGate"
-        )
-          ? "subtitle"
-          : "description";
         results.push(
           new lazy.UrlbarResult({
             type: lazy.UrlbarShared.RESULT_TYPE.SEARCH,
@@ -559,7 +554,7 @@ export class UrlbarProviderSearchSuggestions extends UrlbarProvider {
               tailOffsetIndex: tail ? entry.tailOffsetIndex : undefined,
               keyword: alias || undefined,
               trending: entry.trending,
-              [descriptionKey]: entry.description || undefined,
+              description: entry.description || undefined,
               query,
               icon: !entry.value
                 ? await UrlbarUtils.getEngineIconUrl(engine, controller)
@@ -686,9 +681,16 @@ export class UrlbarProviderSearchSuggestions extends UrlbarProvider {
     // Remove results in reverse order so the acknowledgment tip isn't removed.
     resultsToRemove.reverse();
     resultsToRemove.forEach(result =>
-      controller.removeResult(result, {
-        acknowledgeDismissal: result == acknowledgedResult,
-      })
+      controller.removeResult(
+        result,
+        result == acknowledgedResult
+          ? {
+              acknowledgeDismissalL10n: {
+                id: "urlbar-trending-dismissal-acknowledgment",
+              },
+            }
+          : undefined
+      )
     );
   }
 }

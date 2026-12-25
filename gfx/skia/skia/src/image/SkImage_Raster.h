@@ -14,7 +14,7 @@
 #include "include/core/SkRecorder.h"
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkTypes.h"
-#include "include/private/SkTo.h"
+#include "include/private/base/SkTo.h"
 #include "src/core/SkMipmap.h"
 #include "src/image/SkImage_Base.h"
 
@@ -25,9 +25,9 @@
 class GrDirectContext;
 class SkColorSpace;
 class SkData;
-class SkImageShader;
 class SkPixmap;
 class SkSurface;
+class SkImageShader;
 enum SkColorType : int;
 struct SkIRect;
 struct SkImageInfo;
@@ -45,7 +45,13 @@ public:
 
     // From SkImage.h
     bool isValid(SkRecorder* recorder) const override {
-        return recorder && recorder->cpuRecorder();
+        if (!recorder) {
+            return false;
+        }
+        if (!recorder->cpuRecorder()) {
+            return false;
+        }
+        return true;
     }
     sk_sp<SkImage> makeColorTypeAndColorSpace(SkRecorder*,
                                               SkColorType targetColorType,

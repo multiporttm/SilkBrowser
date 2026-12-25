@@ -252,34 +252,29 @@ mozilla::ipc::IPCResult BackgroundParentImpl::RecvFlushPendingFileDeletions() {
 already_AddRefed<BackgroundParentImpl::PBackgroundSDBConnectionParent>
 BackgroundParentImpl::AllocPBackgroundSDBConnectionParent(
     const PersistenceType& aPersistenceType,
-    Tainted<PrincipalInfo>& aPrincipalInfo) {
+    const PrincipalInfo& aPrincipalInfo) {
   AssertIsInMainProcess();
   AssertIsOnBackgroundThread();
 
-  Maybe<PrincipalInfo&> principalInfo =
-      BackgroundParent::ValidatePrincipalInfo(this, aPrincipalInfo);
-  if (!principalInfo) {
+  if (!BackgroundParent::ValidatePrincipalInfo(this, aPrincipalInfo)) {
     return nullptr;
   }
 
   return mozilla::dom::AllocPBackgroundSDBConnectionParent(aPersistenceType,
-                                                           *principalInfo);
+                                                           aPrincipalInfo);
 }
 
 mozilla::ipc::IPCResult
 BackgroundParentImpl::RecvPBackgroundSDBConnectionConstructor(
     PBackgroundSDBConnectionParent* aActor,
     const PersistenceType& aPersistenceType,
-    Tainted<PrincipalInfo>&& aPrincipalInfo) {
+    const PrincipalInfo& aPrincipalInfo) {
   AssertIsInMainProcess();
   AssertIsOnBackgroundThread();
   MOZ_ASSERT(aActor);
 
   if (!mozilla::dom::RecvPBackgroundSDBConnectionConstructor(
-          aActor, aPersistenceType,
-          MOZ_NO_VALIDATE(
-              aPrincipalInfo,
-              "Validated in AllocPBackgroundSDBConnectionParent"))) {
+          aActor, aPersistenceType, aPrincipalInfo)) {
     return IPC_FAIL_NO_REASON(this);
   }
   return IPC_OK();
@@ -482,7 +477,7 @@ BackgroundParentImpl::RecvPBackgroundSessionStorageServiceConstructor(
 }
 
 mozilla::ipc::IPCResult BackgroundParentImpl::RecvCreateFileSystemManagerParent(
-    Tainted<PrincipalInfo>&& aPrincipalInfo,
+    const PrincipalInfo& aPrincipalInfo,
     Endpoint<PFileSystemManagerParent>&& aParentEndpoint,
     CreateFileSystemManagerParentResolver&& aResolver) {
   AssertIsInMainProcess();
@@ -494,15 +489,13 @@ mozilla::ipc::IPCResult BackgroundParentImpl::RecvCreateFileSystemManagerParent(
   if (BackgroundParent::GetRemoteType(this).IsInference()) {
     options += dom::ValidatePrincipalOptions::AllowSystemIfLoaded;
   }
-  Maybe<PrincipalInfo&> principalInfo =
-      BackgroundParent::ValidatePrincipalInfo(this, aPrincipalInfo, options);
-  if (!principalInfo) {
+  if (!BackgroundParent::ValidatePrincipalInfo(this, aPrincipalInfo, options)) {
     aResolver(NS_ERROR_FAILURE);
     return IPC_OK();
   }
 
   return mozilla::dom::CreateFileSystemManagerParent(
-      this, *principalInfo, std::move(aParentEndpoint), std::move(aResolver));
+      this, aPrincipalInfo, std::move(aParentEndpoint), std::move(aResolver));
 }
 
 mozilla::ipc::IPCResult BackgroundParentImpl::RecvCreateWebTransportParent(
@@ -736,13 +729,8 @@ camera::PCamerasParent* BackgroundParentImpl::AllocPCamerasParent() {
   AssertIsOnBackgroundThread();
 
 #ifdef MOZ_WEBRTC
-  // If the ContentParentHandle is null we are dealing with a same-process
-  // actor.
-  RefPtr<ThreadsafeContentParentHandle> parent =
-      BackgroundParent::GetContentParentHandle(this);
   RefPtr<mozilla::camera::CamerasParent> actor =
-      mozilla::camera::CamerasParent::Create(parent ? Some(parent->ChildID())
-                                                    : Nothing());
+      mozilla::camera::CamerasParent::Create();
   return actor.forget().take();
 #else
   return nullptr;
@@ -930,15 +918,13 @@ BackgroundParentImpl::RecvShutdownServiceWorkerRegistrar() {
 
 already_AddRefed<PCacheStorageParent>
 BackgroundParentImpl::AllocPCacheStorageParent(
-    const Namespace& aNamespace, Tainted<PrincipalInfo>& aPrincipalInfo) {
-  Maybe<PrincipalInfo&> principalInfo =
-      BackgroundParent::ValidatePrincipalInfo(this, aPrincipalInfo);
-  if (!principalInfo) {
+    const Namespace& aNamespace, const PrincipalInfo& aPrincipalInfo) {
+  if (!BackgroundParent::ValidatePrincipalInfo(this, aPrincipalInfo)) {
     return nullptr;
   }
 
   return dom::cache::AllocPCacheStorageParent(this, nullptr, aNamespace,
-                                              *principalInfo);
+                                              aPrincipalInfo);
 }
 
 already_AddRefed<PMessagePortParent>
@@ -1151,7 +1137,7 @@ BackgroundParentImpl::RecvPHttpBackgroundChannelConstructor(
 
 mozilla::ipc::IPCResult BackgroundParentImpl::RecvCreateBoundStorageKeyParent(
     Endpoint<::mozilla::dom::cache::PBoundStorageKeyParent>&& aEndpoint,
-    const Namespace& /*aNamespace*/, Tainted<PrincipalInfo>&& aPrincipalInfo) {
+    const Namespace& /*aNamespace*/, const PrincipalInfo& aPrincipalInfo) {
   AssertIsInMainProcess();
   AssertIsOnBackgroundThread();
 

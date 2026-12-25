@@ -920,8 +920,7 @@ export class ClientRemoteTabs {
             lastModified, 
             remoteTabs, 
             tabGroups, 
-            windows, 
-            tabsDisabled= false
+            windows
         } = {
             clientId: undefined, 
             clientName: undefined, 
@@ -929,8 +928,7 @@ export class ClientRemoteTabs {
             lastModified: undefined, 
             remoteTabs: undefined, 
             tabGroups: undefined, 
-            windows: undefined, 
-            tabsDisabled: undefined
+            windows: undefined
         }
     ) {
         try {
@@ -989,14 +987,6 @@ export class ClientRemoteTabs {
             }
             throw e;
         }
-        try {
-            FfiConverterBoolean.checkType(tabsDisabled)
-        } catch (e) {
-            if (e instanceof UniFFITypeError) {
-                e.addItemDescriptionPart("tabsDisabled");
-            }
-            throw e;
-        }
         /**
          * misnamed: this is the fxa_device_id of the client (which may or may not be the same as the corresponding ID in the `clients` collection)
          * @type {string}
@@ -1027,10 +1017,6 @@ export class ClientRemoteTabs {
          * @type {Map}
          */
         this.windows = windows;
-        /**
-         * @type {boolean}
-         */
-        this.tabsDisabled = tabsDisabled;
     }
 
     equals(other) {
@@ -1042,7 +1028,6 @@ export class ClientRemoteTabs {
             && this.remoteTabs == other.remoteTabs
             && this.tabGroups == other.tabGroups
             && this.windows == other.windows
-            && this.tabsDisabled == other.tabsDisabled
         )
     }
 }
@@ -1058,7 +1043,6 @@ export class FfiConverterTypeClientRemoteTabs extends FfiConverterArrayBuffer {
             remoteTabs: FfiConverterSequenceTypeRemoteTabRecord.read(dataStream),
             tabGroups: FfiConverterMapStringTypeTabGroup.read(dataStream),
             windows: FfiConverterMapStringTypeWindow.read(dataStream),
-            tabsDisabled: FfiConverterBoolean.read(dataStream),
         });
     }
     static write(dataStream, value) {
@@ -1069,7 +1053,6 @@ export class FfiConverterTypeClientRemoteTabs extends FfiConverterArrayBuffer {
         FfiConverterSequenceTypeRemoteTabRecord.write(dataStream, value.remoteTabs);
         FfiConverterMapStringTypeTabGroup.write(dataStream, value.tabGroups);
         FfiConverterMapStringTypeWindow.write(dataStream, value.windows);
-        FfiConverterBoolean.write(dataStream, value.tabsDisabled);
     }
 
     static computeSize(value) {
@@ -1081,7 +1064,6 @@ export class FfiConverterTypeClientRemoteTabs extends FfiConverterArrayBuffer {
         totalSize += FfiConverterSequenceTypeRemoteTabRecord.computeSize(value.remoteTabs);
         totalSize += FfiConverterMapStringTypeTabGroup.computeSize(value.tabGroups);
         totalSize += FfiConverterMapStringTypeWindow.computeSize(value.windows);
-        totalSize += FfiConverterBoolean.computeSize(value.tabsDisabled);
         return totalSize
     }
 
@@ -1146,14 +1128,6 @@ export class FfiConverterTypeClientRemoteTabs extends FfiConverterArrayBuffer {
             }
             throw e;
         }
-        try {
-            FfiConverterBoolean.checkType(value.tabsDisabled);
-        } catch (e) {
-            if (e instanceof UniFFITypeError) {
-                e.addItemDescriptionPart(".tabsDisabled");
-            }
-            throw e;
-        }
     }
 }
 /**
@@ -1164,13 +1138,11 @@ export class LocalTabsInfo {
         {
             tabs, 
             tabGroups, 
-            windows, 
-            tabsDisabled= false
+            windows
         } = {
             tabs: undefined, 
             tabGroups: undefined, 
-            windows: undefined, 
-            tabsDisabled: undefined
+            windows: undefined
         }
     ) {
         try {
@@ -1197,14 +1169,6 @@ export class LocalTabsInfo {
             }
             throw e;
         }
-        try {
-            FfiConverterBoolean.checkType(tabsDisabled)
-        } catch (e) {
-            if (e instanceof UniFFITypeError) {
-                e.addItemDescriptionPart("tabsDisabled");
-            }
-            throw e;
-        }
         /**
          * @type {Array.<RemoteTabRecord>}
          */
@@ -1217,10 +1181,6 @@ export class LocalTabsInfo {
          * @type {Map}
          */
         this.windows = windows;
-        /**
-         * @type {boolean}
-         */
-        this.tabsDisabled = tabsDisabled;
     }
 
     equals(other) {
@@ -1228,7 +1188,6 @@ export class LocalTabsInfo {
             this.tabs == other.tabs
             && this.tabGroups == other.tabGroups
             && this.windows == other.windows
-            && this.tabsDisabled == other.tabsDisabled
         )
     }
 }
@@ -1240,14 +1199,12 @@ export class FfiConverterTypeLocalTabsInfo extends FfiConverterArrayBuffer {
             tabs: FfiConverterSequenceTypeRemoteTabRecord.read(dataStream),
             tabGroups: FfiConverterMapStringTypeTabGroup.read(dataStream),
             windows: FfiConverterMapStringTypeWindow.read(dataStream),
-            tabsDisabled: FfiConverterBoolean.read(dataStream),
         });
     }
     static write(dataStream, value) {
         FfiConverterSequenceTypeRemoteTabRecord.write(dataStream, value.tabs);
         FfiConverterMapStringTypeTabGroup.write(dataStream, value.tabGroups);
         FfiConverterMapStringTypeWindow.write(dataStream, value.windows);
-        FfiConverterBoolean.write(dataStream, value.tabsDisabled);
     }
 
     static computeSize(value) {
@@ -1255,7 +1212,6 @@ export class FfiConverterTypeLocalTabsInfo extends FfiConverterArrayBuffer {
         totalSize += FfiConverterSequenceTypeRemoteTabRecord.computeSize(value.tabs);
         totalSize += FfiConverterMapStringTypeTabGroup.computeSize(value.tabGroups);
         totalSize += FfiConverterMapStringTypeWindow.computeSize(value.windows);
-        totalSize += FfiConverterBoolean.computeSize(value.tabsDisabled);
         return totalSize
     }
 
@@ -1285,14 +1241,6 @@ export class FfiConverterTypeLocalTabsInfo extends FfiConverterArrayBuffer {
         } catch (e) {
             if (e instanceof UniFFITypeError) {
                 e.addItemDescriptionPart(".windows");
-            }
-            throw e;
-        }
-        try {
-            FfiConverterBoolean.checkType(value.tabsDisabled);
-        } catch (e) {
-            if (e instanceof UniFFITypeError) {
-                e.addItemDescriptionPart(".tabsDisabled");
             }
             throw e;
         }
@@ -1792,7 +1740,7 @@ export class RemoteCommandStore extends RemoteCommandStoreInterface {
         FfiConverterString.checkType(deviceId);
         FfiConverterTypeRemoteCommand.checkType(command);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            436, // uniffi_tabs_fn_method_remotecommandstore_add_remote_command
+            430, // uniffi_tabs_fn_method_remotecommandstore_add_remote_command
             FfiConverterTypeRemoteCommandStore.lowerReceiver(this),
             FfiConverterString.lower(deviceId),
             FfiConverterTypeRemoteCommand.lower(command),
@@ -1820,7 +1768,7 @@ export class RemoteCommandStore extends RemoteCommandStoreInterface {
         FfiConverterTypeRemoteCommand.checkType(command);
         FfiConverterTypeTimestamp.checkType(when);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            437, // uniffi_tabs_fn_method_remotecommandstore_add_remote_command_at
+            431, // uniffi_tabs_fn_method_remotecommandstore_add_remote_command_at
             FfiConverterTypeRemoteCommandStore.lowerReceiver(this),
             FfiConverterString.lower(deviceId),
             FfiConverterTypeRemoteCommand.lower(command),
@@ -1840,7 +1788,7 @@ export class RemoteCommandStore extends RemoteCommandStoreInterface {
     async getUnsentCommands() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            438, // uniffi_tabs_fn_method_remotecommandstore_get_unsent_commands
+            432, // uniffi_tabs_fn_method_remotecommandstore_get_unsent_commands
             FfiConverterTypeRemoteCommandStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -1864,7 +1812,7 @@ export class RemoteCommandStore extends RemoteCommandStoreInterface {
         FfiConverterString.checkType(deviceId);
         FfiConverterTypeRemoteCommand.checkType(command);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            439, // uniffi_tabs_fn_method_remotecommandstore_remove_remote_command
+            433, // uniffi_tabs_fn_method_remotecommandstore_remove_remote_command
             FfiConverterTypeRemoteCommandStore.lowerReceiver(this),
             FfiConverterString.lower(deviceId),
             FfiConverterTypeRemoteCommand.lower(command),
@@ -1886,7 +1834,7 @@ export class RemoteCommandStore extends RemoteCommandStoreInterface {
        
         FfiConverterTypePendingCommand.checkType(command);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            440, // uniffi_tabs_fn_method_remotecommandstore_set_pending_command_sent
+            434, // uniffi_tabs_fn_method_remotecommandstore_set_pending_command_sent
             FfiConverterTypeRemoteCommandStore.lowerReceiver(this),
             FfiConverterTypePendingCommand.lower(command),
         )
@@ -2072,7 +2020,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
        
         FfiConverterInt64.checkType(serverModifiedMillis);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            441, // uniffi_tabs_fn_method_tabsbridgedengine_apply
+            435, // uniffi_tabs_fn_method_tabsbridgedengine_apply
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
             FfiConverterInt64.lower(serverModifiedMillis),
         )
@@ -2093,7 +2041,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
        
         FfiConverterString.checkType(newSyncId);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            442, // uniffi_tabs_fn_method_tabsbridgedengine_ensure_current_sync_id
+            436, // uniffi_tabs_fn_method_tabsbridgedengine_ensure_current_sync_id
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
             FfiConverterString.lower(newSyncId),
         )
@@ -2111,7 +2059,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
     async lastSync() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            443, // uniffi_tabs_fn_method_tabsbridgedengine_last_sync
+            437, // uniffi_tabs_fn_method_tabsbridgedengine_last_sync
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2127,7 +2075,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
     async reset() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            444, // uniffi_tabs_fn_method_tabsbridgedengine_reset
+            438, // uniffi_tabs_fn_method_tabsbridgedengine_reset
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2143,7 +2091,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
     async resetLastSync() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            445, // uniffi_tabs_fn_method_tabsbridgedengine_reset_last_sync
+            439, // uniffi_tabs_fn_method_tabsbridgedengine_reset_last_sync
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2160,7 +2108,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
     async resetSyncId() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            446, // uniffi_tabs_fn_method_tabsbridgedengine_reset_sync_id
+            440, // uniffi_tabs_fn_method_tabsbridgedengine_reset_sync_id
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2179,7 +2127,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
        
         FfiConverterString.checkType(clientData);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            447, // uniffi_tabs_fn_method_tabsbridgedengine_set_clients
+            441, // uniffi_tabs_fn_method_tabsbridgedengine_set_clients
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
             FfiConverterString.lower(clientData),
         )
@@ -2202,7 +2150,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
         FfiConverterInt64.checkType(newTimestamp);
         FfiConverterSequenceString.checkType(uploadedIds);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            448, // uniffi_tabs_fn_method_tabsbridgedengine_set_uploaded
+            442, // uniffi_tabs_fn_method_tabsbridgedengine_set_uploaded
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
             FfiConverterInt64.lower(newTimestamp),
             FfiConverterSequenceString.lower(uploadedIds),
@@ -2223,7 +2171,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
        
         FfiConverterSequenceString.checkType(incomingEnvelopesAsJson);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            449, // uniffi_tabs_fn_method_tabsbridgedengine_store_incoming
+            443, // uniffi_tabs_fn_method_tabsbridgedengine_store_incoming
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
             FfiConverterSequenceString.lower(incomingEnvelopesAsJson),
         )
@@ -2240,7 +2188,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
     async syncFinished() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            450, // uniffi_tabs_fn_method_tabsbridgedengine_sync_finished
+            444, // uniffi_tabs_fn_method_tabsbridgedengine_sync_finished
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2257,7 +2205,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
     async syncId() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            451, // uniffi_tabs_fn_method_tabsbridgedengine_sync_id
+            445, // uniffi_tabs_fn_method_tabsbridgedengine_sync_id
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2273,7 +2221,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
     async syncStarted() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            452, // uniffi_tabs_fn_method_tabsbridgedengine_sync_started
+            446, // uniffi_tabs_fn_method_tabsbridgedengine_sync_started
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2289,7 +2237,7 @@ export class TabsBridgedEngine extends TabsBridgedEngineInterface {
     async wipe() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            453, // uniffi_tabs_fn_method_tabsbridgedengine_wipe
+            447, // uniffi_tabs_fn_method_tabsbridgedengine_wipe
             FfiConverterTypeTabsBridgedEngine.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2462,7 +2410,7 @@ export class TabsStore extends TabsStoreInterface {
        
         FfiConverterString.checkType(path);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            454, // uniffi_tabs_fn_constructor_tabsstore_new
+            448, // uniffi_tabs_fn_constructor_tabsstore_new
             FfiConverterString.lower(path),
         )
         return handleRustResult(
@@ -2479,7 +2427,7 @@ export class TabsStore extends TabsStoreInterface {
     async bridgedEngine() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            455, // uniffi_tabs_fn_method_tabsstore_bridged_engine
+            449, // uniffi_tabs_fn_method_tabsstore_bridged_engine
             FfiConverterTypeTabsStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2495,7 +2443,7 @@ export class TabsStore extends TabsStoreInterface {
     async closeConnection() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            456, // uniffi_tabs_fn_method_tabsstore_close_connection
+            450, // uniffi_tabs_fn_method_tabsstore_close_connection
             FfiConverterTypeTabsStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2512,7 +2460,7 @@ export class TabsStore extends TabsStoreInterface {
     async getAll() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            457, // uniffi_tabs_fn_method_tabsstore_get_all
+            451, // uniffi_tabs_fn_method_tabsstore_get_all
             FfiConverterTypeTabsStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2529,7 +2477,7 @@ export class TabsStore extends TabsStoreInterface {
     async newRemoteCommandStore() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            458, // uniffi_tabs_fn_method_tabsstore_new_remote_command_store
+            452, // uniffi_tabs_fn_method_tabsstore_new_remote_command_store
             FfiConverterTypeTabsStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2545,7 +2493,7 @@ export class TabsStore extends TabsStoreInterface {
     async registerWithSyncManager() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            459, // uniffi_tabs_fn_method_tabsstore_register_with_sync_manager
+            453, // uniffi_tabs_fn_method_tabsstore_register_with_sync_manager
             FfiConverterTypeTabsStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2564,7 +2512,7 @@ export class TabsStore extends TabsStoreInterface {
        
         FfiConverterSequenceTypeRemoteTabRecord.checkType(remoteTabs);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            460, // uniffi_tabs_fn_method_tabsstore_set_local_tabs
+            454, // uniffi_tabs_fn_method_tabsstore_set_local_tabs
             FfiConverterTypeTabsStore.lowerReceiver(this),
             FfiConverterSequenceTypeRemoteTabRecord.lower(remoteTabs),
         )
@@ -2584,7 +2532,7 @@ export class TabsStore extends TabsStoreInterface {
        
         FfiConverterTypeLocalTabsInfo.checkType(info);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            461, // uniffi_tabs_fn_method_tabsstore_set_local_tabs_info
+            455, // uniffi_tabs_fn_method_tabsstore_set_local_tabs_info
             FfiConverterTypeTabsStore.lowerReceiver(this),
             FfiConverterTypeLocalTabsInfo.lower(info),
         )

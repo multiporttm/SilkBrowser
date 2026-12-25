@@ -6,7 +6,7 @@ const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
   WindowsInstallsInfo:
-    "moz-src:///toolkit/components/utils/WindowsInstallsInfo.sys.mjs",
+    "resource://gre/modules/components-utils/WindowsInstallsInfo.sys.mjs",
 });
 
 /**

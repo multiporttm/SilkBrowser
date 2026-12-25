@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
-import androidx.core.graphics.set
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,7 +76,7 @@ class BitmapKtTest {
     @Test
     fun `GIVEN an all red bitmap with one pixel not red THEN pixels are not all the same`() {
         subject.eraseColor(Color.RED)
-        subject[0, 1] = Color.rgb(244, 0, 0)
+        subject.setPixel(0, 1, Color.rgb(244, 0, 0))
         assertFalse(subject.arePixelsAllTheSame())
     }
 }

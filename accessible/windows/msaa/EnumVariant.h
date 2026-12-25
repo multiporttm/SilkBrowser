@@ -25,18 +25,18 @@ class ChildrenEnumVariant final : public IEnumVARIANT {
   DECL_IUNKNOWN
 
   // IEnumVariant
-  /* [local] */ HRESULT STDMETHODCALLTYPE Next(
+  virtual /* [local] */ HRESULT STDMETHODCALLTYPE Next(
       /* [in] */ ULONG aCount,
       /* [length_is][size_is][out] */ VARIANT* aItems,
-      /* [out] */ ULONG* aCountFetched) override;
+      /* [out] */ ULONG* aCountFetched);
 
-  HRESULT STDMETHODCALLTYPE Skip(
-      /* [in] */ ULONG aCount) override;
+  virtual HRESULT STDMETHODCALLTYPE Skip(
+      /* [in] */ ULONG aCount);
 
-  HRESULT STDMETHODCALLTYPE Reset() override;
+  virtual HRESULT STDMETHODCALLTYPE Reset();
 
-  HRESULT STDMETHODCALLTYPE Clone(
-      /* [out] */ IEnumVARIANT** aEnumVaraint) override;
+  virtual HRESULT STDMETHODCALLTYPE Clone(
+      /* [out] */ IEnumVARIANT** aEnumVaraint);
 
  private:
   ChildrenEnumVariant() = delete;

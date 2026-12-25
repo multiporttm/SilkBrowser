@@ -12,8 +12,7 @@
 #include "include/core/SkPathTypes.h"
 #include "include/core/SkPoint.h"
 #include "include/core/SkScalar.h"
-#include "include/private/SkDebug.h"
-#include "include/private/SkOnlyStackAllocatable.h"
+#include "include/private/base/SkDebug.h"
 
 #include <optional>
 
@@ -25,8 +24,6 @@ struct SkRect;
  */
 class SkEdgeClipper {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     explicit SkEdgeClipper(bool canCullToTheRight) : fCanCullToTheRight(canCullToTheRight) {}
 
     bool clipLine(SkPoint p0, SkPoint p1, const SkRect& clip);

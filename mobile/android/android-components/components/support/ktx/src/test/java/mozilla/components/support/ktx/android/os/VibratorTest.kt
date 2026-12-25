@@ -4,7 +4,6 @@
 
 package mozilla.components.support.ktx.android.os
 
-import android.annotation.SuppressLint
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.VibrationEffect.DEFAULT_AMPLITUDE
@@ -29,8 +28,6 @@ class VibratorTest {
     }
 
     @Test
-    // The extension under test needs the VIBRATE permission, which the mock Vibrator doesn't check.
-    @SuppressLint("MissingPermission")
     fun `vibrateOneShot uses VibrationEffect`() {
         vibrator.vibrateOneShot(50L)
 

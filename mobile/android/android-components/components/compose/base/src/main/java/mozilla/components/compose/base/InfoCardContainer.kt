@@ -35,16 +35,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 import mozilla.components.ui.icons.R as iconsR
 
 private val defaultCardElevation = 5.dp
+private val defaultCardContentPadding = 16.dp
 
 /**
  * A card container for informative or error messages that can be expanded and collapsed.
@@ -81,7 +79,7 @@ fun ExpandableInfoCardContainer(
                             },
                         onClick = onExpandToggleClick,
                     )
-                    .padding(AcornTheme.layout.space.static200),
+                    .padding(defaultCardContentPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -111,9 +109,9 @@ fun ExpandableInfoCardContainer(
             Box(
                 modifier =
                     Modifier.padding(
-                        start = AcornTheme.layout.space.static200,
-                        end = AcornTheme.layout.space.static200,
-                        bottom = AcornTheme.layout.space.static200,
+                        start = defaultCardContentPadding,
+                        end = defaultCardContentPadding,
+                        bottom = defaultCardContentPadding,
                     )
             ) {
                 content()
@@ -138,7 +136,7 @@ fun InfoCardContainer(
     backgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
     shape: Shape = MaterialTheme.shapes.large,
     elevation: Dp = defaultCardElevation,
-    contentPadding: PaddingValues = PaddingValues(AcornTheme.layout.space.static200),
+    contentPadding: PaddingValues = PaddingValues(defaultCardContentPadding),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
@@ -154,11 +152,11 @@ fun InfoCardContainer(
 }
 
 @Composable
-@Preview
-private fun InfoCardContainerPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+@PreviewLightDark
+private fun InfoCardContainerPreview() {
+    AcornTheme {
         Surface {
-            Column(modifier = Modifier.padding(AcornTheme.layout.space.static200)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 var isExpanded by remember { mutableStateOf(true) }
 
                 InfoCardContainer(modifier = Modifier.fillMaxWidth()) {
@@ -168,7 +166,7 @@ private fun InfoCardContainerPreview(@PreviewParameter(PreviewThemeProvider::cla
                     )
                 }
 
-                Spacer(modifier = Modifier.height(AcornTheme.layout.space.static200))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 ExpandableInfoCardContainer(
                     title = "Info Expandable Card",

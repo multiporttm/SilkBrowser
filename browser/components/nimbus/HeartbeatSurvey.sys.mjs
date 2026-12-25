@@ -8,7 +8,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ConfigSearchEngine:
     "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs",
   ClientEnvironmentBase:
-    "moz-src:///toolkit/components/utils/ClientEnvironment.sys.mjs",
+    "resource://gre/modules/components-utils/ClientEnvironment.sys.mjs",
   Heartbeat: "moz-src:///browser/components/nimbus/Heartbeat.sys.mjs",
   ProfilesDatastoreService:
     "moz-src:///toolkit/profile/ProfilesDatastoreService.sys.mjs",
@@ -71,6 +71,7 @@ export class HeartbeatSurvey {
       learnMoreUrl,
       postAnswerUrl: await this.generatePostAnswerURL(recipe),
       flowId: Services.uuid.generateUUID().toString().slice(1, -1),
+      surveyVersion: "1", // Required for the Heartbeat telemetry ping.
     });
 
     heartbeat.eventEmitter.once(

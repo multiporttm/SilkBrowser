@@ -30,9 +30,9 @@ import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.browser.toolbar.BrowserToolbar
 import mozilla.components.browser.toolbar.R as toolbarR
 import mozilla.components.browser.toolbar.display.DisplayToolbar.Indicators
-import mozilla.components.compose.cfr.CfrPopup
-import mozilla.components.compose.cfr.CfrPopupBackground
-import mozilla.components.compose.cfr.CfrPopupProperties
+import mozilla.components.compose.cfr.CFRPopup
+import mozilla.components.compose.cfr.CFRPopupBackground
+import mozilla.components.compose.cfr.CFRPopupProperties
 import mozilla.components.compose.menu.store.MenuState
 import mozilla.components.compose.menu.store.MenuStore
 import mozilla.components.feature.customtabs.CustomTabsToolbarFeature
@@ -383,14 +383,14 @@ class BrowserToolbarIntegration(
                                     .findViewById<LinearLayout>(toolbarR.id.mozac_browser_toolbar_navigation_actions)
                                     .children
                                     .last()
-                            CfrPopup(
+                            CFRPopup(
                                     anchor = eraseActionView,
                                     properties =
-                                        CfrPopupProperties(
+                                        CFRPopupProperties(
                                             popupWidth = 256.dp,
-                                            popupAlignment = CfrPopup.PopupAlignment.INDICATOR_CENTERED_IN_ANCHOR,
+                                            popupAlignment = CFRPopup.PopupAlignment.INDICATOR_CENTERED_IN_ANCHOR,
                                             popupBodyColors =
-                                                CfrPopupBackground.Colors(
+                                                CFRPopupBackground.Colors(
                                                     listOf(
                                                         ContextCompat.getColor(
                                                             fragment.requireContext(),
@@ -439,17 +439,17 @@ class BrowserToolbarIntegration(
                     .distinctUntilChanged()
                     .collect { showTrackingProtectionCfrForTab ->
                         if (showTrackingProtectionCfrForTab[store.state.selectedTabId] == true) {
-                            CfrPopup(
+                            CFRPopup(
                                     anchor =
                                         toolbar.findViewById(
                                             toolbarR.id.mozac_browser_toolbar_tracking_protection_indicator
                                         ),
                                     properties =
-                                        CfrPopupProperties(
+                                        CFRPopupProperties(
                                             popupWidth = 256.dp,
-                                            popupAlignment = CfrPopup.PopupAlignment.INDICATOR_CENTERED_IN_ANCHOR,
+                                            popupAlignment = CFRPopup.PopupAlignment.INDICATOR_CENTERED_IN_ANCHOR,
                                             popupBodyColors =
-                                                CfrPopupBackground.Colors(
+                                                CFRPopupBackground.Colors(
                                                     listOf(
                                                         ContextCompat.getColor(
                                                             fragment.requireContext(),

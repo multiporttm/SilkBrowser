@@ -55,16 +55,6 @@ void QuicSocketControl::CallAuthenticated() {
   }
 }
 
-NS_IMETHODIMP
-QuicSocketControl::NoteHandshakeTimeout() {
-  COMMON_SOCKET_CONTROL_ASSERT_ON_OWNING_THREAD();
-  RefPtr<Http3Session> http3Session = do_QueryReferent(mHttp3Session);
-  if (http3Session) {
-    http3Session->NoteHandshakeTimeout();
-  }
-  return NS_OK;
-}
-
 void QuicSocketControl::HandshakeCompleted() {
   COMMON_SOCKET_CONTROL_ASSERT_ON_OWNING_THREAD();
   uint32_t state = nsIWebProgressListener::STATE_IS_SECURE;
@@ -99,8 +89,7 @@ void QuicSocketControl::SetInfo(uint16_t aCipherSuite,
     mCipherSuite.emplace(aCipherSuite);
     mProtocolVersion.emplace(aProtocolVersion & 0xFF);
     mKeaGroupName.emplace(getKeaGroupName(aKeaGroupName));
-    mSignatureSchemeName.emplace(
-        SignatureSchemeToName((SSLSignatureScheme)aSignatureScheme));
+    mSignatureSchemeName.emplace(getSignatureName(aSignatureScheme));
     mIsAcceptedEch.emplace(aEchAccepted);
   }
 }

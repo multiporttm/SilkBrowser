@@ -20,19 +20,15 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
 import androidx.test.espresso.matcher.ViewMatchers.hasSibling
-import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withResourceName
-import androidx.test.espresso.matcher.ViewMatchers.withTagValue
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiSelector
-import java.util.regex.Pattern
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.containsString
-import org.hamcrest.Matchers.equalTo
 import org.mozilla.fenix.ui.efficiency.helpers.Selector
 
 /**
@@ -69,7 +65,6 @@ object Resolvers {
         return when (locator.extra) {
             Extra.SIBLING_TEXT -> onView(allOf(base, hasSibling(withText(second))))
             Extra.DESCENDANT_TEXT -> onView(allOf(base, hasDescendant(withText(second))))
-            Extra.ANCESTOR_TAG -> onView(allOf(base, isDescendantOfA(withTagValue(equalTo(second)))))
             else -> onView(base)
         }
     }
@@ -106,11 +101,7 @@ object Resolvers {
                 Handle.ID -> By.res("$packageName:id/${selector.value}")
                 Handle.RAW_ID -> By.res(selector.value)
                 Handle.TEXT ->
-                    when (locator.match) {
-                        Match.SUBSTRING -> By.textContains(selector.value)
-                        Match.TRIMMED -> By.text(Pattern.compile("\\s*" + Pattern.quote(selector.value) + "\\s*"))
-                        Match.EXACT -> By.text(selector.value)
-                    }
+                    if (locator.match == Match.SUBSTRING) By.textContains(selector.value) else By.text(selector.value)
                 Handle.DESC -> By.descContains(selector.value)
                 Handle.CLASS -> By.clazz(selector.value)
                 else -> return null
@@ -159,7 +150,6 @@ object Resolvers {
             Extra.STATE_DESC -> base and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, second)
             Extra.CLICKABLE_WITHOUT_TEXT -> base and hasClickAction() and !hasText(second)
             Extra.EDITABLE_UNDER -> hasSetTextAction() and hasAnyAncestor(hasTestTag(selector.value))
-            Extra.ANCESTOR_TAG -> base and hasAnyAncestor(hasTestTag(second))
             else -> base
         }
     }

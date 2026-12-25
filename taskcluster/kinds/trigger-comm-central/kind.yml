@@ -40,7 +40,6 @@ tasks:
             files-changed:
                 - Cargo.lock
                 - Cargo.toml
-                - build/workspace-hack/Cargo.toml
                 - toolkit/library/rust/shared/Cargo.toml
         scopes:
             by-level:

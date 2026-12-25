@@ -81,6 +81,7 @@ object LocaleManager {
      *
      * @param baseContext the [Context] to update.
      */
+    @SuppressLint("AppBundleLocaleChanges")
     fun onAttachBaseContext(baseContext: Context): Context {
         val locale = getCurrentLocale(baseContext) ?: getSystemDefault()
 
@@ -115,6 +116,7 @@ object LocaleManager {
         }
     }
 
+    @SuppressLint("AppBundleLocaleChanges")
     private fun updateConfiguration(context: Context, locale: Locale): Context {
         val configuration = Configuration(context.resources.configuration)
         configuration.setLocale(locale)

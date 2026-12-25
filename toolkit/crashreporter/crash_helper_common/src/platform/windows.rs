@@ -88,12 +88,6 @@ impl AsRawProcessHandle for ProcessHandle {
     }
 }
 
-impl AsHandle for ProcessHandle {
-    fn as_handle(&self) -> BorrowedHandle<'_> {
-        self.0.as_handle()
-    }
-}
-
 impl Clone for ProcessHandle {
     fn clone(&self) -> Self {
         ProcessHandle(self.0.try_clone().unwrap())
@@ -160,7 +154,7 @@ pub enum PlatformError {
     WaitNamedPipeFailed(WIN32_ERROR),
 }
 
-pub fn get_last_error() -> WIN32_ERROR {
+pub(crate) fn get_last_error() -> WIN32_ERROR {
     // SAFETY: This is always safe to call
     unsafe { GetLastError() }
 }

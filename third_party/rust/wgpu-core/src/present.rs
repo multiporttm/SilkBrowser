@@ -207,7 +207,6 @@ impl Surface {
                     mip_level_count: 1,
                     format: config.format,
                     dimension: wgt::TextureDimension::D2,
-                    texture_binding_view_dimension: None,
                     usage: config.usage,
                     view_formats: config.view_formats,
                 };
@@ -251,7 +250,6 @@ impl Surface {
                         clear_view: ManuallyDrop::new(clear_view),
                     },
                     true,
-                    None,
                 );
 
                 let texture = Arc::new(texture);
@@ -296,26 +294,16 @@ impl Surface {
     }
 
     pub fn present(self: &Arc<Self>) -> Result<Status, SurfaceError> {
-        self.present_with_damage(&[])
-    }
-
-    pub fn present_with_damage(
-        self: &Arc<Self>,
-        damage_rects: &[wgt::Rect<u32>],
-    ) -> Result<Status, SurfaceError> {
         #[cfg(feature = "trace")]
         if let Some(present) = self.presentation.lock().as_ref() {
             if let Some(ref mut trace) = *present.device.trace.lock() {
                 trace.add(Action::Present(self.to_trace()));
             }
         }
-        self.present_inner(damage_rects)
+        self.present_inner()
     }
 
-    pub(crate) fn present_inner(
-        &self,
-        damage_rects: &[wgt::Rect<u32>],
-    ) -> Result<Status, SurfaceError> {
+    pub(crate) fn present_inner(&self) -> Result<Status, SurfaceError> {
         profiling::scope!("Surface::present");
 
         let presentation = self.presentation.lock();
@@ -331,23 +319,15 @@ impl Surface {
             .ok_or(SurfaceError::Device(DeviceError::Lost))?;
         drop(presentation);
 
-        queue.present_with_damage(self, damage_rects)
+        queue.present(self)
     }
 }
 
 impl Queue {
     pub fn present(&self, surface: &Surface) -> Result<Status, SurfaceError> {
-        self.present_with_damage(surface, &[])
-    }
-
-    pub fn present_with_damage(
-        &self,
-        surface: &Surface,
-        damage_rects: &[wgt::Rect<u32>],
-    ) -> Result<Status, SurfaceError> {
         profiling::scope!("Queue::present");
 
-        let (texture, damage_rects) = {
+        let texture = {
             let mut presentation = surface.presentation.lock();
             let present = match presentation.as_mut() {
                 Some(present) => present,
@@ -368,24 +348,10 @@ impl Queue {
                 ))));
             }
 
-            let texture = present
+            present
                 .acquired_texture
                 .take()
-                .ok_or(SurfaceError::NothingToPresent)?;
-
-            // hal requires damage rects to be non-empty and within the surface.
-            let surface_rect = wgt::Rect {
-                x: 0,
-                y: 0,
-                w: present.config.width,
-                h: present.config.height,
-            };
-            let damage_rects = damage_rects
-                .iter()
-                .filter_map(|rect| rect.intersect(&surface_rect))
-                .collect::<Vec<_>>();
-
-            (texture, damage_rects)
+                .ok_or(SurfaceError::NothingToPresent)?
         };
 
         // If the texture was never rendered to, clear it and transition to
@@ -411,7 +377,7 @@ impl Queue {
                 // other present calls. Locking command indices prevents submits which must increment the
                 // submission index, and by `write`ing prevents other present calls.
                 let _command_indices = device.command_indices.write();
-                unsafe { raw_queue.present(raw_surface, raw, &damage_rects) }
+                unsafe { raw_queue.present(raw_surface, raw) }
             }
             _ => unreachable!(),
         };

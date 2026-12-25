@@ -5,7 +5,7 @@
 with Files("**"):
     BUG_COMPONENT = ("Toolkit", "Reader Mode")
 
-MOZ_SRC_FILES += [
+EXTRA_JS_MODULES.narrate = [
     "NarrateControls.sys.mjs",
     "Narrator.sys.mjs",
     "VoiceSelect.sys.mjs",

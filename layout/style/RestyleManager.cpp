@@ -103,8 +103,8 @@ void RestyleManager::ContentAppended(nsIContent* aFirstNewContent) {
   StyleSet()->MaybeInvalidateForElementAppend(*aFirstNewContent);
 
   auto* container = aFirstNewContent->GetParentNode();
-  const auto selectorFlags = container->GetStyleFlags() &
-                             NodeStyleFlags::AllSimpleRestyleFlagsForAppend;
+  const auto selectorFlags = container->GetSelectorFlags() &
+                             NodeSelectorFlags::AllSimpleRestyleFlagsForAppend;
   if (!selectorFlags) {
     return;
   }
@@ -112,7 +112,7 @@ void RestyleManager::ContentAppended(nsIContent* aFirstNewContent) {
   // The container cannot be a document.
   MOZ_ASSERT(container->IsElement() || container->IsShadowRoot());
 
-  if (selectorFlags & NodeStyleFlags::HasEmptySelector) {
+  if (selectorFlags & NodeSelectorFlags::HasEmptySelector) {
     // see whether we need to restyle the container
     bool wasEmpty = true;  // :empty or :-moz-only-whitespace
     for (nsIContent* cur = container->GetFirstChild(); cur != aFirstNewContent;
@@ -132,13 +132,13 @@ void RestyleManager::ContentAppended(nsIContent* aFirstNewContent) {
     }
   }
 
-  if (selectorFlags & NodeStyleFlags::HasSlowSelector) {
+  if (selectorFlags & NodeSelectorFlags::HasSlowSelector) {
     RestyleWholeContainer(container, selectorFlags);
     // Restyling the container is the most we can do here, so we're done.
     return;
   }
 
-  if (selectorFlags & NodeStyleFlags::HasEdgeChildSelector) {
+  if (selectorFlags & NodeSelectorFlags::HasEdgeChildSelector) {
     // restyle the last element child before this node
     for (nsIContent* cur = aFirstNewContent->GetPreviousSibling(); cur;
          cur = cur->GetPreviousSibling()) {
@@ -153,37 +153,8 @@ void RestyleManager::ContentAppended(nsIContent* aFirstNewContent) {
     }
   }
 
-  if (selectorFlags & NodeStyleFlags::MayHaveTreeCountingFunction) {
+  if (selectorFlags & NodeSelectorFlags::MayHaveTreeCountingFunction) {
     RecascadeForTreeCountingFunctions(container);
-  }
-}
-
-// We use a separate data structure from nsStyleChangeList because we need a
-// frame to create nsStyleChangeList entries, and the primary frame may not be
-// attached yet.
-struct ReentrantChange {
-  nsCOMPtr<nsIContent> mContent;
-  nsChangeHint mHint;
-};
-using ReentrantChangeList = AutoTArray<ReentrantChange, 10>;
-
-struct RestyleManager::ReentrancyTracker {
-  ReentrantChangeList mChanges;
-  // Used to keep track of frames that have been destroyed during the style
-  // update, so we don't try to touch them again even if they're referenced
-  // again later in the changelist.
-  nsTHashSet<const nsIFrame*> mDestroyedFrames;
-
-  void Clear() {
-    mChanges.Clear();
-    mDestroyedFrames.Clear();
-  }
-};
-
-void RestyleManager::NotifyDestroyingFrame(nsIFrame* aFrame) {
-  mOverflowChangedTracker.RemoveFrame(aFrame);
-  if (mReentrancyTracker) {
-    mReentrancyTracker->mDestroyedFrames.Insert(aFrame);
   }
 }
 
@@ -234,8 +205,8 @@ void RestyleManager::RestyleSiblingsStartingWith(nsIContent* aStartingSibling) {
 }
 
 void RestyleManager::RecascadeForTreeCountingFunctions(nsINode* aContainer) {
-  MOZ_ASSERT(aContainer->GetStyleFlags() &
-             NodeStyleFlags::MayHaveTreeCountingFunction);
+  MOZ_ASSERT(aContainer->GetSelectorFlags() &
+             NodeSelectorFlags::MayHaveTreeCountingFunction);
 
   for (nsIContent* child = aContainer->GetFirstChild(); child;
        child = child->GetNextSibling()) {
@@ -254,14 +225,14 @@ void RestyleManager::RecascadeForTreeCountingFunctions(nsINode* aContainer) {
 }
 
 void RestyleManager::RestyleWholeContainer(nsINode* aContainer,
-                                           NodeStyleFlags aSelectorFlags) {
+                                           NodeSelectorFlags aSelectorFlags) {
   if (!mRestyledAsWholeContainer.EnsureInserted(aContainer)) {
     return;
   }
   if (auto* containerElement = Element::FromNode(aContainer)) {
     PostRestyleEvent(containerElement, RestyleHint::RestyleSubtree(),
                      nsChangeHint(0));
-    if (aSelectorFlags & NodeStyleFlags::HasSlowSelectorNthAll) {
+    if (aSelectorFlags & NodeSelectorFlags::HasSlowSelectorNthAll) {
       StyleSet()->MaybeInvalidateRelativeSelectorForNthDependencyFromSibling(
           containerElement->GetFirstElementChild(),
           /* aForceRestyleSiblings = */ false);
@@ -278,8 +249,8 @@ void RestyleManager::RestyleForEmptyChange(Element* aContainer) {
   // In some cases (:empty + E, :empty ~ E), a change in the content of
   // an element requires restyling its parent's siblings.
   nsIContent* grandparent = aContainer->GetParent();
-  if (!grandparent || !(grandparent->GetStyleFlags() &
-                        NodeStyleFlags::HasSlowSelectorLaterSiblings)) {
+  if (!grandparent || !(grandparent->GetSelectorFlags() &
+                        NodeSelectorFlags::HasSlowSelectorLaterSiblings)) {
     return;
   }
   RestyleSiblingsStartingWith(aContainer->GetNextSibling());
@@ -287,8 +258,8 @@ void RestyleManager::RestyleForEmptyChange(Element* aContainer) {
 
 void RestyleManager::MaybeRestyleForEdgeChildChange(nsINode* aContainer,
                                                     nsIContent* aChangedChild) {
-  MOZ_ASSERT(aContainer->GetStyleFlags() &
-             NodeStyleFlags::HasEdgeChildSelector);
+  MOZ_ASSERT(aContainer->GetSelectorFlags() &
+             NodeSelectorFlags::HasEdgeChildSelector);
   MOZ_ASSERT(aChangedChild->GetParent() == aContainer);
   // restyle the previously-first element child if it is after this node
   bool passedChild = false;
@@ -377,9 +348,9 @@ void RestyleManager::CharacterDataChanged(
   MOZ_ASSERT(parent, "How were we notified of a stray node?");
 
   const auto slowSelectorFlags =
-      parent->GetStyleFlags() & NodeStyleFlags::AllSimpleRestyleFlags;
-  if (!(slowSelectorFlags & (NodeStyleFlags::HasEmptySelector |
-                             NodeStyleFlags::HasEdgeChildSelector))) {
+      parent->GetSelectorFlags() & NodeSelectorFlags::AllSimpleRestyleFlags;
+  if (!(slowSelectorFlags & (NodeSelectorFlags::HasEmptySelector |
+                             NodeSelectorFlags::HasEdgeChildSelector))) {
     // Nothing to do, no other slow selector can change as a result of this.
     return;
   }
@@ -434,7 +405,7 @@ void RestyleManager::CharacterDataChanged(
     return;
   }
 
-  if (slowSelectorFlags & NodeStyleFlags::HasEmptySelector) {
+  if (slowSelectorFlags & NodeSelectorFlags::HasEmptySelector) {
     if (!HasAnySignificantSibling(parent->AsElement(), aContent)) {
       // We used to be empty, restyle the parent.
       RestyleForEmptyChange(parent->AsElement());
@@ -442,7 +413,7 @@ void RestyleManager::CharacterDataChanged(
     }
   }
 
-  if (slowSelectorFlags & NodeStyleFlags::HasEdgeChildSelector) {
+  if (slowSelectorFlags & NodeSelectorFlags::HasEdgeChildSelector) {
     MaybeRestyleForEdgeChildChange(parent, aContent);
   }
 }
@@ -458,7 +429,7 @@ void RestyleManager::RestyleForInsertOrChange(nsIContent* aChild) {
   MOZ_ASSERT(container);
 
   const auto selectorFlags =
-      container->GetStyleFlags() & NodeStyleFlags::AllSimpleRestyleFlags;
+      container->GetSelectorFlags() & NodeSelectorFlags::AllSimpleRestyleFlags;
   if (!selectorFlags) {
     return;
   }
@@ -469,7 +440,7 @@ void RestyleManager::RestyleForInsertOrChange(nsIContent* aChild) {
   // The container cannot be a document.
   MOZ_ASSERT(container->IsElement() || container->IsShadowRoot());
 
-  if (selectorFlags & NodeStyleFlags::HasEmptySelector &&
+  if (selectorFlags & NodeSelectorFlags::HasEmptySelector &&
       container->IsElement()) {
     // See whether we need to restyle the container due to :empty /
     // :-moz-only-whitespace.
@@ -484,15 +455,15 @@ void RestyleManager::RestyleForInsertOrChange(nsIContent* aChild) {
     }
   }
 
-  if (selectorFlags & NodeStyleFlags::HasSlowSelector) {
+  if (selectorFlags & NodeSelectorFlags::HasSlowSelector) {
     RestyleWholeContainer(container, selectorFlags);
     // Restyling the container is the most we can do here, so we're done.
     return;
   }
 
-  if (selectorFlags & NodeStyleFlags::HasSlowSelectorLaterSiblings) {
+  if (selectorFlags & NodeSelectorFlags::HasSlowSelectorLaterSiblings) {
     // Restyle all later siblings.
-    if (selectorFlags & NodeStyleFlags::HasSlowSelectorNthAll) {
+    if (selectorFlags & NodeSelectorFlags::HasSlowSelectorNthAll) {
       StyleSet()->MaybeInvalidateRelativeSelectorForNthDependencyFromSibling(
           aChild->GetNextElementSibling(), /* aForceRestyleSiblings = */ true);
     } else {
@@ -500,11 +471,11 @@ void RestyleManager::RestyleForInsertOrChange(nsIContent* aChild) {
     }
   }
 
-  if (selectorFlags & NodeStyleFlags::HasEdgeChildSelector) {
+  if (selectorFlags & NodeSelectorFlags::HasEdgeChildSelector) {
     MaybeRestyleForEdgeChildChange(container, aChild);
   }
 
-  if (selectorFlags & NodeStyleFlags::MayHaveTreeCountingFunction) {
+  if (selectorFlags & NodeSelectorFlags::MayHaveTreeCountingFunction) {
     RecascadeForTreeCountingFunctions(container);
   }
 }
@@ -549,7 +520,7 @@ void RestyleManager::ContentWillBeRemoved(nsIContent* aOldChild,
   }
 
   const auto selectorFlags =
-      container->GetStyleFlags() & NodeStyleFlags::AllSimpleRestyleFlags;
+      container->GetSelectorFlags() & NodeSelectorFlags::AllSimpleRestyleFlags;
   if (!selectorFlags) {
     return;
   }
@@ -558,7 +529,8 @@ void RestyleManager::ContentWillBeRemoved(nsIContent* aOldChild,
   const bool containerIsElement = container->IsElement();
   MOZ_ASSERT(containerIsElement || container->IsShadowRoot());
 
-  if (selectorFlags & NodeStyleFlags::HasEmptySelector && containerIsElement) {
+  if (selectorFlags & NodeSelectorFlags::HasEmptySelector &&
+      containerIsElement) {
     // see whether we need to restyle the container
     bool isEmpty = true;  // :empty or :-moz-only-whitespace
     for (nsIContent* child = container->GetFirstChild(); child;
@@ -585,8 +557,8 @@ void RestyleManager::ContentWillBeRemoved(nsIContent* aOldChild,
   // container) in that case. It restyles one more element, but it avoids the
   // quadratic behavior.
   const bool restyleWholeContainer =
-      (selectorFlags & NodeStyleFlags::HasSlowSelector) ||
-      (selectorFlags & NodeStyleFlags::HasSlowSelectorLaterSiblings &&
+      (selectorFlags & NodeSelectorFlags::HasSlowSelector) ||
+      (selectorFlags & NodeSelectorFlags::HasSlowSelectorLaterSiblings &&
        !aOldChild->GetPreviousSibling());
 
   if (restyleWholeContainer) {
@@ -595,9 +567,9 @@ void RestyleManager::ContentWillBeRemoved(nsIContent* aOldChild,
     return;
   }
 
-  if (selectorFlags & NodeStyleFlags::HasSlowSelectorLaterSiblings) {
+  if (selectorFlags & NodeSelectorFlags::HasSlowSelectorLaterSiblings) {
     // Restyle all later siblings.
-    if (selectorFlags & NodeStyleFlags::HasSlowSelectorNthAll) {
+    if (selectorFlags & NodeSelectorFlags::HasSlowSelectorNthAll) {
       Element* nextSibling = aOldChild->GetNextElementSibling();
       StyleSet()->MaybeInvalidateRelativeSelectorForNthDependencyFromSibling(
           nextSibling, /* aForceRestyleSiblings = */ true);
@@ -606,7 +578,7 @@ void RestyleManager::ContentWillBeRemoved(nsIContent* aOldChild,
     }
   }
 
-  if (selectorFlags & NodeStyleFlags::HasEdgeChildSelector) {
+  if (selectorFlags & NodeSelectorFlags::HasEdgeChildSelector) {
     const nsIContent* nextSibling = aOldChild->GetNextSibling();
     // restyle the now-first element child if it was after aOldChild
     bool reachedFollowingSibling = false;
@@ -656,7 +628,7 @@ void RestyleManager::ContentWillBeRemoved(nsIContent* aOldChild,
     }
   }
 
-  if (selectorFlags & NodeStyleFlags::MayHaveTreeCountingFunction) {
+  if (selectorFlags & NodeSelectorFlags::MayHaveTreeCountingFunction) {
     RecascadeForTreeCountingFunctions(container);
   }
 }
@@ -888,18 +860,6 @@ static nsIFrame* GetFrameForChildrenOnlyTransformHint(nsIFrame* aFrame) {
   return aFrame;
 }
 
-// Reposition sticky frames under a fixed-pos subtree if aFrame, which has just
-// moved, is one of their ancestors.
-static void UpdateStickyFramesUnderFixedPosSubtree(nsIFrame* aFrame) {
-  if (ViewportFrame* viewport =
-          do_QueryFrame(aFrame->PresShell()->GetRootFrame())) {
-    if (StickyScrollContainer* ssc = viewport->GetStickyContainer();
-        ssc && ssc->GetFrames().FrameIsAncestorOfAnyElement(aFrame)) {
-      ssc->UpdatePositions(nsPoint(), nullptr);
-    }
-  }
-}
-
 // This function tries to optimize a position style change by either
 // moving aFrame or ignoring the style change when it's safe to do so.
 // It returns true when that succeeds, otherwise returns false and the caller
@@ -987,10 +947,9 @@ static bool RecomputePosition(nsIFrame* aFrame) {
       nsIFrame* firstContinuation =
           nsLayoutUtils::FirstContinuationOrIBSplitSibling(aFrame);
 
-      if (auto* ssc = StickyScrollContainer::GetOrCreateForFrame(
-              firstContinuation,
-              StickyScrollContainer::IncludeFixedPosCB::Yes)) {
-        ssc->ComputeStickyOffsets(firstContinuation);
+      StickyScrollContainer::ComputeStickyOffsets(firstContinuation);
+      auto* ssc = StickyScrollContainer::GetOrCreateForFrame(firstContinuation);
+      if (ssc) {
         ssc->PositionContinuations(firstContinuation);
       }
     } else {
@@ -1031,7 +990,6 @@ static bool RecomputePosition(nsIFrame* aFrame) {
       }
     }
 
-    UpdateStickyFramesUnderFixedPosSubtree(aFrame);
     postPendingScrollAnchorOrResnap(aFrame);
     return true;
   }
@@ -1091,12 +1049,11 @@ static bool RecomputePosition(nsIFrame* aFrame) {
   availSize.BSize(frameWM) = NS_UNCONSTRAINEDSIZE;
 
   ViewportFrame* viewport = do_QueryFrame(parentFrame);
-  nsSize cbSize =
-      viewport ? viewport
-                     ->GetContainingBlockAdjustedForScrollbars(
-                         parentReflowInput.ComputedPhysicalSize(), aFrame)
-                     .Size()
-               : aFrame->GetContainingBlock()->GetSize();
+  nsSize cbSize = viewport ? viewport
+                                 ->GetContainingBlockAdjustedForScrollbars(
+                                     parentReflowInput, aFrame)
+                                 .Size()
+                           : aFrame->GetContainingBlock()->GetSize();
   const nsMargin& parentBorder =
       parentReflowInput.mStyleBorder->GetComputedBorder();
   cbSize -= nsSize(parentBorder.LeftRight(), parentBorder.TopBottom());
@@ -1147,7 +1104,6 @@ static bool RecomputePosition(nsIFrame* aFrame) {
                 parentBorder.top + top + margin.top);
     aFrame->SetPosition(pos);
 
-    UpdateStickyFramesUnderFixedPosSubtree(aFrame);
     postPendingScrollAnchorOrResnap(aFrame);
     return true;
   }
@@ -1697,9 +1653,45 @@ static void TryToHandleContainingBlockChange(nsChangeHint& aHint,
 void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
   NS_ASSERTION(!nsContentUtils::IsSafeToRunScript(),
                "Someone forgot a script blocker");
-  MOZ_DIAGNOSTIC_ASSERT(mReentrancyTracker, "Should track re-entrant changes");
+
+  // See bug 1378219 comment 9:
+  // Recursive calls here are a bit worrying, but apparently do happen in the
+  // wild (although not currently in any of our automated tests). Try to get a
+  // stack from Nightly/Dev channel to figure out what's going on and whether
+  // it's OK.
+  MOZ_DIAGNOSTIC_ASSERT(!mDestroyedFrames, "ProcessRestyledFrames recursion");
+
   if (aChangeList.IsEmpty()) {
     return;
+  }
+
+  // If mDestroyedFrames is null, we want to create a new hashtable here
+  // and destroy it on exit; but if it is already non-null (because we're in
+  // a recursive call), we will continue to use the existing table to
+  // accumulate destroyed frames, and NOT clear mDestroyedFrames on exit.
+  // We use a MaybeClearDestroyedFrames helper to conditionally reset the
+  // mDestroyedFrames pointer when this method returns.
+  typedef decltype(mDestroyedFrames) DestroyedFramesT;
+  class MOZ_RAII MaybeClearDestroyedFrames {
+   private:
+    DestroyedFramesT& mDestroyedFramesRef;  // ref to caller's mDestroyedFrames
+    const bool mResetOnDestruction;
+
+   public:
+    explicit MaybeClearDestroyedFrames(DestroyedFramesT& aTarget)
+        : mDestroyedFramesRef(aTarget),
+          mResetOnDestruction(!aTarget)  // reset only if target starts out null
+    {}
+    ~MaybeClearDestroyedFrames() {
+      if (mResetOnDestruction) {
+        mDestroyedFramesRef.reset(nullptr);
+      }
+    }
+  };
+
+  MaybeClearDestroyedFrames maybeClear(mDestroyedFrames);
+  if (!mDestroyedFrames) {
+    mDestroyedFrames = std::make_unique<nsTHashSet<const nsIFrame*>>();
   }
 
   AUTO_PROFILER_LABEL("RestyleManager::ProcessRestyledFrames", LAYOUT);
@@ -1715,7 +1707,7 @@ void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
     // accept a range and coalesce all adjacent reconstructs (bug 1344139).
     size_t lazyRangeStart = i;
     while (i < aChangeList.Length() && aChangeList[i].mContent &&
-           aChangeList[i].mContent->HasStyleFlag(NodeStyleFlags::NeedsFrame) &&
+           aChangeList[i].mContent->HasFlag(NODE_NEEDS_FRAME) &&
            (i == lazyRangeStart ||
             NextSiblingWhichMayHaveFrame(aChangeList[i - 1].mContent) ==
                 aChangeList[i].mContent)) {
@@ -1736,9 +1728,8 @@ void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
       }
     }
     for (size_t j = lazyRangeStart; j < i; ++j) {
-      MOZ_ASSERT(
-          !aChangeList[j].mContent->GetPrimaryFrame() ||
-          !aChangeList[j].mContent->HasStyleFlag(NodeStyleFlags::NeedsFrame));
+      MOZ_ASSERT(!aChangeList[j].mContent->GetPrimaryFrame() ||
+                 !aChangeList[j].mContent->HasFlag(NODE_NEEDS_FRAME));
     }
     if (i == aChangeList.Length()) {
       break;
@@ -1755,7 +1746,7 @@ void RestyleManager::ProcessRestyledFrames(nsStyleChangeList& aChangeList) {
                  "Reflow hint bits set without actually asking for a reflow");
 
     // skip any frame that has been destroyed due to a ripple effect
-    if (frame && mReentrancyTracker->mDestroyedFrames.Contains(frame)) {
+    if (frame && mDestroyedFrames->Contains(frame)) {
       continue;
     }
 
@@ -2519,8 +2510,8 @@ void RestyleManager::PostRestyleEvent(Element* aElement,
   // Processing change hints sometimes causes new change hints to be generated,
   // and very occasionally, additional restyle hints. We collect the change
   // hints manually to avoid re-traversing the DOM to find them.
-  if (mReentrancyTracker && !aRestyleHint) {
-    mReentrancyTracker->mChanges.EmplaceBack(aElement, aMinChangeHint);
+  if (mReentrantChanges && !aRestyleHint) {
+    mReentrantChanges->AppendElement(ReentrantChange{aElement, aMinChangeHint});
     return;
   }
 
@@ -2587,15 +2578,15 @@ void RestyleManager::ClearServoDataFromSubtree(Element* aElement,
 
   if (MOZ_LIKELY(aIncludeRoot == IncludeRoot::Yes)) {
     aElement->ClearServoData();
-    MOZ_ASSERT(!aElement->HasAnyOfStyleFlags(Element::kAllServoDescendantBits |
-                                             NodeStyleFlags::NeedsFrame));
+    MOZ_ASSERT(!aElement->HasAnyOfFlags(Element::kAllServoDescendantBits |
+                                        NODE_NEEDS_FRAME));
     MOZ_ASSERT(aElement != aElement->OwnerDoc()->GetServoRestyleRoot());
   }
 }
 
 /* static */
 void RestyleManager::ClearRestyleStateFromSubtree(Element* aElement) {
-  if (aElement->HasAnyOfStyleFlags(Element::kAllServoDescendantBits)) {
+  if (aElement->HasAnyOfFlags(Element::kAllServoDescendantBits)) {
     StyleChildrenIterator it(aElement);
     for (nsIContent* n = it.GetNextChild(); n; n = it.GetNextChild()) {
       if (n->IsElement()) {
@@ -2606,7 +2597,7 @@ void RestyleManager::ClearRestyleStateFromSubtree(Element* aElement) {
 
   bool wasRestyled = false;
   (void)Servo_TakeChangeHint(aElement, &wasRestyled);
-  aElement->UnsetStyleFlags(Element::kAllServoDescendantBits);
+  aElement->UnsetFlags(Element::kAllServoDescendantBits);
 }
 
 /**
@@ -2924,7 +2915,7 @@ bool RestyleManager::ProcessPostTraversal(Element* aElement,
 
   // Handle lazy frame construction by posting a reconstruct for any lazily-
   // constructed roots.
-  if (aElement->HasStyleFlag(NodeStyleFlags::NeedsFrame)) {
+  if (aElement->HasFlag(NODE_NEEDS_FRAME)) {
     changeHint |= nsChangeHint_ReconstructFrame;
     MOZ_ASSERT(!styleFrame);
   }
@@ -3089,10 +3080,9 @@ bool RestyleManager::ProcessPostTraversal(Element* aElement,
   }
 
   const bool traverseElementChildren =
-      aElement->HasAnyOfStyleFlags(Element::kAllServoDescendantBits);
+      aElement->HasAnyOfFlags(Element::kAllServoDescendantBits);
   const bool traverseTextChildren =
-      wasRestyled ||
-      aElement->HasStyleFlag(NodeStyleFlags::DescendantsNeedFrames);
+      wasRestyled || aElement->HasFlag(NODE_DESCENDANTS_NEED_FRAMES);
   bool recreatedAnyContext = wasRestyled;
   if (traverseElementChildren || traverseTextChildren) {
     StyleChildrenIterator it(aElement);
@@ -3150,12 +3140,7 @@ bool RestyleManager::ProcessPostTraversal(Element* aElement,
     }
   }
 
-  if (wasRestyled && styleFrame) {
-    // The frames no longer hold the old style, so this is likely the last
-    // reference to it.
-    ComputedStyle::ReleaseWithDeferredDrop(oldOrDisplayContentsStyle.forget());
-  }
-  aElement->UnsetStyleFlags(Element::kAllServoDescendantBits);
+  aElement->UnsetFlags(Element::kAllServoDescendantBits);
   return recreatedAnyContext;
 }
 
@@ -3163,7 +3148,7 @@ bool RestyleManager::ProcessPostTraversalForText(
     nsIContent* aTextNode, TextPostTraversalState& aPostTraversalState,
     ServoRestyleState& aRestyleState, ServoPostTraversalFlags aFlags) {
   // Handle lazy frame construction.
-  if (aTextNode->HasStyleFlag(NodeStyleFlags::NeedsFrame)) {
+  if (aTextNode->HasFlag(NODE_NEEDS_FRAME)) {
     aPostTraversalState.ChangeList().AppendChange(
         nullptr, aTextNode, nsChangeHint_ReconstructFrame);
     return true;
@@ -3206,8 +3191,7 @@ bool RestyleManager::ProcessPostTraversalForText(
 
 void RestyleManager::ClearSnapshots() {
   for (auto iter = mSnapshots.Iter(); !iter.Done(); iter.Next()) {
-    iter.Key()->UnsetStyleFlags(NodeStyleFlags::HasSnapshot |
-                                NodeStyleFlags::HandledSnapshot);
+    iter.Key()->UnsetFlags(ELEMENT_HAS_SNAPSHOT | ELEMENT_HANDLED_SNAPSHOT);
     iter.Remove();
   }
 }
@@ -3225,26 +3209,11 @@ ServoElementSnapshot& RestyleManager::SnapshotFor(Element& aElement) {
   //
   // Can't wait to make ProcessPendingRestyles the only entry-point for styling,
   // so this becomes much easier to reason about. Today is not that day though.
-  MOZ_ASSERT(!aElement.HasStyleFlag(NodeStyleFlags::HandledSnapshot));
+  MOZ_ASSERT(!aElement.HasFlag(ELEMENT_HANDLED_SNAPSHOT));
 
   ServoElementSnapshot* snapshot =
       mSnapshots.GetOrInsertNew(&aElement, aElement);
-  aElement.SetStyleFlags(NodeStyleFlags::HasSnapshot);
-
-  if (aElement.GetAssignedSlot()) {
-    // Invalidations of a slotted element can reach siblings assigned to other
-    // slots, so make sure that the restyle root includes the shadow host, and
-    // that the host processes the snapshots of its children before traversing
-    // its slots.
-    Element* host = aElement.GetParentElement();
-    MOZ_ASSERT(host && host->GetShadowRoot());
-    // The host may already be unbound if we're in the middle of unbinding its
-    // subtree.
-    if (host->IsInComposedDoc()) [[likely]] {
-      host->SetStyleFlags(NodeStyleFlags::MayHaveSlottedSnapshots);
-      host->NoteDirtyForServo();
-    }
-  }
+  aElement.SetFlags(ELEMENT_HAS_SNAPSHOT);
 
   // Now that we have a snapshot, make sure a restyle is triggered.
   aElement.NoteDirtyForServo();
@@ -3328,8 +3297,8 @@ void RestyleManager::DoProcessPendingRestyles(ServoTraversalFlags aFlags) {
     // Unfortunately, the frame constructor and ProcessPostTraversal can
     // generate new change hints while processing existing ones. We redirect
     // those into a secondary queue and iterate until there's nothing left.
-    ReentrancyTracker reentrancyTracker;
-    mReentrancyTracker = &reentrancyTracker;
+    ReentrantChangeList newChanges;
+    mReentrantChanges = &newChanges;
 
     {
       DocumentStyleRootIterator iter(doc->GetServoRestyleRoot());
@@ -3359,7 +3328,7 @@ void RestyleManager::DoProcessPendingRestyles(ServoTraversalFlags aFlags) {
     do {
       ProcessRestyledFrames(currentChanges);
       MOZ_ASSERT(currentChanges.IsEmpty());
-      for (ReentrantChange& change : reentrancyTracker.mChanges) {
+      for (ReentrantChange& change : newChanges) {
         if (!(change.mHint & nsChangeHint_ReconstructFrame) &&
             !change.mContent->GetPrimaryFrame()) {
           // SVG Elements post change hints without ensuring that the primary
@@ -3371,10 +3340,10 @@ void RestyleManager::DoProcessPendingRestyles(ServoTraversalFlags aFlags) {
         currentChanges.AppendChange(change.mContent->GetPrimaryFrame(),
                                     change.mContent, change.mHint);
       }
-      reentrancyTracker.Clear();
+      newChanges.Clear();
     } while (!currentChanges.IsEmpty());
 
-    mReentrancyTracker = nullptr;
+    mReentrantChanges = nullptr;
 
     // Suppress adjustments in the after-change scroll anchors if needed, now
     // that we're done reframing everything.
@@ -3466,9 +3435,8 @@ void RestyleManager::ProcessAllPendingAttributeAndStateInvalidations() {
   for (const auto& key : mSnapshots.Keys()) {
     // Servo data for the element might have been dropped. (e.g. by removing
     // from its document)
-    if (key->HasStyleFlag(NodeStyleFlags::HasSnapshot)) {
-      Servo_ProcessSnapshotInvalidations(StyleSet()->RawData(), key,
-                                         &mSnapshots);
+    if (key->HasFlag(ELEMENT_HAS_SNAPSHOT)) {
+      Servo_ProcessInvalidations(StyleSet()->RawData(), key, &mSnapshots);
     }
   }
   ClearSnapshots();
@@ -3532,8 +3500,8 @@ void RestyleManager::ElementStateChanged(Element* aElement,
 
   const bool hasData = aElement->HasServoData();
   if (!hasData &&
-      !(aElement->GetStyleFlags() &
-        NodeStyleFlags::RelativeSelectorSearchDirectionAncestorSibling)) {
+      !(aElement->GetSelectorFlags() &
+        NodeSelectorFlags::RelativeSelectorSearchDirectionAncestorSibling)) {
     return;
   }
 
@@ -3559,8 +3527,8 @@ void RestyleManager::CustomStatesWillChange(Element& aElement) {
   // Relative selector invalidation travels ancestor and earlier sibling
   // direction, so it's very possible that it invalidates a styled element.
   if (!aElement.HasServoData() &&
-      !(aElement.GetStyleFlags() &
-        NodeStyleFlags::RelativeSelectorSearchDirectionAncestorSibling)) {
+      !(aElement.GetSelectorFlags() &
+        NodeSelectorFlags::RelativeSelectorSearchDirectionAncestorSibling)) {
     return;
   }
 
@@ -3571,9 +3539,6 @@ void RestyleManager::CustomStatesWillChange(Element& aElement) {
 void RestyleManager::CustomStateChanged(Element& aElement, nsAtom* aState) {
   ServoStyleSet& styleSet = *StyleSet();
   MaybeRestyleForNthOfCustomState(styleSet, aElement, aState);
-  if (!aElement.HasStyleFlag(NodeStyleFlags::HasSnapshot)) {
-    return;
-  }
   styleSet.MaybeInvalidateRelativeSelectorCustomStateDependency(
       aElement, aState, Snapshots());
 }
@@ -3583,8 +3548,8 @@ void RestyleManager::MaybeRestyleForNthOfCustomState(ServoStyleSet& aStyleSet,
                                                      nsAtom* aState) {
   const auto* parentNode = aChild.GetParentNode();
   MOZ_ASSERT(parentNode);
-  const auto parentFlags = parentNode->GetStyleFlags();
-  if (!(parentFlags & NodeStyleFlags::HasSlowSelectorNthOf)) {
+  const auto parentFlags = parentNode->GetSelectorFlags();
+  if (!(parentFlags & NodeSelectorFlags::HasSlowSelectorNthOf)) {
     return;
   }
 
@@ -3598,8 +3563,8 @@ void RestyleManager::MaybeRestyleForNthOfState(ServoStyleSet& aStyleSet,
                                                ElementState aChangedBits) {
   const auto* parentNode = aChild->GetParentNode();
   MOZ_ASSERT(parentNode);
-  const auto parentFlags = parentNode->GetStyleFlags();
-  if (!(parentFlags & NodeStyleFlags::HasSlowSelectorNthOf)) {
+  const auto parentFlags = parentNode->GetSelectorFlags();
+  if (!(parentFlags & NodeSelectorFlags::HasSlowSelectorNthOf)) {
     return;
   }
 
@@ -3703,8 +3668,8 @@ void RestyleManager::TakeSnapshotForAttributeChange(Element& aElement,
   // Relative selector invalidation travels ancestor and earlier sibling
   // direction, so it's very possible that it invalidates a styled element.
   if (!aElement.HasServoData() &&
-      !(aElement.GetStyleFlags() &
-        NodeStyleFlags::RelativeSelectorSearchDirectionAncestorSibling)) {
+      !(aElement.GetSelectorFlags() &
+        NodeSelectorFlags::RelativeSelectorSearchDirectionAncestorSibling)) {
     return;
   }
 
@@ -3811,7 +3776,7 @@ void RestyleManager::AttributeChanged(Element* aElement, int32_t aNameSpaceID,
 }
 
 void RestyleManager::RestyleSiblingsForNthOf(Element* aChild,
-                                             NodeStyleFlags aParentFlags) {
+                                             NodeSelectorFlags aParentFlags) {
   StyleSet()->RestyleSiblingsForNthOf(*aChild,
                                       static_cast<uint32_t>(aParentFlags));
 }
@@ -3821,8 +3786,8 @@ void RestyleManager::MaybeRestyleForNthOfAttribute(
     const nsAttrValue* aOldValue) {
   const auto* parentNode = aChild->GetParentNode();
   MOZ_ASSERT(parentNode);
-  const auto parentFlags = parentNode->GetStyleFlags();
-  if (!(parentFlags & NodeStyleFlags::HasSlowSelectorNthOf)) {
+  const auto parentFlags = parentNode->GetSelectorFlags();
+  if (!(parentFlags & NodeSelectorFlags::HasSlowSelectorNthOf)) {
     return;
   }
   if (!aChild->HasServoData()) {
@@ -3854,7 +3819,7 @@ void RestyleManager::MaybeRestyleForNthOfAttribute(
 void RestyleManager::MaybeRestyleForRelativeSelectorAttribute(
     Element* aElement, int32_t aNameSpaceID, nsAtom* aAttribute,
     const nsAttrValue* aOldValue) {
-  if (!aElement->HasStyleFlag(NodeStyleFlags::HasSnapshot)) {
+  if (!aElement->HasFlag(ELEMENT_HAS_SNAPSHOT)) {
     return;
   }
   auto& styleSet = *StyleSet();
@@ -3877,7 +3842,7 @@ void RestyleManager::MaybeRestyleForRelativeSelectorAttribute(
 
 void RestyleManager::MaybeRestyleForRelativeSelectorState(
     ServoStyleSet& aStyleSet, Element* aElement, ElementState aChangedBits) {
-  if (!aElement->HasStyleFlag(NodeStyleFlags::HasSnapshot)) {
+  if (!aElement->HasFlag(ELEMENT_HAS_SNAPSHOT)) {
     return;
   }
   aStyleSet.MaybeInvalidateRelativeSelectorStateDependency(

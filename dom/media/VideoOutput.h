@@ -122,11 +122,13 @@ class VideoOutput : public DirectMediaTrackListener {
       return;
     }
 
-    if (lastPrincipalHandle != PRINCIPAL_HANDLE_NONE &&
-        lastPrincipalHandle != mRegisteredPrincipalHandle) {
+    bool principalHandleChanged =
+        lastPrincipalHandle != PRINCIPAL_HANDLE_NONE &&
+        lastPrincipalHandle != mVideoFrameContainer->GetLastPrincipalHandle();
+
+    if (principalHandleChanged) {
       mVideoFrameContainer->UpdatePrincipalHandleForFrameID(
-          {lastPrincipalHandle, mProducerID, images.LastElement().mFrameID});
-      mRegisteredPrincipalHandle = lastPrincipalHandle;
+          lastPrincipalHandle, images.LastElement().mFrameID);
     }
 
     mVideoFrameContainer->SetCurrentFrames(
@@ -249,9 +251,6 @@ class VideoOutput : public DirectMediaTrackListener {
   // Accessed from both the direct video thread, and the graph thread. Protected
   // by mMutex.
   FrameID mFrameID = 0;
-  // The last principal handle this output registered with
-  // mVideoFrameContainer. Protected by mMutex.
-  PrincipalHandle mRegisteredPrincipalHandle = PRINCIPAL_HANDLE_NONE;
   const RefPtr<VideoFrameContainer> mVideoFrameContainer;
   const RefPtr<AbstractThread> mMainThread;
   const ProducerID mProducerID = ImageContainer::AllocateProducerID();

@@ -42,13 +42,13 @@
 namespace webrtc {
 
 VideoRtpReceiver::VideoRtpReceiver(
-    Thread* network_thread,
+    Thread* worker_thread,
     absl::string_view receiver_id,
     std::vector<std::string> stream_ids,
     absl::AnyInvocable<RTCError()> enable_sframe_at_owner,
     VideoMediaReceiveChannelInterface* media_channel,
     Clock* clock)
-    : VideoRtpReceiver(network_thread,
+    : VideoRtpReceiver(worker_thread,
                        receiver_id,
                        CreateStreamsFromIds(std::move(stream_ids)),
                        std::move(enable_sframe_at_owner),
@@ -56,30 +56,29 @@ VideoRtpReceiver::VideoRtpReceiver(
                        clock) {}
 
 VideoRtpReceiver::VideoRtpReceiver(
-    Thread* network_thread,
+    Thread* worker_thread,
     absl::string_view receiver_id,
     const std::vector<scoped_refptr<MediaStreamInterface>>& streams,
     absl::AnyInvocable<RTCError()> enable_sframe_at_owner,
     VideoMediaReceiveChannelInterface* media_channel,
     Clock* clock)
-    : RtpReceiverBase(network_thread,
-                      std::move(enable_sframe_at_owner),
-                      media_channel,
-                      clock),
+    : RtpReceiverBase(worker_thread, std::move(enable_sframe_at_owner), clock),
       id_(receiver_id),
+      media_channel_(media_channel),
       source_(make_ref_counted<VideoRtpTrackSource>(&source_callback_)),
       track_(VideoTrackProxyWithInternal<VideoTrack>::Create(
           Thread::Current(),
-          network_thread,
-          VideoTrack::Create(receiver_id, source_, network_thread))),
+          worker_thread,
+          VideoTrack::Create(receiver_id, source_, worker_thread))),
       attachment_id_(GenerateUniqueId()) {
-  RTC_DCHECK(network_thread_);
+  RTC_DCHECK(worker_thread_);
   SetStreams(streams);
   RTC_DCHECK_EQ(source_->state(), MediaSourceInterface::kInitializing);
 }
 
 VideoRtpReceiver::~VideoRtpReceiver() {
   RTC_DCHECK_RUN_ON(&signaling_thread_checker_);
+  RTC_DCHECK(!media_channel_);
 }
 
 std::vector<std::string> VideoRtpReceiver::stream_ids() const {
@@ -102,19 +101,17 @@ std::vector<scoped_refptr<MediaStreamInterface>> VideoRtpReceiver::streams()
 }
 
 RtpParameters VideoRtpReceiver::GetParameters() const {
-  RTC_DCHECK_RUN_ON(network_thread_);
-  VideoMediaReceiveChannelInterface* video_channel = video_media_channel();
-  if (!video_channel)
+  RTC_DCHECK_RUN_ON(worker_thread_);
+  if (!media_channel_)
     return RtpParameters();
   auto current_ssrc = ssrc();
   return current_ssrc.has_value()
-             ? video_channel->GetRtpReceiverParameters(current_ssrc.value())
-             : video_channel->GetDefaultRtpReceiveParameters();
+             ? media_channel_->GetRtpReceiverParameters(current_ssrc.value())
+             : media_channel_->GetDefaultRtpReceiveParameters();
 }
 
 void VideoRtpReceiver::Stop() {
   RTC_DCHECK_RUN_ON(&signaling_thread_checker_);
-  RtpReceiverBase::Stop();
   source_->SetState(MediaSourceInterface::kEnded);
   track_->internal()->set_ended();
 }
@@ -127,24 +124,22 @@ VideoRtpReceiver::GetRestartFunctionForMediaChannel(
   MediaSourceInterface::SourceState state = source_->state();
   source_->SetState(MediaSourceInterface::kLive);
   return [this, ssrc = std::move(ssrc), state]() mutable {
-    RTC_DCHECK_RUN_ON(network_thread_);
-    GetRestartFunctionForMediaChannel_n(std::move(ssrc), state);
+    RTC_DCHECK_RUN_ON(worker_thread_);
+    GetRestartFunctionForMediaChannel_w(std::move(ssrc), state);
   };
 }
 
-void VideoRtpReceiver::GetRestartFunctionForMediaChannel_n(
+void VideoRtpReceiver::GetRestartFunctionForMediaChannel_w(
     std::optional<uint32_t> ssrc,
     MediaSourceInterface::SourceState state) {
-  RTC_DCHECK_RUN_ON(network_thread_);
-  VideoMediaReceiveChannelInterface* video_channel = video_media_channel();
-  if (!video_channel) {
+  RTC_DCHECK_RUN_ON(worker_thread_);
+  if (!media_channel_) {
     return;  // Can't restart.
   }
 
   const bool encoded_sink_enabled = saved_encoded_sink_enabled_;
 
-  if (state != MediaSourceInterface::kInitializing &&
-      media_channel_configured_) {
+  if (state != MediaSourceInterface::kInitializing) {
     if (ssrc == signaled_ssrc_)
       return;
 
@@ -157,30 +152,32 @@ void VideoRtpReceiver::GetRestartFunctionForMediaChannel_n(
 
   // Set up the new ssrc.
   signaled_ssrc_ = std::move(ssrc);
-  media_channel_configured_ = true;
   SetSink(source_->sink());
   if (encoded_sink_enabled) {
     SetEncodedSinkEnabled(true);
   }
 
-  ApplyFrameTransformer();
+  if (frame_transformer_ && media_channel_) {
+    media_channel_->SetDepacketizerToDecoderFrameTransformer(
+        signaled_ssrc_.value_or(0), frame_transformer_);
+  }
 
-  if (video_channel && signaled_ssrc_) {
+  if (media_channel_ && signaled_ssrc_) {
     if (frame_decryptor_) {
-      video_channel->SetFrameDecryptor(*signaled_ssrc_, frame_decryptor_);
+      media_channel_->SetFrameDecryptor(*signaled_ssrc_, frame_decryptor_);
     }
 
-    video_channel->SetBaseMinimumPlayoutDelayMs(*signaled_ssrc_,
-                                                delay_.GetMs());
+    media_channel_->SetBaseMinimumPlayoutDelayMs(*signaled_ssrc_,
+                                                 delay_.GetMs());
   }
 }
 
 void VideoRtpReceiver::SetSink(VideoSinkInterface<VideoFrame>* sink) {
-  RTC_DCHECK_RUN_ON(network_thread_);
+  RTC_DCHECK_RUN_ON(worker_thread_);
   if (signaled_ssrc_) {
-    video_media_channel()->SetSink(*signaled_ssrc_, sink);
+    media_channel_->SetSink(*signaled_ssrc_, sink);
   } else {
-    video_media_channel()->SetDefaultSink(sink);
+    media_channel_->SetDefaultSink(sink);
   }
 }
 
@@ -196,10 +193,9 @@ VideoRtpReceiver::GetSetupForUnsignaledMediaChannel() {
   return GetRestartFunctionForMediaChannel(std::nullopt);
 }
 
-VideoMediaReceiveChannelInterface* VideoRtpReceiver::video_media_channel()
-    const {
-  MediaReceiveChannelInterface* channel = media_channel();
-  return channel ? channel->AsVideoReceiveChannel() : nullptr;
+MediaReceiveChannelInterface* VideoRtpReceiver::media_channel() const {
+  RTC_DCHECK_RUN_ON(worker_thread_);
+  return media_channel_;
 }
 
 void VideoRtpReceiver::set_stream_ids(std::vector<std::string> stream_ids) {
@@ -249,29 +245,26 @@ void VideoRtpReceiver::SetStreams(
 
 void VideoRtpReceiver::SetJitterBufferMinimumDelay(
     std::optional<double> delay_seconds) {
-  RTC_DCHECK_RUN_ON(network_thread_);
+  RTC_DCHECK_RUN_ON(worker_thread_);
   delay_.Set(delay_seconds);
-  VideoMediaReceiveChannelInterface* video_channel = video_media_channel();
-  if (video_channel && signaled_ssrc_) {
-    video_channel->SetBaseMinimumPlayoutDelayMs(*signaled_ssrc_,
-                                                delay_.GetMs());
-  }
+  if (media_channel_ && signaled_ssrc_)
+    media_channel_->SetBaseMinimumPlayoutDelayMs(*signaled_ssrc_,
+                                                 delay_.GetMs());
 }
 
 void VideoRtpReceiver::SetMediaChannel(
     MediaReceiveChannelInterface* media_channel) {
-  RTC_DCHECK_RUN_ON(network_thread_);
+  RTC_DCHECK_RUN_ON(worker_thread_);
   RTC_DCHECK(media_channel == nullptr ||
              media_channel->media_type() == media_type());
 
-  SetMediaChannel_n(media_channel);
+  SetMediaChannel_w(media_channel);
 }
 
-void VideoRtpReceiver::SetMediaChannel_n(
+void VideoRtpReceiver::SetMediaChannel_w(
     MediaReceiveChannelInterface* media_channel) {
-  RTC_DCHECK_RUN_ON(network_thread_);
-  MediaReceiveChannelInterface* old_media_channel = this->media_channel();
-  if (media_channel == old_media_channel)
+  RTC_DCHECK_RUN_ON(worker_thread_);
+  if (media_channel == media_channel_)
     return;
 
   if (!media_channel) {
@@ -279,22 +272,29 @@ void VideoRtpReceiver::SetMediaChannel_n(
   }
 
   bool encoded_sink_enabled = saved_encoded_sink_enabled_;
-  if (encoded_sink_enabled && old_media_channel) {
+  if (encoded_sink_enabled && media_channel_) {
     // Turn off the old sink, if any.
     SetEncodedSinkEnabled(false);
   }
 
-  set_media_channel(media_channel);
-
   if (media_channel) {
-    VideoMediaReceiveChannelInterface* video_channel = video_media_channel();
+    media_channel_ = media_channel->AsVideoReceiveChannel();
+  } else {
+    media_channel_ = nullptr;
+  }
+
+  if (media_channel_) {
     if (saved_generate_keyframe_) {
       // TODO(bugs.webrtc.org/8694): Stop using 0 to mean unsignalled SSRC
-      video_channel->RequestRecvKeyFrame(signaled_ssrc_.value_or(0));
+      media_channel_->RequestRecvKeyFrame(signaled_ssrc_.value_or(0));
       saved_generate_keyframe_ = false;
     }
     if (encoded_sink_enabled) {
       SetEncodedSinkEnabled(true);
+    }
+    if (frame_transformer_) {
+      media_channel_->SetDepacketizerToDecoderFrameTransformer(
+          signaled_ssrc_.value_or(0), frame_transformer_);
     }
   }
 
@@ -311,22 +311,21 @@ absl::AnyInvocable<void() &&> VideoRtpReceiver::GetSetupForMediaChannel(
   MediaSourceInterface::SourceState state = source_->state();
   source_->SetState(MediaSourceInterface::kLive);
   return [this, ssrc = std::move(ssrc), media_channel, state]() mutable {
-    RTC_DCHECK_RUN_ON(network_thread_);
-    SetMediaChannel_n(media_channel);
-    GetRestartFunctionForMediaChannel_n(std::move(ssrc), state);
+    RTC_DCHECK_RUN_ON(worker_thread_);
+    SetMediaChannel_w(media_channel);
+    GetRestartFunctionForMediaChannel_w(std::move(ssrc), state);
   };
 }
 
 void VideoRtpReceiver::OnGenerateKeyFrame() {
-  RTC_DCHECK_RUN_ON(network_thread_);
-  VideoMediaReceiveChannelInterface* video_channel = video_media_channel();
-  if (!video_channel) {
+  RTC_DCHECK_RUN_ON(worker_thread_);
+  if (!media_channel_) {
     RTC_LOG(LS_ERROR)
         << "VideoRtpReceiver::OnGenerateKeyFrame: No video channel exists.";
     return;
   }
   // TODO(bugs.webrtc.org/8694): Stop using 0 to mean unsignalled SSRC
-  video_channel->RequestRecvKeyFrame(signaled_ssrc_.value_or(0));
+  media_channel_->RequestRecvKeyFrame(signaled_ssrc_.value_or(0));
   // We need to remember to request generation of a new key frame if the media
   // channel changes, because there's no feedback whether the keyframe
   // generation has completed on the channel.
@@ -334,7 +333,7 @@ void VideoRtpReceiver::OnGenerateKeyFrame() {
 }
 
 void VideoRtpReceiver::OnEncodedSinkEnabled(bool enable) {
-  RTC_DCHECK_RUN_ON(network_thread_);
+  RTC_DCHECK_RUN_ON(worker_thread_);
   SetEncodedSinkEnabled(enable);
   // Always save the latest state of the callback in case the media_channel_
   // changes.
@@ -342,21 +341,20 @@ void VideoRtpReceiver::OnEncodedSinkEnabled(bool enable) {
 }
 
 void VideoRtpReceiver::SetEncodedSinkEnabled(bool enable) {
-  RTC_DCHECK_RUN_ON(network_thread_);
-  VideoMediaReceiveChannelInterface* video_channel = video_media_channel();
-  if (!video_channel)
+  RTC_DCHECK_RUN_ON(worker_thread_);
+  if (!media_channel_)
     return;
 
   // TODO(bugs.webrtc.org/8694): Stop using 0 to mean unsignalled SSRC
   const auto ssrc = signaled_ssrc_.value_or(0);
 
   if (enable) {
-    video_channel->SetRecordableEncodedFrameCallback(
+    media_channel_->SetRecordableEncodedFrameCallback(
         ssrc, [source = source_](const RecordableEncodedFrame& frame) {
           source->BroadcastRecordableEncodedFrame(frame);
         });
   } else {
-    video_channel->ClearRecordableEncodedFrameCallback(ssrc);
+    media_channel_->ClearRecordableEncodedFrameCallback(ssrc);
   }
 }
 

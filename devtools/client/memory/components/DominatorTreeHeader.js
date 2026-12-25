@@ -6,11 +6,9 @@
 
 const {
   Component,
-  createFactory,
 } = require("resource://devtools/client/shared/vendor/react.mjs");
 const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
-const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const Localized = createFactory(FluentReact.Localized);
+const { L10N } = require("resource://devtools/client/memory/utils.js");
 
 class DominatorTreeHeader extends Component {
   static get propTypes() {
@@ -23,19 +21,28 @@ class DominatorTreeHeader extends Component {
         className: "header",
       },
 
-      Localized(
-        { id: "memory-heap-field-retained-size", attrs: { title: true } },
-        dom.span({ className: "heap-tree-item-bytes" })
+      dom.span(
+        {
+          className: "heap-tree-item-bytes",
+          title: L10N.getStr("heapview.field.retainedSize.tooltip"),
+        },
+        L10N.getStr("heapview.field.retainedSize")
       ),
 
-      Localized(
-        { id: "memory-heap-field-shallow-size", attrs: { title: true } },
-        dom.span({ className: "heap-tree-item-bytes" })
+      dom.span(
+        {
+          className: "heap-tree-item-bytes",
+          title: L10N.getStr("heapview.field.shallowSize.tooltip"),
+        },
+        L10N.getStr("heapview.field.shallowSize")
       ),
 
-      Localized(
-        { id: "memory-dominator-tree-field-label", attrs: { title: true } },
-        dom.span({ className: "heap-tree-item-name" })
+      dom.span(
+        {
+          className: "heap-tree-item-name",
+          title: L10N.getStr("dominatortree.field.label.tooltip"),
+        },
+        L10N.getStr("dominatortree.field.label")
       )
     );
   }

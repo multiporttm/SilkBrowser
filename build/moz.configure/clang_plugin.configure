@@ -5,9 +5,12 @@
 
 @depends(host_library_name_info, build_environment, when="--enable-clang-plugin")
 def clang_plugin_path(library_name_info, build_env):
+    topobjdir = build_env.topobjdir
+    if topobjdir.endswith("/js/src"):
+        topobjdir = topobjdir[:-7]
     return os.path.abspath(
         os.path.join(
-            build_env.topobjdir,
+            topobjdir,
             "build",
             "clang-plugin",
             "%sclang-plugin%s"

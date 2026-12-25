@@ -3,7 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 # This script generates jit/MIROpsGenerated.h (list of MIR instructions)
-# and jit/MIROpClassesGenerated.h (MIR op definitions) from MIROps.yaml.
+# from MIROps.yaml, as well as MIR op definitions.
 
 import io
 
@@ -49,16 +49,10 @@ def load_yaml(yaml_path):
     return yaml.safe_load(contents)
 
 
-def gen_doc_comment(doc):
-    code = ""
-    for line in doc.rstrip("\n").split("\n"):
-        code += f"// {line}\n" if line else "//\n"
-    return code
-
-
 type_policies = {
     "Object": "ObjectPolicy",
     "Value": "BoxPolicy",
+    "ValueOrObject": "BoxExceptObjectPolicy",
     "Int32": "UnboxedInt32Policy",
     "BigInt": "BigIntPolicy",
     "IntPtr": "IntPtrPolicy",
@@ -67,66 +61,27 @@ type_policies = {
     "String": "StringPolicy",
     "Symbol": "SymbolPolicy",
     "Slots": "NoTypePolicy",
-    "Elements": "NoTypePolicy",
     "any": "NoTypePolicy",
 }
 
 
-# These operand names select policies and have no corresponding MIRType.
-policy_only_operand_types = {
-    "ValueOrObject": "BoxExceptObjectPolicy",
-    "CacheId": "CacheIdPolicy",
-    "ConvertToInt32": "ConvertToInt32Policy",
-    "ConvertToString": "ConvertToStringPolicy",
-    "NoFloat": "NoFloatPolicy",
-}
+def decide_type_policy(types, no_type_policy):
+    if no_type_policy:
+        return "public NoTypePolicy::Data"
 
-non_policy_mir_types = {
-    "Undefined",
-    "Null",
-    "Float32",
-    "Int64",
-    "Simd128",
-    "MagicOptimizedOut",
-    "MagicHole",
-    "MagicIsConstructing",
-    "MagicUninitializedLexical",
-    "Pointer",
-    "WasmAnyRef",
-    "WasmStructData",
-    "WasmArrayData",
-    "StackResults",
-    "Shape",
-}
+    mixed_type_policies = []
+    for type_num, mir_type in enumerate(types):
+        policy = type_policies[mir_type]
+        if policy != "NoTypePolicy":
+            mixed_type_policies.append(f"{policy}<{type_num}>")
 
+    if len(mixed_type_policies) == 0:
+        return "public NoTypePolicy::Data"
 
-def decide_type_policy(name, types, type_policy):
-    policies = []
-    for index, mir_type in enumerate(types):
-        if mir_type in policy_only_operand_types:
-            assert type_policy is None, (
-                f"{name}: {mir_type} requires an inferred policy"
-            )
-            policy = policy_only_operand_types[mir_type]
-        elif mir_type in non_policy_mir_types:
-            assert type_policy is not None, f"{name}: {mir_type} requires type_policy"
-            continue
-        else:
-            assert mir_type in type_policies, f"{name}: unknown operand type {mir_type}"
-            policy = type_policies[mir_type]
-        if type_policy != "none" and policy != "NoTypePolicy":
-            policies.append(f"{policy}<{index}>")
+    if len(mixed_type_policies) == 1:
+        return f"public {mixed_type_policies[0]}::Data"
 
-    if type_policy == "none":
-        return "NoTypePolicy"
-    if type_policy is not None:
-        assert not policies, f"{name}: {type_policy} ignores the operand type policies"
-        return type_policy
-    if not policies:
-        return "NoTypePolicy"
-    if len(policies) == 1:
-        return policies[0]
-    return "MixPolicy<{}>".format(", ".join(policies))
+    return "public MixPolicy<{}>::Data".format(", ".join(mixed_type_policies))
 
 
 # Alias set flags defined in MIR.h.
@@ -161,7 +116,6 @@ alias_set_flags = {
     "GlobalGenerationCounter",
     "SharedArrayRawBufferLength",
     "GeneratorResumeState",
-    "WasmInstanceScratchWords",
     "Any",
 }
 
@@ -211,7 +165,6 @@ gc_pointer_types = [
     "JSScript*",
     "LexicalScope*",
     "ArgumentsObject*",
-    "JS::Symbol*",
 ]
 
 special_storage_types = {
@@ -231,11 +184,11 @@ def arg_type_sig_to_init(type_sig, arg_name):
         return arg_name
 
 
-def gen_mir_class(  # noqa: PLR0912, PLR0913, PLR0915
+def gen_mir_class(
     name,
     operands,
     arguments,
-    op_type_policy,
+    no_type_policy,
     result,
     guard,
     movable,
@@ -244,21 +197,12 @@ def gen_mir_class(  # noqa: PLR0912, PLR0913, PLR0915
     congruent_to,
     alias_set,
     might_alias,
-    probably_calls,
+    possibly_calls,
     compute_range,
     can_recover,
     clone,
     can_consume_float32,
     wasm_ref_type,
-    assert_valid,
-    commutative,
-    recovered_on_bailout,
-    bailout_kind,
-    can_produce_float32,
-    is_consistent_float32_use,
-    compute_wasm_ref_type,
-    print_opcode,
-    get_extras,
 ):
     """Generates class definition for a single MIR opcode."""
 
@@ -303,16 +247,17 @@ def gen_mir_class(  # noqa: PLR0912, PLR0913, PLR0915
             mir_types.append(operands[oper_name])
             # Collecting named operands for defining accessors.
             named_operands.append(f"({current_oper_num}, {oper_name})")
-        type_policy = decide_type_policy(name, mir_types, op_type_policy)
+        type_policy = decide_type_policy(mir_types, no_type_policy)
 
     class_name = "M" + name
 
     assert len(mir_operands) < 6
     base_class = mir_base_class[len(mir_operands)]
+    assert base_class
     if base_class != "MNullaryInstruction":
         assert type_policy
-        type_policy = f", public {type_policy}::Data"
-    code = f"class {class_name} : public {base_class}{type_policy} {{\n"
+        type_policy = ", " + type_policy
+    code = f"class {class_name} : public {base_class}{type_policy} {{\\\n"
 
     # Arguments to class constructor that require accessors.
     mir_args = []
@@ -327,7 +272,7 @@ def gen_mir_class(  # noqa: PLR0912, PLR0913, PLR0915
                 code += "  CompilerGCPointer<" + arg_type_sig + ">"
             else:
                 code += "  " + arg_type_sig
-            code += " " + arg_name + "_;\n"
+            code += " " + arg_name + "_;\\\n"
 
     code += "  explicit {}({}) : {}(classOpcode{})".format(
         class_name,
@@ -345,7 +290,7 @@ def gen_mir_class(  # noqa: PLR0912, PLR0913, PLR0915
             else:
                 code += arg_name
             code += ")"
-    code += " {\n"
+    code += " {\\\n"
     if operands:
         for oper_name in operands:
             mir_type = operands[oper_name]
@@ -354,58 +299,42 @@ def gen_mir_class(  # noqa: PLR0912, PLR0913, PLR0915
             if mir_type == "any":
                 continue
 
-            if (
-                op_type_policy == "none"
-                or mir_type in non_policy_mir_types
-                or type_policies.get(mir_type) == "NoTypePolicy"
-            ):
-                code += f"    MOZ_ASSERT({oper_name}->type() == MIRType::{mir_type});\n"
-    if commutative:
-        assert len(mir_operands) == 2, f"{name}: commutative requires two operands"
-        code += "    setCommutative();\n"
-    if recovered_on_bailout:
-        code += "    setRecoveredOnBailout();\n"
-    if bailout_kind:
-        code += f"    setBailoutKind(BailoutKind::{bailout_kind});\n"
+            policy = type_policies.get(mir_type, "NoTypePolicy")
+            if no_type_policy or policy == "NoTypePolicy":
+                code += (
+                    f"    MOZ_ASSERT({oper_name}->type() == MIRType::{mir_type});\\\n"
+                )
     if guard:
-        code += "    setGuard();\n"
+        code += "    setGuard();\\\n"
     if movable:
-        code += "    setMovable();\n"
+        code += "    setMovable();\\\n"
     if wasm_ref_type is not None:
-        code += f"    setWasmRefType({wasm_ref_type});\n"
+        code += f"    setWasmRefType({wasm_ref_type});\\\n"
     # Note: MIRType::None is the default MIR result type so don't generate a
     # setResultType call for it.
     if result and result != "None":
-        code += f"    setResultType(MIRType::{result});\n"
-    if assert_valid:
-        code += "#ifdef DEBUG\n"
-        code += "    assertValid();\n"
-        code += "#endif\n"
-    code += "  }\n"
-    if assert_valid:
-        code += "#ifdef DEBUG\n"
-        code += "  void assertValid() const;\n"
-        code += "#endif\n"
-    code += " public:\n"
+        code += f"    setResultType(MIRType::{result});\\\n"
+    code += "  }\\\n public:\\\n"
     if arguments:
         for arg_name in arguments:
             code += "  " + arguments[arg_name] + " " + arg_name + "() const { "
             arg_type_sig = arguments[arg_name]
             if arg_type_sig in special_storage_types:
                 _, _, load = special_storage_types[arg_type_sig]
-                code += "return " + load.format(arg_name + "_") + "; }\n"
+                code += "return " + load.format(arg_name + "_") + "; }\\\n"
             else:
-                code += "return " + arg_name + "_; }\n"
-    code += f"  INSTRUCTION_HEADER({name})\n"
-    code += "  TRIVIAL_NEW_WRAPPERS\n"
+                code += "return " + arg_name + "_; }\\\n"
+    code += f"  INSTRUCTION_HEADER({name})\\\n"
+    code += "  TRIVIAL_NEW_WRAPPERS\\\n"
     if named_operands:
-        code += "  NAMED_OPERANDS({})\n".format(", ".join(named_operands))
+        code += "  NAMED_OPERANDS({})\\\n".format(", ".join(named_operands))
     if alias_set:
         if alias_set == "custom":
-            code += "  AliasSet getAliasSet() const override;\n"
+            code += "  AliasSet getAliasSet() const override;\\\n"
         elif alias_set == "none":
             code += (
-                "  AliasSet getAliasSet() const override { return AliasSet::None(); }\n"
+                "  AliasSet getAliasSet() const override { "
+                "return AliasSet::None(); }\\\n"
             )
         else:
             assert isinstance(alias_set, dict)
@@ -421,14 +350,14 @@ def gen_mir_class(  # noqa: PLR0912, PLR0913, PLR0915
             else:
                 expr = "AliasSet::None()"
 
-            code += f"  AliasSet getAliasSet() const override {{ return {expr}; }}\n"
+            code += f"  AliasSet getAliasSet() const override {{ return {expr}; }}\\\n"
     if might_alias:
-        code += "  AliasType mightAlias(const MDefinition* store) const override;\n"
+        code += "  AliasType mightAlias(const MDefinition* store) const override;\\\n"
     if folds_to:
-        code += "  MDefinition* foldsTo(TempAllocator& alloc) override;\n"
+        code += "  MDefinition* foldsTo(TempAllocator& alloc) override;\\\n"
     if congruent_to:
         if congruent_to == "custom":
-            code += "  bool congruentTo(const MDefinition* ins) const override;\n"
+            code += "  bool congruentTo(const MDefinition* ins) const override;\\\n"
         else:
             assert congruent_to in (
                 "if_operands_equal",
@@ -442,11 +371,7 @@ def gen_mir_class(  # noqa: PLR0912, PLR0913, PLR0915
                 f"can't request congruent_to = 'if_operands_equal' for {name} because the instruction has arguments"
             )
 
-            operands_and_args = [
-                "binaryCongruentTo(ins)"
-                if commutative
-                else "congruentIfOperandsEqual(ins)"
-            ]
+            operands_and_args = ["congruentIfOperandsEqual(ins)"]
             if arguments and congruent_to == "if_operands_and_arguments_equal":
                 for arg_name in arguments:
                     operands_and_args.append(
@@ -456,49 +381,32 @@ def gen_mir_class(  # noqa: PLR0912, PLR0913, PLR0915
 
             code += (
                 "  bool congruentTo(const MDefinition* ins) const override { "
-                f"return {expr}; }}\n"
+                f"return {expr}; }}\\\n"
             )
     if value_hash:
         assert value_hash == "custom"
-        code += "  HashNumber valueHash() const override;\n"
-    if probably_calls:
-        if probably_calls == "custom":
-            code += "  bool probablyCalls() const override;\n"
+        code += "  HashNumber valueHash() const override;\\\n"
+    if possibly_calls:
+        if possibly_calls == "custom":
+            code += "  bool possiblyCalls() const override;\\\n"
         else:
-            code += "  bool probablyCalls() const override { return true; }\n"
+            code += "  bool possiblyCalls() const override { return true; }\\\n"
     if compute_range:
-        code += "  void computeRange(TempAllocator& alloc) override;\n"
+        code += "  void computeRange(TempAllocator& alloc) override;\\\n"
     if can_recover:
-        code += "  [[nodiscard]] bool writeRecoverData(\n"
-        code += "    CompactBufferWriter& writer) const override;\n"
+        code += "  [[nodiscard]] bool writeRecoverData(\\\n"
+        code += "    CompactBufferWriter& writer) const override;\\\n"
         if can_recover == "custom":
-            code += "  bool canRecoverOnBailout() const override;\n"
+            code += "  bool canRecoverOnBailout() const override;\\\n"
         else:
-            code += "  bool canRecoverOnBailout() const override { return true; }\n"
+            code += "  bool canRecoverOnBailout() const override { return true; }\\\n"
     if clone:
-        code += "  ALLOW_CLONE(" + class_name + ")\n"
+        code += "  ALLOW_CLONE(" + class_name + ")\\\n"
     if can_consume_float32:
-        code += "  bool canConsumeFloat32(MUse* use) const override { return true; }\n"
-    if can_produce_float32 == "custom":
-        code += "  bool canProduceFloat32() const override;\n"
-    elif can_produce_float32:
-        code += "  bool canProduceFloat32() const override { return true; }\n"
-    if is_consistent_float32_use:
-        code += "#ifdef DEBUG\n"
         code += (
-            "  bool isConsistentFloat32Use(MUse* use) const override { return true; }\n"
+            "  bool canConsumeFloat32(MUse* use) const override { return true; }\\\n"
         )
-        code += "#endif\n"
-    if compute_wasm_ref_type:
-        code += "  wasm::MaybeRefType computeWasmRefType() const override;\n"
-    if print_opcode or get_extras:
-        code += "#ifdef JS_JITSPEW\n"
-        if print_opcode:
-            code += "  void printOpcode(GenericPrinter& out) const override;\n"
-        if get_extras:
-            code += "  void getExtras(ExtrasCollector* extras) const override;\n"
-        code += "#endif\n"
-    code += "};\n"
+    code += "};\\\n"
     return code
 
 
@@ -521,8 +429,10 @@ def gen_non_gc_pointer_type_assertions(seen_types):
     return assertions
 
 
-def gen_mir_ops(yaml_path):
-    """Generates MIR_OPCODE_LIST and the boilerplate MIR classes."""
+def generate_mir_header(c_out, yaml_path):
+    """Generate MIROpsGenerated.h from MIROps.yaml. The generated file
+    has a list of MIR ops and boilerplate for MIR op definitions.
+    """
 
     data = load_yaml(yaml_path)
 
@@ -543,12 +453,6 @@ def gen_mir_ops(yaml_path):
         gen_boilerplate = op.get("gen_boilerplate", True)
         assert isinstance(gen_boilerplate, bool)
 
-        doc = op.get("doc", None)
-        assert doc is None or isinstance(doc, str)
-        assert doc is None or gen_boilerplate, (
-            f"{name} has a doc but no generated boilerplate to attach it to"
-        )
-
         if gen_boilerplate:
             operands = op.get("operands", None)
             assert operands is None or isinstance(operands, dict)
@@ -556,21 +460,8 @@ def gen_mir_ops(yaml_path):
             arguments = op.get("arguments", None)
             assert arguments is None or isinstance(arguments, dict)
 
-            type_policy = op.get("type_policy", None)
-            assert type_policy is None or (
-                isinstance(type_policy, str) and type_policy.isidentifier()
-            )
-            assert type_policy in (None, "none") or operands, (
-                f"{name}: type_policy {type_policy} requires operands"
-            )
-            if operands:
-                for oper_name, mir_type in operands.items():
-                    assert isinstance(oper_name, str) and oper_name, (
-                        f"{name}: operand name must be a non-empty string"
-                    )
-                    assert isinstance(mir_type, str), (
-                        f"{name}: invalid type for {oper_name}"
-                    )
+            no_type_policy = op.get("type_policy", None)
+            assert no_type_policy in (None, "none")
 
             result = op.get("result_type", None)
             assert result is None or isinstance(result, str)
@@ -602,8 +493,8 @@ def gen_mir_ops(yaml_path):
             might_alias = op.get("might_alias", None)
             assert might_alias in (None, "custom")
 
-            probably_calls = op.get("probably_calls", None)
-            assert probably_calls in (None, True, "custom")
+            possibly_calls = op.get("possibly_calls", None)
+            assert possibly_calls in (None, True, "custom")
 
             compute_range = op.get("compute_range", None)
             assert compute_range in (None, "custom")
@@ -618,45 +509,13 @@ def gen_mir_ops(yaml_path):
             assert can_consume_float32 in (None, True, False)
 
             wasm_ref_type = op.get("wasm_ref_type", None)
-            assert wasm_ref_type is None or isinstance(wasm_ref_type, str)
-
-            assert_valid = op.get("assert_valid", None)
-            assert assert_valid in (None, "custom")
-
-            commutative = op.get("commutative", False)
-            assert isinstance(commutative, bool)
-
-            recovered_on_bailout = op.get("recovered_on_bailout", None)
-            assert recovered_on_bailout in (None, True, False)
-
-            bailout_kind = op.get("bailout_kind", None)
-            assert bailout_kind is None or (
-                isinstance(bailout_kind, str) and len(bailout_kind) > 0
-            )
-
-            can_produce_float32 = op.get("can_produce_float32", None)
-            assert can_produce_float32 in (None, True, False, "custom")
-
-            is_consistent_float32_use = op.get("is_consistent_float32_use", None)
-            assert is_consistent_float32_use in (None, True, False)
-
-            compute_wasm_ref_type = op.get("compute_wasm_ref_type", None)
-            assert compute_wasm_ref_type in (None, "custom")
-            assert not (compute_wasm_ref_type and wasm_ref_type), (
-                f"{name}: wasm_ref_type and compute_wasm_ref_type are exclusive"
-            )
-
-            print_opcode = op.get("print_opcode", None)
-            assert print_opcode in (None, "custom")
-
-            get_extras = op.get("get_extras", None)
-            assert get_extras in (None, "custom")
+            assert result is None or isinstance(result, str)
 
             code = gen_mir_class(
                 name,
                 operands,
                 arguments,
-                type_policy,
+                no_type_policy,
                 result,
                 guard,
                 movable,
@@ -665,43 +524,27 @@ def gen_mir_ops(yaml_path):
                 congruent_to,
                 alias_set,
                 might_alias,
-                probably_calls,
+                possibly_calls,
                 compute_range,
                 can_recover,
                 clone,
                 can_consume_float32,
                 wasm_ref_type,
-                assert_valid,
-                commutative,
-                recovered_on_bailout,
-                bailout_kind,
-                can_produce_float32,
-                is_consistent_float32_use,
-                compute_wasm_ref_type,
-                print_opcode,
-                get_extras,
             )
-            if doc is not None:
-                code = gen_doc_comment(doc) + code
             mir_op_classes.append(code)
 
             if arguments:
-                for arg_type in arguments.values():
+                for argument in arguments:
+                    arg_type = arguments[argument]
                     if arg_type not in gc_pointer_types:
                         seen_non_gc_pointer_argument_types.add(arg_type)
 
-    return ops_items, mir_op_classes, seen_non_gc_pointer_argument_types
-
-
-def generate_mir_header(c_out, yaml_path):
-    """Generate MIROpsGenerated.h from MIROps.yaml. The generated file
-    has a list of MIR ops and static assertions about MIR op arguments.
-    """
-
-    ops_items, _, seen_non_gc_pointer_argument_types = gen_mir_ops(yaml_path)
-
     contents = "#define MIR_OPCODE_LIST(_)\\\n"
     contents += "\\\n".join(ops_items)
+    contents += "\n\n"
+
+    contents += "#define MIR_OPCODE_CLASS_GENERATED \\\n"
+    contents += "\\\n".join(mir_op_classes)
     contents += "\n\n"
 
     contents += "#define NON_GC_POINTER_TYPE_ASSERTIONS_GENERATED \\\n"
@@ -711,16 +554,3 @@ def generate_mir_header(c_out, yaml_path):
     contents += "\n\n"
 
     generate_header(c_out, "jit_MIROpsGenerated_h", contents)
-
-
-def generate_mir_classes_header(c_out, yaml_path):
-    """Generate MIROpClassesGenerated.h from MIROps.yaml. The generated file
-    has the boilerplate MIR op class definitions and is #include'd in the body
-    of MIR.h.
-    """
-
-    _, mir_op_classes, _ = gen_mir_ops(yaml_path)
-
-    contents = "\n".join(mir_op_classes)
-
-    generate_header(c_out, "jit_MIROpClassesGenerated_h", contents)

@@ -41,8 +41,7 @@
               "comment": "color-mix with currentColor cannot be expressed in Figma",
               "value": {
                 "nativeTheme": "color-mix(in srgb, currentColor 22%, transparent)",
-                "light": "color-mix(in srgb, currentColor 27%, transparent)",
-                "dark": "color-mix(in srgb, currentColor 32%, transparent)",
+                "default": "{urlbarview.background.color.selected}",
                 "forcedColors": "{button.background.color.ghost.hover}"
               }
             }
@@ -55,8 +54,8 @@
               "comment": "color-mix with currentColor cannot be expressed in Figma",
               "value": {
                 "nativeTheme": "color-mix(in srgb, currentColor 30%, transparent)",
-                "light": "color-mix(in srgb, currentColor 35%, transparent)",
-                "dark": "color-mix(in srgb, currentColor 37%, transparent)",
+                "light": "rgba(117, 102, 159, 0.6)",
+                "dark": "rgba(176, 163, 210, 0.6)",
                 "forcedColors": "{button.background.color.ghost.active}"
               }
             }

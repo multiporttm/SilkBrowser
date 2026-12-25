@@ -30,9 +30,6 @@ prefs = ["security.storage.encryption.sqlite.enabled=false"]
 ["test_integrity_replacement.js"]
 prefs = ["security.storage.encryption.sqlite.enabled=false"]
 
-["test_integrity_shutdown.js"]
-prefs = ["security.storage.encryption.sqlite.enabled=false"]
-
 ["test_places_purge_caches.js"]
 
 ["test_places_replaceOnStartup.js"]
@@ -46,5 +43,3 @@ prefs = ["security.storage.encryption.sqlite.enabled=false"]
 ["test_preventive_maintenance_checkAndFixDatabase.js"]
 
 ["test_preventive_maintenance_runTasks.js"]
-
-["test_schedule_optimize.js"]

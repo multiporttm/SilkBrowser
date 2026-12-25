@@ -5,7 +5,6 @@
 package mozilla.components.browser.state.engine
 
 import android.content.Intent
-import android.view.KeyEvent
 import java.security.cert.X509Certificate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -32,7 +31,6 @@ import mozilla.components.concept.engine.HitResult
 import mozilla.components.concept.engine.content.blocking.Tracker
 import mozilla.components.concept.engine.history.HistoryItem
 import mozilla.components.concept.engine.manifest.WebAppManifest
-import mozilla.components.concept.engine.media.PictureInPictureVideoDetails
 import mozilla.components.concept.engine.media.RecordingDevice
 import mozilla.components.concept.engine.mediasession.MediaSession
 import mozilla.components.concept.engine.permission.PermissionRequest
@@ -152,7 +150,6 @@ internal class EngineObserver(
             dispatchAsync(ContentAction.ClearFindResultsAction(tabId))
             dispatchAsync(ContentAction.UpdateRefreshCanceledStateAction(tabId, false))
             dispatchAsync(TrackingProtectionAction.ClearTrackersAction(tabId))
-            dispatchAsync(PictureInPictureAction.UpdateAvailabilityAction(tabId, false))
         }
     }
 
@@ -263,8 +260,8 @@ internal class EngineObserver(
         )
     }
 
-    override fun onEnterPictureInPicture(session: EngineSession, videoDetails: PictureInPictureVideoDetails) {
-        dispatchAsync(PictureInPictureAction.EnterAction(tabId, session, videoDetails))
+    override fun onEnterPictureInPicture(session: EngineSession) {
+        dispatchAsync(PictureInPictureAction.EnterAction(tabId, session))
     }
 
     override fun onPictureInPictureRequestFinished() {
@@ -273,14 +270,6 @@ internal class EngineObserver(
 
     override fun onExitPictureInPicture() {
         dispatchAsync(PictureInPictureAction.ExitAction(tabId))
-    }
-
-    override fun onPictureInPictureAvailable() {
-        dispatchAsync(PictureInPictureAction.UpdateAvailabilityAction(tabId, true))
-    }
-
-    override fun onPictureInPictureResized(videoDetails: PictureInPictureVideoDetails) {
-        dispatchAsync(PictureInPictureAction.UpdateDetailsAction(tabId, videoDetails))
     }
 
     override fun onFullScreenChange(enabled: Boolean) {
@@ -342,11 +331,7 @@ internal class EngineObserver(
     }
 
     override fun onPromptUpdate(previousPromptRequestUid: String, promptRequest: PromptRequest) {
-        if (previousPromptRequestUid == promptRequest.uid) {
-            dispatchAsync(ContentAction.UpdatePromptRequestAction(tabId, promptRequest))
-        } else {
-            dispatchAsync(ContentAction.ReplacePromptRequestAction(tabId, previousPromptRequestUid, promptRequest))
-        }
+        dispatchAsync(ContentAction.ReplacePromptRequestAction(tabId, previousPromptRequestUid, promptRequest))
     }
 
     override fun onRepostPromptCancelled() {
@@ -522,10 +507,6 @@ internal class EngineObserver(
 
     override fun onTranslateException(operation: TranslationOperation, translationError: TranslationError) {
         dispatchAsync(TranslationsAction.TranslateExceptionAction(tabId, operation, translationError))
-    }
-
-    override fun onUnhandledKeyEvent(event: KeyEvent) {
-        dispatchAsync(ContentAction.UnhandledKeyEventAction(tabId, event))
     }
 
     private fun dispatchAsync(action: BrowserAction) = scope.launch {

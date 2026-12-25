@@ -103,7 +103,7 @@ async function testClearData(clearSiteData, clearCache) {
   let timespanSelection = dialogWin.document.getElementById(
     "sanitizeDurationChoice"
   );
-  timespanSelection.value = 0;
+  timespanSelection.value = 1;
 
   // Some additional promises/assertions to wait for
   // when deleting site data.
@@ -134,7 +134,7 @@ async function testClearData(clearSiteData, clearCache) {
   await dialogClosed;
 
   if (clearCache) {
-    await TestUtils.waitForCondition(async function () {
+    TestUtils.waitForCondition(async function () {
       let usage = await SiteDataManager.getCacheSize();
       return usage == 0;
     }, "The cache usage should be removed");
@@ -150,7 +150,7 @@ async function testClearData(clearSiteData, clearCache) {
     await updatePromise;
     await promiseServiceWorkersCleared();
 
-    await TestUtils.waitForCondition(async function () {
+    TestUtils.waitForCondition(async function () {
       let usage = await SiteDataManager.getTotalUsage();
       return usage == 0;
     }, "The total usage should be removed");
@@ -185,14 +185,10 @@ async function testClearData(clearSiteData, clearCache) {
   await SiteDataManager.removeAll();
 }
 
-add_setup(async function () {
+add_setup(function () {
   // The tests in this file all test specific interactions with the new clear
   // history dialog and can't be split up.
   requestLongerTimeout(2);
-
-  await SpecialPowers.pushPrefEnv({
-    set: [["privacy.sanitize.timeSpan", 1]],
-  });
 });
 
 // Test opening the "Clear All Data" dialog and cancelling.

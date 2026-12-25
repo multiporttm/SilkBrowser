@@ -2,7 +2,6 @@
 import gzip
 import os
 import tarfile
-import zipfile
 from functools import partial
 from pathlib import Path
 from unittest import mock
@@ -86,7 +85,6 @@ def test_geckoprofiler_setup():
     result = profiler.run(metadata)
     assert result == metadata
     assert metadata.get_extra_options() == ["gecko-profile"]
-    assert metadata.get_tags() == ["profiling"]
 
     # Mock _archive_profiles to avoid file operations
     profiler._archive_profiles = mock.Mock()
@@ -246,7 +244,7 @@ def test_controller_stop_not_active():
 
 @mock.patch("mozperftest.system.geckoprofiler.get_adb_device_or_emu", new=FakeDevice)
 def test_controller_package_id_not_set():
-    """Test that trying to resolve a package ID when it is not set raises an error"""
+    """Test that trying to resolve a package ID when it is not set raises an erorr"""
     os.environ["MOZPERFTEST_GECKOPROFILE"] = "1"
     GeckoProfilerController._package_id = None
 
@@ -260,18 +258,10 @@ def test_controller_package_id_not_set():
     os.environ.pop("MOZPERFTEST_GECKOPROFILE", None)
 
 
-def fake_symbolicate(succeed, in_path, out_path):
-    if succeed:
-        Path(out_path).write_text('{"symbolicated": true}')
-    return succeed
-
-
-@pytest.mark.parametrize("symbolication_succeeds", [True, False])
 @mock.patch("mozperftest.system.geckoprofiler.get_adb_device_or_emu", new=FakeDevice)
 @mock.patch("mozperftest.system.geckoprofiler.extract_tgz_and_find_files")
-def test_geckoprofiler_archive_profiles(mock_extract, tmp_path, symbolication_succeeds):
-    """Test that profiles are symbolicated and packaged into a .zip file, and
-    that a profile which fails to symbolicate is archived as it is."""
+def test_geckoprofiler_archive_profiles(mock_extract, tmp_path):
+    """Test that archived profiles are extracted from .tgz and packaged into a .zip file."""
     mach_cmd, metadata, env = running_env(
         app="fenix", tests=[str(EXAMPLE_SHELL_TEST)], output=str(tmp_path)
     )
@@ -297,21 +287,10 @@ def test_geckoprofiler_archive_profiles(mock_extract, tmp_path, symbolication_su
 
     mock_extract.return_value = ([profile], work_dir, work_dir)
 
-    with mock.patch(
-        "mozgeckoprofiler.symbolicate_profile_file",
-        side_effect=partial(fake_symbolicate, symbolication_succeeds),
-    ):
-        profiler._archive_profiles()
+    profiler._archive_profiles()
 
     archive_file = tmp_path / "profile_test_gecko.zip"
-    with zipfile.ZipFile(archive_file) as zf:
-        assert zf.namelist() == ["geckoprofiler/profile-0.json"]
-        expected = (
-            '{"symbolicated": true}'
-            if symbolication_succeeds
-            else '{"meta": {"profile_type": "gecko"}}'
-        )
-        assert zf.read("geckoprofiler/profile-0.json").decode() == expected
+    assert archive_file.exists()
 
 
 @mock.patch("mozperftest.system.geckoprofiler.get_adb_device_or_emu", new=FakeDevice)

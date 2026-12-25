@@ -11,11 +11,12 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = {};
 
+ChromeUtils.defineESModuleGetters(lazy, {
+  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+});
+
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
-  return console.createInstance({
-    logModule: "InsecurePasswordUtils",
-    maxLogLevelPref: "signon.loglevel",
-  });
+  return lazy.LoginHelper.createLogger("InsecurePasswordUtils");
 });
 
 /*

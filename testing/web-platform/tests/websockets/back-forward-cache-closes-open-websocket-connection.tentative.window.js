@@ -5,8 +5,6 @@
 // META: script=/html/browsers/browsing-the-web/remote-context-helper/resources/remote-context-helper.js
 // META: script=/websockets/constants.sub.js
 // META: script=resources/websockets-test-helpers.sub.js
-// META: variant=?default
-// META: variant=?wpt_flags=websocket-h3
 
 'use strict';
 

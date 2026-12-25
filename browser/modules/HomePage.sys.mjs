@@ -117,6 +117,16 @@ export let HomePage = {
       homePages = "chrome://browser/content/blanktab.html";
     }
 
+    // Unless the user chose a home page, new windows show the same page as
+    // an add-on's new tabs.
+    if (
+      homePages == kDefaultHomePage &&
+      !lazy.PrivateBrowsingUtils.permanentPrivateBrowsing &&
+      !(aWindow && lazy.PrivateBrowsingUtils.isWindowPrivate(aWindow))
+    ) {
+      return Services.prefs.getStringPref("silk.home.addonNewTab", homePages);
+    }
+
     return homePages;
   },
 

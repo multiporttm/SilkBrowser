@@ -20,11 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 
 /**
  * Radio Button.
@@ -54,12 +52,12 @@ fun RadioButton(
 }
 
 @Composable
-@Preview
-private fun RadioButtonPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+@PreviewLightDark
+private fun RadioButtonPreview() {
     val radioOptions = listOf("One", "Two", "Three")
     val (selectedOption, onOptionSelected) = remember { mutableStateOf(radioOptions[1]) }
 
-    AcornTheme(theme) {
+    AcornTheme {
         Surface {
             Column {
                 radioOptions.forEach { text ->
@@ -68,7 +66,7 @@ private fun RadioButtonPreview(@PreviewParameter(PreviewThemeProvider::class) th
                     Row(
                         modifier =
                             Modifier.fillMaxWidth()
-                                .padding(horizontal = AcornTheme.layout.space.static200)
+                                .padding(horizontal = 16.dp)
                                 .selectable(
                                     selected = selected,
                                     onClick = { onOptionSelected(text) },
@@ -80,7 +78,7 @@ private fun RadioButtonPreview(@PreviewParameter(PreviewThemeProvider::class) th
                             onClick = { onOptionSelected(text) },
                         )
 
-                        Spacer(modifier = Modifier.padding(AcornTheme.layout.space.static200))
+                        Spacer(modifier = Modifier.padding(16.dp))
 
                         Text(text = text)
                     }
@@ -93,7 +91,7 @@ private fun RadioButtonPreview(@PreviewParameter(PreviewThemeProvider::class) th
                                 selected = false,
                                 onClick = {},
                             )
-                            .padding(horizontal = AcornTheme.layout.space.static200),
+                            .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
@@ -102,7 +100,7 @@ private fun RadioButtonPreview(@PreviewParameter(PreviewThemeProvider::class) th
                         onClick = {},
                     )
 
-                    Spacer(modifier = Modifier.padding(AcornTheme.layout.space.static200))
+                    Spacer(modifier = Modifier.padding(16.dp))
 
                     Text(text = "Disabled")
                 }

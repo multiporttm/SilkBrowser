@@ -18,16 +18,15 @@ add_task(async function () {
   );
 
   evHolder.scrollIntoView();
-  const tooltip = inspector.markup.eventDetailsTooltip;
-  const onSourceMapReady = tooltip.once("event-tooltip-source-map-ready");
   EventUtils.synthesizeMouseAtCenter(
     evHolder,
     {},
     inspector.markup.doc.defaultView
   );
 
+  const tooltip = inspector.markup.eventDetailsTooltip;
   await tooltip.once("shown");
-  await onSourceMapReady;
+  await tooltip.once("event-tooltip-source-map-ready");
 
   const debuggerIcon = tooltip.panel.querySelector(
     ".event-tooltip-debugger-icon"

@@ -13,11 +13,10 @@ nsresult HappyEyeballs::Init(HappyEyeballs** aHappyEyeballs,
                              const nsTArray<happy_eyeballs::AltSvc>* aAltSvc,
                              happy_eyeballs::IpPreference aPref,
                              happy_eyeballs::HttpVersions aHttpVersions,
-                             happy_eyeballs::ResolutionMode aResolution,
-                             uint32_t aConnectionAttemptDelayMs) {
+                             happy_eyeballs::ResolutionMode aResolution) {
   return happy_eyeballs::happy_eyeballs_create(
       (const HappyEyeballs**)aHappyEyeballs, &aOrigin, aPort, aAltSvc, aPref,
-      aHttpVersions, aResolution, aConnectionAttemptDelayMs);
+      aHttpVersions, aResolution);
 }
 
 }  // namespace net

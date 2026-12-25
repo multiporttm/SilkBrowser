@@ -17,11 +17,11 @@ add_task(async function test_openPreferences_aboutSettings() {
       );
 
       //  using `openPreferencesViaOpenPreferencesAPI` would introduce an extra about:blank tab we need to take care of
-      await openPreferences("paneSync");
+      await openPreferences("paneGeneral");
 
       is(
         gBrowser.currentURI.spec,
-        "about:settings#sync",
+        "about:settings#general",
         "openPreferences should keep about:settings"
       );
     }

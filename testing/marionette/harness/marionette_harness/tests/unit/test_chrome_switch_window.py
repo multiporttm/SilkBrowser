@@ -15,14 +15,14 @@ from test_switch_window import TestSwitchToWindowContent
 
 class TestSwitchWindowChrome(TestSwitchToWindowContent):
     def setUp(self):
-        super().setUp()
+        super(TestSwitchWindowChrome, self).setUp()
 
         self.marionette.set_context("chrome")
 
     def tearDown(self):
         self.close_all_windows()
 
-        super().tearDown()
+        super(TestSwitchWindowChrome, self).tearDown()
 
     def test_switch_to_unloaded_tab(self):
         # Can only run in content context

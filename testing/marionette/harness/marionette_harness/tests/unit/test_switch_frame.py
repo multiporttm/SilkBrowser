@@ -10,7 +10,7 @@ from marionette_harness import MarionetteTestCase
 
 class TestSwitchFrame(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestSwitchFrame, self).setUp()
 
         test_html = self.marionette.absolute_url("frameset.html")
         self.marionette.navigate(test_html)

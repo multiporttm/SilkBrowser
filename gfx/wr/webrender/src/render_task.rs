@@ -15,7 +15,7 @@ use crate::profiler::{add_text_marker};
 use crate::spatial_tree::SpatialNodeIndex;
 use crate::gpu_types::{BorderInstance, UvRectKind, BlurEdgeMode, ClipSpace};
 use crate::internal_types::{CacheTextureId, FastHashMap, TextureSource, Swizzle};
-use crate::svg_filter::{get_coverage_needed_svgfe, FilterGraphNode, FilterGraphOp, FilterGraphPictureReference, SVGFE_CONVOLVE_VALUES_LIMIT};
+use crate::svg_filter::{FilterGraphNode, FilterGraphOp, FilterGraphPictureReference, SVGFE_CONVOLVE_VALUES_LIMIT};
 use crate::picture::ResolvedSurfaceTexture;
 use crate::tile_cache::MAX_SURFACE_SIZE;
 use crate::transform::GpuTransformId;
@@ -23,7 +23,6 @@ use crate::resource_cache::ImageRequest;
 use crate::renderer::{GpuBufferAddress, GpuBufferBuilder, GpuBufferBuilderF};
 use crate::render_backend::DataStores;
 use crate::render_target::RenderTargetKind;
-use crate::util::ScaleOffset;
 use crate::render_task_graph::{PassId, RenderTaskId, RenderTaskGraphBuilder};
 use crate::render_task_cache::RenderTaskCacheEntryHandle;
 use crate::segment::EdgeMask;
@@ -125,6 +124,13 @@ pub enum RenderTaskLocation {
 }
 
 impl RenderTaskLocation {
+    /// Returns true if this is a dynamic location.
+    pub fn is_dynamic(&self) -> bool {
+        match *self {
+            RenderTaskLocation::Dynamic { .. } => true,
+            _ => false,
+        }
+    }
 
     pub fn size(&self) -> DeviceIntSize {
         match self {
@@ -268,6 +274,14 @@ pub struct BorderTask {
     pub instances: Vec<BorderInstance>,
 }
 
+#[derive(Debug)]
+#[cfg_attr(feature = "capture", derive(Serialize))]
+#[cfg_attr(feature = "replay", derive(Deserialize))]
+pub struct BlitTask {
+    pub source: RenderTaskId,
+    // Normalized rect within the source task to blit from
+    pub source_rect: DeviceIntRect,
+}
 
 #[derive(Debug)]
 #[cfg_attr(feature = "capture", derive(Serialize))]
@@ -317,6 +331,7 @@ pub enum RenderTaskKind {
     HorizontalBlur(BlurTask),
     Readback(ReadbackTask),
     Scaling(ScalingTask),
+    Blit(BlitTask),
     Border(BorderTask),
     LineDecoration(LineDecorationTask),
     SVGFENode(SVGFEFilterTask),
@@ -343,6 +358,14 @@ impl RenderTaskKind {
         }
     }
 
+    pub fn should_advance_pass(&self) -> bool {
+        match self {
+            &RenderTaskKind::Image(..) => false,
+            &RenderTaskKind::Cached(..) => false,
+            _ => true,
+        }
+    }
+
     pub fn as_str(&self) -> &'static str {
         match *self {
             RenderTaskKind::Image(..) => "Image",
@@ -353,6 +376,7 @@ impl RenderTaskKind {
             RenderTaskKind::HorizontalBlur(..) => "HorizontalBlur",
             RenderTaskKind::Readback(..) => "Readback",
             RenderTaskKind::Scaling(..) => "Scaling",
+            RenderTaskKind::Blit(..) => "Blit",
             RenderTaskKind::Border(..) => "Border",
             RenderTaskKind::LineDecoration(..) => "LineDecoration",
             RenderTaskKind::SVGFENode(..) => "SVGFENode",
@@ -370,6 +394,7 @@ impl RenderTaskKind {
             RenderTaskKind::Readback(..) |
             RenderTaskKind::Border(..) |
             RenderTaskKind::Picture(..) |
+            RenderTaskKind::Blit(..) |
             RenderTaskKind::Prim(..)  => {
                 RenderTargetKind::Color
             }
@@ -571,7 +596,8 @@ impl RenderTaskKind {
             RenderTaskKind::Readback(..) |
             RenderTaskKind::Scaling(..) |
             RenderTaskKind::Border(..) |
-            RenderTaskKind::LineDecoration(..) => {
+            RenderTaskKind::LineDecoration(..) |
+            RenderTaskKind::Blit(..) => {
                 [0.0; 4]
             }
 
@@ -839,6 +865,28 @@ impl RenderTask {
         }
     }
 
+    pub fn new_blit(
+        size: DeviceIntSize,
+        source: RenderTaskId,
+        source_rect: DeviceIntRect,
+        rg_builder: &mut RenderTaskGraphBuilder,
+    ) -> RenderTaskId {
+        // If this blit uses a render task as a source,
+        // ensure it's added as a child task. This will
+        // ensure it gets allocated in the correct pass
+        // and made available as an input when this task
+        // executes.
+
+        let blit_task_id = rg_builder.add().init(RenderTask::new_dynamic(
+            size,
+            RenderTaskKind::Blit(BlitTask { source, source_rect }),
+        ));
+
+        rg_builder.add_dependency(blit_task_id, source);
+
+        blit_task_id
+    }
+
     // Construct a render task to apply a blur to a primitive.
     // The render task chain that is constructed looks like:
     //
@@ -1014,12 +1062,11 @@ impl RenderTask {
         source_subregion: LayoutRect,
         target_subregion: LayoutRect,
         prim_subregion: LayoutRect,
-        subregion_to_device: ScaleOffset,
+        subregion_to_device_scale_x: f32,
+        subregion_to_device_scale_y: f32,
+        subregion_to_device_offset_x: f32,
+        subregion_to_device_offset_y: f32,
     ) -> RenderTaskId {
-        // Lengths (blur deviations, radii, kernel units) are unsigned, while
-        // positions and offsets follow the possibly reflected mapping.
-        let subregion_to_device_scale_x = subregion_to_device.scale.x.abs();
-        let subregion_to_device_scale_y = subregion_to_device.scale.y.abs();
         const BUFFER_LIMIT: usize = SVGFE_GRAPH_MAX;
         let mut task_by_buffer_id: [RenderTaskId; BUFFER_LIMIT] = [RenderTaskId::INVALID; BUFFER_LIMIT];
         let mut subregion_by_buffer_id: [LayoutRect; BUFFER_LIMIT] = [LayoutRect::zero(); BUFFER_LIMIT];
@@ -1066,32 +1113,6 @@ impl RenderTask {
                     0.0, 1.0),
             }
         }
-
-        // Work out how much of each node's output is needed to produce the
-        // target subregion, so that nodes whose subregion is much larger than
-        // what the output samples (floods, tiles, offsets of large regions
-        // and so on) don't allocate tasks for pixels that are never read.
-        // The needed regions are computed in subregion space and mapped to
-        // the same device space as the node subregions below, with a margin
-        // that covers rounding of the paddings and offsets.
-        let needed_by_buffer_id: Option<[LayoutRect; BUFFER_LIMIT]> =
-            if subregion_to_device_scale_x > 0.0 && subregion_to_device_scale_y > 0.0 {
-                let target_in_subregion_space: LayoutRect =
-                    subregion_to_device.unmap_rect(&target_subregion);
-                let (_, mut needed) = get_coverage_needed_svgfe(
-                    filter_nodes, target_in_subregion_space);
-                for rect in needed.iter_mut().take(filter_nodes.len()) {
-                    if !rect.is_empty() {
-                        *rect = subregion_to_device
-                            .map_rect::<_, LayoutPixel>(rect)
-                            .inflate(1.0, 1.0)
-                            .round_out();
-                    }
-                }
-                Some(needed)
-            } else {
-                None
-            };
 
         // Iterate the filter nodes and create tasks
         let mut made_dependency_on_source = false;
@@ -1194,8 +1215,8 @@ impl RenderTask {
                             (kernel_unit_length_x * subregion_to_device_scale_x).round(),
                         kernel_unit_length_y:
                             (kernel_unit_length_y * subregion_to_device_scale_y).round(),
-                        x: x * subregion_to_device.scale.x + subregion_to_device.offset.x,
-                        y: y * subregion_to_device.scale.y + subregion_to_device.offset.y,
+                        x: x * subregion_to_device_scale_x + subregion_to_device_offset_x,
+                        y: y * subregion_to_device_scale_y + subregion_to_device_offset_y,
                         z: *z}
                 },
                 FilterGraphOp::SVGFEDiffuseLightingSpot{
@@ -1209,11 +1230,11 @@ impl RenderTask {
                             (kernel_unit_length_x * subregion_to_device_scale_x).round(),
                         kernel_unit_length_y:
                             (kernel_unit_length_y * subregion_to_device_scale_y).round(),
-                        x: x * subregion_to_device.scale.x + subregion_to_device.offset.x,
-                        y: y * subregion_to_device.scale.y + subregion_to_device.offset.y,
+                        x: x * subregion_to_device_scale_x + subregion_to_device_offset_x,
+                        y: y * subregion_to_device_scale_y + subregion_to_device_offset_y,
                         z: *z,
-                        points_at_x: points_at_x * subregion_to_device.scale.x + subregion_to_device.offset.x,
-                        points_at_y: points_at_y * subregion_to_device.scale.y + subregion_to_device.offset.y,
+                        points_at_x: points_at_x * subregion_to_device_scale_x + subregion_to_device_offset_x,
+                        points_at_y: points_at_y * subregion_to_device_scale_y + subregion_to_device_offset_y,
                         points_at_z: *points_at_z,
                         cone_exponent: *cone_exponent,
                         limiting_cone_angle: *limiting_cone_angle}
@@ -1222,8 +1243,8 @@ impl RenderTask {
                 FilterGraphOp::SVGFEDisplacementMap{
                     scale_x, scale_y, x_channel_selector, y_channel_selector} => {
                     FilterGraphOp::SVGFEDisplacementMap{
-                        scale_x: scale_x * subregion_to_device.scale.x,
-                        scale_y: scale_y * subregion_to_device.scale.y,
+                        scale_x: scale_x * subregion_to_device_scale_x,
+                        scale_y: scale_y * subregion_to_device_scale_y,
                         x_channel_selector: *x_channel_selector,
                         y_channel_selector: *y_channel_selector}
                 },
@@ -1231,8 +1252,8 @@ impl RenderTask {
                     color, dx, dy, std_deviation_x, std_deviation_y} => {
                     FilterGraphOp::SVGFEDropShadow{
                         color: *color,
-                        dx: dx * subregion_to_device.scale.x,
-                        dy: dy * subregion_to_device.scale.y,
+                        dx: dx * subregion_to_device_scale_x,
+                        dy: dy * subregion_to_device_scale_y,
                         std_deviation_x: std_deviation_x * subregion_to_device_scale_x,
                         std_deviation_y: std_deviation_y * subregion_to_device_scale_y}
                 },
@@ -1289,8 +1310,8 @@ impl RenderTask {
                             (kernel_unit_length_x * subregion_to_device_scale_x).round(),
                         kernel_unit_length_y:
                             (kernel_unit_length_y * subregion_to_device_scale_y).round(),
-                        x: x * subregion_to_device.scale.x + subregion_to_device.offset.x,
-                        y: y * subregion_to_device.scale.y + subregion_to_device.offset.y,
+                        x: x * subregion_to_device_scale_x + subregion_to_device_offset_x,
+                        y: y * subregion_to_device_scale_y + subregion_to_device_offset_y,
                         z: *z }
                 },
                 FilterGraphOp::SVGFESpecularLightingSpot{
@@ -1306,11 +1327,11 @@ impl RenderTask {
                             (kernel_unit_length_x * subregion_to_device_scale_x).round(),
                         kernel_unit_length_y:
                             (kernel_unit_length_y * subregion_to_device_scale_y).round(),
-                        x: x * subregion_to_device.scale.x + subregion_to_device.offset.x,
-                        y: y * subregion_to_device.scale.y + subregion_to_device.offset.y,
+                        x: x * subregion_to_device_scale_x + subregion_to_device_offset_x,
+                        y: y * subregion_to_device_scale_y + subregion_to_device_offset_y,
                         z: *z,
-                        points_at_x: points_at_x * subregion_to_device.scale.x + subregion_to_device.offset.x,
-                        points_at_y: points_at_y * subregion_to_device.scale.y + subregion_to_device.offset.y,
+                        points_at_x: points_at_x * subregion_to_device_scale_x + subregion_to_device_offset_x,
+                        points_at_y: points_at_y * subregion_to_device_scale_y + subregion_to_device_offset_y,
                         points_at_z: *points_at_z,
                         cone_exponent: *cone_exponent,
                         limiting_cone_angle: *limiting_cone_angle}
@@ -1376,13 +1397,16 @@ impl RenderTask {
                         }
                     };
                 // Convert offset to device coordinates.
-                let offset = subregion_to_device.map_vector(&input.offset).round();
+                let offset = LayoutVector2D::new(
+                        (input.offset.x * subregion_to_device_scale_x).round(),
+                        (input.offset.y * subregion_to_device_scale_y).round(),
+                    );
                 // To figure out the portion of the node subregion used by this
                 // source image we need to apply the target padding.  Note that
                 // this does not affect the subregion of the input, as that
                 // can't be modified as it is used for placement (offset).
-                let target_padding: LayoutRect = ScaleOffset::from_scale(subregion_to_device.scale)
-                    .map_rect(&input.target_padding)
+                let target_padding = input.target_padding
+                    .scale(subregion_to_device_scale_x, subregion_to_device_scale_y)
                     .round();
                 let target_subregion =
                     LayoutRect::new(
@@ -1410,8 +1434,9 @@ impl RenderTask {
             }).collect();
 
             // Convert subregion from PicturePixels to DevicePixels and round.
-            let full_subregion: LayoutRect = subregion_to_device
-                .map_rect(&node.subregion)
+            let full_subregion = node.subregion
+                .scale(subregion_to_device_scale_x, subregion_to_device_scale_y)
+                .translate(LayoutVector2D::new(subregion_to_device_offset_x, subregion_to_device_offset_y))
                 .round();
 
             // Clip the used subregion we calculated from the inputs to fit
@@ -1569,12 +1594,6 @@ impl RenderTask {
                     // node subregion.
                     used_subregion = full_subregion;
                 },
-            }
-
-            if let Some(needed) = &needed_by_buffer_id {
-                used_subregion = used_subregion
-                    .intersection(&needed[filter_index])
-                    .unwrap_or(LayoutRect::zero());
             }
 
             add_text_marker(

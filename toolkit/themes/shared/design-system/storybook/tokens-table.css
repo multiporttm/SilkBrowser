@@ -6,9 +6,7 @@
   --border-color-tokens-table: var(--color-gray-50);
   --table-border-outer: 2px solid var(--border-color-tokens-table);
   --table-border-inner: var(--border-width) solid var(--border-color-tokens-table);
-  @media not (forced-colors) {
-    --table-background-color: color-mix(in srgb, var(--color-gray-50) 20%, transparent);
-  }
+  --table-background-color: color-mix(in srgb, var(--color-gray-50) 20%, transparent);
   --outline-preview: 2px solid var(--color-gray-60);
   --background-color-icon-demo: var(--color-gray-60);
   --background-color-padding-demo: var(--color-blue-60);
@@ -29,7 +27,6 @@
 /* Wrapper and filter styles */
 
 .page-wrapper {
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching space design token */
   padding: 3rem;
 }
 
@@ -60,9 +57,7 @@
 
   moz-button {
     --button-border-radius: 0;
-    @media not (prefers-contrast) {
-      --button-border-color: var(--border-color);
-    }
+    --button-border-color: var(--border-color);
 
     min-width: fit-content;
     flex: 1;
@@ -182,6 +177,10 @@ table {
 thead {
   background-color: var(--table-background-color);
   border-bottom: var(--table-border-inner);
+
+  & tr {
+    border-block-end: var(--table-border);
+  }
 }
 
 tbody td {
@@ -203,18 +202,20 @@ tr td:first-of-type {
   color-scheme: light;
 }
 
+tbody tr:first-of-type td {
+  border-block-start: var(--table-border);
+}
+
 tbody tr:last-of-type {
   & td {
     border-block-end: 0;
   }
 
   & td:first-of-type {
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching border design token */
     border-radius: 0 0 0 2px;
   }
 
   & td:last-of-type {
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching border design token */
     border-radius: 0 0 2px 0;
   }
 }
@@ -251,7 +252,6 @@ td:first-of-type {
 
 .hcm-theme {
   background-color: black;
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- Simulates HCM theme */
   color: var(--color-white);
 }
 
@@ -275,9 +275,8 @@ td:first-of-type {
 
 .default-preview,
 .shadow-preview {
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size design token */
   height: 50px;
-  width: var(--size-layout-xsmall);
+  width: 100px;
   background-color: var(--button-background-color);
   color: var(--button-text-color);
   border: var(--table-border-inner);
@@ -287,9 +286,8 @@ td:first-of-type {
 /** Outline **/
 
 .outline-preview {
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size design token */
   height: 50px;
-  width: var(--size-layout-xsmall);
+  width: 100px;
   background-color: color-mix(in srgb, currentColor 20%, transparent);
   outline: var(--outline-preview);
 }
@@ -327,9 +325,7 @@ td:first-of-type {
 
 .motion-preview {
   display: flex;
-  align-self: start;
   align-items: center;
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size design token */
   height: 50px;
   width: 75%;
   padding-inline: var(--space-small);
@@ -341,14 +337,12 @@ td:first-of-type {
     width: var(--size-item-small);
     background-color: var(--background-color-padding-demo);
     border-radius: var(--border-radius-circle);
-    /* Keep finished animations available for replay. */
-    animation: motion-preview-slide 1.5s 2 alternate forwards paused;
+    animation: motion-preview-slide 1.5s infinite alternate;
   }
 }
 
 @keyframes motion-preview-slide {
   to {
-    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     margin-inline-start: calc(100% - var(--size-item-small));
   }
 }
@@ -360,7 +354,7 @@ td:first-of-type {
   width: 100%;
   background-color: var(--background-color-padding-demo);
   border-radius: var(--border-radius-small);
-  animation: motion-preview-transform 1.5s 2 alternate forwards paused;
+  animation: motion-preview-transform 1.5s infinite alternate;
 }
 
 @keyframes motion-preview-transform {
@@ -369,11 +363,17 @@ td:first-of-type {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .motion-preview .item,
+  .motion-preview .surface {
+    animation: none;
+  }
+}
+
 /** Space and size **/
 
 .space-size-preview {
   display: flex;
-  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens -- No matching size design token */
   height: 50px;
   width: 75%;
   flex-wrap: wrap;
@@ -408,8 +408,8 @@ td:first-of-type {
 
   &.inner {
     background-color: var(--background-color-padding-demo);
-    opacity: var(--opacity-deemphasized-strong);
-    border-radius: var(--border-radius-xsmall);
+    opacity: 0.5;
+    border-radius: 3px;
   }
 }
 

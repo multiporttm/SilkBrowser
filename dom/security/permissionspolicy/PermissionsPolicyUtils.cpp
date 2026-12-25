@@ -69,7 +69,7 @@ static FeatureMap sExperimentalFeatures[] = {
     {"autoplay", PermissionsPolicyUtils::PermissionsPolicyValue::eAll},
     {"encrypted-media", PermissionsPolicyUtils::PermissionsPolicyValue::eAll},
     {"midi", PermissionsPolicyUtils::PermissionsPolicyValue::eSelf},
-    {"payment", PermissionsPolicyUtils::PermissionsPolicyValue::eSelf},
+    {"payment", PermissionsPolicyUtils::PermissionsPolicyValue::eAll},
     {"document-domain", PermissionsPolicyUtils::PermissionsPolicyValue::eAll},
     {"vr", PermissionsPolicyUtils::PermissionsPolicyValue::eAll},
     // https://immersive-web.github.io/webxr/#permissions-policy
@@ -176,6 +176,10 @@ bool PermissionsPolicyUtils::IsFeatureUnsafeAllowedAll(
     Document* aDocument, const nsAString& aFeatureName) {
   MOZ_ASSERT(aDocument);
 
+  if (!aDocument->IsHTMLDocument()) {
+    return false;
+  }
+
   PermissionsPolicy* policy = aDocument->PermissionsPolicy();
   MOZ_ASSERT(policy);
 
@@ -255,9 +259,10 @@ void PermissionsPolicyUtils::ReportViolation(Document* aDocument,
 
 namespace IPC {
 
-IMPLEMENT_IPC_SERIALIZER_WITH_FIELDS(
-    mozilla::dom::PermissionsPolicyInfo, mInheritedDeniedFeatureNames,
-    mAttributeEnabledFeatureNames, mDeclaredString, mDefaultOrigin, mSelfOrigin,
-    mSrcOrigin, mEmbedderInheritedDeniedFeatureNames, mEmbedderDeclaredString);
+IMPLEMENT_IPC_SERIALIZER_WITH_FIELDS(mozilla::dom::PermissionsPolicyInfo,
+                                     mInheritedDeniedFeatureNames,
+                                     mAttributeEnabledFeatureNames,
+                                     mDeclaredString, mDefaultOrigin,
+                                     mSelfOrigin, mSrcOrigin);
 
 }  // namespace IPC

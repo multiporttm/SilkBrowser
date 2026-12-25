@@ -98,8 +98,7 @@ mozilla::ipc::IPCResult RemoteDecoderParent::RecvInit(
                   self->mDecoder->GetProcessName(),
                   self->mDecoder->GetCodecName(), hardwareAccelerated,
                   hardwareReason, self->mDecoder->NeedsConversion(),
-                  self->mDecoder->ShouldDecoderAlwaysBeRecycled(),
-                  self->mDecoder->SupportDecoderRecycling(), properties});
+                  self->mDecoder->ShouldDecoderAlwaysBeRecycled(), properties});
             }
           })
       ->Track(mInitRequest);

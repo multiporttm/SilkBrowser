@@ -11,11 +11,10 @@
 #include "ggml-backend.h"
 #include "ggml-cpu.h"
 #include "mozilla/dom/HWInferenceBinding.h"
+#include "mozilla/dom/LlamaRunnerBinding.h"
 #include "mozilla/Result.h"
 #include "mozilla/ResultVariant.h"
 #include "mozilla/UniquePtr.h"
-#include "nsString.h"
-#include "nsTArray.h"
 
 namespace mozilla::llama {
 
@@ -25,91 +24,14 @@ struct Error {
 
 using ChatMessageResult = mozilla::Result<nsCString, Error>;
 using ResultStatus = mozilla::Result<mozilla::Ok, Error>;
-
-struct LlamaChatMessage {
-  nsCString mRole;
-  nsCString mContent;
-};
-
-struct LlamaFormatChatOptions {
-  nsTArray<LlamaChatMessage> mMessages;
-  // Ends the prompt with the opening of an assistant turn.
-  bool mAddAssistant = true;
-};
-
-enum class LlamaChatPhase : uint8_t { Prompt, Generation };
-
-struct LlamaChatResponse {
-  nsCString mPiece;
-  nsTArray<int32_t> mTokens;
-  LlamaChatPhase mPhase = LlamaChatPhase::Prompt;
-  bool mIsPhaseCompleted = false;
-};
-
-enum class LlamaKVCacheDtype : uint8_t {
-  F32,
-  F16,
-  Q8_0,
-  Q5_1,
-  Q5_0,
-  Q4_1,
-  Q4_0,
-};
-
-struct LlamaContextOptions {
-  // Sets llama.cpp n_batch and n_ubatch.
-  uint32_t mNBatch = 512;
-  uint32_t mNSeqMax = 1;
-  int32_t mNThreads = 0;
-  int32_t mNThreadsBatch = 0;
-  // Quantized values require mFlashAttn, which llama.cpp enforces.
-  LlamaKVCacheDtype mKCacheDtype = LlamaKVCacheDtype::F16;
-  LlamaKVCacheDtype mVCacheDtype = LlamaKVCacheDtype::F16;
-  bool mFlashAttn = false;
-  bool mNoPerf = false;
-  bool mSwaFull = true;
-};
-
-struct LlamaModelOptions {
-  bool mUseMmap = true;
-  bool mUseMlock = false;
-  bool mCheckTensors = false;
-  dom::HWInferencePlacement mPlacement;
-  LlamaContextOptions mContext;
-};
-
-enum class LlamaSamplerType : uint8_t {
-  LogitBias,
-  TopK,
-  TopP,
-  Temperature,
-  Dist,
-};
-
-struct LlamaSamplerConfig {
-  LlamaSamplerType mType = LlamaSamplerType::Dist;
-  int32_t mTopK = 40;
-  float mTopP = 0.95f;
-  // Tokens top-p always keeps.
-  int32_t mMinKeep = 0;
-  float mTemp = 0.80f;
-  nsTArray<llama_logit_bias> mLogitBias;
-  // Only the dist sampler reads this. The default lets llama.cpp choose.
-  uint32_t mSeed = LLAMA_DEFAULT_SEED;
-};
-
-struct LlamaChatOptions {
-  // Empty selects greedy decoding.
-  nsTArray<LlamaSamplerConfig> mSamplers;
-  nsCString mPrompt;
-  int32_t mMaxGeneratedTokens = 512;
-  bool mStopOnEndOfGenerationTokens = true;
-  nsTArray<int32_t> mStopTokens;
-  bool mAddBosAndEos = true;
-  bool mParseSpecialTokens = true;
-  int32_t mMaxCharsPerToken = 256;
-  bool mRenderSpecialTokens = true;
-};
+using LlamaChatResponse = mozilla::dom::LlamaChatResponse;
+using LlamaChatPhase = mozilla::dom::LlamaChatPhase;
+using LlamaModelOptions = mozilla::dom::LlamaModelOptions;
+using LlamaKVCacheDtype = mozilla::dom::LlamaKVCacheDtype;
+using LlamaChatOptions = mozilla::dom::LlamaChatOptions;
+using LlamaSamplerType = mozilla::dom::LlamaSamplerType;
+using LlamaContextOptions = mozilla::dom::LlamaContextOptions;
+using LlamaSamplerConfig = mozilla::dom::LlamaSamplerConfig;
 
 ggml_type GgmlTypeFromKVCacheDtype(LlamaKVCacheDtype aDtype);
 
@@ -131,18 +53,20 @@ const nsTArray<Device>& Devices(const LlamaLibWrapper* aLib);
 // token-by-token generation with streaming callbacks.
 //
 // This class is **not** exposed to JS or WebIDL — it's intended for internal
-// orchestration only, typically via TextGenerationChild.
+// orchestration only, typically via LlamaRunner or LlamaGenerateTask.
 //
 // Usage Pattern:
 // 1. Construct the class using the default constructor.
 // 2. Call `Reinitialize(...)` to load a model.
 // 3. (Optional) Use `FormatChat(...)` to build a prompt from chat messages.
-// 4. Call `Generate(...)` to start streaming token output. Each call creates
-// a context for its prompt and maxGeneratedTokens.
-// 5. To load another model, call `Reinitialize(...)`.
+// 4. Call `Generate(...)` to start streaming token output.
+// 5. To update **context-only** settings (not the model), call
+// `ReinitializeContext(...)`.
+// 6. To update both the model and context, call `Reinitialize(...)`.
 //
-// At the moment, this class is not thread-safe, as it holds the context state
-// `mThreadpool`, `mThreadpoolBatch` as members.
+// At the moment, this class is not thread-safe, as it holds a reference to the
+// context state `mCtx`, `mThreadpool`, `mThreadpoolBatch` instead of
+// re-initializing them at each generation.
 class LlamaBackend {
  public:
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(LlamaBackend)
@@ -150,13 +74,14 @@ class LlamaBackend {
   // Default constructor. Call Reinitialize before use.
   LlamaBackend() = default;
 
-  // Loads the model. The context is created by Generate, sized to its
-  // request.
+  // Reinitializes the entire backend (model + context).
+  // Use this if you need to load a different model.
   ResultStatus Reinitialize(const LlamaModelOptions& aOptions, FILE* aFp);
 
   // Converts structured chat messages into a flat prompt string.
   // Useful for models expecting a plain-text prompt.
-  ChatMessageResult FormatChat(const LlamaFormatChatOptions& aOptions);
+  ChatMessageResult FormatChat(
+      const mozilla::dom::LlamaFormatChatOptions& aOptions);
 
   // Generates a sequence of tokens using the current model/context.
   // Calls `aTokenCallback` with each token; supports early termination via
@@ -175,8 +100,11 @@ class LlamaBackend {
   const nsCString& DeviceId() const { return mDevice; }
   dom::HWInferenceDeviceKind DeviceKind() const { return mDeviceKind; }
 
-  // Cap on a generation's budget: the context the model was trained on.
-  int32_t MaxGeneratedTokens() const;
+  // Reinitializes the context only (same model).
+  // Use this to change generation parameters like context size, temperature,
+  // etc.
+  ResultStatus ReinitializeContext(const LlamaContextOptions& aOptions,
+                                   int aNumContext);
 
   // Custom deleters for managing llama.cpp and ggml resources
   struct GgmlThreadpoolDeleter {
@@ -206,23 +134,20 @@ class LlamaBackend {
 
   // sampler result alias
   using SamplerResult = mozilla::Result<LlamaSamplerUPtr, Error>;
-  using ContextResult = mozilla::Result<LlamaContextUPtr, Error>;
 
   // Protected because RefPtr requires a non-public destructor
  protected:
   ~LlamaBackend();
 
  private:
-  SamplerResult InitializeSampler(const nsTArray<LlamaSamplerConfig>& aSamplers,
-                                  const llama_vocab* vocab);
+  SamplerResult InitializeSampler(
+      const mozilla::dom::Sequence<LlamaSamplerConfig>& aSamplers,
+      const llama_vocab* vocab);
 
   // Loads on the first device matching aOptions.mPlacement that takes the
   // model.
   ResultStatus LoadOnFirstDevice(const LlamaModelOptions& aOptions, FILE* aFp,
                                  llama_model_params aParams);
-
-  ResultStatus CreateThreadpools();
-  ContextResult CreateContext(int aNumContext);
 
   // Pointer to the dynamically loaded llama library
   LlamaLibWrapper* mLib = nullptr;
@@ -230,8 +155,13 @@ class LlamaBackend {
   // Holds the model data. Initialized once & reused across generation sessions.
   LlamaModelUPtr mModel;
 
+  // Generation context. Initialized once & reused across generation sessions.
+  // However, it is automatically re-initialized if the configured
+  // context length is lower than the required number for a generation session.
+  LlamaContextUPtr mCtx;
+
   // Threadpool used for processing single tokens, usually during decoding.
-  // Initialized with the model & reused across generation sessions.
+  // Initialized once & reused across generation sessions.
   GgmlThreadpoolUPtr mThreadpool;
 
   // Used for processing multiple tokens at a time during prompt processing.

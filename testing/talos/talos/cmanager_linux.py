@@ -42,7 +42,8 @@ def xrestop(binary="xrestop"):
     stdout, stderr = process.communicate()
     if process.returncode:
         raise Exception(
-            f"Unexpected error executing '{subprocess.list2cmdline(command)}':\n{stdout}"
+            "Unexpected error executing '%s':\n%s"
+            % (subprocess.list2cmdline(command), stdout)
         )
 
     # process output
@@ -79,7 +80,7 @@ def GetPrivateBytes(pids):
     """
     privateBytes = 0
     for pid in pids:
-        mapfile = f"/proc/{pid}/maps"
+        mapfile = "/proc/%s/maps" % pid
         with open(mapfile) as maps:
             private = 0
 
@@ -108,7 +109,7 @@ def GetResidentSize(pids):
 
     RSS = 0
     for pid in pids:
-        file = f"/proc/{pid}/status"
+        file = "/proc/%s/status" % pid
 
         with open(file) as status:
             for line in status:
@@ -142,9 +143,9 @@ class LinuxCounterManager(CounterManager):
     """This class manages the monitoring of a process with any number of
     counters.
 
-    A counter can be any function that takes a list of pids (the browser and
-    its children) and returns a piece of data about those processes.
-    Some examples are: GetResidentSize, GetPrivateBytes and GetXRes
+    A counter can be any function that takes an argument of one pid and
+    returns a piece of data about that process.
+    Some examples are: CalcCPUTime, GetResidentSize, and GetPrivateBytes
     """
 
     counterDict = {

@@ -190,9 +190,7 @@ class RecentSyncedTabFeature(
     ) {
         RecentSyncedTabs.recentSyncedTabShown[tab.deviceType.name.lowercase()].add()
         syncStartMillis?.let {
-            RecentSyncedTabs.recentSyncedTabTimeToLoad.accumulateSingleSample(
-                (SystemClock.uptimeMillis() - it).toULong()
-            )
+            RecentSyncedTabs.recentSyncedTabTimeToLoad.accumulateSingleSample(SystemClock.uptimeMillis() - it)
             syncStartMillis = null
         }
         if (tab == lastSyncedTab) {

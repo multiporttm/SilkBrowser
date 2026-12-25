@@ -727,8 +727,9 @@ struct MemoryReportTracker {
   int64_t Current() {
     finishCallback->done = false;
     mgr->GetReports(callback, nullptr, finishCallback, nullptr, false);
-    SpinEventLoopUntil("TestIPCMemoryAllocation"_ns,
-                       [&]() { return finishCallback->done.load(); });
+    SpinEventLoopUntil("TestIPCMemoryAllocation"_ns, [&]() {
+      return static_cast<bool>(finishCallback->done);
+    });
 
     return callback->amount;
   }

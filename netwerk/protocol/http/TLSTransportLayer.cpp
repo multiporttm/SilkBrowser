@@ -8,7 +8,6 @@
 #include "HttpLog.h"
 #include "nsISocketProvider.h"
 #include "nsITLSSocketControl.h"
-#include "nsProxyRelease.h"
 #include "nsQueryObject.h"
 #include "nsSocketProviderService.h"
 #include "nsSocketTransport2.h"
@@ -400,19 +399,6 @@ TLSTransportLayer::~TLSTransportLayer() {
   mTLSSocketControl = nullptr;
 }
 
-TLSTransportLayer::AutoSocketTransport::AutoSocketTransport(
-    TLSTransportLayer* aLayer) {
-  MutexAutoLock lock(aLayer->mLock);
-  mTransport = aLayer->mSocketTransport;
-}
-
-TLSTransportLayer::AutoSocketTransport::~AutoSocketTransport() {
-  if (mTransport && !OnSocketThread()) {
-    NS_ProxyRelease("TLSTransportLayer::AutoSocketTransport",
-                    gSocketTransportService, mTransport.forget());
-  }
-}
-
 bool TLSTransportLayer::Init(const char* aTLSHost, int32_t aTLSPort,
                              const OriginAttributes& aOriginAttributes,
                              uint32_t aFlags, uint32_t aTlsFlags) {
@@ -505,42 +491,39 @@ TLSTransportLayer::OnOutputStreamReady(nsIAsyncOutputStream* out) {
 
 NS_IMETHODIMP
 TLSTransportLayer::SetKeepaliveEnabled(bool aKeepaliveEnabled) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetKeepaliveEnabled(aKeepaliveEnabled);
+  return mSocketTransport->SetKeepaliveEnabled(aKeepaliveEnabled);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::SetKeepaliveVals(int32_t keepaliveIdleTime,
                                     int32_t keepaliveRetryInterval) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetKeepaliveVals(keepaliveIdleTime, keepaliveRetryInterval);
+  return mSocketTransport->SetKeepaliveVals(keepaliveIdleTime,
+                                            keepaliveRetryInterval);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::GetSecurityCallbacks(
     nsIInterfaceRequestor** aSecurityCallbacks) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetSecurityCallbacks(aSecurityCallbacks);
+  return mSocketTransport->GetSecurityCallbacks(aSecurityCallbacks);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::SetSecurityCallbacks(
     nsIInterfaceRequestor* aSecurityCallbacks) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
 
-  return transport->SetSecurityCallbacks(aSecurityCallbacks);
+  return mSocketTransport->SetSecurityCallbacks(aSecurityCallbacks);
 }
 
 NS_IMETHODIMP
@@ -572,13 +555,9 @@ TLSTransportLayer::Close(nsresult aReason) {
 
   mInputCallback = nullptr;
   mOutputCallback = nullptr;
-  nsCOMPtr<nsISocketTransport> transport;
-  {
-    MutexAutoLock lock(mLock);
-    transport = std::move(mSocketTransport);
-  }
-  if (transport) {
-    transport->Close(aReason);
+  if (mSocketTransport) {
+    mSocketTransport->Close(aReason);
+    mSocketTransport = nullptr;
   }
   mSocketInWrapper.AsyncWait(nullptr, 0, 0, nullptr);
   mSocketInWrapper.CloseWithStatus(aReason);
@@ -607,89 +586,79 @@ TLSTransportLayer::Close(nsresult aReason) {
 NS_IMETHODIMP
 TLSTransportLayer::SetEventSink(nsITransportEventSink* aSink,
                                 nsIEventTarget* aEventTarget) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetEventSink(aSink, aEventTarget);
+  return mSocketTransport->SetEventSink(aSink, aEventTarget);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::Bind(NetAddr* aLocalAddr) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->Bind(aLocalAddr);
+  return mSocketTransport->Bind(aLocalAddr);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::GetEchConfigUsed(bool* aEchConfigUsed) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetEchConfigUsed(aEchConfigUsed);
+  return mSocketTransport->GetEchConfigUsed(aEchConfigUsed);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::SetEchConfig(const nsACString& aEchConfig) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetEchConfig(aEchConfig);
+  return mSocketTransport->SetEchConfig(aEchConfig);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::ResolvedByTRR(bool* aResolvedByTRR) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->ResolvedByTRR(aResolvedByTRR);
+  return mSocketTransport->ResolvedByTRR(aResolvedByTRR);
 }
 
 NS_IMETHODIMP TLSTransportLayer::GetEffectiveTRRMode(
     nsIRequest::TRRMode* aEffectiveTRRMode) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetEffectiveTRRMode(aEffectiveTRRMode);
+  return mSocketTransport->GetEffectiveTRRMode(aEffectiveTRRMode);
 }
 
 NS_IMETHODIMP TLSTransportLayer::GetTrrSkipReason(
     nsITRRSkipReason::value* aTrrSkipReason) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetTrrSkipReason(aTrrSkipReason);
+  return mSocketTransport->GetTrrSkipReason(aTrrSkipReason);
 }
 
-#define FWD_TS_PTR(fx, ts)                   \
-  NS_IMETHODIMP                              \
-  TLSTransportLayer::fx(ts* arg) {           \
-    AutoSocketTransport transport(this);     \
-    if (!transport) return NS_ERROR_FAILURE; \
-    return transport->fx(arg);               \
+#define FWD_TS_PTR(fx, ts)                          \
+  NS_IMETHODIMP                                     \
+  TLSTransportLayer::fx(ts* arg) {                  \
+    if (!mSocketTransport) return NS_ERROR_FAILURE; \
+    return mSocketTransport->fx(arg);               \
   }
 
-#define FWD_TS_ADDREF(fx, ts)                \
-  NS_IMETHODIMP                              \
-  TLSTransportLayer::fx(ts** arg) {          \
-    AutoSocketTransport transport(this);     \
-    if (!transport) return NS_ERROR_FAILURE; \
-    return transport->fx(arg);               \
+#define FWD_TS_ADDREF(fx, ts)                       \
+  NS_IMETHODIMP                                     \
+  TLSTransportLayer::fx(ts** arg) {                 \
+    if (!mSocketTransport) return NS_ERROR_FAILURE; \
+    return mSocketTransport->fx(arg);               \
   }
 
-#define FWD_TS(fx, ts)                       \
-  NS_IMETHODIMP                              \
-  TLSTransportLayer::fx(ts arg) {            \
-    AutoSocketTransport transport(this);     \
-    if (!transport) return NS_ERROR_FAILURE; \
-    return transport->fx(arg);               \
+#define FWD_TS(fx, ts)                              \
+  NS_IMETHODIMP                                     \
+  TLSTransportLayer::fx(ts arg) {                   \
+    if (!mSocketTransport) return NS_ERROR_FAILURE; \
+    return mSocketTransport->fx(arg);               \
   }
 
 FWD_TS_PTR(GetKeepaliveEnabled, bool);
@@ -723,121 +692,110 @@ nsresult TLSTransportLayer::GetTlsSocketControl(
 
 nsresult TLSTransportLayer::GetOriginAttributes(
     mozilla::OriginAttributes* aOriginAttributes) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetOriginAttributes(aOriginAttributes);
+  return mSocketTransport->GetOriginAttributes(aOriginAttributes);
 }
 
 nsresult TLSTransportLayer::SetOriginAttributes(
     const mozilla::OriginAttributes& aOriginAttributes) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetOriginAttributes(aOriginAttributes);
+  return mSocketTransport->SetOriginAttributes(aOriginAttributes);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::GetScriptableOriginAttributes(
     JSContext* aCx, JS::MutableHandle<JS::Value> aOriginAttributes) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetScriptableOriginAttributes(aCx, aOriginAttributes);
+  return mSocketTransport->GetScriptableOriginAttributes(aCx,
+                                                         aOriginAttributes);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::SetScriptableOriginAttributes(
     JSContext* aCx, JS::Handle<JS::Value> aOriginAttributes) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetScriptableOriginAttributes(aCx, aOriginAttributes);
+  return mSocketTransport->SetScriptableOriginAttributes(aCx,
+                                                         aOriginAttributes);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::GetHost(nsACString& aHost) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetHost(aHost);
+  return mSocketTransport->GetHost(aHost);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::GetTimeout(uint32_t aType, uint32_t* _retval) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetTimeout(aType, _retval);
+  return mSocketTransport->GetTimeout(aType, _retval);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::SetTimeout(uint32_t aType, uint32_t aValue) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetTimeout(aType, aValue);
+  return mSocketTransport->SetTimeout(aType, aValue);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::SetReuseAddrPort(bool aReuseAddrPort) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetReuseAddrPort(aReuseAddrPort);
+  return mSocketTransport->SetReuseAddrPort(aReuseAddrPort);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::SetLinger(bool aPolarity, int16_t aTimeout) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetLinger(aPolarity, aTimeout);
+  return mSocketTransport->SetLinger(aPolarity, aTimeout);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::GetQoSBits(uint8_t* aQoSBits) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetQoSBits(aQoSBits);
+  return mSocketTransport->GetQoSBits(aQoSBits);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::SetQoSBits(uint8_t aQoSBits) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->SetQoSBits(aQoSBits);
+  return mSocketTransport->SetQoSBits(aQoSBits);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::GetRetryDnsIfPossible(bool* aRetry) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetRetryDnsIfPossible(aRetry);
+  return mSocketTransport->GetRetryDnsIfPossible(aRetry);
 }
 
 NS_IMETHODIMP
 TLSTransportLayer::GetStatus(nsresult* aStatus) {
-  AutoSocketTransport transport(this);
-  if (!transport) {
+  if (!mSocketTransport) {
     return NS_ERROR_FAILURE;
   }
-  return transport->GetStatus(aStatus);
+  return mSocketTransport->GetStatus(aStatus);
 }
 
 int32_t TLSTransportLayer::OutputInternal(const char* aBuf, int32_t aAmount) {
@@ -877,7 +835,7 @@ int32_t TLSTransportLayer::InputInternal(char* aBuf, int32_t aAmount) {
 PRStatus TLSTransportLayer::GetPeerName(PRFileDesc* aFD, PRNetAddr* addr) {
   TLSTransportLayer* self = reinterpret_cast<TLSTransportLayer*>(aFD->secret);
   NetAddr peeraddr;
-  if (NS_FAILED(self->GetPeerAddr(&peeraddr))) {
+  if (NS_FAILED(self->Transport()->GetPeerAddr(&peeraddr))) {
     return PR_FAILURE;
   }
   NetAddrToPRNetAddr(&peeraddr, addr);

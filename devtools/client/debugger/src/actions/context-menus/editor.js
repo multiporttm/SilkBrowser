@@ -69,7 +69,8 @@ export function showEditorContextMenu(event, editor, lineObject, location) {
         isSourceOnIgnoreList,
         dispatch,
         endColumn,
-      })
+      }),
+      { accesskeyConflictsBug: 2073896 }
     );
   };
 }
@@ -84,42 +85,49 @@ export function showEditorGutterContextMenu(event, line, location, lineText) {
       isSourceMapIgnoreListEnabled(state) &&
       isSourceOnSourceMapIgnoreList(state, source);
 
-    showMenu(event, [
-      ...createBreakpointItems(location, lineText, dispatch),
-      { type: "separator" },
-      continueToHereItem(location, isPaused, dispatch),
-      { type: "separator" },
-      blackBoxLineMenuItem(
-        source,
-        line,
-        blackboxedRanges,
-        isSourceOnIgnoreList,
-        location.line,
-        dispatch,
-        lineText.length
-      ),
-    ]);
+    showMenu(
+      event,
+      [
+        ...createBreakpointItems(location, lineText, dispatch),
+        { type: "separator" },
+        continueToHereItem(location, isPaused, dispatch),
+        { type: "separator" },
+        blackBoxLineMenuItem(
+          source,
+          line,
+          blackboxedRanges,
+          isSourceOnIgnoreList,
+          location.line,
+          dispatch,
+          lineText.length
+        ),
+      ],
+      { accesskeyConflictsBug: 2073896 }
+    );
   };
 }
 
 // Menu Items
 const continueToHereItem = (location, isPaused, dispatch) => ({
+  accesskey: L10N.getStr("editor.continueToHere.accesskey"),
   disabled: !isPaused,
   click: () => dispatch(continueToHere(location)),
   id: "node-menu-continue-to-here",
-  l10nID: "debugger-editor-continue-to-here",
+  label: L10N.getStr("editor.continueToHere.label"),
 });
 
 const copyToClipboardItem = selectionText => ({
   id: "node-menu-copy-to-clipboard",
-  l10nID: "debugger-editor-copy-to-clipboard",
+  label: L10N.getStr("copyToClipboard.label"),
+  accesskey: L10N.getStr("copyToClipboard.accesskey"),
   disabled: selectionText.length === 0,
   click: () => copyToTheClipboard(selectionText),
 });
 
 const copySourceItem = selectedContent => ({
   id: "node-menu-copy-source",
-  l10nID: "debugger-copy-source",
+  label: L10N.getStr("copySource.label"),
+  accesskey: L10N.getStr("copySource.accesskey"),
   disabled: false,
   click: () =>
     selectedContent.type === "text" &&
@@ -128,23 +136,29 @@ const copySourceItem = selectedContent => ({
 
 const copySourceUri2Item = selectedSource => ({
   id: "node-menu-copy-source-url",
-  l10nID: "debugger-copy-source-uri",
+  label: L10N.getStr("copySourceUri2"),
+  accesskey: L10N.getStr("copySourceUri2.accesskey"),
   disabled: !selectedSource.url,
   click: () => copyToTheClipboard(getRawSourceURL(selectedSource.url)),
 });
 
 const jumpToMappedLocationItem = (location, hasMappedLocation, dispatch) => ({
   id: "node-menu-jump",
-  l10nID: location.source.isOriginal
-    ? "debugger-editor-jump-to-generated-location"
-    : "debugger-editor-jump-to-original-location",
+  label: L10N.getFormatStr(
+    "editor.jumpToMappedLocation1",
+    location.source.isOriginal
+      ? L10N.getStr("generated")
+      : L10N.getStr("original")
+  ),
+  accesskey: L10N.getStr("editor.jumpToMappedLocation1.accesskey"),
   disabled: !hasMappedLocation,
   click: () => dispatch(jumpToMappedLocation(location)),
 });
 
 const showSourceMenuItem = (selectedSource, dispatch) => ({
   id: "node-menu-show-source",
-  l10nID: "debugger-reveal-in-tree",
+  label: L10N.getStr("sourceTabs.revealInTree"),
+  accesskey: L10N.getStr("sourceTabs.revealInTree.accesskey"),
   disabled: !selectedSource.url,
   click: () => dispatch(showSource(selectedSource.id)),
 });
@@ -158,9 +172,12 @@ const blackBoxMenuItem = (
   const isBlackBoxed = !!blackboxedRanges[selectedSource.url];
   return {
     id: "node-menu-blackbox",
-    l10nID: isBlackBoxed
-      ? "debugger-unignore-source"
-      : "debugger-ignore-source",
+    label: isBlackBoxed
+      ? L10N.getStr("ignoreContextItem.unignore")
+      : L10N.getStr("ignoreContextItem.ignore"),
+    accesskey: isBlackBoxed
+      ? L10N.getStr("ignoreContextItem.unignore.accesskey")
+      : L10N.getStr("ignoreContextItem.ignore.accesskey"),
     disabled: isSourceOnIgnoreList || !shouldBlackbox(selectedSource),
     click: () => dispatch(toggleBlackBox(selectedSource)),
   };
@@ -206,9 +223,12 @@ const blackBoxLineMenuItem = (
 
   return {
     id: "node-menu-blackbox-line",
-    l10nID: !selectedLineIsBlackBoxed
-      ? "debugger-editor-ignore-line"
-      : "debugger-editor-unignore-line",
+    label: !selectedLineIsBlackBoxed
+      ? L10N.getStr("ignoreContextItem.ignoreLine")
+      : L10N.getStr("ignoreContextItem.unignoreLine"),
+    accesskey: !selectedLineIsBlackBoxed
+      ? L10N.getStr("ignoreContextItem.ignoreLine.accesskey")
+      : L10N.getStr("ignoreContextItem.unignoreLine.accesskey"),
     disabled: shouldDisable,
     click: () => {
       const selectionRange = {
@@ -254,9 +274,12 @@ const blackBoxLinesMenuItem = (
 
   return {
     id: "node-menu-blackbox-lines",
-    l10nID: !selectedLinesAreBlackBoxed
-      ? "debugger-editor-ignore-lines"
-      : "debugger-editor-unignore-lines",
+    label: !selectedLinesAreBlackBoxed
+      ? L10N.getStr("ignoreContextItem.ignoreLines")
+      : L10N.getStr("ignoreContextItem.unignoreLines"),
+    accesskey: !selectedLinesAreBlackBoxed
+      ? L10N.getStr("ignoreContextItem.ignoreLines.accesskey")
+      : L10N.getStr("ignoreContextItem.unignoreLines.accesskey"),
     disabled: isSourceOnIgnoreList,
     click: () => {
       const selectionRange = {
@@ -283,35 +306,37 @@ const blackBoxLinesMenuItem = (
 
 const watchExpressionItem = (selectedSource, selectionText, dispatch) => ({
   id: "node-menu-add-watch-expression",
-  l10nID: "debugger-editor-add-watch-expression",
+  label: L10N.getStr("expressions.label"),
+  accesskey: L10N.getStr("expressions.accesskey"),
   click: () => dispatch(addExpression(selectionText)),
 });
 
 const evaluateInConsoleItem = (selectedSource, selectionText, dispatch) => ({
   id: "node-menu-evaluate-in-console",
-  l10nID: "debugger-editor-evaluate-in-console",
+  label: L10N.getStr("evaluateInConsole.label"),
   click: () => dispatch(evaluateInConsole(selectionText)),
 });
 
 const downloadFileItem = (selectedSource, selectedContent) => ({
   id: "node-menu-download-file",
-  l10nID: "debugger-download-file",
+  label: L10N.getStr("downloadFile.label"),
+  accesskey: L10N.getStr("downloadFile.accesskey"),
   click: () => downloadFile(selectedContent, selectedSource.shortName),
 });
 
 const inlinePreviewItem = dispatch => ({
   id: "node-menu-inline-preview",
-  l10nID: features.inlinePreview
-    ? "debugger-editor-hide-inline-preview"
-    : "debugger-editor-show-inline-preview",
+  label: features.inlinePreview
+    ? L10N.getStr("inlinePreview.hide.label")
+    : L10N.getStr("inlinePreview.show.label"),
   click: () => dispatch(toggleInlinePreview(!features.inlinePreview)),
 });
 
 const editorWrappingItem = (editorWrappingEnabled, dispatch) => ({
   id: "node-menu-editor-wrapping",
-  l10nID: editorWrappingEnabled
-    ? "debugger-editor-unwrap-lines"
-    : "debugger-editor-wrap-lines",
+  label: editorWrappingEnabled
+    ? L10N.getStr("editorWrapping.hide.label")
+    : L10N.getStr("editorWrapping.show.label"),
   click: () => dispatch(toggleEditorWrapping(!editorWrappingEnabled)),
 });
 

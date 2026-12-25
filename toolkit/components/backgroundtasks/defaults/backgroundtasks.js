@@ -33,20 +33,16 @@ pref("devtools.debugger.prompt-connection", false);
 // not be using cookies for network requests.
 pref("network.cookie.noPersistentStorage", true);
 
-// Background tasks do not persist the TLS session token cache.
-pref("network.ssl_tokens_cache_persistence", false);
-
 // Background tasks don't need to worry about perceived performance. We disable
 // fast shutdown to reduce the risk of open file handles preventing cleanup of
-// ephemeral profile directories.
+// the ephemeral profile directory.
 pref("toolkit.shutdown.fastShutdownStage", 0);
 
 // Avoid a race between initializing font lists and rapid shutdown,
 // particularly on macOS.  Compare Bug 1777332.
 pref("gfx.font-list-omt.enabled", false);
 
-// Prevent key#.db and cert#.db from being created in the background task
-// profile.
+// Prevent key#.db and cert#.db from being created in the ephemeral profile.
 pref("security.nocertdb", true);
 
 // Prevent asynchronous preference writes.

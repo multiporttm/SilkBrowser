@@ -12,6 +12,8 @@
 #  include "nsGNOMEShellSearchProvider.h"
 #endif
 
+class nsIGIOService;
+
 class nsGNOMEShellService final : public nsShellService,
                                   public nsIGNOMEShellService {
  public:
@@ -25,6 +27,11 @@ class nsGNOMEShellService final : public nsShellService,
 
  private:
   ~nsGNOMEShellService() = default;
+
+  bool KeyMatchesAppName(const char* aKeyValue) const;
+  bool CheckHandlerMatchesAppName(const nsACString& handler) const;
+  bool IsDefaultForSchemeHelper(const nsACString& aScheme,
+                                nsIGIOService* giovfs) const;
 
 #ifdef MOZ_ENABLE_DBUS
   nsGNOMEShellSearchProvider mSearchProvider;

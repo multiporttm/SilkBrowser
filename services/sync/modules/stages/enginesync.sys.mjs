@@ -396,11 +396,11 @@ EngineSynchronizer.prototype = {
       }
 
       // If either the engine was disabled locally or enabling the engine
-      // failed (see above re master-password) then disable it everywhere.
-      // Server data is kept for per-device clients that still sync it.
+      // failed (see above re master-password) then wipe server data and
+      // disable it everywhere.
       if (!engine.enabled) {
-        this._log.trace("Resetting " + engineName + " engine.");
-        await engine.resetClient();
+        this._log.trace("Wiping data for " + engineName + " engine.");
+        await engine.wipeServer();
         delete meta.payload.engines[engineName];
         meta.changed = true; // the new enabled state must propagate
         // We also here mark the engine as declined, because the pref

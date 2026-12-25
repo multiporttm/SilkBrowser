@@ -15,7 +15,6 @@ pub struct UpdatableCreditCardFields {
     pub cc_name: String,
     pub cc_number: String,
     pub cc_cvv: Option<String>,
-    pub cc_label: Option<String>,
     pub cc_exp_month: i64,
     pub cc_exp_year: i64,
     // Credit card types are a fixed set of strings as defined in the link below
@@ -81,7 +80,6 @@ pub struct CreditCard {
     pub cc_name: String,
     pub cc_number: String,
     pub cc_cvv: Option<String>,
-    pub cc_label: Option<String>,
     pub cc_number_last_4: String,
     pub cc_exp_month: i64,
     pub cc_exp_year: i64,
@@ -110,7 +108,6 @@ pub struct CreditCardCandidate {
     pub cc_number_last_4: String,
     /// Whether a CVV is stored, from the ciphertext being non-empty.
     pub has_cvv: bool,
-    pub cc_label: Option<String>,
     pub cc_exp_month: i64,
     pub cc_exp_year: i64,
     pub cc_type: String,
@@ -129,7 +126,6 @@ impl From<InternalCreditCard> for CreditCardCandidate {
             cc_name: card.cc_name,
             cc_number_last_4: card.cc_number_last_4,
             has_cvv: !card.cc_cvv_enc.is_empty(),
-            cc_label: optional_str(card.cc_label),
             cc_exp_month: card.cc_exp_month,
             cc_exp_year: card.cc_exp_year,
             cc_type: card.cc_type,
@@ -176,14 +172,6 @@ pub(crate) fn decrypt_optional_str(
     }
 }
 
-pub(crate) fn optional_str(value: String) -> Option<String> {
-    if value.is_empty() {
-        None
-    } else {
-        Some(value)
-    }
-}
-
 // Wow - strings are hard! we need the last 4 chars of a string.
 pub(crate) fn get_last_4(v: &str) -> String {
     v.chars()
@@ -212,7 +200,6 @@ impl InternalCreditCard {
             cc_name: self.cc_name,
             cc_number,
             cc_cvv,
-            cc_label: optional_str(self.cc_label),
             cc_number_last_4: self.cc_number_last_4,
             cc_exp_month: self.cc_exp_month,
             cc_exp_year: self.cc_exp_year,
@@ -239,8 +226,6 @@ pub struct InternalCreditCard {
     pub cc_number_enc: String,
     /// Empty when no CVV is stored, like a scrubbed number.
     pub cc_cvv_enc: String,
-    /// Empty when no label is set.
-    pub cc_label: String,
     pub cc_number_last_4: String,
     pub cc_exp_month: i64,
     pub cc_exp_year: i64,
@@ -257,7 +242,6 @@ impl InternalCreditCard {
             cc_name: row.get("cc_name")?,
             cc_number_enc: row.get("cc_number_enc")?,
             cc_cvv_enc: row.get("cc_cvv_enc")?,
-            cc_label: row.get("cc_label")?,
             cc_number_last_4: row.get("cc_number_last_4")?,
             cc_exp_month: row.get("cc_exp_month")?,
             cc_exp_year: row.get("cc_exp_year")?,

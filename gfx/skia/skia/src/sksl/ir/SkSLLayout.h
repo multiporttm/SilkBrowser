@@ -8,7 +8,7 @@
 #ifndef SKSL_LAYOUT
 #define SKSL_LAYOUT
 
-#include "include/private/SkEnumBitMask.h"
+#include "src/base/SkEnumBitMask.h"
 
 #include <string>
 

@@ -110,8 +110,6 @@ export class OpenAIPipeline {
    * @param {Function|null} args.inferenceProgressCallback - Callback function to report inference progress
    * @param {MessagePort|null} args.port - Port for posting messages to the caller
    * @param {boolean} args.isDone - Whether this is the final progress update
-   * @param {string|null} [args.finishReason] - The `finish_reason` the stream
-   *   ended with, or null if it never sent one. Only set on the final update.
    */
   #sendProgress(args) {
     const {
@@ -122,7 +120,6 @@ export class OpenAIPipeline {
       isDone,
       toolCalls,
       usage,
-      finishReason,
     } = args;
     port?.postMessage({
       text: content,
@@ -138,7 +135,6 @@ export class OpenAIPipeline {
         tokens: [],
         ...(toolCalls ? { toolCalls } : {}),
         ...(usage ? { usage } : {}),
-        ...(isDone ? { finishReason: finishReason ?? null } : {}),
       },
       type: Progress.ProgressType.INFERENCE,
       statusText: isDone
@@ -251,7 +247,6 @@ export class OpenAIPipeline {
     let streamOutput = "";
     let toolAcc = new Map();
     let sawToolCallsFinish = false;
-    let finishReason = null;
     let usage = null;
     let chunkIndex = 0;
 
@@ -303,10 +298,6 @@ export class OpenAIPipeline {
           usage = chunk.usage;
         }
 
-        if (choice?.finish_reason) {
-          finishReason = choice.finish_reason;
-        }
-
         // If the model signals it wants tools now
         if (choice?.finish_reason === "tool_calls") {
           sawToolCallsFinish = true;
@@ -344,15 +335,12 @@ export class OpenAIPipeline {
       inferenceProgressCallback,
       port,
       isDone: true,
-      finishReason,
       ...(usage ? { usage } : {}),
     });
 
     return {
       finalOutput: streamOutput,
       metrics: [],
-      // Null for a stream cut off before a finish_reason.
-      finishReason,
       ...(sawToolCallsFinish
         ? { toolCalls: this.#finalizeToolCalls(toolAcc) }
         : {}),
@@ -406,14 +394,11 @@ export class OpenAIPipeline {
       port,
       isDone: true,
       toolCalls,
-      finishReason: completion.choices[0].finish_reason,
     });
 
     return {
       finalOutput: output,
       metrics: [],
-      finishReason: completion.choices[0].finish_reason ?? null,
-      usage: completion.usage ?? null,
       ...(toolCalls ? { toolCalls } : {}),
       ...(providerSpecificFields ? { providerSpecificFields } : {}),
     };
@@ -462,7 +447,6 @@ export class OpenAIPipeline {
         defaultHeaders: {
           "user-agent": userAgent,
           ...extraHeaders,
-          ...request.requestHeaders,
           "service-type": serviceType || "ai",
           // Omitted when unset rather than defaulted to "chat": a service that
           // enumerates the purposes it accepts rejects the ones it does not

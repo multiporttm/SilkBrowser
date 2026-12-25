@@ -58,6 +58,7 @@ add_task(async function test_smart_form_fill_with_address_results() {
     label: "Smart Form Fill",
     comment: JSON.stringify({
       type: "smartFormFill",
+      sources: [source],
       sourcesLabel: "Sources:",
       ariaLabel: "Smart Form Fill",
       loading: false,
@@ -122,10 +123,6 @@ add_task(async function test_smart_form_fill_with_address_results() {
           const row = smartFormFillItems[0].querySelector(
             "autocomplete-row-item"
           );
-          SmartFormFillAutocomplete.updatePopupSources({
-            browser,
-            sources: [source],
-          });
           await row.updateComplete;
 
           Assert.equal(

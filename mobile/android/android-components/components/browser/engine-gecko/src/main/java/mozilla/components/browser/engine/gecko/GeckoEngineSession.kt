@@ -28,8 +28,7 @@ import mozilla.components.browser.engine.gecko.permission.GeckoPermissionRequest
 import mozilla.components.browser.engine.gecko.prompt.GeckoPromptDelegate
 import mozilla.components.browser.engine.gecko.translate.GeckoTranslateSessionDelegate
 import mozilla.components.browser.engine.gecko.translate.GeckoTranslationUtils.intoTranslationError
-import mozilla.components.browser.engine.gecko.unhandledkeyevent.GeckoUnhandledKeyEventDelegate
-import mozilla.components.browser.engine.gecko.util.findBestPdfFilename
+import mozilla.components.browser.engine.gecko.util.makePdfDownloadFilename
 import mozilla.components.browser.engine.gecko.window.GeckoWindowRequest
 import mozilla.components.concept.engine.DownloadDelegate
 import mozilla.components.concept.engine.EngineSession
@@ -43,7 +42,6 @@ import mozilla.components.concept.engine.history.HistoryItem
 import mozilla.components.concept.engine.history.HistoryTrackingDelegate
 import mozilla.components.concept.engine.manifest.WebAppManifest
 import mozilla.components.concept.engine.manifest.WebAppManifestParser
-import mozilla.components.concept.engine.media.PictureInPictureVideoDetails
 import mozilla.components.concept.engine.pageextraction.ContentParams
 import mozilla.components.concept.engine.pageextraction.PageExtractionError
 import mozilla.components.concept.engine.pageextraction.PageMetadata
@@ -71,6 +69,7 @@ import mozilla.components.support.ktx.kotlin.isEmail
 import mozilla.components.support.ktx.kotlin.isExtensionUrl
 import mozilla.components.support.ktx.kotlin.isGeoLocation
 import mozilla.components.support.ktx.kotlin.isPhone
+import mozilla.components.support.ktx.kotlin.sanitizeFileName
 import mozilla.components.support.ktx.kotlin.tryGetHostFromUrl
 import mozilla.components.support.utils.CertificateUtils
 import mozilla.components.support.utils.DownloadUtils
@@ -264,16 +263,9 @@ class GeckoEngineSession(
                     val responseStatus = RESPONSE_CODE_SUCCESS
                     // We do not know the size at this point; send 0 so consumers do not display it.
                     val contentLength = 0L
-                    val pdfFilename =
-                        findBestPdfFilename(
-                            downloadDelegate = settings.downloadDelegate,
-                            url = currentUrl,
-                            contentDisposition = webResponse.headers[CONTENT_DISPOSITION],
-                            title = currentTitle,
-                        )
                     // Update the content disposition to ensure we have proper file naming for both viewed or generated
                     // PDFs
-                    val disposition = makePdfContentDisposition(pdfFilename)
+                    val disposition = contentDispositionForPdf(webResponse)
                     // Ensures the name is properly sanitized for the filesystem
                     val fileName =
                         settings.downloadDelegate?.guessFileName(
@@ -332,13 +324,6 @@ class GeckoEngineSession(
                         return@then GeckoResult<Void>()
                     }
 
-                    val pdfFilename =
-                        findBestPdfFilename(
-                            downloadDelegate = settings.downloadDelegate,
-                            url = currentUrl,
-                            contentDisposition = webResponse.headers[CONTENT_DISPOSITION],
-                            title = currentTitle,
-                        )
                     onResult(
                         Response(
                             url = webResponse.uri,
@@ -346,7 +331,7 @@ class GeckoEngineSession(
                             headers =
                                 MutableHeaders(
                                     CONTENT_TYPE to "application/pdf",
-                                    CONTENT_DISPOSITION to makePdfContentDisposition(pdfFilename),
+                                    CONTENT_DISPOSITION to contentDispositionForPdf(webResponse),
                                 ),
                             body = Response.Body(body),
                         )
@@ -358,6 +343,25 @@ class GeckoEngineSession(
                     GeckoResult()
                 },
             )
+    }
+
+    /**
+     * Ensures a proper Content-Disposition is available to guarantee PDFs have reasonable names for downloading or
+     * sharing.
+     *
+     * @param webResponse The PDF response. May come either from the PDF viewer or from generating a PDF from browser
+     *   content.
+     * @return The Content-Disposition to download or share the PDF with.
+     */
+    private fun contentDispositionForPdf(webResponse: WebResponse): String {
+        val pdfFilename =
+            DownloadUtils.extractFileNameFromUrlOrNull(
+                    contentDisposition = webResponse.headers[CONTENT_DISPOSITION],
+                    url = null,
+                )
+                ?.sanitizeFileName()
+        // Ensures content disposition is set up properly for downloading a PDF
+        return makePdfContentDisposition(makePdfDownloadFilename(filename = pdfFilename, title = currentTitle))
     }
 
     /**
@@ -1131,7 +1135,7 @@ class GeckoEngineSession(
     /** NavigationDelegate implementation for forwarding callbacks to observers of the session. */
     @Suppress("CognitiveComplexMethod")
     private fun createNavigationDelegate() =
-        object : NavigationDelegate {
+        object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(
                 session: GeckoSession,
                 url: String?,
@@ -1853,36 +1857,19 @@ class GeckoEngineSession(
     @OptIn(ExperimentalGeckoViewApi::class)
     private fun createPictureInPictureDelegate() =
         object : PictureInPictureController.SessionPictureInPicture.Delegate {
-            override fun onEnterPictureInPicture(
-                session: GeckoSession,
-                placementToken: String,
-                videoDetails: PictureInPictureController.VideoDetails,
-            ) {
+            override fun onEnterPictureInPicture(session: GeckoSession, placementToken: String) {
                 if (placementToken.isEmpty()) {
                     logger.warn("Ignoring picture-in-picture request without a placement token")
                     return
                 }
                 keepActiveForPictureInPicture()
                 val pictureInPictureSession = createPictureInPictureSession(placementToken)
-                val details = PictureInPictureVideoDetails(videoDetails.videoWidth, videoDetails.videoHeight)
-                notifyObservers { onEnterPictureInPicture(pictureInPictureSession, details) }
+                notifyObservers { onEnterPictureInPicture(pictureInPictureSession) }
             }
 
             override fun onExitPictureInPicture(session: GeckoSession) {
                 stopKeepingActiveForPictureInPicture()
                 notifyObservers { onExitPictureInPicture() }
-            }
-
-            override fun onPictureInPictureAvailable(session: GeckoSession) {
-                notifyObservers { onPictureInPictureAvailable() }
-            }
-
-            override fun onPictureInPictureResized(
-                session: GeckoSession,
-                videoDetails: PictureInPictureController.VideoDetails,
-            ) {
-                val details = PictureInPictureVideoDetails(videoDetails.videoWidth, videoDetails.videoHeight)
-                notifyObservers { onPictureInPictureResized(details) }
             }
         }
 
@@ -1977,10 +1964,7 @@ class GeckoEngineSession(
         geckoSession.mediaSessionDelegate = GeckoMediaSessionDelegate(this)
         geckoSession.scrollDelegate = createScrollDelegate()
         geckoSession.translationsSessionDelegate = GeckoTranslateSessionDelegate(this)
-        if (defaultSettings?.pictureInPictureWindowAvailable == true) {
-            geckoSession.pictureInPictureDelegate = createPictureInPictureDelegate()
-        }
-        geckoSession.unhandledKeyEventDelegate = GeckoUnhandledKeyEventDelegate(this)
+        geckoSession.pictureInPictureDelegate = createPictureInPictureDelegate()
     }
 
     companion object {
@@ -2057,11 +2041,17 @@ private fun EngineSession.LoadUrlFlags.getGeckoAppLinkLaunchType(): Int {
 }
 
 /** Provides all gecko flags ignoring flags that only exists on AC. */
-@VisibleForTesting internal fun EngineSession.LoadUrlFlags.getGeckoFlags(): Int = value and AC_ONLY_LOAD_URL_FLAGS.inv()
+@VisibleForTesting
+internal fun EngineSession.LoadUrlFlags.getGeckoFlags(): Int {
+    var newValue = value
 
-private const val AC_ONLY_LOAD_URL_FLAGS =
-    ALLOW_ADDITIONAL_HEADERS or
-        ALLOW_JAVASCRIPT_URL or
-        EngineSession.LoadUrlFlags.APP_LINK_LAUNCH_TYPE_COLD or
-        EngineSession.LoadUrlFlags.APP_LINK_LAUNCH_TYPE_WARM or
-        EngineSession.LoadUrlFlags.APP_LINK_LAUNCH_TYPE_HOT
+    if (contains(ALLOW_ADDITIONAL_HEADERS)) {
+        newValue -= ALLOW_ADDITIONAL_HEADERS
+    }
+
+    if (contains(ALLOW_JAVASCRIPT_URL)) {
+        newValue -= ALLOW_JAVASCRIPT_URL
+    }
+
+    return newValue
+}

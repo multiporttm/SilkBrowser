@@ -12,7 +12,6 @@ import org.mozilla.fenix.helpers.DataGenerationHelper.getStringResource
 import org.mozilla.fenix.helpers.TestAssetHelper
 import org.mozilla.fenix.helpers.TestAssetHelper.firstForeignWebPageAsset
 import org.mozilla.fenix.helpers.TestAssetHelper.secondForeignWebPageAsset
-import org.mozilla.fenix.ui.efficiency.core.WaitPolicy
 import org.mozilla.fenix.ui.efficiency.helpers.BaseTest
 import org.mozilla.fenix.ui.efficiency.helpers.SwipeDirection
 import org.mozilla.fenix.ui.efficiency.navigation.LaunchConfig
@@ -161,15 +160,14 @@ class TranslationsTest : BaseTest(LaunchConfig(isPageLoadTranslationsPromptEnabl
     fun verifyATranslatableCustomTabTest() {
         val customTabPage = mockWebServer.firstForeignWebPageAsset
 
-        on.customTabs
-            .launchCustomTab(customTabPage.url.toString(), "TestMenuItem")
-            // launchCustomTab only waits for the toolbar, so assert the page rendered before opening the sheet.
-            .verifyWebContent(customTabPage.content)
+        on.customTabs.launchCustomTab(customTabPage.url.toString(), "TestMenuItem")
+        on.customTabs.openMainMenu().mozClick(CustomTabsSelectors.MENU_OPEN_IN_APP)
+        on.browserPage
+            .navigateToPage()
             .openMainMenu()
-            // The menu item can appear a little later while the engine reports translation support.
-            .mozClick(CustomTabsSelectors.MENU_TRANSLATE, WaitPolicy.Poll())
-
-        on.browserPage.verifyTranslationSheetIsDisplayed()
+            .mozClick(MainMenuSelectors.MORE_BUTTON)
+            .mozClick(MainMenuSelectors.TRANSLATE_BUTTON)
+        on.browserPage.verifyTranslationSheetWithReload(customTabPage.url.toString())
     }
 
     private companion object {

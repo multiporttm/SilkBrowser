@@ -263,13 +263,11 @@ void nsHTMLFramesetFrame::Init(nsIContent* aContent, nsContainerFrame* aParent,
       // Clear the lazy bits in the remaining children.  Also clear
       // the restyle flags, like nsCSSFrameConstructor::ProcessChildren does.
       for (; child; child = child->GetNextSibling()) {
-        child->UnsetStyleFlags(NodeStyleFlags::DescendantsNeedFrames |
-                               NodeStyleFlags::NeedsFrame);
+        child->UnsetFlags(NODE_DESCENDANTS_NEED_FRAMES | NODE_NEEDS_FRAME);
       }
       break;
     }
-    child->UnsetStyleFlags(NodeStyleFlags::DescendantsNeedFrames |
-                           NodeStyleFlags::NeedsFrame);
+    child->UnsetFlags(NODE_DESCENDANTS_NEED_FRAMES | NODE_NEEDS_FRAME);
 
     // IMPORTANT: This must match the conditions in
     // nsCSSFrameConstructor::ContentAppended/Inserted/Removed
@@ -1325,7 +1323,7 @@ void nsHTMLFramesetBorderFrame::Reflow(nsPresContext* aPresContext,
   aDesiredSize.SetSize(aReflowInput.GetWritingMode(),
                        aReflowInput.AvailableSize());
   aDesiredSize.SetOverflowAreasToDesiredBounds();
-  FinishAndStoreOverflow(&aDesiredSize);
+  FinishAndStoreOverflow(&aDesiredSize, aReflowInput.mStyleDisplay);
 }
 
 class nsDisplayFramesetBorder final : public nsPaintedDisplayItem {
@@ -1506,7 +1504,7 @@ void nsHTMLFramesetBlankFrame::Reflow(nsPresContext* aPresContext,
   aDesiredSize.SetSize(aReflowInput.GetWritingMode(),
                        aReflowInput.AvailableSize());
   aDesiredSize.SetOverflowAreasToDesiredBounds();
-  FinishAndStoreOverflow(&aDesiredSize);
+  FinishAndStoreOverflow(&aDesiredSize, aReflowInput.mStyleDisplay);
 }
 
 class nsDisplayFramesetBlank final : public nsPaintedDisplayItem {

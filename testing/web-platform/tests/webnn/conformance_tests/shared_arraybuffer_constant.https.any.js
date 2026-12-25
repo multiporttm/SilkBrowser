@@ -44,15 +44,12 @@ promise_setup(async () => {
   }
 });
 
-add_completion_callback(() => mlContext && mlContext.destroy());
-
-promise_test(async (t) => {
+promise_test(async () => {
   const builder = new MLGraphBuilder(mlContext);
   const constant =
       builder.constant({dataType: 'int32', shape: [8]}, sharedArrayBuffer);
   const output = builder.identity(constant);
   const mlGraph = await builder.build({output});
-  t.add_cleanup(() => mlGraph.destroy());
 
   mlContext.dispatch(mlGraph, {}, {output: outputTensor});
   const results = new Int32Array(await mlContext.readTensor(outputTensor));
@@ -60,13 +57,12 @@ promise_test(async (t) => {
   assert_array_equals(results, testContents);
 }, `constant() with a SharedArrayBuffer`);
 
-promise_test(async (t) => {
+promise_test(async () => {
   const builder = new MLGraphBuilder(mlContext);
   const constant =
       builder.constant({dataType: 'int32', shape: [8]}, typedArray);
   const output = builder.identity(constant);
   const mlGraph = await builder.build({output});
-  t.add_cleanup(() => mlGraph.destroy());
 
   mlContext.dispatch(mlGraph, {}, {output: outputTensor});
   const results = new Int32Array(await mlContext.readTensor(outputTensor));

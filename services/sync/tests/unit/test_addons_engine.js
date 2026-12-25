@@ -16,13 +16,9 @@ const { Service } = ChromeUtils.importESModule(
   "resource://services-sync/service.sys.mjs"
 );
 
-const amoServer = new HttpServer();
-amoServer.start(-1);
-registerCleanupFunction(() => promiseStopServer(amoServer));
-const amoPort = amoServer.identity.primaryPort;
 Services.prefs.setStringPref(
   "extensions.getAddons.get.url",
-  `http://localhost:${amoPort}/search/guid:%IDS%`
+  "http://localhost:8888/search/guid:%IDS%"
 );
 Services.prefs.setBoolPref("extensions.install.requireSecureOrigin", false);
 
@@ -217,19 +213,14 @@ add_task(async function test_disabled_install_semantics() {
   server.registerUser(USER, "password");
   server.createContents(USER, contents);
 
-  // The search result data file hard-codes port 8888 in its XPI URL.
-  const searchResult = (
-    await IOUtils.readUTF8(do_get_file("addon1-search.json").path)
-  ).replaceAll("http://127.0.0.1:8888", `http://127.0.0.1:${amoPort}`);
-  amoServer.registerPathHandler(
+  let amoServer = new HttpServer();
+  amoServer.registerFile(
     "/search/guid:addon1%40tests.mozilla.org",
-    (req, resp) => {
-      resp.setHeader("Content-Type", "application/json", true);
-      resp.write(searchResult);
-    }
+    do_get_file("addon1-search.json")
   );
 
   amoServer.registerFile("/addon1.xpi", XPI);
+  amoServer.start(8888);
 
   // Insert an existing record into the server.
   let id = Utils.makeGUID();
@@ -250,6 +241,9 @@ add_task(async function test_disabled_install_semantics() {
   await engine._sync();
 
   // At this point the non-restartless extension should be staged for install.
+
+  // Don't need this server any more.
+  await promiseStopServer(amoServer);
 
   // We ensure the reconciler has recorded the proper ID and enabled state.
   let addon = reconciler.getAddonStateFromSyncGUID(id);

@@ -328,7 +328,7 @@ describe("ActivityStream", () => {
       getStringPrefStub = argsStub();
       services.prefs.getStringPref = getStringPrefStub;
       region.home = "CA";
-      services.locale.appLocale = "en-CA";
+      services.locale.appLocaleAsBCP47 = "en-CA";
     });
     it("throws an error when the pref argument is not a string", () => {
       expect(() => csvPrefHasValue(0, "foo")).toThrow(
@@ -362,7 +362,7 @@ describe("ActivityStream", () => {
     const REGION_WEATHER_CONFIG =
       "browser.newtabpage.activity-stream.discoverystream.region-weather-config";
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
 
       getStringPrefStub = argsStub();
       services.prefs.getStringPref = getStringPrefStub;
@@ -372,7 +372,7 @@ describe("ActivityStream", () => {
     });
     it("should turn off when region and locale are not set", () => {
       region.home = "";
-      services.locale.appLocale = "";
+      services.locale.appLocaleAsBCP47 = "";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
@@ -393,19 +393,19 @@ describe("ActivityStream", () => {
     });
     it("should turn on in any locale when region is supported", () => {
       region.home = "US";
-      services.locale.appLocale = "ja";
+      services.locale.appLocaleAsBCP47 = "ja";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(true);
     });
     it("should turn on when locale is not set and region is supported", () => {
       region.home = "US";
-      services.locale.appLocale = "";
+      services.locale.appLocaleAsBCP47 = "";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(true);
     });
     it("should turn off in any locale when region is not supported", () => {
       region.home = "FR";
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
@@ -416,7 +416,7 @@ describe("ActivityStream", () => {
     const ENABLED_PREF = "widgets.enabled";
     const BRANCH = "browser.newtabpage.activity-stream.";
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       getStringPrefStub = argsStub((_pref, defaultValue) => defaultValue);
       services.prefs.getStringPref = getStringPrefStub;
     });
@@ -458,7 +458,7 @@ describe("ActivityStream", () => {
         .whenCalledWith(`${BRANCH}widgets.system.region-config`)
         .returns("CZ");
       region.home = "CZ";
-      services.locale.appLocale = "cs";
+      services.locale.appLocaleAsBCP47 = "cs";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(true);
     });
@@ -511,7 +511,7 @@ describe("ActivityStream", () => {
     const ENABLED_PREF = "widgets.lists.enabled";
     const BRANCH = "browser.newtabpage.activity-stream.";
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       getStringPrefStub = argsStub((_pref, defaultValue) => defaultValue);
       services.prefs.getStringPref = getStringPrefStub;
     });
@@ -551,7 +551,7 @@ describe("ActivityStream", () => {
     const ENABLED_PREF = "widgets.focusTimer.enabled";
     const BRANCH = "browser.newtabpage.activity-stream.";
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       getStringPrefStub = argsStub((_pref, defaultValue) => defaultValue);
       services.prefs.getStringPref = getStringPrefStub;
     });
@@ -580,7 +580,7 @@ describe("ActivityStream", () => {
     const ENABLED_PREF = "widgets.clocks.enabled";
     const BRANCH = "browser.newtabpage.activity-stream.";
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       getStringPrefStub = argsStub((_pref, defaultValue) => defaultValue);
       services.prefs.getStringPref = getStringPrefStub;
     });
@@ -609,7 +609,7 @@ describe("ActivityStream", () => {
     const ENABLED_PREF = "widgets.pictureOfTheDay.enabled";
     const BRANCH = "browser.newtabpage.activity-stream.";
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       getStringPrefStub = argsStub((_pref, defaultValue) => defaultValue);
       services.prefs.getStringPref = getStringPrefStub;
     });
@@ -658,7 +658,7 @@ describe("ActivityStream", () => {
           .returns(enforce);
         try {
           region.home = "US";
-          services.locale.appLocale = "en-US";
+          services.locale.appLocaleAsBCP47 = "en-US";
           as._updateDynamicPrefs();
           expect(
             PREFS_CONFIG.get(`widgets.system.${widget}.enabled`).value
@@ -676,7 +676,7 @@ describe("ActivityStream", () => {
     const AVAILABLE_PREF = "widgets.system.privacy.enabled";
     const ENABLED_PREF = "widgets.privacy.enabled";
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       services.prefs.getStringPref = argsStub(
         (_pref, defaultValue) => defaultValue
       );
@@ -721,7 +721,7 @@ describe("ActivityStream", () => {
       "should be available but off by default in %s with %s",
       (geo, locale) => {
         region.home = geo;
-        services.locale.appLocale = locale;
+        services.locale.appLocaleAsBCP47 = locale;
         as._updateDynamicPrefs();
         expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(true);
         expect(PREFS_CONFIG.get(ENABLED_PREF).value).toBe(false);
@@ -731,14 +731,14 @@ describe("ActivityStream", () => {
       "should be unavailable in a non-English locale (%s)",
       locale => {
         region.home = "US";
-        services.locale.appLocale = locale;
+        services.locale.appLocaleAsBCP47 = locale;
         as._updateDynamicPrefs();
         expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(false);
       }
     );
     it("should be unavailable in PL even in an English locale", () => {
       region.home = "PL";
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(false);
     });
@@ -761,7 +761,7 @@ describe("ActivityStream", () => {
           .returns(true);
         try {
           region.home = "US";
-          services.locale.appLocale = "de";
+          services.locale.appLocaleAsBCP47 = "de";
           as._updateDynamicPrefs();
           expect(PREFS_CONFIG.get(AVAILABLE_PREF).value).toBe(expected);
         } finally {
@@ -801,13 +801,14 @@ describe("ActivityStream", () => {
       "widgets.pictureOfTheDay.enabled",
       "widgets.privacy.enabled",
       "widgets.crossword.enabled",
+      "widgets.stocks.enabled",
       "widgets.recentSearches.enabled",
       "widgets.horoscopes.enabled",
       "widgets.travel.enabled",
       "widgets.solitaire.enabled",
     ];
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       services.prefs.getStringPref = argsStub(
         (_pref, defaultValue) => defaultValue
       );
@@ -868,7 +869,7 @@ describe("ActivityStream", () => {
     const BRANCH = "browser.newtabpage.activity-stream.";
     let getStringPrefStub;
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       getStringPrefStub = argsStub((_pref, defaultValue) => defaultValue);
       services.prefs.getStringPref = getStringPrefStub;
     });
@@ -896,7 +897,7 @@ describe("ActivityStream", () => {
     });
     it("should keep Crossword English-only", () => {
       region.home = "US";
-      services.locale.appLocale = "de";
+      services.locale.appLocaleAsBCP47 = "de";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get("widgets.system.crossword.enabled").value).toBe(
         false
@@ -924,6 +925,15 @@ describe("ActivityStream", () => {
       region.home = "PL";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get("widgets.system.lists.enabled").value).toBe(true);
+    });
+  });
+  describe("stocks widget defaults", () => {
+    it("should be off everywhere by default", () => {
+      as._updateDynamicPrefs();
+      expect(PREFS_CONFIG.get("widgets.stocks.enabled").value).toBe(false);
+      expect(PREFS_CONFIG.get("widgets.system.stocks.enabled").value).toBe(
+        false
+      );
     });
   });
   describe("recent searches widget defaults", () => {
@@ -964,11 +974,10 @@ describe("ActivityStream", () => {
       );
     });
   });
-  describe("_migrateWeatherSize", () => {
+  describe("getWeatherWidgetSize", () => {
     let getBoolPrefStub;
     let getStringPrefStub;
     const PREF = "widgets.weather.size";
-    const SIZE_PREF = "browser.newtabpage.activity-stream.widgets.weather.size";
     const FORECAST_PREF =
       "browser.newtabpage.activity-stream.widgets.system.weatherForecast.enabled";
     const MAXIMIZED_PREF =
@@ -987,59 +996,31 @@ describe("ActivityStream", () => {
         .returns("detailed");
     });
 
-    it("should default to an empty value so the registry default applies", () => {
-      expect(PREFS_CONFIG.get(PREF).value).toBe("");
+    it("should return small when forecast system pref is disabled", () => {
+      as._updateDynamicPrefs();
+      expect(PREFS_CONFIG.get(PREF).value).toBe("small");
     });
 
-    it("should not save a size when the forecast system pref is disabled", () => {
-      as._migrateWeatherSize();
-      expect(services.prefs.setStringPref).not.toHaveBeenCalled();
-    });
-
-    it("should not save a size when forecast is enabled but display is not detailed", () => {
+    it("should return small when forecast is enabled but display is not detailed", () => {
       getBoolPrefStub.whenCalledWith(FORECAST_PREF, false).returns(true);
       getStringPrefStub
         .whenCalledWith(DISPLAY_PREF, "detailed")
         .returns("simple");
-      as._migrateWeatherSize();
-      expect(services.prefs.setStringPref).not.toHaveBeenCalled();
+      as._updateDynamicPrefs();
+      expect(PREFS_CONFIG.get(PREF).value).toBe("small");
     });
 
-    it("should save large when forecast is enabled and widgets are maximized", () => {
+    it("should return large when forecast is enabled and widgets are maximized", () => {
       getBoolPrefStub.whenCalledWith(FORECAST_PREF, false).returns(true);
-      as._migrateWeatherSize();
-      expect(services.prefs.setStringPref).toHaveBeenCalledWith(
-        SIZE_PREF,
-        "large"
-      );
+      as._updateDynamicPrefs();
+      expect(PREFS_CONFIG.get(PREF).value).toBe("large");
     });
 
-    it("should save medium when forecast is enabled but widgets are not maximized", () => {
+    it("should return medium when forecast is enabled but widgets are not maximized", () => {
       getBoolPrefStub.whenCalledWith(FORECAST_PREF, false).returns(true);
       getBoolPrefStub.whenCalledWith(MAXIMIZED_PREF, true).returns(false);
-      as._migrateWeatherSize();
-      expect(services.prefs.setStringPref).toHaveBeenCalledWith(
-        SIZE_PREF,
-        "medium"
-      );
-    });
-
-    it("should not overwrite a size the user already saved", () => {
-      getBoolPrefStub.whenCalledWith(FORECAST_PREF, false).returns(true);
-      services.prefs.prefHasUserValue.mockImplementation(
-        pref => pref === SIZE_PREF
-      );
-      as._migrateWeatherSize();
-      expect(services.prefs.setStringPref).not.toHaveBeenCalled();
-    });
-
-    it("should run from init() before the defaults are written", () => {
-      const migrateSpy = jest.spyOn(as, "_migrateWeatherSize");
-      as.init();
-      expect(migrateSpy).toHaveBeenCalled();
-      expect(migrateSpy.mock.invocationCallOrder[0]).toBeLessThan(
-        as._defaultPrefs.init.mock.invocationCallOrder[0]
-      );
+      as._updateDynamicPrefs();
+      expect(PREFS_CONFIG.get(PREF).value).toBe("medium");
     });
   });
   describe("newtabWallpapers.customWallpaper.library.enabled", () => {
@@ -1060,7 +1041,7 @@ describe("ActivityStream", () => {
     const LOCALE_TOPICS_CONFIG =
       "browser.newtabpage.activity-stream.discoverystream.topicSelection.locale-topics-config";
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
 
       getStringPrefStub = argsStub();
       services.prefs.getStringPref = getStringPrefStub;
@@ -1075,7 +1056,7 @@ describe("ActivityStream", () => {
     });
     it("should turn off when region and locale are not set", () => {
       region.home = "";
-      services.locale.appLocale = "";
+      services.locale.appLocaleAsBCP47 = "";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
@@ -1096,25 +1077,25 @@ describe("ActivityStream", () => {
     });
     it("should turn off when locale is not set", () => {
       region.home = "US";
-      services.locale.appLocale = "";
+      services.locale.appLocaleAsBCP47 = "";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
     it("should turn on when locale is supported", () => {
       region.home = "US";
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(true);
     });
     it("should turn off when locale is not supported", () => {
       region.home = "US";
-      services.locale.appLocale = "fr";
+      services.locale.appLocaleAsBCP47 = "fr";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
     it("should turn off when region and locale are both not supported", () => {
       region.home = "FR";
-      services.locale.appLocale = "fr";
+      services.locale.appLocaleAsBCP47 = "fr";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
@@ -1127,7 +1108,7 @@ describe("ActivityStream", () => {
     const LOCALE_TOPIC_LABEL_CONFIG =
       "browser.newtabpage.activity-stream.discoverystream.topicLabels.locale-topic-label-config";
     beforeEach(() => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
 
       getStringPrefStub = argsStub();
       services.prefs.getStringPref = getStringPrefStub;
@@ -1144,7 +1125,7 @@ describe("ActivityStream", () => {
     });
     it("should turn off when region and locale are not set", () => {
       region.home = "";
-      services.locale.appLocale = "";
+      services.locale.appLocaleAsBCP47 = "";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
@@ -1165,25 +1146,25 @@ describe("ActivityStream", () => {
     });
     it("should turn off when locale is not set", () => {
       region.home = "US";
-      services.locale.appLocale = "";
+      services.locale.appLocaleAsBCP47 = "";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
     it("should turn on when locale is supported", () => {
       region.home = "US";
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(true);
     });
     it("should turn off when locale is not supported", () => {
       region.home = "US";
-      services.locale.appLocale = "fr";
+      services.locale.appLocaleAsBCP47 = "fr";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
     it("should turn off when region and locale are both not supported", () => {
       region.home = "FR";
-      services.locale.appLocale = "fr";
+      services.locale.appLocaleAsBCP47 = "fr";
       as._updateDynamicPrefs();
       expect(PREFS_CONFIG.get(FEATURE_ENABLED_PREF).value).toBe(false);
     });
@@ -1194,7 +1175,7 @@ describe("ActivityStream", () => {
       getStringPrefStub = argsStub();
       services.prefs.getStringPref = getStringPrefStub;
       region.home = "CA";
-      services.locale.appLocale = "en-CA";
+      services.locale.appLocaleAsBCP47 = "en-CA";
     });
     it("should enable 7 row layout pref if no basic config is set and no geo is set", () => {
       getStringPrefStub
@@ -1256,7 +1237,7 @@ describe("ActivityStream", () => {
         )
         .returns(true);
 
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
 
       region.home = "US";
 
@@ -1268,7 +1249,7 @@ describe("ActivityStream", () => {
       );
     });
     it("should be false with no geo/locale", () => {
-      services.locale.appLocale = "";
+      services.locale.appLocaleAsBCP47 = "";
       region.home = "";
 
       as._updateDynamicPrefs();
@@ -1276,7 +1257,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should be false with no geo but an allowed locale", () => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       region.home = "";
 
       as._updateDynamicPrefs();
@@ -1291,7 +1272,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should be false with expected geo and unexpected locale", () => {
-      services.locale.appLocale = "no-LOCALE";
+      services.locale.appLocaleAsBCP47 = "no-LOCALE";
 
       as._updateDynamicPrefs();
 
@@ -1311,7 +1292,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should be true with updated pref change", () => {
-      services.locale.appLocale = "en-GB";
+      services.locale.appLocaleAsBCP47 = "en-GB";
       region.home = "GB";
       getStringPrefStub
         .whenCalledWith(STORIES_REGION_LOCALE_PREF)
@@ -1322,14 +1303,14 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(true);
     });
     it("should be true with a locale matched by a pattern", () => {
-      services.locale.appLocale = "en-GB";
+      services.locale.appLocaleAsBCP47 = "en-GB";
 
       as._updateDynamicPrefs();
 
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(true);
     });
     it("should be true in any region with a wildcard region entry", () => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       region.home = "MX";
       getStringPrefStub
         .whenCalledWith(STORIES_REGION_LOCALE_PREF)
@@ -1340,7 +1321,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(true);
     });
     it("should be false for a locale the wildcard region does not list", () => {
-      services.locale.appLocale = "es-MX";
+      services.locale.appLocaleAsBCP47 = "es-MX";
       region.home = "MX";
       getStringPrefStub
         .whenCalledWith(STORIES_REGION_LOCALE_PREF)
@@ -1351,7 +1332,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should be true for a region added alongside a wildcard entry", () => {
-      services.locale.appLocale = "es-MX";
+      services.locale.appLocaleAsBCP47 = "es-MX";
       region.home = "MX";
       getStringPrefStub.whenCalledWith(STORIES_REGION_LOCALE_PREF).returns(
         JSON.stringify([
@@ -1365,7 +1346,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(true);
     });
     it("should be false with a blocked region despite a wildcard entry", () => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       region.home = "MX";
       getStringPrefStub
         .whenCalledWith(STORIES_REGION_LOCALE_PREF)
@@ -1377,7 +1358,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should not match a variant against an exact pattern", () => {
-      services.locale.appLocale = "es-MX";
+      services.locale.appLocaleAsBCP47 = "es-MX";
       region.home = "ES";
       getStringPrefStub
         .whenCalledWith(STORIES_REGION_LOCALE_PREF)
@@ -1388,7 +1369,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should ignore casing in regions and locales", () => {
-      services.locale.appLocale = "EN-us";
+      services.locale.appLocaleAsBCP47 = "EN-us";
       region.home = "us";
       getStringPrefStub
         .whenCalledWith(STORIES_REGION_LOCALE_PREF)
@@ -1399,7 +1380,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(true);
     });
     it("should keep only the last entry for a region", () => {
-      services.locale.appLocale = "de";
+      services.locale.appLocaleAsBCP47 = "de";
       region.home = "BE";
       getStringPrefStub.whenCalledWith(STORIES_REGION_LOCALE_PREF).returns(
         JSON.stringify([
@@ -1413,14 +1394,14 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should be false with a geo but no locale", () => {
-      services.locale.appLocale = "";
+      services.locale.appLocaleAsBCP47 = "";
 
       as._updateDynamicPrefs();
 
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should fall back when the config parses to something else", () => {
-      services.locale.appLocale = "es-MX";
+      services.locale.appLocaleAsBCP47 = "es-MX";
       region.home = "MX";
       getStringPrefStub
         .whenCalledWith(STORIES_REGION_LOCALE_PREF)
@@ -1447,7 +1428,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(true);
     });
     it("should be true for a trainhop region/locale pair", () => {
-      services.locale.appLocale = "es-MX";
+      services.locale.appLocaleAsBCP47 = "es-MX";
       region.home = "MX";
       nimbusFeatures.newtabTrainhop.getAllEnrollments = jest.fn(() => [
         {
@@ -1469,7 +1450,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(true);
     });
     it("should let the trainhop payload replace the shipped pairs", () => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       nimbusFeatures.newtabTrainhop.getAllEnrollments = jest.fn(() => [
         {
           value: {
@@ -1485,7 +1466,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should prefer an experiment payload over a rollout payload", () => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       nimbusFeatures.newtabTrainhop.getAllEnrollments = jest.fn(() => [
         {
           value: {
@@ -1508,7 +1489,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(true);
     });
     it("should be true for a legacy region/locale pair", () => {
-      services.locale.appLocale = "pl";
+      services.locale.appLocaleAsBCP47 = "pl";
       region.home = "PL";
       getVariableStub
         .whenCalledWith("regionStoriesConfig")
@@ -1519,7 +1500,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(true);
     });
     it("should be false for a legacy region without its locale", () => {
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
       region.home = "PL";
       getVariableStub
         .whenCalledWith("regionStoriesConfig")
@@ -1530,7 +1511,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should be false for a legacy region left out of the config", () => {
-      services.locale.appLocale = "pl";
+      services.locale.appLocaleAsBCP47 = "pl";
       region.home = "PL";
       getVariableStub
         .whenCalledWith("regionStoriesConfig")
@@ -1541,7 +1522,7 @@ describe("ActivityStream", () => {
       expect(PREFS_CONFIG.get("feeds.system.topstories").value).toBe(false);
     });
     it("should be false with a blocked region in the legacy config", () => {
-      services.locale.appLocale = "pl";
+      services.locale.appLocaleAsBCP47 = "pl";
       region.home = "PL";
       getVariableStub.whenCalledWith("regionStoriesConfig").returns("PL");
       getVariableStub.whenCalledWith("regionStoriesBlock").returns("PL");
@@ -1554,7 +1535,7 @@ describe("ActivityStream", () => {
       getStringPrefStub
         .whenCalledWith(STORIES_REGION_LOCALE_PREF)
         .returns(undefined);
-      services.locale.appLocale = "de";
+      services.locale.appLocaleAsBCP47 = "de";
       region.home = "DE";
 
       as._updateDynamicPrefs();
@@ -1592,7 +1573,7 @@ describe("ActivityStream", () => {
         .returns(JSON.stringify([["US", ["en-*"]]]));
 
       services.prefs.getBoolPref = jest.fn(() => true);
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
 
       as._updateDynamicPrefs();
       jest.advanceTimersByTime(1);
@@ -1606,7 +1587,7 @@ describe("ActivityStream", () => {
         .whenCalledWith(STORIES_REGION_LOCALE_PREF)
         .returns(JSON.stringify([["US", ["en-*"]]]));
 
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
 
       as._updateDynamicPrefs();
       jest.advanceTimersByTime(1);
@@ -1623,7 +1604,7 @@ describe("ActivityStream", () => {
       getVariableStub.whenCalledWith("regionStoriesBlock").returns("US");
 
       services.prefs.getBoolPref = jest.fn(() => true);
-      services.locale.appLocale = "en-US";
+      services.locale.appLocaleAsBCP47 = "en-US";
 
       as._updateDynamicPrefs();
       jest.advanceTimersByTime(1);

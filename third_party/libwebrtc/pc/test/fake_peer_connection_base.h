@@ -67,6 +67,7 @@
 #include "rtc_base/rtc_certificate.h"
 #include "rtc_base/ssl_certificate.h"
 #include "rtc_base/ssl_stream_adapter.h"
+#include "rtc_base/system/plan_b_only.h"
 #include "rtc_base/thread.h"
 
 namespace webrtc {
@@ -80,6 +81,22 @@ class FakePeerConnectionBase : public PeerConnectionInternal {
   // PeerConnectionInterface implementation.
   FakePeerConnectionBase() : env_(CreateEnvironment()) {}
   explicit FakePeerConnectionBase(const Environment& env) : env_(env) {}
+
+  PLAN_B_ONLY scoped_refptr<StreamCollectionInterface> local_streams()
+      override {
+    return nullptr;
+  }
+
+  PLAN_B_ONLY scoped_refptr<StreamCollectionInterface> remote_streams()
+      override {
+    return nullptr;
+  }
+
+  PLAN_B_ONLY bool AddStream(MediaStreamInterface* stream) override {
+    return false;
+  }
+
+  PLAN_B_ONLY void RemoveStream(MediaStreamInterface* stream) override {}
 
   RTCErrorOr<scoped_refptr<RtpSenderInterface>> AddTrack(
       scoped_refptr<MediaStreamTrackInterface> track,
@@ -119,6 +136,12 @@ class FakePeerConnectionBase : public PeerConnectionInternal {
       webrtc::MediaType media_type,
       const RtpTransceiverInit& init) override {
     return RTCError(RTCErrorType::UNSUPPORTED_OPERATION, "Not implemented");
+  }
+
+  PLAN_B_ONLY scoped_refptr<RtpSenderInterface> CreateSender(
+      const std::string& kind,
+      const std::string& stream_id) override {
+    return nullptr;
   }
 
   std::vector<scoped_refptr<RtpSenderInterface>> GetSenders() const override {
@@ -280,6 +303,7 @@ class FakePeerConnectionBase : public PeerConnectionInternal {
   // PeerConnectionInternal implementation.
 
   Thread* network_thread() const override { return nullptr; }
+  Thread* worker_thread() const override { return nullptr; }
   Thread* signaling_thread() const override { return nullptr; }
 
   std::string session_id() const override { return ""; }
@@ -357,19 +381,16 @@ class FakePeerConnectionBase : public PeerConnectionInternal {
   const PeerConnectionTracerInterface* tracer() const override {
     return nullptr;
   }
-  bool RunWithObserver(
+  void RunWithObserver(
       absl::AnyInvocable<void(webrtc::PeerConnectionObserver*) &&>) override {
     RTC_DCHECK_NOTREACHED();
-    return true;
   }
   PeerConnectionInterface::IceConnectionState ice_connection_state_internal()
       override {
     return PeerConnectionInterface::IceConnectionState::kIceConnectionNew;
   }
-  bool SetIceConnectionState(
-      PeerConnectionInterface::IceConnectionState new_state) override {
-    return true;
-  }
+  void SetIceConnectionState(
+      PeerConnectionInterface::IceConnectionState new_state) override {}
   void NoteUsageEvent(UsageEvent event) override {}
   bool IsClosed() const override { return false; }
   bool IsUnifiedPlan() const override { return true; }
@@ -386,8 +407,9 @@ class FakePeerConnectionBase : public PeerConnectionInternal {
       bool fire_callback = true) override {
     return RTCError(RTCErrorType::INTERNAL_ERROR, "");
   }
-  void StartSctpTransport(const SctpOptions& options,
-                          ScopedOperationsBatcher& network_tasks) override {}
+  RTCError StartSctpTransport(const SctpOptions& options) override {
+    return RTCError::OK();
+  }
 
   void AddRemoteCandidate(absl::string_view mid,
                           const Candidate& candidate) override {}

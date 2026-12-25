@@ -25,13 +25,7 @@
                 android:value="This foreground service allows users to report crashes" />
         </service>
 
-        <!--
-          Create a separate process for the telemetry and crash report services
-          to avoid starting the application when starting them.
-
-          The process must be the same between the two for the locking in
-          NativeCrashTools.analyzeMinidump to work as intended.
-        -->
+        <!-- Separate process to avoid starting the application when starting this service -->
         <service android:name=".service.SendCrashReportService"
             android:process=":crashReportingProcess"
             android:exported="false"
@@ -41,6 +35,7 @@
                 android:value="This foreground service allows users to report crashes" />
         </service>
 
+        <!-- Separate process to avoid starting the application when starting this service -->
         <service android:name=".service.SendCrashTelemetryService"
             android:process=":crashReportingProcess"
             android:exported="false"

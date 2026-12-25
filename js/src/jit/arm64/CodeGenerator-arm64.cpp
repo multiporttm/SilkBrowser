@@ -47,17 +47,8 @@ bool CodeGeneratorARM64::generateOutOfLineCode() {
     // All non-table-based bailouts will go here.
     masm.bind(&deoptLabel_);
 
-    // Push the snapshot offset from emitBailoutOOL, and the frame size so the
-    // handler can recover the IonScript.
-    {
-      vixl::UseScratchRegisterScope temps(&masm);
-      const ARMRegister snapshotOffset64(BailoutSnapshotOffsetReg, 64);
-      MOZ_ASSERT(temps.IsAvailable(snapshotOffset64));
-      temps.Exclude(snapshotOffset64);
-      const Register scratch = temps.AcquireX().asUnsized();
-      masm.move32(Imm32(frameSize()), scratch);
-      masm.push(BailoutSnapshotOffsetReg, scratch);
-    }
+    // Store the frame size, so the handler can recover the IonScript.
+    masm.push(Imm32(frameSize()));
 
     TrampolinePtr handler = gen->jitRuntime()->getGenericBailoutHandler();
     masm.jump(handler);
@@ -236,24 +227,11 @@ void CodeGenerator::visitMulI(LMulI* ins) {
         masm.Adds(destreg32, lhsreg32, Operand(lhsreg32));
         break;  // Go to overflow check.
       default:
-        // Use shift if cannot overflow and constant is a power of 2, or
-        // add-with-shift if constant is (1 << C1) | (1 << C2).
+        // Use shift if cannot overflow and constant is a power of 2
         if (!mul->canOverflow() && constant > 0) {
           if (std::has_single_bit(uint32_t(constant))) {
             int32_t shift = std::countr_zero(uint32_t(constant));
             masm.Lsl(destreg32, lhsreg32, shift);
-            return;
-          }
-
-          uint32_t shift = mozilla::FloorLog2(uint32_t(constant));
-          uint32_t rest = uint32_t(constant) - (uint32_t(1) << shift);
-          if (std::has_single_bit(rest)) {
-            uint32_t restShift = std::countr_zero(rest);
-            masm.Add(destreg32, lhsreg32,
-                     Operand(lhsreg32, vixl::LSL, shift - restShift));
-            if (restShift != 0) {
-              masm.Lsl(destreg32, destreg32, restShift);
-            }
             return;
           }
         }
@@ -2623,32 +2601,18 @@ void CodeGenerator::visitWasmSelectI64(LWasmSelectI64* lir) {
 }
 
 void CodeGenerator::visitSignExtendInt64(LSignExtendInt64* ins) {
-  LInt64Allocation input = ins->input();
+  Register64 input = ToRegister64(ins->input());
   Register64 output = ToOutRegister64(ins);
-  if (input.value().isMemory()) {
-    switch (ins->mir()->mode()) {
-      case MSignExtendInt64::Byte:
-        masm.load8SignExtendToPtr(ToAddress(input), output.reg);
-        break;
-      case MSignExtendInt64::Half:
-        masm.load16SignExtendToPtr(ToAddress(input), output.reg);
-        break;
-      case MSignExtendInt64::Word:
-        masm.load32SignExtendToPtr(ToAddress(input), output.reg);
-        break;
-    }
-  } else {
-    switch (ins->mir()->mode()) {
-      case MSignExtendInt64::Byte:
-        masm.move8To64SignExtend(ToRegister64(input).reg, output);
-        break;
-      case MSignExtendInt64::Half:
-        masm.move16To64SignExtend(ToRegister64(input).reg, output);
-        break;
-      case MSignExtendInt64::Word:
-        masm.move32To64SignExtend(ToRegister64(input).reg, output);
-        break;
-    }
+  switch (ins->mir()->mode()) {
+    case MSignExtendInt64::Byte:
+      masm.move8To64SignExtend(input.reg, output);
+      break;
+    case MSignExtendInt64::Half:
+      masm.move16To64SignExtend(input.reg, output);
+      break;
+    case MSignExtendInt64::Word:
+      masm.move32To64SignExtend(input.reg, output);
+      break;
   }
 }
 
@@ -2678,21 +2642,13 @@ void CodeGenerator::visitWrapInt64ToInt32(LWrapInt64ToInt32* lir) {
 }
 
 void CodeGenerator::visitExtendInt32ToInt64(LExtendInt32ToInt64* lir) {
-  const LAllocation* input = lir->input();
+  Register input = ToRegister(lir->input());
   Register64 output = ToOutRegister64(lir);
 
-  if (input->isMemory()) {
-    if (lir->mir()->isUnsigned()) {
-      masm.load32ZeroExtendToPtr(ToAddress(input), output.reg);
-    } else {
-      masm.load32SignExtendToPtr(ToAddress(input), output.reg);
-    }
+  if (lir->mir()->isUnsigned()) {
+    masm.move32To64ZeroExtend(input, output);
   } else {
-    if (lir->mir()->isUnsigned()) {
-      masm.move32To64ZeroExtend(ToRegister(input), output);
-    } else {
-      masm.move32To64SignExtend(ToRegister(input), output);
-    }
+    masm.move32To64SignExtend(input, output);
   }
 }
 

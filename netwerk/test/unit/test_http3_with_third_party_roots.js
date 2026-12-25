@@ -34,7 +34,7 @@ let h3Port;
 let trrServer;
 
 add_setup(async function setup() {
-  await http3_setup_tests("h3");
+  await http3_setup_tests("h3", true);
   Services.prefs.setBoolPref(
     "network.http.http3.disable_when_third_party_roots_found",
     true
@@ -56,9 +56,11 @@ add_setup(async function setup() {
     }
   });
 
-  h2Port = (await create_h2_server()).port();
+  h2Port = Services.env.get("MOZHTTP2_PORT");
+  Assert.notEqual(h2Port, null);
+  Assert.notEqual(h2Port, "");
 
-  h3Port = (await get_h3_server()).port();
+  h3Port = Services.env.get("MOZHTTP3_PORT");
 });
 
 async function do_test(host, expectedVersion) {

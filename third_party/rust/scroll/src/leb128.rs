@@ -1,8 +1,8 @@
 use core::convert::{AsRef, From};
-use core::result;
+use core::{result, u8};
 
 use crate::ctx::TryFromCtx;
-use crate::{Pread, error};
+use crate::{error, Pread};
 
 #[derive(Debug, PartialEq, Copy, Clone)]
 /// An unsigned leb128 integer

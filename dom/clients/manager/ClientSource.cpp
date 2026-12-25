@@ -239,10 +239,8 @@ void ClientSource::WorkerExecutionReady(WorkerPrivate* aWorkerPrivate) {
         StringBeginsWith(aWorkerPrivate->ScriptURL(), u"blob:"_ns));
   }
 
-  nsCString spec;
-  (void)aWorkerPrivate->GetBaseURI()->GetSpec(spec);
-
-  ClientSourceExecutionReadyArgs args(spec, FrameType::None);
+  ClientSourceExecutionReadyArgs args(aWorkerPrivate->GetLocationInfo().mHref,
+                                      FrameType::None);
 
   ExecutionReady(args);
 }
@@ -655,13 +653,11 @@ void ClientSource::SetPolicyContainer(nsIPolicyContainer* aPolicyContainer) {
     return;
   }
 
-  auto policyContainerArgsOrErr =
-      PolicyContainer::Cast(aPolicyContainer)->ToArgs();
-  if (NS_WARN_IF(policyContainerArgsOrErr.isErr())) {
-    return;
-  }
+  mozilla::ipc::PolicyContainerArgs policyContainerArgs;
+  PolicyContainer::ToArgs(PolicyContainer::Cast(aPolicyContainer),
+                          policyContainerArgs);
 
-  SetPolicyContainerArgs(policyContainerArgsOrErr.inspect());
+  SetPolicyContainerArgs(policyContainerArgs);
 }
 
 void ClientSource::SetPreloadCsp(nsIContentSecurityPolicy* aPreloadCsp) {
@@ -670,11 +666,12 @@ void ClientSource::SetPreloadCsp(nsIContentSecurityPolicy* aPreloadCsp) {
     return;
   }
 
-  auto cspPreloadInfoOrErr = CSPToCSPInfo(aPreloadCsp);
-  if (NS_WARN_IF(cspPreloadInfoOrErr.isErr())) {
+  CSPInfo cspPreloadInfo;
+  nsresult rv = CSPToCSPInfo(aPreloadCsp, &cspPreloadInfo);
+  if (NS_WARN_IF(NS_FAILED(rv))) {
     return;
   }
-  mClientInfo.SetPreloadCspInfo(cspPreloadInfoOrErr.inspect());
+  mClientInfo.SetPreloadCspInfo(cspPreloadInfo);
 }
 
 void ClientSource::SetPolicyContainerArgs(

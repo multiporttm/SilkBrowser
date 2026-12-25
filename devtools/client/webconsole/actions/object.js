@@ -13,7 +13,7 @@ loader.lazyServiceGetter(
 
 loader.lazyRequireGetter(
   this,
-  "getHelperResultErrorMessage",
+  "l10n",
   "resource://devtools/client/webconsole/utils/messages.js",
   true
 );
@@ -84,7 +84,10 @@ function copyMessageObject(actor, variableText) {
         const nofificationName = "copy-value-to-clipboard-notification";
         dispatch(
           actions.appendNotification(
-            getHelperResultErrorMessage(res.helperResult),
+            l10n.getFormatStr(
+              res.helperResult.message,
+              res.helperResult.messageArgs
+            ),
             nofificationName,
             null,
             PriorityLevels.PRIORITY_CRITICAL_HIGH,

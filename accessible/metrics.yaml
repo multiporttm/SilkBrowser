@@ -3,7 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 # Adding a new metric? We have docs for that!
-# https://source.firefox.dev/docs/toolkit/components/glean/user/new_definitions_file.html
+# https://firefox-source-docs.mozilla.org/toolkit/components/glean/user/new_definitions_file.html
 
 ---
 $schema: moz://mozilla.org/schemas/glean/metrics/2-0-0
@@ -26,6 +26,7 @@ a11y:
       - accessibility@mozilla.com
       - mreschenberg@mozilla.com
     expires: never
+    telemetry_mirror: A11Y_ALWAYS_UNDERLINE_LINKS
 
   hcm_background:
     type: quantity
@@ -43,6 +44,7 @@ a11y:
       - mreschenberg@mozilla.com
     expires: never
     unit: nscolor
+    telemetry_mirror: A11Y_HCM_BACKGROUND
 
   hcm_foreground:
     type: quantity
@@ -60,6 +62,7 @@ a11y:
       - mreschenberg@mozilla.com
     expires: never
     unit: nscolor
+    telemetry_mirror: A11Y_HCM_FOREGROUND
 
   backplate:
     type: boolean
@@ -76,6 +79,7 @@ a11y:
       - accessibility@mozilla.com
       - mreschenberg@mozilla.com
     expires: never
+    telemetry_mirror: A11Y_BACKPLATE
 
   instantiators:
     type: string
@@ -94,6 +98,7 @@ a11y:
       - accessibility@mozilla.com
       - jteh@mozilla.com
     expires: never
+    telemetry_mirror: A11Y_INSTANTIATORS
 
   invert_colors:
     type: boolean
@@ -110,6 +115,7 @@ a11y:
       - accessibility@mozilla.com
       - mreschenberg@mozilla.com
     expires: never
+    telemetry_mirror: A11Y_INVERT_COLORS
 
   theme:
     type: labeled_boolean
@@ -131,6 +137,7 @@ a11y:
       - default
       - always
       - never
+    telemetry_mirror: A11Y_THEME
 
   consumers:
     type: custom_distribution
@@ -151,6 +158,7 @@ a11y:
       - accessibility@mozilla.com
       - jteh@mozilla.com
     expires: never
+    telemetry_mirror: A11Y_CONSUMERS
 
   tree_update_timing:
     type: timing_distribution

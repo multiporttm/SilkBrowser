@@ -3,22 +3,8 @@
 /*---
 esid: sec-get-dataview.prototype.byteoffset
 description: |
-  Returns 0 when the underlying ArrayBuffer shrinks beneath its end offset
-info: |
-  get DataView.prototype.byteOffset
-
-  5. If IsViewOutOfBounds(viewRecord) is true, return +0𝔽.
-
-  IsViewOutOfBounds ( viewRecord )
-
-  5. Let byteOffsetStart be view.[[ByteOffset]].
-  ...
-  7. Else,
-    a. Let byteOffsetEnd be byteOffsetStart + view.[[ByteLength]].
-  ...
-  9. If byteOffsetStart > bufferByteLength or byteOffsetEnd > bufferByteLength,
-     return true.
-  10. Return false.
+  throws a TypeError if the underlying ArrayBuffer is resized beyond the
+  boundary of the fixed-sized DataView instance
 features: [resizable-arraybuffer]
 ---*/
 
@@ -40,26 +26,22 @@ try {
 assert.sameValue(dataView.byteOffset, 1, "following grow");
 
 try {
-  ab.resize(3);
+  ab.resize(BPE * 3);
 } catch (_) {}
 
 assert.sameValue(dataView.byteOffset, 1, "following shrink (within bounds)");
 
-var expected;
+var expectedError;
 try {
   ab.resize(2);
-  expected = 0;
+  expectedError = TypeError;
 } catch (_) {
-  expected = 1;
+  expectedError = Test262Error;
 }
 
-assert.sameValue(dataView.byteOffset, expected, "following shrink (out of bounds)");
-
-try {
-  ab.resize(3);
-  expected = 1;
-} catch (_) {}
-
-assert.sameValue(dataView.byteOffset, expected, "following grow (back into bounds)");
+assert.throws(expectedError, function() {
+  dataView.byteOffset;
+  throw new Test262Error('the operation completed successfully');
+});
 
 reportCompare(0, 0);

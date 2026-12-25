@@ -14,7 +14,6 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const lazy = XPCOMUtils.declareLazy({
   BasePromiseWorker: "resource://gre/modules/PromiseWorker.sys.mjs",
-  MLTelemetry: "chrome://global/content/ml/MLTelemetry.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   PipelineOptions: "chrome://global/content/ml/EngineProcess.sys.mjs",
@@ -51,12 +50,12 @@ const SAFE_OVERRIDE_OPTIONS = [
 ];
 
 /**
- * Structured clone keeps only an Error's name, message and stack, so the
- * service response a BackendError carries is sent beside the error and
- * reattached by MLEngineParent.
+ * Structured clone keeps only an Error's name, message and stack, so the HTTP
+ * status and service error code a BackendError carries are sent beside the
+ * error and reattached by MLEngineParent.
  *
  * @param {any} error
- * @returns {{status?: number, error?: any, retryAfter?: string} | null}
+ * @returns {{status?: number, error?: any} | null}
  */
 function getErrorDetails(error) {
   if (!error || typeof error !== "object") {
@@ -68,9 +67,6 @@ function getErrorDetails(error) {
   }
   if (error.error !== undefined && error.error !== null) {
     details.error = error.error;
-  }
-  if (typeof error.retryAfter === "string") {
-    details.retryAfter = error.retryAfter;
   }
   return Object.keys(details).length ? details : null;
 }
@@ -162,7 +158,6 @@ export class MLEngineChild extends JSProcessActorChild {
             type: "EnginePort:EngineReady",
             error: null,
             resolvedBackend: currentEngineDispatcher.pipelineOptions?.backend,
-            resolvedModelId: currentEngineDispatcher.pipelineOptions?.modelId,
           });
           return;
         }
@@ -194,13 +189,11 @@ export class MLEngineChild extends JSProcessActorChild {
         // The parent's requested backend may resolve to a more specific
         // one, e.g. "best-onnx" will resolve to "onnx" or "onnx-native".
         resolvedBackend: dispatcher.pipelineOptions?.backend,
-        resolvedModelId: dispatcher.pipelineOptions?.modelId,
       });
     } catch (error) {
       port.postMessage({
         type: "EnginePort:EngineReady",
         error,
-        failedStep: lazy.MLTelemetry.failedStep(error),
       });
     }
   }
@@ -298,12 +291,12 @@ export class MLEngineChild extends JSProcessActorChild {
   }
 
   /**
-   * End the download session by communicating with the parent actor.
+   * Notify that the model download is completed by communicating with the parent actor.
    *
    * @param {object} config - The configuration accepted by the parent function.
    */
-  async endDownloadSession(config) {
-    this.sendQuery("MLEngine:EndDownloadSession", config);
+  async notifyModelDownloadComplete(config) {
+    this.sendQuery("MLEngine:NotifyModelDownloadComplete", config);
   }
 
   /**
@@ -484,26 +477,22 @@ class EngineDispatcher {
       const opts = /** @type {PipelineOptions} */ (this.pipelineOptions);
       let wasm = null;
       if (lazy.WASM_BACKENDS.includes(opts.backend || lazy.BACKENDS.onnx)) {
-        try {
-          wasm = await this.mlEngineChild.getWasmArrayBuffer(opts.backend);
-        } catch (error) {
-          lazy.MLTelemetry.setFailedStep(error, "runtime-load");
-          throw error;
-        }
+        wasm = await this.mlEngineChild.getWasmArrayBuffer(opts.backend);
       }
-      try {
-        return await InferenceEngine.create({
-          workerUrl: workerConfig.url,
-          workerOptions: workerConfig.options,
-          wasm,
-          pipelineOptions: opts,
-          notificationsCallback,
-          mlEngineChild: this.mlEngineChild,
-        });
-      } catch (error) {
-        lazy.MLTelemetry.setFailedStep(error, "model-load");
-        throw error;
-      }
+      return InferenceEngine.create({
+        workerUrl: workerConfig.url,
+        workerOptions: workerConfig.options,
+        wasm,
+        pipelineOptions: opts,
+        notificationsCallback,
+        getModelFileFn: this.mlEngineChild.getModelFile.bind(
+          this.mlEngineChild
+        ),
+        notifyModelDownloadCompleteFn:
+          this.mlEngineChild.notifyModelDownloadComplete.bind(
+            this.mlEngineChild
+          ),
+      });
     };
 
     const triedNativeForBestOnnx =
@@ -721,7 +710,6 @@ class EngineDispatcher {
               error: null,
               resourcesBefore,
               resourcesAfter,
-              resolvedModelId: this.pipelineOptions?.modelId,
             });
           } catch (error) {
             port.postMessage({
@@ -730,7 +718,6 @@ class EngineDispatcher {
               response: null,
               error,
               errorDetails: getErrorDetails(error),
-              resolvedModelId: this.pipelineOptions?.modelId,
             });
           } finally {
             this.#runningRequests.delete(requestId);
@@ -792,72 +779,44 @@ class EngineDispatcher {
 }
 
 /**
- * This is the Inference process's handlers that run on the main thread, and are wired
- * into the MLEngineWorker.
+ * Wrapper for a function that fetches a model file from a specified URL and task name.
+ *
+ * @param {object} config
+ * @param {string | null | undefined} config.engineId - The engine id - defaults to "default-engine".
+ * @param {string | null | undefined} config.taskName - name of the inference task.
+ * @param {string | null | undefined} config.url - The URL of the model file to fetch. Can be a path relative to
+ * the model hub root or an absolute URL.
+ * @param {string | null | undefined} config.modelHubRootUrl - root url of the model hub. When not provided, uses the default from prefs.
+ * @param {string | null | undefined} config.modelHubUrlTemplate - url template of the model hub. When not provided, uses the default from prefs.
+ * @param {function(object):Promise<[Blob, object]>} config.getModelFileFn - A function that actually retrieves the model and headers.
+ * @param {string | null | undefined} config.featureId - The feature id
+ * @param {string} config.sessionId - Shared across the same session.
+ * @param {object} config.telemetryData - Additional telemetry data.
+ * @returns {Promise<BasePromiseWorker.Meta>} A promise that resolves to a Meta object containing the URL, response headers,
+ * and the model file as a blob.
  */
-export class InferenceMainThreadHandlers {
-  /** @type {PipelineOptions} */
-  #pipelineOptions;
-
-  /** @type {MLEngineChild} */
-  #mlEngineChild;
-
-  /** @type {?function(ProgressAndStatusCallbackParams):void} */
-  #notificationsCallback;
-
-  /**
-   * @param {object} config
-   * @param {PipelineOptions} config.pipelineOptions
-   * @param {MLEngineChild} config.mlEngineChild
-   * @param {?function(ProgressAndStatusCallbackParams):void} config.notificationsCallback
-   */
-  constructor({ pipelineOptions, mlEngineChild, notificationsCallback }) {
-    this.#pipelineOptions = pipelineOptions;
-    this.#mlEngineChild = mlEngineChild;
-    this.#notificationsCallback = notificationsCallback;
-  }
-
-  /**
-   * @param {string} url
-   * @param {string} [sessionId]
-   * @returns {Promise<[string, object, Blob]>}
-   */
-  async getModelFile(url, sessionId = "") {
-    const [blob, headers] = await this.#mlEngineChild.getModelFile({
-      engineId: this.#pipelineOptions.engineId || lazy.DEFAULT_ENGINE_ID,
-      taskName: this.#pipelineOptions.taskName,
-      url,
-      rootUrl: this.#pipelineOptions.modelHubRootUrl || lazy.MODEL_HUB_ROOT_URL,
-      urlTemplate:
-        this.#pipelineOptions.modelHubUrlTemplate ||
-        lazy.MODEL_HUB_URL_TEMPLATE,
-      featureId: this.#pipelineOptions.featureId,
-      sessionId,
-    });
-    return [url, headers, blob];
-  }
-
-  /**
-   * @param {string} [sessionId]
-   * @returns {Promise<void>}
-   */
-  endDownloadSession(sessionId = "") {
-    return this.#mlEngineChild.endDownloadSession({
-      sessionId,
-      featureId: this.#pipelineOptions.featureId,
-      purpose: this.#pipelineOptions.purpose,
-      engineId: this.#pipelineOptions.engineId,
-      model: this.#pipelineOptions.modelId,
-      revision: this.#pipelineOptions.modelRevision,
-    });
-  }
-
-  /**
-   * @param {ProgressAndStatusCallbackParams} statusResponse
-   */
-  onInferenceProgress(statusResponse) {
-    this.#notificationsCallback?.(statusResponse);
-  }
+async function getModelFile({
+  engineId,
+  taskName,
+  url,
+  getModelFileFn,
+  modelHubRootUrl,
+  modelHubUrlTemplate,
+  featureId,
+  sessionId,
+  telemetryData,
+}) {
+  const [blob, headers] = await getModelFileFn({
+    engineId: engineId || lazy.DEFAULT_ENGINE_ID,
+    taskName,
+    url,
+    rootUrl: modelHubRootUrl || lazy.MODEL_HUB_ROOT_URL,
+    urlTemplate: modelHubUrlTemplate || lazy.MODEL_HUB_URL_TEMPLATE,
+    featureId,
+    sessionId,
+    telemetryData,
+  });
+  return new lazy.BasePromiseWorker.Meta([url, headers, blob], {});
 }
 
 /**
@@ -876,7 +835,8 @@ class InferenceEngine {
    * @param {?ArrayBuffer} config.wasm
    * @param {PipelineOptions} config.pipelineOptions
    * @param {?function(ProgressAndStatusCallbackParams):void} config.notificationsCallback The callback to call for updating about notifications such as dowload progress status.
-   * @param {MLEngineChild} config.mlEngineChild - Used to reach the parent actor for the model file and to end the download session.
+   * @param {function(object):Promise<[Blob, object]>} config.getModelFileFn - A function that actually retrieves the model and headers.
+   * @param {function(object):Promise<void>} config.notifyModelDownloadCompleteFn - A function to notify that all files needing downloads are completed.
    * @returns {Promise<InferenceEngine>}
    */
   static async create({
@@ -885,36 +845,60 @@ class InferenceEngine {
     wasm,
     pipelineOptions,
     notificationsCallback,
-    mlEngineChild,
+    getModelFileFn,
+    notifyModelDownloadCompleteFn,
   }) {
     // Check for the numThreads value. If it's not set, use the best value for the platform, which is the number of physical cores
     pipelineOptions.numThreads =
       pipelineOptions.numThreads || lazy.mlUtils.getOptimalCPUConcurrency();
 
-    const handlers = new InferenceMainThreadHandlers({
-      pipelineOptions,
-      mlEngineChild,
-      notificationsCallback,
-    });
+    /** @type {Record<string, Function>} */
+    const functions = {
+      /**
+       * @param {object} options
+       * @param {string} [options.url]
+       * @param {string} [options.sessionId]
+       */
+      getModelFile: async ({ url, sessionId = "" } = {}) =>
+        getModelFile({
+          engineId: pipelineOptions.engineId,
+          url,
+          taskName: pipelineOptions.taskName,
+          getModelFileFn,
+          modelHubRootUrl: pipelineOptions.modelHubRootUrl,
+          modelHubUrlTemplate: pipelineOptions.modelHubUrlTemplate,
+          featureId: pipelineOptions.featureId,
+          sessionId,
+          // We have model, revision that are parsed for the url.
+          // However, we want to save in telemetry the ones that are configured
+          // for the pipeline. This allows consistent reporting regarding of how
+          // the backend constructs the url.
+          telemetryData: {
+            modelId: pipelineOptions.modelId,
+            modelRevision: pipelineOptions.modelRevision,
+          },
+        }),
+      onInferenceProgress: notificationsCallback ?? (() => {}),
+      notifyModelDownloadComplete: async (sessionId = "") =>
+        notifyModelDownloadCompleteFn({
+          sessionId,
+          featureId: pipelineOptions.featureId,
+          engineId: pipelineOptions.engineId,
+          modelId: pipelineOptions.modelId,
+          modelRevision: pipelineOptions.modelRevision,
+        }),
+    };
 
     /** @type {BasePromiseWorker} */
     const worker = new lazy.BasePromiseWorker(
       workerUrl,
       workerOptions,
-      /** @type {Record<string, Function>} */ (
-        /** @type {unknown} */ (handlers)
-      )
+      functions
     );
     // Rebuilds the BackendError a backend threw (see toMsg in Pipeline.mjs),
-    // keeping the service response it carries.
-    /**
-     * @param {{ message: string, name: string, backendName: string, stack?: string, status?: number, error?: any, retryAfter?: string }} data
-     */
+    // keeping the status and error code the service reported.
     worker.ExceptionHandlers.BackendError = data => {
-      const error =
-        /** @type {Error & { backendName?: string, status?: number, error?: any, retryAfter?: string }} */ (
-          new Error(data.message)
-        );
+      const error = new Error(data.message);
       error.name = data.name;
       error.backendName = data.backendName;
       if (data.stack) {
@@ -925,9 +909,6 @@ class InferenceEngine {
       }
       if ("error" in data) {
         error.error = data.error;
-      }
-      if ("retryAfter" in data) {
-        error.retryAfter = data.retryAfter;
       }
       return error;
     };

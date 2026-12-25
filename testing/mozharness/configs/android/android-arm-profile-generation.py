@@ -10,7 +10,6 @@
 config = {
     "emulator_avd_name": "mozemulator-android30-x86",
     "emulator_process_name": "qemu-system-x86",
-    "emulator_memory": 4096,
     "emulator_extra_args": [
         "-gpu",
         "on",
@@ -20,6 +19,8 @@ config = {
         "-ranchu",
         "-selinux",
         "permissive",
+        "-memory",
+        "4096",
         "-cores",
         "4",
         "-skin",
@@ -43,7 +44,4 @@ config = {
     "android_version": 30,
     "os_version": "11.0",
     "is_emulator": True,
-    # Benchmarks can't finish in PGO training on this emulator, see
-    # build/pgo/index.html.
-    "pgo_slow_emulator": True,
 }

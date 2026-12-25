@@ -24,8 +24,9 @@ class PerftestETL:
     ):
         """Initializes PerftestETL.
 
-        :param dict file_groups: Maps the name of the data that will
-            be produced to its file grouping.
+        :param dict file_groups: A dict of file groupings. The value
+            of each of the dict entries is the name of the data that
+            will be produced.
         :param str custom_transform: The class name of a custom transformer.
         """
         self.fmt_data = {}
@@ -124,16 +125,16 @@ class PerftestETL:
 
         if "output" in self.config:
             filepath = self.config["output"]
-        if pathlib.Path(filepath).is_dir():
-            filepath = str(pathlib.Path(filepath, f"{prefix}std-output.json"))
+        if os.path.isdir(filepath):
+            filepath = os.path.join(filepath, f"{prefix}std-output.json")
 
         return filepath
 
     def process(self, **kwargs):
         """Process the file groups and return the results of the requested analyses.
 
-        :return dict: The standardized data in `data`, and the path of the
-            written JSON file in `file-output`.
+        :return: All the results in a dictionary. The field names are the Analyzer
+            funtions that were called.
         """
         fmt_data = []
 

@@ -330,7 +330,7 @@ for (let runtime of [false, true]) {
         [
           { sample: "120" },
           { samples: "[7,268435458]" },
-          { samples: "[18446744073709551609]" }, // negative numbers wrap
+          { samples: "[-7]" },
         ].map(value => ({
           type: "DistMetric",
           cat: runtime ? "jog_ipc" : "test_only.ipc",

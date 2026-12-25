@@ -192,16 +192,13 @@ async function testProcesses(targetCommand, target) {
   // so it is not reasonable to assert the size of `targets` as it may be lower than expected.
   ok(targets.has(createdTarget), "The new tab process is in the list");
 
-  // Assert that onDestroy is called for destroyed processes.
-  // Processes left over by previous tests may also be destroyed meanwhile,
-  // so only wait for the destruction of the new tab's process.
+  const processCountAfterTabOpen = targets.size;
+
+  // Assert that onDestroy is called for destroyed processes
   const onProcessDestroyed = new Promise(resolve => {
     const onAvailable3 = () => {};
     const onDestroyed3 = ({ targetFront }) => {
-      if (targetFront != createdTarget) {
-        return;
-      }
-      resolve();
+      resolve(targetFront);
       targetCommand.unwatchTargets({
         types: [TYPES.PROCESS],
         onAvailable: onAvailable3,
@@ -217,10 +214,20 @@ async function testProcesses(targetCommand, target) {
 
   BrowserTestUtils.removeTab(tab1);
 
-  await onProcessDestroyed;
-  ok(
-    !targets.has(createdTarget),
+  const destroyedTarget = await onProcessDestroyed;
+  is(
+    targets.size,
+    processCountAfterTabOpen - 1,
     "The closed tab's process has been reported as destroyed"
+  );
+  ok(
+    !targets.has(destroyedTarget),
+    "The destroyed target is no longer in the list"
+  );
+  is(
+    destroyedTarget,
+    createdTarget,
+    "The destroyed target is the one that has been reported as created"
   );
 
   targetCommand.unwatchTargets({
@@ -233,7 +240,7 @@ async function testProcesses(targetCommand, target) {
   const processes3 = await targetCommand.getAllTargets([TYPES.PROCESS]);
   is(
     processes3.length,
-    targets.size,
-    "getAllTargets reports the same processes as watchTargets"
+    processCountAfterTabOpen - 1,
+    "getAllTargets reports a new target"
   );
 }

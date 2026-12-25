@@ -12,7 +12,6 @@
 #include "mozilla/ShmemPool.h"
 #include "mozilla/camera/PCamerasParent.h"
 #include "mozilla/dom/MediaStreamTrackBinding.h"
-#include "mozilla/dom/ipc/IdType.h"
 #include "mozilla/ipc/Shmem.h"
 #include "mozilla/media/MediaUtils.h"
 
@@ -167,8 +166,7 @@ class CamerasParent : public PCamerasParent {
 
   friend DeliverFrameRunnable;
 
-  static already_AddRefed<CamerasParent> Create(
-      const Maybe<dom::ContentParentId>& aSenderChildId);
+  static already_AddRefed<CamerasParent> Create();
 
   /**
    * Request camera access
@@ -231,7 +229,7 @@ class CamerasParent : public PCamerasParent {
       Variant<ShmemBuffer, webrtc::VideoFrame>&& aBuffer,
       const VideoFrameProperties& aProps) MOZ_REQUIRES(mPBackgroundEventTarget);
 
-  explicit CamerasParent(const Maybe<dom::ContentParentId>& aSenderChildId);
+  CamerasParent();
 
  protected:
   virtual ~CamerasParent();
@@ -267,11 +265,6 @@ class CamerasParent : public PCamerasParent {
   void CloseEngines() MOZ_REQUIRES(mVideoCaptureThread);
 
   void OnShutdown() MOZ_REQUIRES(mPBackgroundEventTarget);
-
-  // The ChildID of the content process that this actor talks to, or Nothing()
-  // if it is not a content process. Windows passed to RecvAllocateCapture must
-  // belong to this process.
-  const Maybe<dom::ContentParentId> mSenderChildId;
 
   // If existent, blocks xpcom shutdown while alive.
   // Note that this makes a reference cycle that gets broken in ActorDestroy().

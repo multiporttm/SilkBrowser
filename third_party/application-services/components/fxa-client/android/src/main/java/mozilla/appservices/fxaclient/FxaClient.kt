@@ -271,13 +271,7 @@ class FxaClient(inner: FirefoxAccount, persistCallback: PersistCallback?) : Auto
         return this.inner.hasScope(scope)
     }
 
-    /**
-     * Check authorization status for this application.
-     *
-     * Call this method to validate the current auth tokens. This checks that all expected tokens
-     * are present and also validates the refresh token with the FxA server.
-     */
-    fun checkAuthorizationStatus(): AuthorizationStatus {
+    fun checkAuthorizationStatus(): AuthorizationInfo {
         return this.inner.checkAuthorizationStatus()
     }
 

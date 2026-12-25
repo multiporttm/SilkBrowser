@@ -9,6 +9,9 @@ const { AddonManager } = ChromeUtils.importESModule(
 const LOOK_PREF = "silk.look";
 const DONE_PREF = "silk.welcome.done";
 const ADDONS = {
+  ublock: "ublock-origin",
+  "proton-vpn": "proton-vpn-firefox-extension",
+  nordpass: "nordpass-password-management",
   "hello-new-tab": "hello-new-tab-by-multiport",
   textbit: "textbit-url",
 };
@@ -64,6 +67,7 @@ window.addEventListener("DOMContentLoaded", () => {
   for (const box of boxes) {
     box.addEventListener("change", update);
   }
+  update();
 
   skipButton.addEventListener("click", () => window.close());
   installButton.addEventListener("click", async () => {

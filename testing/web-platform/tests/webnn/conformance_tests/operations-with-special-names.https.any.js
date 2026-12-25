@@ -18,8 +18,6 @@ promise_setup(async () => {
   mlContext = await navigator.ml.createContext(contextOptions);
 });
 
-add_completion_callback(() => mlContext && mlContext.destroy());
-
 const specialNameArray = [
   ['12-L#!.☺', '🤦🏼‍♂️124DS#!F'],
 
@@ -41,7 +39,7 @@ const specialNameArray = [
 ];
 
 specialNameArray.forEach((name) => {
-  promise_test(async (t) => {
+  promise_test(async () => {
     // The following code builds a graph as:
     // constant1 ---+
     //              +--- Add (label_0) ---> intermediateOutput1 ---+
@@ -70,7 +68,6 @@ specialNameArray.forEach((name) => {
 
     const output = builder.mul(intermediateOutput1, intermediateOutput2);
     const graph = await builder.build({'output': output});
-    t.add_cleanup(() => graph.destroy());
 
     const inputBuffer1 = new Float32Array(TENSOR_SIZE).fill(1);
     const inputBuffer2 = new Float32Array(TENSOR_SIZE).fill(1);

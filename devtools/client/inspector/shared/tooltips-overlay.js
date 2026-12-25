@@ -402,10 +402,7 @@ class TooltipsOverlay {
         computed: variableComputed,
         registeredProperty,
         startingStyle: startingStyleVariable,
-        outputParserOptions: {
-          ...outputParserOptions,
-          cssExplainersEnabled: false,
-        },
+        outputParserOptions,
         cssProperties,
         variableName: value,
       });
@@ -422,32 +419,6 @@ class TooltipsOverlay {
       });
 
       return true;
-    }
-
-    // Note that in some cases (e.g. when the shape highlighters is enabled),
-    // the [data-length-expression|data-function-expression] node has `pointer-events: none`
-    // which will prevent the CSS EXplainers tooltip to be triggered
-    if (type === TOOLTIP_CSS_EXPLAINERS) {
-      const tooltipAnchorEl = target.hasAttribute("data-length-expression")
-        ? target
-        : target.closest(
-            "[data-function-expression]:has(.css-explainers-function-name)"
-          );
-      if (!tooltipAnchorEl) {
-        return false;
-      }
-
-      if (!this.#cssExplainersTooltipHelper) {
-        this.#cssExplainersTooltipHelper = new CssExplainersTooltipHelper();
-      }
-
-      await this.#cssExplainersTooltipHelper.setContent(
-        nodeInfo.value,
-        this.getTooltip("previewTooltip")
-      );
-
-      this.sendOpenScalarToTelemetry(type);
-      return tooltipAnchorEl;
     }
 
     return false;
@@ -543,6 +514,29 @@ class TooltipsOverlay {
       // to the condition element as we're using the .tooltip-anchor class to style the
       // condition when showing the tooltip
       return conditionEl;
+    }
+
+    if (type === TOOLTIP_CSS_EXPLAINERS) {
+      const tooltipAnchorEl = target.hasAttribute("data-length-expression")
+        ? target
+        : target.closest(
+            "[data-function-expression]:has(.css-explainers-function-name)"
+          );
+      if (!tooltipAnchorEl) {
+        return false;
+      }
+
+      if (!this.#cssExplainersTooltipHelper) {
+        this.#cssExplainersTooltipHelper = new CssExplainersTooltipHelper();
+      }
+
+      await this.#cssExplainersTooltipHelper.setContent(
+        nodeInfo.value,
+        this.getTooltip("interactiveTooltip")
+      );
+
+      this.sendOpenScalarToTelemetry(type);
+      return tooltipAnchorEl;
     }
 
     if (type === TOOLTIP_CSS_SELECTOR_WARNINGS) {

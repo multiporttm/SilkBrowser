@@ -25,7 +25,7 @@
 namespace mozilla::dom {
 
 NS_IMPL_CYCLE_COLLECTION_INHERITED(AudioWorkletGlobalScope, WorkletGlobalScope,
-                                   mNameToProcessorMap, mPort, mPerformance);
+                                   mNameToProcessorMap, mPort);
 
 NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(AudioWorkletGlobalScope)
 NS_INTERFACE_MAP_END_INHERITING(WorkletGlobalScope)
@@ -47,14 +47,9 @@ bool AudioWorkletGlobalScope::WrapGlobalObject(
   Impl()->DestinationTrack()->Graph()->NotifyJSContext(aCx);
 
   JS::RealmOptions options = CreateRealmOptions();
-  if (!AudioWorkletGlobalScope_Binding::Wrap(
-          aCx, this, this, options, BasePrincipal::Cast(mImpl->Principal()),
-          aReflector)) {
-    return false;
-  }
-
-  mPerformance = new WorkletPerformance(this);
-  return true;
+  return AudioWorkletGlobalScope_Binding::Wrap(
+      aCx, this, this, options, BasePrincipal::Cast(mImpl->Principal()),
+      aReflector);
 }
 
 void AudioWorkletGlobalScope::RegisterProcessor(

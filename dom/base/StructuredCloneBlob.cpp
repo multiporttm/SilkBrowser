@@ -9,7 +9,6 @@
 #include <new>
 #include <utility>
 
-#include "js/MemoryFunctions.h"
 #include "js/StructuredClone.h"
 #include "js/Value.h"
 #include "js/Wrapper.h"
@@ -21,8 +20,6 @@
 #include "mozilla/dom/BlobImpl.h"
 #include "mozilla/dom/StructuredCloneHolderBinding.h"
 #include "mozilla/dom/StructuredCloneTags.h"
-#include "mozilla/dom/ToJSValue.h"
-#include "mozilla/mozalloc.h"
 #include "nsPrintfCString.h"
 #include "xpcpublic.h"
 
@@ -34,9 +31,7 @@ StructuredCloneBlob::StructuredCloneBlob() {
 }
 
 StructuredCloneBlob::~StructuredCloneBlob() {
-  if (NS_IsMainThread()) {
-    UnregisterWeakMemoryReporter(this);
-  }
+  UnregisterWeakMemoryReporter(this);
 }
 
 /* static */
@@ -120,9 +115,6 @@ void StructuredCloneBlob::Deserialize(JSContext* aCx,
   }
 
   if (!aKeepData) {
-    JS::RemoveAssociatedMemory(GetWrapper(),
-                               std::exchange(mAssociatedBufferBytes, 0),
-                               JS::MemoryUse::DOMBinding);
     mHolder.reset();
   }
 
@@ -136,7 +128,7 @@ void StructuredCloneBlob::Deserialize(JSContext* aCx,
 JSObject* StructuredCloneBlob::ReadStructuredClone(
     JSContext* aCx, JSStructuredCloneReader* aReader,
     StructuredCloneHolder* aHolder) {
-  JS::Rooted<JS::Value> val(aCx);
+  JS::Rooted<JSObject*> obj(aCx);
   {
     RefPtr<StructuredCloneBlob> holder = StructuredCloneBlob::Create();
 
@@ -149,11 +141,11 @@ JSObject* StructuredCloneBlob::ReadStructuredClone(
     }
 
     if (!holder->mHolder->ReadStructuredCloneInternal(aCx, aReader, aHolder) ||
-        !ToJSValue(aCx, holder, &val)) {
+        !holder->WrapObject(aCx, nullptr, &obj)) {
       return nullptr;
     }
   }
-  return &val.toObject();
+  return obj.get();
 }
 
 bool StructuredCloneBlob::Holder::ReadStructuredCloneInternal(
@@ -235,11 +227,10 @@ bool StructuredCloneBlob::Holder::WriteStructuredClone(
   });
 }
 
-JSObject* StructuredCloneBlob::WrapObject(JSContext* aCx,
-                                          JS::Handle<JSObject*> aGivenProto) {
-  mAssociatedBufferBytes =
-      mHolder ? mHolder->SizeOfExcludingThis(moz_malloc_size_of) : 0;
-  return StructuredCloneHolder_Binding::Wrap(aCx, this, aGivenProto);
+bool StructuredCloneBlob::WrapObject(JSContext* aCx,
+                                     JS::Handle<JSObject*> aGivenProto,
+                                     JS::MutableHandle<JSObject*> aResult) {
+  return StructuredCloneHolder_Binding::Wrap(aCx, this, aGivenProto, aResult);
 }
 
 NS_IMETHODIMP
@@ -260,13 +251,6 @@ StructuredCloneBlob::CollectReports(nsIHandleReportCallback* aHandleReport,
   return NS_OK;
 }
 
-NS_IMPL_CYCLE_COLLECTION_WRAPPERCACHE_0(StructuredCloneBlob)
-NS_IMPL_CYCLE_COLLECTING_ADDREF(StructuredCloneBlob)
-NS_IMPL_CYCLE_COLLECTING_RELEASE(StructuredCloneBlob)
-NS_INTERFACE_MAP_BEGIN_CYCLE_COLLECTION(StructuredCloneBlob)
-  NS_WRAPPERCACHE_INTERFACE_MAP_ENTRY
-  NS_INTERFACE_MAP_ENTRY(nsIMemoryReporter)
-  NS_INTERFACE_MAP_ENTRY(nsISupports)
-NS_INTERFACE_MAP_END
+NS_IMPL_ISUPPORTS(StructuredCloneBlob, nsIMemoryReporter)
 
 }  // namespace mozilla::dom

@@ -25,18 +25,10 @@ module.exports = async function () {
 
   const commands = await CommandsFactory.forTab(tab);
   await commands.targetCommand.startListening();
-  let receivedMessages = 0;
-  let resolveMessagesReceived;
   await commands.resourceCommand.watchResources(
     [commands.resourceCommand.TYPES.CONSOLE_MESSAGE],
     {
-      onAvailable(resources) {
-        receivedMessages += resources.length;
-        if (receivedMessages === TOTAL_MESSAGES) {
-          resolveMessagesReceived();
-        }
-      },
-      ignoreExistingResources: true,
+      onAvailable: () => {},
     }
   );
 
@@ -88,10 +80,6 @@ module.exports = async function () {
   ];
 
   for (const test of tests) {
-    receivedMessages = 0;
-    const onMessagesReceived = new Promise(resolve => {
-      resolveMessagesReceived = resolve;
-    });
     const onContentProcessLogsDone = new Promise(resolve => {
       messageManager.addMessageListener("logs-done", function onLogsDone(msg) {
         messageManager.removeMessageListener("logs-done", onLogsDone);
@@ -104,8 +92,6 @@ module.exports = async function () {
     messageManager.sendAsyncMessage("do-logs", test);
     const contentProcessConsoleAPIDuration = await onContentProcessLogsDone;
     logTestResult(label, contentProcessConsoleAPIDuration);
-    // Drain this subtest's resources before starting the next timed loop.
-    await onMessagesReceived;
   }
 
   commands.destroy();

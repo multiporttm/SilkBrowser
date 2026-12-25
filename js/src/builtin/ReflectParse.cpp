@@ -3868,9 +3868,7 @@ static bool reflect_parse(JSContext* cx, uint32_t argc, Value* vp) {
   CompileOptions options(cx);
   options.setFileAndLine(filename.get(), lineno);
   options.setForceFullParse();
-  if (target == ParseGoal::Module) {
-    options.setModule();
-  }
+  options.allowHTMLComments = target == ParseGoal::Script;
   mozilla::Range<const char16_t> chars = linearChars.twoByteRange();
 
   Rooted<CompilationInput> input(cx, CompilationInput(options));

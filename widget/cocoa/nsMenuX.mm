@@ -14,7 +14,6 @@
 #include "mozilla/dom/ScriptSettings.h"
 
 #include "MOZMenuOpeningCoordinator.h"
-#include "NativeMenuMac.h"
 #include "nsMenuItemIconX.h"
 #include "nsMenuItemX.h"
 #include "nsMenuUtilsX.h"
@@ -67,7 +66,6 @@ static const size_t kMaxMenuNestingDepth = 20;
 
 int32_t nsMenuX::sIndexingMenuLevel = 0;
 int32_t nsMenuX::sSimulatedOpeningLevel = 0;
-int32_t nsMenuX::sRebindingLevel = 0;
 
 // TODO: It is unclear whether this is still needed.
 static void SwizzleDynamicIndexingMethods() {
@@ -144,8 +142,8 @@ nsMenuX::nsMenuX(nsMenuParentX* aParent, nsMenuGroupOwnerX* aMenuGroupOwner,
 
   mVisible = !nsMenuUtilsX::NodeIsHiddenOrCollapsed(mContent);
 
-  NSString* newCocoaLabelString = nsMenuUtilsX::GetTruncatedCocoaLabel(
-      mLabel, mContent, &mHasDeferredTitleTruncation);
+  NSString* newCocoaLabelString =
+      nsMenuUtilsX::GetTruncatedCocoaLabel(mLabel, mContent);
   mNativeMenuItem = [[GeckoNSMenuItem alloc] initWithTitle:newCocoaLabelString
                                                     action:nil
                                              keyEquivalent:@""];
@@ -164,13 +162,6 @@ nsMenuX::nsMenuX(nsMenuParentX* aParent, nsMenuGroupOwnerX* aMenuGroupOwner,
   SetEnabled(!mContent->IsElement() ||
              !mContent->AsElement()->GetBoolAttr(nsGkAtoms::disabled));
 
-  mIcon = std::make_unique<nsMenuItemIconX>(this);
-  BuildItemsAndIcon();
-
-  NS_OBJC_END_TRY_ABORT_BLOCK;
-}
-
-void nsMenuX::BuildItemsAndIcon() {
   // We call RebuildMenu here because keyboard commands are dependent upon
   // native menu items being created. If we only call RebuildMenu when a menu
   // is actually selected, then we can't access keyboard commands until the
@@ -183,12 +174,16 @@ void nsMenuX::BuildItemsAndIcon() {
     NSApp.windowsMenu = mNativeMenu;
   }
 
+  mIcon = std::make_unique<nsMenuItemIconX>(this);
+
   if (mVisible) {
     if (!isXULWindowMenu && !IsXULEditMenu(mContent)) {
       SetRebuild(true);
     }
     SetupIcon();
   }
+
+  NS_OBJC_END_TRY_ABORT_BLOCK;
 }
 
 nsMenuX::~nsMenuX() {
@@ -250,64 +245,33 @@ void nsMenuX::DetachFromGroupOwnerRecursive() {
   }
 }
 
-NSArray<NSMenuItem*>* nsMenuX::UnbindFromContent() {
-  MOZ_ASSERT(!IsOpen());
-  NSMutableSet<NSMenuItem*>* ownItems = [NSMutableSet set];
-  for (const MenuChild& child : mMenuChildren) {
-    [ownItems addObject:child.match(
-                            [](const RefPtr<nsMenuX>& aMenu) {
-                              return aMenu->NativeNSMenuItem();
-                            },
-                            [](const RefPtr<nsMenuItemX>& aMenuItem) {
-                              return aMenuItem->NativeNSMenuItem();
-                            })];
+void nsMenuX::OnMenuWillOpen(dom::Element* aPopupElement) {
+  RefPtr<nsMenuX> kungFuDeathGrip(this);
+  if (mObserver) {
+    mObserver->OnMenuWillOpen(aPopupElement);
   }
-  NSMutableArray<NSMenuItem*>* appKitItems = [NSMutableArray array];
-  for (NSMenuItem* item in mNativeMenu.itemArray) {
-    if (![ownItems containsObject:item]) {
-      [appKitItems addObject:item];
-    }
-  }
-
-  RemoveAll();
-  if (mMenuGroupOwner) {
-    mMenuGroupOwner->UnregisterForContentChanges(mContent);
-  }
-  return appKitItems;
 }
 
-void nsMenuX::BindToContent(nsIContent* aContent,
-                            NSArray<NSMenuItem*>* aAppKitItems) {
-  NS_OBJC_BEGIN_TRY_ABORT_BLOCK;
-
-  MOZ_ASSERT(!IsOpen());
-  MOZ_ASSERT(mMenuChildren.IsEmpty());
-  if (!mMenuGroupOwner) {
-    return;
+void nsMenuX::OnMenuDidOpen(dom::Element* aPopupElement) {
+  RefPtr<nsMenuX> kungFuDeathGrip(this);
+  if (mObserver) {
+    mObserver->OnMenuDidOpen(aPopupElement);
   }
+}
 
-  mContent = aContent;
-  mMenuGroupOwner->RegisterForContentChanges(mContent, this);
-  SetTitle();
-  SetEnabled(!mContent->IsElement() ||
-             !mContent->AsElement()->GetBoolAttr(nsGkAtoms::disabled));
-
-  bool isVisible = !nsMenuUtilsX::NodeIsHiddenOrCollapsed(mContent);
-  if (isVisible != mVisible) {
-    mVisible = isVisible;
-    if (mParent) {
-      RefPtr<nsMenuX> self = this;
-      mParent->MenuChildChangedVisibility(MenuChild(self), isVisible);
-    }
+void nsMenuX::OnMenuWillActivateItem(dom::Element* aPopupElement,
+                                     dom::Element* aMenuItemElement) {
+  RefPtr<nsMenuX> kungFuDeathGrip(this);
+  if (mObserver) {
+    mObserver->OnMenuWillActivateItem(aPopupElement, aMenuItemElement);
   }
+}
 
-  mNeedsRebuild = true;
-  BuildItemsAndIcon();
-  for (NSMenuItem* item in aAppKitItems) {
-    [mNativeMenu addItem:item];
+void nsMenuX::OnMenuClosed(dom::Element* aPopupElement) {
+  RefPtr<nsMenuX> kungFuDeathGrip(this);
+  if (mObserver) {
+    mObserver->OnMenuClosed(aPopupElement);
   }
-
-  NS_OBJC_END_TRY_ABORT_BLOCK;
 }
 
 void nsMenuX::AddMenuChild(const MenuChild& aChild) {
@@ -493,7 +457,7 @@ nsresult nsMenuX::RemoveAll() {
 
 void nsMenuX::WillInsertChild(const MenuChild& aChild) {
   if (aChild.is<RefPtr<nsMenuX>>()) {
-    aChild.as<RefPtr<nsMenuX>>()->SetObserver(mObserver);
+    aChild.as<RefPtr<nsMenuX>>()->SetObserver(this);
   }
 }
 
@@ -545,7 +509,7 @@ void nsMenuX::MenuOpened() {
   }
 
   if (sSimulatedOpeningLevel == 0) {
-    CompleteDeferredChildSetup();
+    LoadDeferredIcons();
   }
 
   // Fire the popupshown event in MenuOpenedAsync.
@@ -678,10 +642,6 @@ void nsMenuX::FlushMenuClosedRunnable() {
 }
 
 void nsMenuX::MenuClosedAsync() {
-  // Bug 2013692: Keep our observer alive in case the popup manager stops
-  // referencing it while running commands
-  RefPtr<NativeMenuMac> observer = mObserver;
-
   if (mPendingAsyncMenuCloseRunnable) {
     mPendingAsyncMenuCloseRunnable->Cancel();
     mPendingAsyncMenuCloseRunnable = nullptr;
@@ -720,12 +680,8 @@ void nsMenuX::MenuClosedAsync() {
                             &status);
 
   // Notify our observer.
-  if (observer && popupContent) {
-    observer->OnMenuClosed(popupContent->AsElement());
-  }
-
-  if (mParent && mParent->AsMenuBar()) {
-    mParent->AsMenuBar()->MenuDidClose();
+  if (mObserver && popupContent) {
+    mObserver->OnMenuClosed(popupContent->AsElement());
   }
 }
 
@@ -845,15 +801,13 @@ void nsMenuX::OnWillActivateItem(NSMenuItem* aItem) {
   }
 }
 
-// Flushes style, unless the menubar is rebinding its menus.
+// Flushes style.
 static NSUserInterfaceLayoutDirection DirectionForElement(
     dom::Element* aElement) {
   // Get the direction from the computed style so that inheritance into submenus
   // is respected. aElement may not have a frame.
   RefPtr<const ComputedStyle> sc =
-      nsMenuX::sRebindingLevel > 0
-          ? nsComputedDOMStyle::GetComputedStyleNoFlush(aElement)
-          : nsComputedDOMStyle::GetComputedStyle(aElement);
+      nsComputedDOMStyle::GetComputedStyle(aElement);
   if (!sc) {
     return NSApp.userInterfaceLayoutDirection;
   }
@@ -992,8 +946,8 @@ void nsMenuX::SetTitle() {
   NS_OBJC_BEGIN_TRY_ABORT_BLOCK;
 
   mContent->AsElement()->GetAttr(nsGkAtoms::label, mLabel);
-  NSString* newCocoaLabelString = nsMenuUtilsX::GetTruncatedCocoaLabel(
-      mLabel, mContent, &mHasDeferredTitleTruncation);
+  NSString* newCocoaLabelString =
+      nsMenuUtilsX::GetTruncatedCocoaLabel(mLabel, mContent);
   mNativeMenu.title = newCocoaLabelString;
   mNativeMenuItem.title = newCocoaLabelString;
 
@@ -1151,7 +1105,10 @@ void nsMenuX::DidFirePopupShowing() {
     return;
   }
 
-  widget::NativeMenu::DidFirePopupShowing(*popupContent->AsElement());
+  nsXULPopupManager* pm = nsXULPopupManager::GetInstance();
+  if (pm) {
+    pm->UpdateMenuItems(popupContent->AsElement());
+  }
 }
 
 // Find the |menupopup| child in the |popup| representing this menu. It should
@@ -1312,27 +1269,19 @@ void nsMenuX::ObserveContentInserted(dom::Document* aDocument,
   }
 }
 
-void nsMenuX::CompleteDeferredChildSetup() {
+void nsMenuX::LoadDeferredIcons() {
   for (auto& child : mMenuChildren) {
     child.match(
         [](const RefPtr<nsMenuX>& aMenu) {
-          aMenu->TruncateDeferredTitle();
           if (aMenu->HasDeferredIconLoad()) {
             aMenu->SetupIcon();
           }
         },
         [](const RefPtr<nsMenuItemX>& aMenuItem) {
-          aMenuItem->TruncateDeferredTitle();
           if (aMenuItem->HasDeferredIconLoad()) {
             aMenuItem->SetupIcon();
           }
         });
-  }
-}
-
-void nsMenuX::TruncateDeferredTitle() {
-  if (mHasDeferredTitleTruncation) {
-    SetTitle();
   }
 }
 

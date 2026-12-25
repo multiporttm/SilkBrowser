@@ -46,7 +46,8 @@ run-if = [
 
 ["test_LoginStorageMigrator_nimbus.js"]
 run-if = [
-  # The migrator only runs on desktop browser builds.
+  # The migrator only runs on desktop, and Normandy is only included where
+  # MOZ_BUILD_APP == 'browser'.
   "os != 'android' && buildapp == 'browser'",
 ]
 
@@ -167,12 +168,6 @@ run-if = [
 ["test_shadowHTTPLogins.js"]
 
 ["test_storage.js"]
-
-["test_storage_rust_decryptability.js"]
-
-["test_storage_rust_invalid_login.js"]
-
-["test_storage_rust_primary_password_shutdown.js"]
 
 ["test_storage_rust_shutdown.js"]
 

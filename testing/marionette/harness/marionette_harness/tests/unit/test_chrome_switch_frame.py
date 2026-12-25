@@ -17,7 +17,7 @@ from chrome_handler_mixin import ChromeHandlerMixin
 
 class TestSwitchFrameChrome(ChromeHandlerMixin, WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestSwitchFrameChrome, self).setUp()
         self.marionette.set_context("chrome")
 
         new_window = self.open_chrome_window(self.chrome_base_url + "test.xhtml")
@@ -28,7 +28,7 @@ class TestSwitchFrameChrome(ChromeHandlerMixin, WindowManagerMixin, MarionetteTe
 
     def tearDown(self):
         self.close_all_windows()
-        super().tearDown()
+        super(TestSwitchFrameChrome, self).tearDown()
 
     def test_switch_simple(self):
         self.assertIn(

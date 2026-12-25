@@ -127,13 +127,6 @@ class MutationObservers {
       }
     }
   }
-  /**
-   * Send ResolvedReferenceTargetChanged notifications to nsIMutationObservers.
-   * @param aRoot      shadow root whose reference target changed
-   * @see nsIMutationObserver::ResolvedReferenceTargetChanged
-   */
-  static void NotifyResolvedReferenceTargetChanged(
-      mozilla::dom::ShadowRoot* aRoot);
 
   /**
    * Notify that an animation is added/changed/removed.

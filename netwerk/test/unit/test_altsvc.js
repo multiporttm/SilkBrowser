@@ -287,10 +287,11 @@ function doTest7() {
   otherServer = Cc["@mozilla.org/network/server-socket;1"].createInstance(
     Ci.nsIServerSocket
   );
-  otherServer.init(-1, true, -1);
-  const BAD_PORT_U32 = otherServer.port + 65536;
+  const BAD_PORT_U32 = 6667 + 65536;
+  otherServer.init(BAD_PORT_U32, true, -1);
+  Assert.equal(otherServer.port, 6667, "Trying to listen on port 6667");
   xaltsvc = "localhost:" + BAD_PORT_U32;
-  dump("Blocked port: " + BAD_PORT_U32);
+  dump("Blocked port: " + otherServer.port);
   waitFor = 500;
   otherServer.asyncListen({
     onSocketAccepted() {
@@ -311,10 +312,11 @@ function doTest8() {
   otherServer = Cc["@mozilla.org/network/server-socket;1"].createInstance(
     Ci.nsIServerSocket
   );
-  otherServer.init(-1, true, -1);
-  const BAD_PORT_U64 = otherServer.port + 2 ** 32;
+  const BAD_PORT_U64 = 6666 + 429496729;
+  otherServer.init(6666, true, -1);
+  Assert.equal(otherServer.port, 6666, "Trying to listen on port 6666");
   xaltsvc = "localhost:" + BAD_PORT_U64;
-  dump("Blocked port: " + BAD_PORT_U64);
+  dump("Blocked port: " + otherServer.port);
   waitFor = 500;
   otherServer.asyncListen({
     onSocketAccepted() {
@@ -324,35 +326,22 @@ function doTest8() {
       do_test_finished();
     },
   });
-  // The origin wins the race against a listener that never answers TLS, so
-  // only the alt-svc cache shows whether an out-of-range port that wraps to the
-  // listener's port was accepted.
-  // Clear the foo.example.com mapping the earlier subtests left.
-  Services.obs.notifyObservers(null, "browser:purge-session-history");
-  nextTest = () => {
-    let keys = Services.io
-      .getProtocolHandler("http")
-      .QueryInterface(Ci.nsIHttpProtocolHandler).altSvcCacheKeys;
-    Assert.ok(
-      !keys.some(key => key.startsWith(`https:foo.example.com:${h2Port}:`)),
-      "No alt-svc mapping for an out-of-range port"
-    );
-    doTest9();
-  };
+  nextTest = doTest9;
   do_test_pending();
   doTest();
 }
-// Port 65535 is allowed
+// Port 65535 should be OK
 function doTest9() {
   dump("doTest9()\n");
-  Assert.ok(Services.io.allowPort(65535, "https"), "Port 65535 is allowed");
   origin = httpsFooOrigin;
   nextTest = testsDone;
   otherServer = Cc["@mozilla.org/network/server-socket;1"].createInstance(
     Ci.nsIServerSocket
   );
-  otherServer.init(-1, true, -1);
-  xaltsvc = "localhost:" + otherServer.port;
+  const GOOD_PORT = 65535;
+  otherServer.init(65535, true, -1);
+  Assert.equal(otherServer.port, 65535, "Trying to listen on port 65535");
+  xaltsvc = "localhost:" + GOOD_PORT;
   dump("Allowed port: " + otherServer.port);
   waitFor = 500;
   otherServer.asyncListen({

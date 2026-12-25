@@ -3,10 +3,6 @@
 
 "use strict";
 
-const { PingServer, decodeRequestPayload } = ChromeUtils.importESModule(
-  "resource://testing-common/GleanTestUtils.sys.mjs"
-);
-
 add_setup(async () => {
   // FOG needs a profile dir to put its data in.
   do_get_profile();
@@ -34,13 +30,12 @@ add_task(async () => {
   while (true) {
     let request = await PingServer.promiseNextRequest();
     if (request.path.includes("test-ohttp-ping")) {
+      // Confirms that the ping did indeed go out over OHTTP.
+      // (So long as PingServer never grows additional bhttp support.)
       ok(
-        request.hasHeader("X-Test-Request-Was-OHTTP"),
-        "The ping was uploaded over OHTTP."
+        request instanceof Ci.nsIBinaryHttpRequest,
+        "OHTTP uses bhttp under the hood."
       );
-      equal(request.getHeader("X-Test-Request-Was-OHTTP"), "1");
-      equal(request.method, "POST");
-      equal(request.getHeader("Content-Encoding"), "gzip");
       ping = await decodeRequestPayload(request);
       break;
     }

@@ -72,30 +72,22 @@ test-verify: &test-verify
     loopback-video: true
     max-run-time: 10800
     allow-software-gl-layers: false
-    # Applies to the xpcshell tests only; the same factors as in xpcshell.yml.
-    timeoutfactor: &xpcshell-timeoutfactor
-        by-test-platform:
-            android-em-14.*: 2
-            linux2404-64-asan/opt: 2
-            linux2404-64-ccov/opt: 4
-            linux2404-64-tsan/opt: 3
-            linux2404-64(-artifact)?/debug: 2
-            linux2204-64-wayland/debug: 2
-            macosx1015-64.*: 6
-            macosx1470-64/debug: 6
-            macosx1470-64.*/opt: 4
-            macosx1500-.*/debug: 2
-            windows.*/debug: 2
-            windows11-64-(24h2|25h2)-asan/opt: 2
-            windows11-64-(24h2|25h2)-ccov/opt: 3
-            default: 1
     variants:
         - no-fission
-        - geckoview-isolated-process
+        - geckoview-isolated-process+no-fission
     run-on-projects:
         by-variant:
-            no-fission: []
-            geckoview-isolated-process:
+            no-fission:
+                by-test-platform:
+                    # do not run on ccov or asan or shippable or wayland
+                    .*-ccov.*: []
+                    .*-asan.*: []
+                    .*-shippable.*: []
+                    .*-wayland.*: []
+                    # do not run on mozilla-central, beta or release: usually just confirms earlier results
+                    android.*: ['integration']
+                    default: []
+            geckoview-isolated-process+no-fission:
                 by-test-platform:
                     # do not run on mozilla-central, beta or release: usually just confirms earlier results
                     android.*/debug: ['integration']
@@ -108,6 +100,7 @@ test-verify: &test-verify
                     .*-shippable.*: []
                     .*-wayland.*: []
                     # do not run on mozilla-central, beta or release: usually just confirms earlier results
+                    android.*: []
                     default: ['integration']
     built-projects-only: true
     target:
@@ -177,7 +170,7 @@ test-verify: &test-verify
             - tr8ns.T.esen.model
             - tr8ns.T.esen.vocab
 
-# Runs on the projects test-verify runs on, to be in the set `mach try --full` offers,
+# Runs on the projects test-verify runs on, to be in the set `mach try` offers,
 # and is dropped outside of try by set_test_verify_path_chunks.
 test-verify-path:
     <<: *test-verify
@@ -244,7 +237,6 @@ test-coverage:
     instance-size: default
     max-run-time: 10800
     allow-software-gl-layers: false
-    timeoutfactor: *xpcshell-timeoutfactor
     run-on-projects:
         by-test-platform:
             .*-ccov.*: built-projects

@@ -205,9 +205,7 @@ nsHttpDigestAuth::GenerateCredentials(
 {
   MOZ_ASSERT(NS_IsMainThread());
   LOG(("nsHttpDigestAuth::GenerateCredentials [challenge=%s]\n",
-       PromiseFlatCString(
-           SanitizeHeaderValueForLog("www-authenticate"_ns, aChallenge))
-           .get()));
+       PromiseFlatCString(aChallenge).get()));
 
   *aFlags = 0;
 

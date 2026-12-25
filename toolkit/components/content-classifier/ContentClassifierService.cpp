@@ -27,7 +27,6 @@
 #include "nsIChannel.h"
 #include "nsIClassifiedChannel.h"
 #include "nsIObserverService.h"
-#include "nsILoadContext.h"
 #include "nsILoadInfo.h"
 #include "nsIStreamLoader.h"
 #include "nsIURI.h"
@@ -198,18 +197,6 @@ void NotifyListsLoadedForTesting() {
         nullptr, NS_CONTENT_CLASSIFIER_FILTER_LISTS_LOADED_TOPIC, nullptr);
   }
 }
-
-#ifdef ANDROID
-bool UseTrackingProtection(nsIChannel* aChannel) {
-  nsCOMPtr<nsILoadContext> loadContext;
-  NS_QueryNotificationCallbacks(aChannel, loadContext);
-  if (!loadContext) {
-    return ScopedPrefs::BoolPrefScoped(
-        nsIScopedPrefs::PRIVACY_TRACKINGPROTECTION_ENABLED, aChannel);
-  }
-  return loadContext->UseTrackingProtection();
-}
-#endif
 
 }  // namespace
 
@@ -820,10 +807,10 @@ void ContentClassifierResult::Accumulate(
 }
 
 ContentClassifierResult ContentClassifierService::ClassifyWithEngines(
-    const EngineList& aEngines, const ContentClassifierRequest& aRequest,
-    ClassifyMode aMode) {
+    const nsTArray<RefPtr<ContentClassifierEngine>>& aEngines,
+    const ContentClassifierRequest& aRequest, ClassifyMode aMode) {
   MOZ_ASSERT(!NS_IsMainThread());
-  MutexAutoLock lock(mLock);
+  mLock.AssertCurrentThreadOwns();
   ContentClassifierResult result;
   if (mInitPhase != InitPhase::InitSucceeded) {
     MOZ_LOG(gContentClassifierLog, LogLevel::Warning,
@@ -837,9 +824,11 @@ ContentClassifierResult ContentClassifierService::ClassifyWithEngines(
   }
   const bool annotate = aMode == ClassifyMode::Annotate;
   bool matchedSoFar = false;
-  // Cancel bails out as soon as the aggregated status reaches ImportantHit /
-  // ImportantException because either pins the outcome.
   for (const auto& engine : aEngines) {
+    if (engine->Feature().mRequestFilter &&
+        !engine->Feature().mRequestFilter(aRequest, aMode)) {
+      continue;
+    }
     ContentClassifierEngineResult er = engine->CheckNetworkRequest(
         aRequest, annotate ? false : matchedSoFar,
         /* aMatchDocumentAsNetworkRequest */ annotate);
@@ -854,10 +843,6 @@ ContentClassifierResult ContentClassifierService::ClassifyWithEngines(
       matchedSoFar = true;
     }
   }
-  MOZ_LOG(gContentClassifierLog, LogLevel::Debug,
-          ("ClassifyWithEngines - mode=%s url=%s hit=%d exception=%d",
-           annotate ? "annotate" : "cancel", aRequest.Url().get(), result.Hit(),
-           result.Exception()));
   return result;
 }
 
@@ -909,30 +894,32 @@ NS_IMETHODIMP ContentClassifierService::GetState(nsIPropertyBag** aState) {
   return NS_OK;
 }
 
-ContentClassifierService::EngineList
-ContentClassifierService::GetEligibleEngines(
-    const ContentClassifierRequest& aRequest, ClassifyMode aMode) {
-  EngineList eligible;
-  if (!aRequest.Valid()) {
-    return eligible;
-  }
-
+ContentClassifierResult ContentClassifierService::ClassifyForAnnotate(
+    const ContentClassifierRequest& aRequest) {
   MutexAutoLock lock(mLock);
-  if (mInitPhase != InitPhase::InitSucceeded) {
-    return eligible;
-  }
-  const EngineList& engines =
-      aMode == ClassifyMode::Cancel
-          ? (aRequest.PrivateBrowsing() ? mCancelEnginesPBM : mCancelEngines)
-          : (aRequest.PrivateBrowsing() ? mAnnotateEnginesPBM
-                                        : mAnnotateEngines);
-  for (const auto& engine : engines) {
-    auto* filter = engine->Feature().mRequestFilter;
-    if (!filter || filter(aRequest, aMode)) {
-      eligible.AppendElement(engine);
-    }
-  }
-  return eligible;
+  const nsTArray<RefPtr<ContentClassifierEngine>>& engines =
+      aRequest.PrivateBrowsing() ? mAnnotateEnginesPBM : mAnnotateEngines;
+  ContentClassifierResult result =
+      ClassifyWithEngines(engines, aRequest, ClassifyMode::Annotate);
+  MOZ_LOG(gContentClassifierLog, LogLevel::Debug,
+          ("ClassifyForAnnotate - url=%s hit=%d exception=%d",
+           aRequest.Url().get(), result.Hit(), result.Exception()));
+  return result;
+}
+
+ContentClassifierResult ContentClassifierService::ClassifyForCancel(
+    const ContentClassifierRequest& aRequest) {
+  MutexAutoLock lock(mLock);
+  const nsTArray<RefPtr<ContentClassifierEngine>>& engines =
+      aRequest.PrivateBrowsing() ? mCancelEnginesPBM : mCancelEngines;
+  // ClassifyWithEngines bails out as soon as the aggregated status reaches
+  // ImportantHit / ImportantException because either pins the outcome.
+  ContentClassifierResult result =
+      ClassifyWithEngines(engines, aRequest, ClassifyMode::Cancel);
+  MOZ_LOG(gContentClassifierLog, LogLevel::Debug,
+          ("ClassifyForCancel - url=%s hit=%d exception=%d",
+           aRequest.Url().get(), result.Hit(), result.Exception()));
+  return result;
 }
 
 void ContentClassifierService::MaybeAnnotateChannel(
@@ -1014,13 +1001,6 @@ net::ChannelBlockDecision ContentClassifierService::MaybeCancelChannel(
     scopedPref =
         Some(nsIScopedPrefs::PRIVACY_TRACKINGPROTECTION_CONTENT_ENABLED);
   }
-#ifdef ANDROID
-  if (scopedPref ==
-          Some(nsIScopedPrefs::PRIVACY_TRACKINGPROTECTION_CONTENT_ENABLED) &&
-      !UseTrackingProtection(aChannel)) {
-    return net::ChannelBlockDecision::Allowed;
-  }
-#endif
   if (scopedPref.isSome() &&
       !ScopedPrefs::BoolPrefScoped(scopedPref.ref(), aChannel)) {
     return net::ChannelBlockDecision::Allowed;
@@ -1146,9 +1126,7 @@ NS_IMETHODIMP ContentClassifierService::ProbeBlocking(
             "ContentClassifierService::ProbeBlocking",
             [self = RefPtr{this}, request = std::move(request),
              promiseHolder]() {
-              ContentClassifierResult result = self->ClassifyWithEngines(
-                  self->GetEligibleEngines(request, ClassifyMode::Cancel),
-                  request, ClassifyMode::Cancel);
+              ContentClassifierResult result = self->ClassifyForCancel(request);
               nsTArray<RefPtr<nsIContentClassifierProbeResult>> results;
               ProbeResultsToArray(result, results);
               RefPtr<ContentClassifierProbeReport> report =
@@ -1200,9 +1178,8 @@ NS_IMETHODIMP ContentClassifierService::ProbeAnnotate(
             "ContentClassifierService::ProbeAnnotate",
             [self = RefPtr{this}, request = std::move(request),
              promiseHolder]() {
-              ContentClassifierResult result = self->ClassifyWithEngines(
-                  self->GetEligibleEngines(request, ClassifyMode::Annotate),
-                  request, ClassifyMode::Annotate);
+              ContentClassifierResult result =
+                  self->ClassifyForAnnotate(request);
               nsTArray<RefPtr<nsIContentClassifierProbeResult>> results;
               ProbeResultsToArray(result, results);
               RefPtr<ContentClassifierProbeReport> report =

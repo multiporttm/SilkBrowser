@@ -32,10 +32,3 @@ if (CSS?.supports("-moz-appearance", "none")) {
   };
   Object.defineProperty(CSS, "supports", supports);
 }
-
-{
-  const proto = (window.CSSStyleProperties ?? window.CSS2Properties)?.prototype;
-  if (proto && "MozAppearance" in proto) {
-    delete proto.MozAppearance;
-  }
-}

@@ -4924,8 +4924,6 @@ data class EnrollmentChangeEvent (
     var `change`: EnrollmentChangeEventType
     , 
     var `featureIds`: List<kotlin.String>
-    , 
-    var `language`: kotlin.String? = null 
     
 ){
     
@@ -4947,7 +4945,6 @@ public object FfiConverterTypeEnrollmentChangeEvent: FfiConverterRustBuffer<Enro
             FfiConverterOptionalString.read(buf),
             FfiConverterTypeEnrollmentChangeEventType.read(buf),
             FfiConverterSequenceString.read(buf),
-            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -4956,8 +4953,7 @@ public object FfiConverterTypeEnrollmentChangeEvent: FfiConverterRustBuffer<Enro
             FfiConverterString.allocationSize(value.`branchSlug`) +
             FfiConverterOptionalString.allocationSize(value.`reason`) +
             FfiConverterTypeEnrollmentChangeEventType.allocationSize(value.`change`) +
-            FfiConverterSequenceString.allocationSize(value.`featureIds`) +
-            FfiConverterOptionalString.allocationSize(value.`language`)
+            FfiConverterSequenceString.allocationSize(value.`featureIds`)
     )
 
     override fun write(value: EnrollmentChangeEvent, buf: ByteBuffer) {
@@ -4966,7 +4962,6 @@ public object FfiConverterTypeEnrollmentChangeEvent: FfiConverterRustBuffer<Enro
             FfiConverterOptionalString.write(value.`reason`, buf)
             FfiConverterTypeEnrollmentChangeEventType.write(value.`change`, buf)
             FfiConverterSequenceString.write(value.`featureIds`, buf)
-            FfiConverterOptionalString.write(value.`language`, buf)
     }
 }
 
@@ -5023,8 +5018,6 @@ data class EnrollmentStatusExtraDef (
     , 
     var `status`: kotlin.String?
     , 
-    var `language`: kotlin.String? = null 
-    , 
     var `prevGeckoPrefStates`: List<PreviousGeckoPrefState>?
     
 ){
@@ -5048,7 +5041,6 @@ public object FfiConverterTypeEnrollmentStatusExtraDef: FfiConverterRustBuffer<E
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
             FfiConverterOptionalSequenceTypePreviousGeckoPrefState.read(buf),
         )
     }
@@ -5060,7 +5052,6 @@ public object FfiConverterTypeEnrollmentStatusExtraDef: FfiConverterRustBuffer<E
             FfiConverterOptionalString.allocationSize(value.`reason`) +
             FfiConverterOptionalString.allocationSize(value.`slug`) +
             FfiConverterOptionalString.allocationSize(value.`status`) +
-            FfiConverterOptionalString.allocationSize(value.`language`) +
             FfiConverterOptionalSequenceTypePreviousGeckoPrefState.allocationSize(value.`prevGeckoPrefStates`)
     )
 
@@ -5071,7 +5062,6 @@ public object FfiConverterTypeEnrollmentStatusExtraDef: FfiConverterRustBuffer<E
             FfiConverterOptionalString.write(value.`reason`, buf)
             FfiConverterOptionalString.write(value.`slug`, buf)
             FfiConverterOptionalString.write(value.`status`, buf)
-            FfiConverterOptionalString.write(value.`language`, buf)
             FfiConverterOptionalSequenceTypePreviousGeckoPrefState.write(value.`prevGeckoPrefStates`, buf)
     }
 }
@@ -5776,8 +5766,6 @@ sealed class NimbusException(message: String): kotlin.Exception(message) {
         
         class RegexException(message: String) : NimbusException(message)
         
-        class LocalizationException(message: String) : NimbusException(message)
-        
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<NimbusException> {
         override fun lift(error_buf: RustBuffer.ByValue): NimbusException = FfiConverterTypeNimbusError.lift(error_buf)
@@ -5817,7 +5805,6 @@ public object FfiConverterTypeNimbusError : FfiConverterRustBuffer<NimbusExcepti
             24 -> NimbusException.ClientException(FfiConverterString.read(buf))
             25 -> NimbusException.UniFfiCallbackException(FfiConverterString.read(buf))
             26 -> NimbusException.RegexException(FfiConverterString.read(buf))
-            27 -> NimbusException.LocalizationException(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
         
@@ -5931,10 +5918,6 @@ public object FfiConverterTypeNimbusError : FfiConverterRustBuffer<NimbusExcepti
             }
             is NimbusException.RegexException -> {
                 buf.putInt(26)
-                Unit
-            }
-            is NimbusException.LocalizationException -> {
-                buf.putInt(27)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

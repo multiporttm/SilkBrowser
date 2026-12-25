@@ -14,7 +14,10 @@ const {
 const PropTypes = require("resource://devtools/client/shared/vendor/react-prop-types.mjs");
 const dom = require("resource://devtools/client/shared/vendor/react-dom-factories.js");
 
-const COMPONENTS_L10N = require("resource://devtools/client/shared/components-l10n.js");
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+const l10n = new LocalizationHelper(
+  "devtools/client/locales/components.properties"
+);
 
 loader.lazyGetter(this, "SearchBoxAutocompletePopup", function () {
   return createFactory(
@@ -256,7 +259,7 @@ class SearchBox extends PureComponent {
         className: "devtools-searchinput-clear",
         hidden: value === "",
         onClick: this.onClearButtonClick,
-        title: COMPONENTS_L10N.getStr("search-box-clear-button-title"),
+        title: l10n.getStr("searchBox.clearButtonTitle"),
       }),
       showAutocomplete &&
         SearchBoxAutocompletePopup({

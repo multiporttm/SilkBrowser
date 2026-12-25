@@ -18,8 +18,7 @@ import "chrome://browser/content/aiwindow/components/website-chip-container.mjs"
  * (e.g. "Closed tabs"). Shows the action label, summary, and an undo button
  * when available. Clicking the header toggles the expanded state, which
  * reveals a list of stacked rows, each with its own label and optional
- * affected items (website chips). With no rows there is nothing to reveal, so
- * the header is a plain label that doesn't expand.
+ * affected items (website chips).
  *
  * Dispatches a CustomEvent named action-result-undo when the user clicks undo.
  * The parent is responsible for performing the actual reversal and updating
@@ -45,8 +44,6 @@ import "chrome://browser/content/aiwindow/components/website-chip-container.mjs"
  *    label?: string,           // Plain text label
  *    labelL10nId?: string,     // Fluent localization ID for the row label
  *    labelL10nArgs?: Object,   // Arguments for the row label localization
- *    detailL10nId?: string,    // Optional second line shown under the label
- *    detailL10nArgs?: Object,  // Arguments for the detail localization
  *    link?: { l10nName: string, href: string },
  *                              // Optional link, same shape as labelLink
  *    items?: Array<{ url: string, label: string }>
@@ -342,38 +339,35 @@ export class AIActionResult extends MozLitElement {
             label: this.label,
             labelLink: this.labelLink,
           };
-    const labelContent = keyed(
-      !!label.labelLink,
-      html`<span
-        class="action-result-label"
-        data-l10n-id=${label.labelL10nId || nothing}
-        data-l10n-args=${label.labelL10nArgs
-          ? JSON.stringify(label.labelL10nArgs)
-          : nothing}
-      >
-        ${this.#renderLabelContent(
-          label.labelLink,
-          label.labelL10nId,
-          label.label
-        )}
-      </span>`
-    );
     return html`
       <link
         rel="stylesheet"
         href="chrome://browser/content/aiwindow/components/ai-action-result.css"
       />
       <div class="action-result-wrapper">
-        ${this.rows.length
-          ? html`<button
-              type="button"
-              class="action-result-header"
-              aria-expanded=${this.isExpanded}
-              @click=${this.#handleToggle}
+        <button
+          type="button"
+          class="action-result-header"
+          aria-expanded=${this.isExpanded}
+          @click=${this.#handleToggle}
+        >
+          ${keyed(
+            !!label.labelLink,
+            html`<span
+              class="action-result-label"
+              data-l10n-id=${label.labelL10nId || nothing}
+              data-l10n-args=${label.labelL10nArgs
+                ? JSON.stringify(label.labelL10nArgs)
+                : nothing}
             >
-              ${labelContent}
-            </button>`
-          : html`<div class="action-result-header">${labelContent}</div>`}
+              ${this.#renderLabelContent(
+                label.labelLink,
+                label.labelL10nId,
+                label.label
+              )}
+            </span>`
+          )}
+        </button>
         ${this.#renderDetails()}
       </div>
     `;
@@ -389,33 +383,22 @@ export class AIActionResult extends MozLitElement {
                   <div class="action-result-expanded-row">
                     <div class="action-result-expanded-row-header">
                       <span class="action-result-dot" aria-hidden="true"></span>
-                      <div class="action-result-expanded-row-text">
-                        ${keyed(
-                          !!row.link,
-                          html`<span
-                            class="action-result-expanded-row-label"
-                            data-l10n-id=${row.labelL10nId || nothing}
-                            data-l10n-args=${row.labelL10nArgs
-                              ? JSON.stringify(row.labelL10nArgs)
-                              : nothing}
-                          >
-                            ${this.#renderLabelContent(
-                              row.link,
-                              row.labelL10nId,
-                              row.label
-                            )}
-                          </span>`
-                        )}
-                        ${row.detailL10nId
-                          ? html`<span
-                              class="action-result-expanded-row-detail"
-                              data-l10n-id=${row.detailL10nId}
-                              data-l10n-args=${JSON.stringify(
-                                row.detailL10nArgs ?? {}
-                              )}
-                            ></span>`
-                          : nothing}
-                      </div>
+                      ${keyed(
+                        !!row.link,
+                        html`<span
+                          class="action-result-expanded-row-label"
+                          data-l10n-id=${row.labelL10nId || nothing}
+                          data-l10n-args=${row.labelL10nArgs
+                            ? JSON.stringify(row.labelL10nArgs)
+                            : nothing}
+                        >
+                          ${this.#renderLabelContent(
+                            row.link,
+                            row.labelL10nId,
+                            row.label
+                          )}
+                        </span>`
+                      )}
                     </div>
                     ${row.items?.length
                       ? html`

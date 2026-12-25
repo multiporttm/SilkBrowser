@@ -8,13 +8,11 @@
 #include "src/sksl/SkSLParser.h"
 
 #include "include/core/SkSpan.h"
-#include "include/private/SkEnumBitMask.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "include/private/SkTArray.h"
+#include "include/private/base/SkTArray.h"
 #include "include/sksl/SkSLVersion.h"
-#include "src/core/SkNoDestructor.h"
+#include "src/base/SkEnumBitMask.h"
+#include "src/base/SkNoDestructor.h"
 #include "src/core/SkTHash.h"
-#include "src/partition_alloc/raw_ptr.h"
 #include "src/sksl/SkSLBuiltinTypes.h"
 #include "src/sksl/SkSLCompiler.h"
 #include "src/sksl/SkSLConstantFolder.h"
@@ -123,18 +121,16 @@ public:
     }
 
 private:
-    raw_ptr<Parser> fParser;
+    Parser* fParser;
     int fDepth;
 };
 
 class Parser::AutoSymbolTable {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     AutoSymbolTable(Parser* p, std::unique_ptr<SymbolTable>* newSymbolTable, bool enable = true) {
         if (enable) {
             fParser = p;
-            raw_ptr<SymbolTable>& ctxSymbols = this->contextSymbolTable();
+            SymbolTable*& ctxSymbols = this->contextSymbolTable();
             *newSymbolTable = std::make_unique<SymbolTable>(ctxSymbols, ctxSymbols->isBuiltin());
             ctxSymbols = newSymbolTable->get();
         }
@@ -142,23 +138,19 @@ public:
 
     ~AutoSymbolTable() {
         if (fParser) {
-            raw_ptr<SymbolTable>& ctxSymbols = this->contextSymbolTable();
-            ctxSymbols = ctxSymbols->fParent.get();
+            SymbolTable*& ctxSymbols = this->contextSymbolTable();
+            ctxSymbols = ctxSymbols->fParent;
         }
     }
 
 private:
-    raw_ptr<SymbolTable>& contextSymbolTable() {
-        return fParser->fCompiler.context().fSymbolTable;
-    }
+    SymbolTable*& contextSymbolTable() { return fParser->fCompiler.context().fSymbolTable; }
 
     Parser* fParser = nullptr;
 };
 
 class Parser::Checkpoint {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     Checkpoint(Parser* p) : fParser(p) {
         Context& context = fParser->fCompiler.context();
         fPushbackCheckpoint = fParser->fPushback;
@@ -1298,12 +1290,6 @@ const Type* Parser::type(Modifiers* modifiers) {
         // you can't use them to declare a variable type or a function return type.
         this->error(type, "expected a type, found '" + std::string(this->text(type)) + "'");
         return fCompiler.context().fTypes.fInvalid.get();
-    }
-    if (result->matches(*fCompiler.context().fTypes.fInvalid)) {
-        // In runtime effects, reserved type names (e.g. sampler2D and texture2D) are aliases of the
-        // invalid type. Reject the type whenever it is used.
-        this->error(type, "invalid type");
-        return result;
     }
     Token bracket;
     while (this->checkNext(Token::Kind::TK_LBRACKET, &bracket)) {

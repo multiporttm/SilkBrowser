@@ -10,9 +10,6 @@
 <style id="testbench"></style>
 <script>
   SpecialPowers.wrap(window).docShell.cssErrorReportingEnabled = true;
-  // A sheet from the cache, e.g. from a previous run of this test, isn't parsed
-  // again, so doesn't report its errors.
-  SpecialPowers.ChromeUtils.clearResourceCache({ types: ["stylesheet"] });
   // Tests that apply to all types of style sheets
   var tests = [
     {
@@ -143,10 +140,6 @@
     {
       css: '@property --my-property { syntax: "<color>"; initial-value: green; inherits: maybe; }',
       error: "@property inherits descriptor ‘inherits: maybe;’ does not match specified syntax."
-    },
-    {
-      css: "@view-transition { unknown: none; }",
-      error: "Unknown descriptor ‘unknown: none;’ in @view-transition rule.  Skipped to next declaration."
     },
     {
       css: 'foo { :host(:not[bar]) & { color: red } }',

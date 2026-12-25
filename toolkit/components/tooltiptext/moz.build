@@ -4,7 +4,7 @@
 
 BROWSER_CHROME_MANIFESTS += ["tests/browser.toml"]
 
-MOZ_SRC_FILES += [
+EXTRA_JS_MODULES += [
     "TooltipTextProvider.sys.mjs",
 ]
 

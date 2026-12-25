@@ -159,4 +159,7 @@ if CONFIG["MOZ_WEBEXT_WEBIDL_ENABLED"]:
 
 SPHINX_TREES["webextensions"] = "docs"
 
+with Files("docs/**"):
+    SCHEDULES.exclusive = ["docs"]
+
 include("/ipc/chromium/chromium-config.mozbuild")

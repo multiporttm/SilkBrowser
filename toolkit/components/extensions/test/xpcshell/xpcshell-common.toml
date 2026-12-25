@@ -63,6 +63,9 @@ skip-if = [
 ["test_ext_background_early_shutdown.js"]
 requesttimeoutfactor = 3  # Slow on Linux TSan/ASan (replaces manifest 2x)
 run-sequentially = ["os == 'mac'"] # frequent fail in parallel on Mac
+skip-if = [
+  "isolated_process", # Bug 1709961
+]
 
 ["test_ext_background_empty.js"]
 
@@ -139,6 +142,7 @@ run-if = [
 skip-if = [
   "os == 'android'", # CP service is disabled on Android
 ]
+run-sequentially = ["true"] # node server exceptions dont replay well
 
 ["test_ext_captivePortal_url.js"]
 # As with test_captive_portal_service.js, we use the same limits here.
@@ -148,6 +152,7 @@ run-if = [
 skip-if = [
   "os == 'android'", # CP service is disabled on Android,
 ]
+run-sequentially = ["true"] # node server exceptions dont replay well
 
 ["test_ext_content_security_policy.js"]
 
@@ -283,8 +288,6 @@ run-sequentially = ["os == 'mac'"] # frequent timeouts in parallel on Mac
 
 ["test_ext_dnr_file_access.js"]
 
-["test_ext_dnr_loadingPrincipal.js"]
-
 ["test_ext_dnr_modifyHeaders.js"]
 
 ["test_ext_dnr_private_browsing.js"]
@@ -412,8 +415,6 @@ skip-if = [
 
 ["test_ext_extensionSettingsStore.js"]
 
-["test_ext_extensionSettingsStore_shutdown.js"]
-
 ["test_ext_extension_content_telemetry.js"]
 
 ["test_ext_extension_page_navigated.js"]
@@ -485,6 +486,10 @@ run-if = [
 ]
 
 ["test_ext_permissions_api.js"]
+run-sequentially = [
+  "os == 'mac'", # frequent parallel fail on Mac
+  "os == 'linux'", # frequent parallel fail on Linux
+]
 run-if = [
   "appname != 'thunderbird'",
 ]
@@ -556,6 +561,7 @@ skip-if = [
 ]
 
 ["test_ext_proxy_socks.js"]
+run-sequentially = ["true"] # TCPServerSocket fails otherwise
 
 ["test_ext_proxy_speculative.js"]
 
@@ -718,6 +724,9 @@ skip-if = [
 ["test_ext_storage_session.js"]
 
 ["test_ext_storage_session_on_crash.js"]
+skip-if = [
+  "isolated_process", # Bug 1709961
+]
 
 ["test_ext_storage_sync.js"]
 skip-if = [
@@ -852,8 +861,6 @@ skip-if = [
 ["test_ext_webRequest_redirect_mozextension.js"]
 
 ["test_ext_webRequest_redirect_resource_timing.js"]
-
-["test_ext_webRequest_requestBody_no_content_type.js"]
 
 ["test_ext_webRequest_requestSize.js"]
 

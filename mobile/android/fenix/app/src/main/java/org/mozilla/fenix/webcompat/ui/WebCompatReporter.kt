@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,7 +62,6 @@ import mozilla.components.compose.base.LinkTextState
 import mozilla.components.compose.base.button.FilledButton
 import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.button.TextButton
-import mozilla.components.compose.base.modifier.safeImePadding
 import mozilla.components.compose.base.textfield.TextField
 import mozilla.components.compose.base.theme.AcornCorners
 import mozilla.components.compose.base.theme.ThemedValue
@@ -160,7 +161,7 @@ private fun WebCompatReporterContent(
                     .verticalScroll(scrollState)
                     .padding(horizontal = FirefoxTheme.layout.space.static200)
                     .width(FirefoxTheme.layout.size.containerMaxWidth)
-                    .safeImePadding(),
+                    .imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ReporterHeader(
@@ -542,6 +543,7 @@ private fun ProblemDescriptionInput(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TempAppBar(onCloseClick: () -> Unit) {
     TopAppBar(

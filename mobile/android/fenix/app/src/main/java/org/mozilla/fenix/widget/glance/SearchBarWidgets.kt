@@ -243,8 +243,7 @@ private fun CompactSearchBar(state: SearchBarState, widgetType: String) {
         SearchLabel(
             widgetType,
             modifier =
-                GlanceModifier.defaultWeight()
-                    .height(compactSearchPillHeight)
+                GlanceModifier.height(compactSearchPillHeight)
                     .background(ImageProvider(R.drawable.search_bar_widget_pill_background))
                     .padding(start = space.static150, end = space.static200),
             iconSize = compactAppIconSize,

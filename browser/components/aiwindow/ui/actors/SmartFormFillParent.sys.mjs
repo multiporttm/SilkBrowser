@@ -4,7 +4,9 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -22,28 +24,29 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillAutocomplete.sys.mjs",
   SmartFormFillTelemetry:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillTelemetry.sys.mjs",
-  getAddressDisplayData:
-    "moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillSources.sys.mjs",
-  getSavedAddresses:
-    "moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillSources.sys.mjs",
   getSourceTexts:
     "moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillSources.sys.mjs",
-  SmartWindowAvailability:
-    "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
-  console() {
-    return console.createInstance({
-      logModule: "SmartFormFillParent",
-      maxLogLevelPref: "browser.smartwindow.smartformfill.logLevel",
-    });
-  },
 });
+
+ChromeUtils.defineLazyGetter(lazy, "console", function () {
+  return console.createInstance({
+    logModule: "SmartFormFillParent",
+    maxLogLevelPref: "browser.smartwindow.smartformfill.logLevel",
+  });
+});
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "disallowedRegions",
+  "browser.smartwindow.smartformfill.disallowedRegions",
+  ""
+);
 
 /** @typedef {import("moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillController.sys.mjs").SmartFormFillController} Controller */
 /** @typedef {import("moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillController.sys.mjs").FillFormResult} FillFormResult */
 /** @typedef {import("moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillController.sys.mjs").SelectedTab} SelectedTab */
 /** @typedef {import("moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillDocument.sys.mjs").FormData} FormData */
 /** @typedef {import("moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillDocument.sys.mjs").FocusedForm} FocusedForm  */
-/** @typedef {import("moz-src:///browser/components/aiwindow/models/SmartFormFillModel.sys.mjs").FieldData} FieldData */
 /** @typedef {import("moz-src:///browser/components/aiwindow/models/SmartFormFillModel.sys.mjs").PageInfo} PageInfo */
 /** @typedef {import("moz-src:///browser/components/aiwindow/ui/modules/SmartFormFillAutocomplete.sys.mjs").SmartFormFillAutocompleteSource} SmartFormFillAutocompleteSource */
 /** @typedef {import("chrome://browser/content/aiwindow/modules/SmartFormFillConstants.mjs").FormReviewField} FormReviewField */
@@ -96,20 +99,6 @@ export class SmartFormFillParent extends JSWindowActorParent {
    * @type {string | null}
    */
   #autocompleteFormId;
-
-  /**
-   * Display data for the selected address in the current autocomplete entry.
-   *
-   * @type {SmartFormFillAutocompleteSource | null}
-   */
-  #autocompleteAddressSource = null;
-
-  /**
-   * Address lookup shared by searches for the same field in an open popup.
-   *
-   * @type {{popup: XULPopupElement, focusedFieldId: string, addresses: Promise<Array<object>>} | null}
-   */
-  #autocompleteAddressLookup = null;
 
   /**
    * Whether tab metadata changed while form values were being generated.
@@ -218,14 +207,8 @@ export class SmartFormFillParent extends JSWindowActorParent {
       return;
     }
 
-    const tabOpenedOrClosed = event.detail.sourceEvents.some(
-      type => type === "TabOpen" || type === "TabClose"
-    );
-    if (!tabOpenedOrClosed && this.#controller?.syncTabTitles()) {
-      return;
-    }
+    this.#tabSelector.reset();
 
-    this.#tabSelector.reset({ preserveAddressSelection: true });
     if (this.#formReviewSession?.generationPending) {
       this.#tabsChangedDuringValueGeneration = true;
       return;
@@ -301,7 +284,7 @@ export class SmartFormFillParent extends JSWindowActorParent {
     }
 
     try {
-      await this.#selectSources(focusedForm);
+      await this.#selectTabs(focusedForm.id);
     } finally {
       if (!this.#destroyed) {
         const browser = this.browsingContext?.embedderElement;
@@ -315,34 +298,19 @@ export class SmartFormFillParent extends JSWindowActorParent {
   }
 
   /**
-   * Presents the source selector, which keeps the user's picks for the form.
+   * Presents the tab selector, which keeps the user's picks for the form.
    *
-   * @param {FocusedForm} focusedForm
+   * @param {string} formId
    *
    * @returns {Promise<void>}
    */
-  async #selectSources(focusedForm) {
-    if (this.#cannotAutofill()) {
-      return;
-    }
-
-    const addresses = await lazy.getSavedAddresses();
-    if (this.#cannotAutofill()) {
-      return;
-    }
-
-    const formId = focusedForm.id;
+  async #selectTabs(formId) {
     const result = this.#tabSelector.open({
       browser: this.browsingContext.embedderElement,
       chromeWindow: this.browsingContext.topChromeWindow,
       formId,
       tabs: this.#controller.getTabs(),
       suggestedTabs: this.#controller.getRelevantTabsFor(formId),
-      addresses,
-      selectedAddressGuid: this.#tabSelector.getSelectedAddress(
-        focusedForm,
-        addresses
-      )?.guid,
       pageUrl: this.manager.documentURI.spec,
     });
     if (!result) {
@@ -392,7 +360,6 @@ export class SmartFormFillParent extends JSWindowActorParent {
    */
   didDestroy() {
     lazy.NonPrivateTabs.removeEventListener("TabChange", this);
-    this.#clearAutocompleteAddressLookup();
     this.#tabSelector.reset();
     this.#formReviewSession?.abort();
     this.#formReviewSession = null;
@@ -461,7 +428,7 @@ export class SmartFormFillParent extends JSWindowActorParent {
       };
       this.#formMetadataById.set(focusedForm.id, metadata);
       this.#telemetry.startFlow(focusedForm.id);
-    } else if (this.#hasFormChanged(metadata.formData, formData)) {
+    } else if (this.#hasFormStructureChanged(metadata.formData, formData)) {
       this.#invalidateFormMetadata(metadata, formData);
     }
 
@@ -469,54 +436,25 @@ export class SmartFormFillParent extends JSWindowActorParent {
   }
 
   /**
-   * Checks whether fields were added to or removed from a form, or whether any
-   * of its fields changed in a way that changes what the model is told about
-   * it. Labels and nearby text are left out, since validation messages change
-   * them.
+   * Checks whether fields were added to or removed from a form.
    *
    * @param {FormData} previousFormData Previously cached form data.
    * @param {FormData} formData Current form data.
-   * @returns {boolean} Whether the form fields or their classification changed.
+   * @returns {boolean} Whether the form field collection changed.
    */
-  #hasFormChanged(previousFormData, formData) {
+  #hasFormStructureChanged(previousFormData, formData) {
     if (previousFormData.fields.length !== formData.fields.length) {
       return true;
     }
 
-    const previousFieldsById = new Map(
-      previousFormData.fields.map(field => [field.id, field])
+    const previousFieldIds = new Set(
+      previousFormData.fields.map(({ id }) => id)
     );
-    return formData.fields.some(field => {
-      const previousField = previousFieldsById.get(field.id);
-      return !previousField || this.#hasFieldChanged(previousField, field);
-    });
+    return formData.fields.some(({ id }) => !previousFieldIds.has(id));
   }
 
   /**
-   * Checks whether a field changed in a way that changes what the model is
-   * told about it. An autocomplete of "on" or "off" says nothing about the
-   * field's type, so switching to one is ignored, to keep sites that switch to
-   * "off" on focus from invalidating on every focus change.
-   *
-   * @param {FieldData} previousField
-   * @param {FieldData} field
-   * @returns {boolean}
-   */
-  #hasFieldChanged(previousField, field) {
-    const isAutocompleteChanged =
-      previousField.autocomplete !== field.autocomplete &&
-      !["on", "off"].includes(field.autocomplete);
-
-    return (
-      isAutocompleteChanged ||
-      ["localGuess", "name", "inputType", "maxlength"].some(
-        key => previousField[key] !== field[key]
-      )
-    );
-  }
-
-  /**
-   * Invalidates cached model metadata after a form change.
+   * Invalidates cached model metadata after a form structure change.
    *
    * @param {FormMetadataState} metadata Metadata to invalidate.
    * @param {FormData} formData Updated form data.
@@ -623,7 +561,7 @@ export class SmartFormFillParent extends JSWindowActorParent {
   }
 
   /**
-   * Triggers autofill for the focused form with its selected sources.
+   * Triggers the autofill for the focused form with chosen tabs
    *
    * @param {FocusedForm} focusedForm
    * @param {Array<SelectedTab>} selectedTabs
@@ -646,15 +584,12 @@ export class SmartFormFillParent extends JSWindowActorParent {
       generation
     );
 
-    const [{ pageText, tabContentById }, addresses] = await Promise.all([
-      lazy.getSourceTexts(
-        this.manager,
-        selectedTabs
-          .map(({ id }) => this.#controller.getTabData(id))
-          .filter(Boolean)
-      ),
-      lazy.getSavedAddresses(),
-    ]);
+    const { pageText, tabContentById } = await lazy.getSourceTexts(
+      this.manager,
+      selectedTabs
+        .map(({ id }) => this.#controller.getTabData(id))
+        .filter(Boolean)
+    );
 
     if (this.#cannotApplyAutofill(generation)) {
       return;
@@ -674,8 +609,7 @@ export class SmartFormFillParent extends JSWindowActorParent {
         focusedForm.emptyFieldIds,
         selectedTabs,
         tabContentById,
-        pageText,
-        this.#tabSelector.getSelectedAddress(focusedForm, addresses)
+        pageText
       )
       .then(result => ({ result, error: null }))
       .catch(error => ({ result: null, error }));
@@ -1006,7 +940,23 @@ export class SmartFormFillParent extends JSWindowActorParent {
       return false;
     }
 
-    return lazy.SmartWindowAvailability.isAvailable("smartformfill");
+    return !this.#destroyed && !this.#isDisallowedRegion();
+  }
+
+  /**
+   * Checks whether the user's home region is on the Smart Form Fill denylist.
+   * An unknown home region is treated as allowed.
+   *
+   * @returns {boolean}
+   */
+  #isDisallowedRegion() {
+    const homeRegion = lazy.Region.home?.toUpperCase();
+
+    return lazy.disallowedRegions
+      .split(",")
+      .map(region => region.trim().toUpperCase())
+      .filter(Boolean)
+      .includes(homeRegion);
   }
 
   /**
@@ -1036,7 +986,7 @@ export class SmartFormFillParent extends JSWindowActorParent {
         continue;
       }
 
-      if (this.#hasFormChanged(metadata.formData, formData)) {
+      if (this.#hasFormStructureChanged(metadata.formData, formData)) {
         this.#invalidateFormMetadata(metadata, formData);
       }
     }
@@ -1084,93 +1034,18 @@ export class SmartFormFillParent extends JSWindowActorParent {
       return null;
     }
 
-    this.#startFormMetadataRequests(metadata);
-    return this.#createAutocompleteEntries(focusedForm, options.focusElementId);
-  }
-
-  /**
-   * Builds the autocomplete entry and prepares its parent-only source data.
-   *
-   * @param {FocusedForm} focusedForm The form containing the focused field.
-   * @param {string | undefined} focusElementId The autocomplete field identifier.
-   * @returns {Promise<{entries: Array<object>} | null>} The entry, if available.
-   */
-  async #createAutocompleteEntries(focusedForm, focusElementId) {
-    const addresses = await this.#getAutocompleteAddresses(
-      focusedForm.focusedFieldId
-    );
-    if (this.#destroyed || !this.#controller) {
-      return null;
-    }
-
-    const selectedAddress = this.#tabSelector.getSelectedAddress(
-      focusedForm,
-      addresses
-    );
     this.#autocompleteFormId = focusedForm.id;
-    this.#autocompleteAddressSource = selectedAddress
-      ? lazy.getAddressDisplayData(selectedAddress)
-      : null;
+    this.#startFormMetadataRequests(metadata);
 
     const availableTabs = this.#controller.getTabs().length;
     const entries = await lazy.SmartFormFillAutocomplete.createItemsAsync({
       sffActor: this,
       formId: focusedForm.id,
-      focusElementId,
+      focusElementId: options.focusElementId,
       availableTabs,
-      hasSavedAddresses: Boolean(addresses.length),
-      hasSelectedAddress: Boolean(selectedAddress),
     });
 
     return entries.length ? { entries } : null;
-  }
-
-  /**
-   * Reads the saved addresses or reuses the lookup for the current open popup.
-   *
-   * @param {string} focusedFieldId The field associated with the popup.
-   * @returns {Promise<Array<object>>} The saved address records.
-   */
-  #getAutocompleteAddresses(focusedFieldId) {
-    const popup = this.browsingContext.top.embedderElement?.autoCompletePopup;
-    const lookup = this.#autocompleteAddressLookup;
-    if (
-      popup?.popupOpen &&
-      lookup?.popup === popup &&
-      lookup.focusedFieldId === focusedFieldId
-    ) {
-      return lookup.addresses;
-    }
-
-    this.#clearAutocompleteAddressLookup();
-    const addresses = lazy.getSavedAddresses();
-    if (popup) {
-      this.#autocompleteAddressLookup = { popup, focusedFieldId, addresses };
-      popup.addEventListener("popuphidden", this.#onAutocompletePopupHidden);
-    }
-    return addresses;
-  }
-
-  /**
-   * Discards the address lookup when its popup closes.
-   *
-   * @param {Event} event The popuphidden event.
-   */
-  #onAutocompletePopupHidden = event => {
-    if (event.target === this.#autocompleteAddressLookup?.popup) {
-      this.#clearAutocompleteAddressLookup();
-    }
-  };
-
-  /**
-   * Clears the cached lookup and removes its popup listener.
-   */
-  #clearAutocompleteAddressLookup() {
-    this.#autocompleteAddressLookup?.popup.removeEventListener(
-      "popuphidden",
-      this.#onAutocompletePopupHidden
-    );
-    this.#autocompleteAddressLookup = null;
   }
 
   /**
@@ -1202,12 +1077,7 @@ export class SmartFormFillParent extends JSWindowActorParent {
 
     lazy.SmartFormFillAutocomplete.updatePopupSources({
       browser: this.browsingContext.top.embedderElement,
-      sources: [
-        ...(this.#autocompleteAddressSource
-          ? [this.#autocompleteAddressSource]
-          : []),
-        ...this.getSelectedTabSources(formId),
-      ],
+      sources: this.getSelectedTabSources(formId),
     });
   }
 

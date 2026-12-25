@@ -90,15 +90,13 @@ void InProcessParent::Shutdown() {
 
   sShutdown = true;
 
-  // Close both in-process actors before clearing the singletons, so that actors
-  // cannot observe null `sSingleton` instances before ActorDestroy.
-  RefPtr<InProcessParent> parent = InProcessParent::sSingleton;
-  RefPtr<InProcessChild> child = InProcessChild::sSingleton;
-  parent->Close();
-  child->Close();
-
+  RefPtr<InProcessParent> parent = sSingleton;
   InProcessParent::sSingleton = nullptr;
   InProcessChild::sSingleton = nullptr;
+
+  // Calling `Close` on the actor will cause the `Dealloc` methods to be called,
+  // freeing the remaining references.
+  parent->Close();
 }
 
 NS_IMETHODIMP
@@ -111,10 +109,12 @@ InProcessParent::Observe(nsISupports* aSubject, const char* aTopic,
 
 void InProcessParent::ActorDestroy(ActorDestroyReason aWhy) {
   JSActorDidDestroy();
+  InProcessParent::Shutdown();
 }
 
 void InProcessChild::ActorDestroy(ActorDestroyReason aWhy) {
   JSActorDidDestroy();
+  InProcessParent::Shutdown();
 }
 
 /////////////////////////

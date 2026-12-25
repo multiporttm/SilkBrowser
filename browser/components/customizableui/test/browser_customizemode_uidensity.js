@@ -4,11 +4,14 @@
 
 "use strict";
 
-// A link to the Window Density section of about:preferences is shown.
+// A link to the Window Density section of about:preferences is shown instead of the density dropdown.
 add_task(async function test_uidensity_link() {
   await startCustomizing();
 
+  let button = document.getElementById("customization-uidensity-button");
   let link = document.getElementById("customization-uidensity-link");
+
+  ok(button.hidden, "The density dropdown button is hidden");
   ok(!link.hidden, "The density link is visible");
 
   let waitForNewTab = BrowserTestUtils.waitForNewTab(gBrowser, url =>

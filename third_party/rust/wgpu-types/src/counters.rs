@@ -103,7 +103,7 @@ impl fmt::Debug for InternalCounter {
 }
 
 /// `wgpu-hal`'s part of [`InternalCounters`].
-#[expect(missing_docs, reason = "fields are named after the objects they count")]
+#[allow(missing_docs)]
 #[derive(Clone, Debug, Default)]
 pub struct HalCounters {
     // API objects

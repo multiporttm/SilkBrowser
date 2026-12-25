@@ -13,8 +13,6 @@ LOCAL_OBJ_FILES := \
 	source/compare.o           \
 	source/compare_common.o    \
 	source/compare_gcc.o       \
-	source/compare_hvx.o       \
-	source/compare_la.o        \
 	source/compare_neon.o      \
 	source/compare_neon64.o    \
 	source/compare_win.o       \
@@ -34,37 +32,29 @@ LOCAL_OBJ_FILES := \
 	source/rotate_argb.o       \
 	source/rotate_common.o     \
 	source/rotate_gcc.o        \
-	source/rotate_hvx.o        \
-	source/rotate_la.o         \
+	source/rotate_lsx.o        \
 	source/rotate_neon.o       \
 	source/rotate_neon64.o     \
-	source/rotate_rvv.o        \
-	source/rotate_sme.o        \
-	source/rotate_sve.o        \
 	source/rotate_win.o        \
 	source/row_any.o           \
 	source/row_common.o        \
 	source/row_gcc.o           \
-	source/row_hvx.o           \
-	source/row_la.o            \
+	source/row_lasx.o          \
+	source/row_lsx.o           \
 	source/row_neon.o          \
 	source/row_neon64.o        \
 	source/row_rvv.o           \
-	source/row_sme.o           \
-	source/row_sve.o           \
 	source/row_win.o           \
 	source/scale.o             \
 	source/scale_any.o         \
 	source/scale_argb.o        \
 	source/scale_common.o      \
 	source/scale_gcc.o         \
-	source/scale_hvx.o         \
-	source/scale_la.o          \
+	source/scale_lsx.o         \
 	source/scale_neon.o        \
 	source/scale_neon64.o      \
 	source/scale_rgb.o         \
 	source/scale_rvv.o         \
-	source/scale_sme.o         \
 	source/scale_uv.o          \
 	source/scale_win.o         \
 	source/video_common.o
@@ -75,14 +65,10 @@ LOCAL_OBJ_FILES := \
 .c.o:
 	$(CC) -c $(CFLAGS) $*.c -o $*.o
 
-all: libyuv.a i444tonv12_eg yuvconvert yuvconstants cpuid psnr compare
+all: libyuv.a i444tonv12_eg yuvconvert yuvconstants cpuid psnr
 
 libyuv.a: $(LOCAL_OBJ_FILES)
 	$(AR) $(ARFLAGS) $@ $(LOCAL_OBJ_FILES)
-
-# A C++ test utility that compares two YUV files.
-compare: util/compare.cc libyuv.a
-	$(CXX) $(CXXFLAGS) -Iutil/ -o $@ util/compare.cc libyuv.a
 
 # A C++ test utility that uses libyuv conversion.
 yuvconvert: util/yuvconvert.cc libyuv.a
@@ -107,4 +93,4 @@ cpuid: util/cpuid.c libyuv.a
 	$(CC) $(CFLAGS) -o $@ util/cpuid.c libyuv.a
 
 clean:
-	/bin/rm -f source/*.o *.ii *.s libyuv.a i444tonv12_eg yuvconvert yuvconstants cpuid psnr compare
+	/bin/rm -f source/*.o *.ii *.s libyuv.a i444tonv12_eg yuvconvert yuvconstants cpuid psnr

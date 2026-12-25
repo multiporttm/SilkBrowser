@@ -32,8 +32,6 @@
 #include "wasm/WasmIonCompile.h"
 #include "wasm/WasmStubs.h"
 
-#include "jit/MacroAssembler-inl.h"
-
 using namespace js;
 using namespace js::jit;
 using namespace js::wasm;
@@ -237,7 +235,7 @@ bool ModuleGenerator::linkCallSites() {
       case CallSiteKind::CollapseFrame:
       case CallSiteKind::FuncRef:
       case CallSiteKind::FuncRefFast:
-      case CallSiteKind::ReturnCallFallback:
+      case CallSiteKind::ReturnStub:
       case CallSiteKind::StackSwitch:
       case CallSiteKind::RequestTierUp:
         break;
@@ -265,7 +263,7 @@ bool ModuleGenerator::linkCallSites() {
             existingCallFarJumps.lookupForAdd(target.funcIndex());
         if (!p) {
           Offsets offsets;
-          offsets.begin = masm_->indirectTarget(TargetKind::ImmCall).offset();
+          offsets.begin = masm_->currentOffset();
           if (!callFarJumps_.emplaceBack(target.funcIndex(),
                                          masm_->farJumpWithPatch().offset())) {
             return false;
@@ -919,12 +917,12 @@ bool ModuleGenerator::finishCodeBlock(CodeBlockResult* result) {
     return false;
   }
 
-  for (CallFarJump farJump : callFarJumps_) {
-    if (funcIsCompiledInBlock(farJump.targetFuncIndex)) {
-      masm_->patchFarJump(jit::CodeOffset(farJump.jumpOffset),
-                          funcCodeRangeInBlock(farJump.targetFuncIndex)
-                              .funcUncheckedCallEntry());
-    } else if (!linkData_->callFarJumps.append(farJump)) {
+  for (CallFarJump far : callFarJumps_) {
+    if (funcIsCompiledInBlock(far.targetFuncIndex)) {
+      masm_->patchFarJump(
+          jit::CodeOffset(far.jumpOffset),
+          funcCodeRangeInBlock(far.targetFuncIndex).funcUncheckedCallEntry());
+    } else if (!linkData_->callFarJumps.append(far)) {
       return false;
     }
   }

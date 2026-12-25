@@ -10,8 +10,7 @@ use crate::bloom::{BLOOM_HASH_MASK, BloomFilter};
 use crate::kleene_value::KleeneValue;
 use crate::parser::{
     AncestorHashes, Combinator, Component, LocalName, MatchesFeaturelessHost, NthSelectorData,
-    RelativeSelectorAnchorMatchesFeaturelessHost, RelativeSelectorMatchHint,
-    ScopeMatchesFeaturelessHost,
+    RelativeSelectorMatchHint,
 };
 use crate::parser::{
     NonTSPseudoClass, RelativeSelector, Selector, SelectorImpl, SelectorIter, SelectorList,
@@ -88,11 +87,11 @@ bitflags! {
 
         /// A child of this element may be using sibling-index() or sibling-count(),
         /// and must be recascaded if other children are added or removed.
-        const MAY_HAVE_TREE_COUNTING_FUNCTION = 1 << 10;
+        const MAY_HAVE_TREE_COUNTING_FUNCTION = 1 << 11;
 
         /// The element was evaluated as a container for a container query with
         /// `attr()` functions whose attribute names can't be known at parse time.
-        const CONTAINER_QUERY_WITH_UNPARSED_ATTR = 1 << 11;
+        const CONTAINER_QUERY_WITH_UNPARSED_ATTR = 1 << 12;
     }
 }
 
@@ -519,13 +518,7 @@ fn matches_relative_selector<E: Element>(
                 ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_ANCESTOR,
             );
         }
-        let mut next_element = if context.relative_selector_anchor_matches_featureless()
-            == RelativeSelectorAnchorMatchesFeaturelessHost::Yes
-        {
-            element.first_element_child_in_shadow_tree()
-        } else {
-            element.first_element_child()
-        };
+        let mut next_element = element.first_element_child();
         while let Some(el) = next_element {
             if context.needs_selector_flags() {
                 el.apply_selector_flags(
@@ -559,12 +552,6 @@ fn matches_relative_selector<E: Element>(
             ),
             "Not descendant direction, but also not sibling direction?"
         );
-        if context.relative_selector_anchor_matches_featureless()
-            == RelativeSelectorAnchorMatchesFeaturelessHost::Yes
-        {
-            // Can't reach out of the shadow tree into siblings.
-            return false;
-        }
         if context.needs_selector_flags() {
             element.apply_selector_flags(
                 ElementSelectorFlags::RELATIVE_SELECTOR_SEARCH_DIRECTION_SIBLING,
@@ -609,11 +596,11 @@ fn relative_selector_match_early<E: Element>(
     context: &mut MatchingContext<E::Impl>,
 ) -> Option<bool> {
     // See if we can return a cached result.
-    if let Some(cached) = context.selector_caches.relative_selector.lookup(
-        element.opaque(),
-        selector,
-        context.relative_selector_anchor_matches_featureless(),
-    ) {
+    if let Some(cached) = context
+        .selector_caches
+        .relative_selector
+        .lookup(element.opaque(), selector)
+    {
         return Some(cached.matched());
     }
     // See if we can fast-reject.
@@ -626,7 +613,6 @@ fn relative_selector_match_early<E: Element>(
         context.selector_caches.relative_selector.add(
             element.opaque(),
             selector,
-            context.relative_selector_anchor_matches_featureless(),
             RelativeSelectorCachedMatch::NotMatched,
         );
         return Some(false);
@@ -699,7 +685,6 @@ fn do_match_relative_selectors<E: Element>(
         context.selector_caches.relative_selector.add(
             element.opaque(),
             relative_selector,
-            context.relative_selector_anchor_matches_featureless(),
             if matched {
                 RelativeSelectorCachedMatch::Matched
             } else {
@@ -1143,23 +1128,14 @@ where
 /// There are relatively few selectors in a given compound that may match a featureless element.
 /// Instead of adding a check to every selector that may not match, we handle it here in an out of
 /// line path.
-pub fn compound_matches_featureless_host<Impl: SelectorImpl>(
+pub(crate) fn compound_matches_featureless_host<Impl: SelectorImpl>(
     iter: &mut SelectorIter<Impl>,
-    scope_matches_featureless_host: ScopeMatchesFeaturelessHost,
-    relative_selector_anchor_matches_featureless_host: RelativeSelectorAnchorMatchesFeaturelessHost,
+    scope_matches_featureless_host: bool,
 ) -> MatchesFeaturelessHost {
     let mut matches = MatchesFeaturelessHost::Only;
-    let mut non_has_found = false;
     for component in iter {
         match component {
-            Component::Scope | Component::ImplicitScope
-                if scope_matches_featureless_host != ScopeMatchesFeaturelessHost::No =>
-            {
-                if scope_matches_featureless_host == ScopeMatchesFeaturelessHost::Maybe {
-                    // We don't know, so let it match both.
-                    matches = MatchesFeaturelessHost::Yes;
-                }
-            },
+            Component::Scope | Component::ImplicitScope if scope_matches_featureless_host => {},
             // :host only matches featureless elements.
             Component::Host(..) => {},
             // Pseudo-elements are allowed to match as well.
@@ -1203,23 +1179,9 @@ pub fn compound_matches_featureless_host<Impl: SelectorImpl>(
                     }
                 }
             },
-            // :has is allowed to anchor to featureless element, and would descend into the shadow tree.
-            // See https://github.com/w3c/csswg-drafts/issues/10693
-            Component::Has(..) => {},
-            Component::RelativeSelectorAnchor
-                if relative_selector_anchor_matches_featureless_host
-                    == RelativeSelectorAnchorMatchesFeaturelessHost::Yes => {},
             // Other components don't match the host scope.
             _ => return MatchesFeaturelessHost::Never,
         }
-        if !matches!(component, Component::Has(..)) {
-            // While the presence of :has doesn't cause the matching status to change,
-            // :has() on its own does not cause the compound to match a featureless element.
-            non_has_found = true;
-        }
-    }
-    if !non_has_found {
-        return MatchesFeaturelessHost::Never;
     }
     matches
 }
@@ -1238,8 +1200,7 @@ where
     if context.featureless()
         && compound_matches_featureless_host(
             &mut selector_iter.clone(),
-            ScopeMatchesFeaturelessHost::Yes,
-            context.relative_selector_anchor_matches_featureless(),
+            /* scope_matches_featureless_host = */ true,
         ) == MatchesFeaturelessHost::Never
     {
         return KleeneValue::False;

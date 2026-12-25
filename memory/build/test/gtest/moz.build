@@ -10,8 +10,4 @@ LOCAL_INCLUDES += [
     "../../",
 ]
 
-# The tests intentionally inspect freed pointers.
-if CONFIG["CC_TYPE"] == "gcc":
-    CXXFLAGS += ["-Wno-use-after-free"]
-
 FINAL_LIBRARY = "xul-gtest"

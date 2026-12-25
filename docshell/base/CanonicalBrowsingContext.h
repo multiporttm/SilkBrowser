@@ -141,13 +141,6 @@ class CanonicalBrowsingContext final : public BrowsingContext {
   UniquePtr<LoadingSessionHistoryInfo> ReplaceLoadingSessionHistoryEntryForLoad(
       LoadingSessionHistoryInfo* aInfo, nsIChannel* aNewChannel);
 
-  // For a load retargeted from aSource into this new context: drops the loading
-  // entry of aInfo from aSource, if it still has it, and creates a new one here
-  // from aChannel. Returns the info the load must commit with.
-  UniquePtr<LoadingSessionHistoryInfo> RetargetLoadingSessionHistoryEntry(
-      CanonicalBrowsingContext* aSource, const LoadingSessionHistoryInfo& aInfo,
-      nsIChannel* aChannel);
-
   using PrintPromise =
       MozPromise<MaybeDiscardedBrowsingContext, nsresult, false>;
   MOZ_CAN_RUN_SCRIPT RefPtr<PrintPromise> Print(nsIPrintSettings*);
@@ -339,9 +332,6 @@ class CanonicalBrowsingContext final : public BrowsingContext {
   nsISecureBrowserUI* GetSecureBrowserUI();
 
   BrowsingContextWebProgress* GetWebProgress() { return mWebProgress; }
-  bool HasPlannedNavigationForWebDriver() const {
-    return mHasPlannedNavigationForWebDriver;
-  }
 
   // Called when the current URI changes (from an
   // nsIWebProgressListener::OnLocationChange event, so that we
@@ -628,15 +618,6 @@ class CanonicalBrowsingContext final : public BrowsingContext {
     ~RestoreState() = default;
   };
 
-  // Called while attaching. aCreationURI is not trusted, see
-  // `BrowsingContext::IPCInitializer::mCreationURI`.
-  void InitHasPlannedNavigationForWebDriver(nsIURI* aCreationURI);
-
-  // Returns the child entry at this context's index in its parent's active
-  // session history entry. Sets aParentEntry.
-  already_AddRefed<SessionHistoryEntry> GetChildSHEntry(
-      SessionHistoryEntry** aParentEntry);
-
   friend class net::DocumentLoadListener;
   // Called when a DocumentLoadListener is created to start a load for
   // this browsing context. Returns false if a higher priority load is
@@ -742,15 +723,12 @@ class CanonicalBrowsingContext final : public BrowsingContext {
   struct LoadingSessionHistoryEntry {
     uint64_t mLoadId = 0;
     RefPtr<SessionHistoryEntry> mEntry;
-    // Whether mEntry was the active entry when the load started.
-    bool mWasActiveEntry = false;
   };
   nsTArray<LoadingSessionHistoryEntry> mLoadingEntries;
   RefPtr<SessionHistoryEntry> mActiveEntry;
 
   RefPtr<nsSecureBrowserUI> mSecureBrowserUI;
   RefPtr<BrowsingContextWebProgress> mWebProgress;
-  bool mHasPlannedNavigationForWebDriver = false;
 
   // ScopedPrefs is set on all top-level browsing contexts and is shared
   // across navigation, therefore lifetime of tab.

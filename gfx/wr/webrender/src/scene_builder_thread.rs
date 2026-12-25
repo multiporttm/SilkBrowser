@@ -31,6 +31,7 @@ use crate::telemetry::Telemetry;
 use crate::SceneBuilderHooks;
 use std::iter;
 use crate::util::drain_filter;
+use std::thread;
 use std::time::Duration;
 
 fn rasterize_blobs(txn: &mut TransactionMsg, is_low_priority: bool, tile_pool: &mut api::BlobTilePool) {
@@ -98,6 +99,7 @@ pub enum SceneBuilderRequest {
     GetGlyphDimensions(RenderBackendId, GlyphDimensionRequest),
     GetGlyphIndices(RenderBackendId, GlyphIndexRequest),
     ClearNamespace(RenderBackendId, IdNamespace),
+    SimulateLongSceneBuild(u32),
     ExternalEvent(RenderBackendId, ExternalEvent),
     WakeUp,
     ShutDown(Option<Sender<()>>),
@@ -435,6 +437,7 @@ pub struct SceneBuilderThread {
     /// hooks. Populated as `SetSceneBuilderHooks(id, Some(_))` arrives
     /// and pruned on `SetSceneBuilderHooks(id, None)` or window removal.
     hooks: FastHashMap<RenderBackendId, Box<dyn SceneBuilderHooks + Send>>,
+    simulate_slow_ms: u32,
     removed_pipelines: FastHashSet<PipelineId>,
     /// Namespace and delta stream per pipeline for items interned by the
     /// content display list builder. Per scene builder rather than per
@@ -490,6 +493,7 @@ impl SceneBuilderThread {
             size_of_ops,
             // Hooks now arrive per-window via `SetSceneBuilderHooks`.
             hooks: FastHashMap::default(),
+            simulate_slow_ms: 0,
             removed_pipelines: FastHashSet::default(),
             dl_builders: DlBuilderMap::default(),
             scene_stores: SceneDlStores::default(),
@@ -581,6 +585,9 @@ impl SceneBuilderThread {
                 Ok(SceneBuilderRequest::ShutDown(sync)) => {
                     self.send(SceneBuilderResult::ShutDown(sync));
                     break;
+                }
+                Ok(SceneBuilderRequest::SimulateLongSceneBuild(time_ms)) => {
+                    self.simulate_slow_ms = time_ms
                 }
                 Ok(SceneBuilderRequest::ReportMemory(mut report, tx)) => {
                     (*report) += self.report_memory();
@@ -1087,6 +1094,10 @@ impl SceneBuilderThread {
             |n| { n.when() == Checkpoint::SceneBuilt },
             |n| { n.notify(); },
         );
+
+        if self.simulate_slow_ms > 0 {
+            thread::sleep(Duration::from_millis(self.simulate_slow_ms as u64));
+        }
 
         Box::new(BuiltTransaction {
             document_id: txn.document_id,

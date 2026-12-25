@@ -6,19 +6,24 @@
 // Test that the Shutdown Terminator report errors correctly
 
 function setup_crash() {
-  // Initialize the terminator for testing.
+  Services.prefs.setBoolPref("toolkit.terminator.testing", true);
+
+  // Initialize the terminator
+  // (normally, this is done through the manifest file, but xpcshell
+  // doesn't take them into account).
   let terminator = Cc[
     "@mozilla.org/toolkit/shutdown-terminator;1"
-  ].createInstance(Ci.nsITerminatorTest);
+  ].createInstance(Ci.nsIObserver);
+  terminator.observe(null, "terminator-test-profile-after-change", null);
 
   // Inform the terminator that shutdown has started
   // Pick an arbitrary notification
-  terminator.advancePhaseForTest("AppShutdown");
-  terminator.advancePhaseForTest("XPCOMWillShutdown");
+  terminator.observe(null, "terminator-test-profile-before-change", null);
+  terminator.observe(null, "terminator-test-xpcom-will-shutdown", null);
 
   // Only now that we are in the phase we want to hang in, let the watchdog
   // fire at the next heartbeat: earlier it could hit the wrong phase.
-  terminator.setTicksBeforeCrash(1);
+  terminator.QueryInterface(Ci.nsITerminatorTest).setTicksBeforeCrash(1);
 
   dump("Waiting (actively) for the crash\n");
   Services.tm.spinEventLoopUntil(

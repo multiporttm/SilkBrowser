@@ -79,12 +79,12 @@ impl<'data, 'file, Xcoff: FileHeader, R: ReadRef<'data>> XcoffSection<'data, 'fi
 
     /// Get the raw XCOFF relocation entries for this section.
     pub fn xcoff_relocations(&self) -> Result<&'data [Xcoff::Rel]> {
-        self.section.relocations(self.file.data.0)
+        self.section.relocations(self.file.data)
     }
 
     fn bytes(&self) -> Result<&'data [u8]> {
         self.section
-            .data(self.file.data.0)
+            .data(self.file.data)
             .read_error("Invalid XCOFF section offset or size")
     }
 }
@@ -173,24 +173,25 @@ where
     }
 
     fn kind(&self) -> SectionKind {
-        let section_type = self.section.s_flags().typ();
-        if section_type.intersects(xcoff::STYP_TEXT) {
+        let section_type = self.section.s_flags() as u16;
+        if section_type & xcoff::STYP_TEXT != 0 {
             SectionKind::Text
-        } else if section_type.intersects(xcoff::STYP_DATA) {
+        } else if section_type & xcoff::STYP_DATA != 0 {
             SectionKind::Data
-        } else if section_type.intersects(xcoff::STYP_TDATA) {
+        } else if section_type & xcoff::STYP_TDATA != 0 {
             SectionKind::Tls
-        } else if section_type.intersects(xcoff::STYP_BSS) {
+        } else if section_type & xcoff::STYP_BSS != 0 {
             SectionKind::UninitializedData
-        } else if section_type.intersects(xcoff::STYP_TBSS) {
+        } else if section_type & xcoff::STYP_TBSS != 0 {
             SectionKind::UninitializedTls
-        } else if section_type.intersects(xcoff::STYP_DEBUG | xcoff::STYP_DWARF) {
+        } else if section_type & (xcoff::STYP_DEBUG | xcoff::STYP_DWARF) != 0 {
             SectionKind::Debug
-        } else if section_type.intersects(xcoff::STYP_LOADER | xcoff::STYP_OVRFLO) {
+        } else if section_type & (xcoff::STYP_LOADER | xcoff::STYP_OVRFLO) != 0 {
             SectionKind::Metadata
-        } else if section_type.intersects(
-            xcoff::STYP_INFO | xcoff::STYP_EXCEPT | xcoff::STYP_PAD | xcoff::STYP_TYPCHK,
-        ) {
+        } else if section_type
+            & (xcoff::STYP_INFO | xcoff::STYP_EXCEPT | xcoff::STYP_PAD | xcoff::STYP_TYPCHK)
+            != 0
+        {
             SectionKind::Other
         } else {
             SectionKind::Unknown
@@ -286,7 +287,7 @@ where
 
 /// A trait for generic access to [`xcoff::SectionHeader32`] and [`xcoff::SectionHeader64`].
 #[allow(missing_docs)]
-pub trait SectionHeader: Debug + Pod + read::private::Sealed {
+pub trait SectionHeader: Debug + Pod {
     type Word: Into<u64>;
     type HalfWord: Into<u32>;
     type Xcoff: FileHeader<SectionHeader = Self, Word = Self::Word>;
@@ -301,7 +302,7 @@ pub trait SectionHeader: Debug + Pod + read::private::Sealed {
     fn s_lnnoptr(&self) -> Self::Word;
     fn s_nreloc(&self) -> Self::HalfWord;
     fn s_nlnno(&self) -> Self::HalfWord;
-    fn s_flags(&self) -> xcoff::SectionFlags;
+    fn s_flags(&self) -> u32;
 
     /// Return the section name.
     fn name(&self) -> &[u8] {
@@ -332,8 +333,6 @@ pub trait SectionHeader: Debug + Pod + read::private::Sealed {
     /// Read the relocations.
     fn relocations<'data, R: ReadRef<'data>>(&self, data: R) -> read::Result<&'data [Self::Rel]>;
 }
-
-impl read::private::Sealed for xcoff::SectionHeader32 {}
 
 impl SectionHeader for xcoff::SectionHeader32 {
     type Word = u32;
@@ -377,7 +376,7 @@ impl SectionHeader for xcoff::SectionHeader32 {
         self.s_nlnno.get(BE)
     }
 
-    fn s_flags(&self) -> xcoff::SectionFlags {
+    fn s_flags(&self) -> u32 {
         self.s_flags.get(BE)
     }
 
@@ -396,8 +395,6 @@ impl SectionHeader for xcoff::SectionHeader32 {
             .read_error("Invalid XCOFF relocation offset or number")
     }
 }
-
-impl read::private::Sealed for xcoff::SectionHeader64 {}
 
 impl SectionHeader for xcoff::SectionHeader64 {
     type Word = u64;
@@ -441,7 +438,7 @@ impl SectionHeader for xcoff::SectionHeader64 {
         self.s_nlnno.get(BE)
     }
 
-    fn s_flags(&self) -> xcoff::SectionFlags {
+    fn s_flags(&self) -> u32 {
         self.s_flags.get(BE)
     }
 

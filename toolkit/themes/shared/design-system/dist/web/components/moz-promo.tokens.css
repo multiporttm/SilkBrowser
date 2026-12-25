@@ -11,6 +11,7 @@
     --promo-background-color-vibrant: light-dark(var(--color-violet-desaturated-10), var(--color-violet-desaturated-70));
     --promo-border: var(--promo-border-width) solid var(--promo-border-color);
     --promo-border-color: color-mix(in lch, currentColor 12%, transparent);
+    --promo-border-color-vibrant: var(--promo-border-color);
     --promo-border-radius: var(--border-radius-medium);
     --promo-border-width: var(--border-width);
     --promo-heading-text-color: var(--promo-message-text-color);
@@ -29,11 +30,10 @@
     }
   }
 
-  @media (forced-colors) {
+  @media (forced-colors: active) {
     :host {
       --promo-background-color-vibrant: Canvas;
       --promo-border-color: CanvasText;
-      --promo-message-text-color-vibrant: CanvasText;
     }
   }
 }

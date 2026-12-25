@@ -124,19 +124,8 @@ const EXPECTED_SUGGESTIONS_FIRST_GROUPS = {
                 },
                 {
                   flex: 2,
-                  flexChildren: true,
-                  children: [
-                    {
-                      flex: 9,
-                      group: UrlbarShared.RESULT_GROUP.GENERAL,
-                      orderBy: "frecency",
-                    },
-                    {
-                      flex: 1,
-                      group: UrlbarShared.RESULT_GROUP.SEMANTIC_HISTORY,
-                      orderBy: "frecency",
-                    },
-                  ],
+                  group: UrlbarShared.RESULT_GROUP.GENERAL,
+                  orderBy: "frecency",
                 },
                 {
                   flex: 2,
@@ -205,19 +194,8 @@ const EXPECTED_NOT_SUGGESTIONS_FIRST_GROUPS = {
                 },
                 {
                   flex: 2,
-                  flexChildren: true,
-                  children: [
-                    {
-                      flex: 9,
-                      group: UrlbarShared.RESULT_GROUP.GENERAL,
-                      orderBy: "frecency",
-                    },
-                    {
-                      flex: 1,
-                      group: UrlbarShared.RESULT_GROUP.SEMANTIC_HISTORY,
-                      orderBy: "frecency",
-                    },
-                  ],
+                  group: UrlbarShared.RESULT_GROUP.GENERAL,
+                  orderBy: "frecency",
                 },
                 {
                   flex: 2,
@@ -330,19 +308,8 @@ const EXPECTED_SMARTBAR_SUGGESTIONS_FIRST_GROUPS = {
               children: [
                 {
                   flex: 2,
-                  flexChildren: true,
-                  children: [
-                    {
-                      flex: 9,
-                      group: UrlbarShared.RESULT_GROUP.GENERAL,
-                      orderBy: "frecency",
-                    },
-                    {
-                      flex: 1,
-                      group: UrlbarShared.RESULT_GROUP.SEMANTIC_HISTORY,
-                      orderBy: "frecency",
-                    },
-                  ],
+                  group: UrlbarShared.RESULT_GROUP.GENERAL,
+                  orderBy: "frecency",
                 },
                 {
                   flex: 1,
@@ -395,19 +362,8 @@ const EXPECTED_SMARTBAR_NOT_SUGGESTIONS_FIRST_GROUPS = {
               children: [
                 {
                   flex: 2,
-                  flexChildren: true,
-                  children: [
-                    {
-                      flex: 9,
-                      group: UrlbarShared.RESULT_GROUP.GENERAL,
-                      orderBy: "frecency",
-                    },
-                    {
-                      flex: 1,
-                      group: UrlbarShared.RESULT_GROUP.SEMANTIC_HISTORY,
-                      orderBy: "frecency",
-                    },
-                  ],
+                  group: UrlbarShared.RESULT_GROUP.GENERAL,
+                  orderBy: "frecency",
                 },
                 {
                   flex: 1,

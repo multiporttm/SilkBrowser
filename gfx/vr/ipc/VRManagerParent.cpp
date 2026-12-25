@@ -14,7 +14,6 @@
 #include "mozilla/ipc/ProtocolTypes.h"
 #include "mozilla/ipc/ProtocolUtils.h"  // for IToplevelProtocol
 #include "mozilla/layers/LayerTreeLog.h"
-#include "nsXULAppAPI.h"
 
 using mozilla::dom::GamepadHandle;
 
@@ -59,7 +58,7 @@ already_AddRefed<PVRLayerParent> VRManagerParent::AllocPVRLayerParent(
 }
 
 bool VRManagerParent::IsSameProcess() const {
-  return OtherChildID() == XRE_GetChildID();
+  return OtherPid() == base::GetCurrentProcId();
 }
 
 void VRManagerParent::RegisterWithManager() {

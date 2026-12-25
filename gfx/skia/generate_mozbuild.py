@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 
 import locale
-import re
 import subprocess
 from collections import defaultdict
 locale.setlocale(locale.LC_ALL, 'en_US.UTF-8')
@@ -103,7 +102,10 @@ LOCAL_INCLUDES += [
 ]
 
 if CONFIG['MOZ_WIDGET_TOOLKIT'] in ('gtk', 'android'):
-    CXXFLAGS += CONFIG['FT2_CFLAGS']
+    LOCAL_INCLUDES += [
+        "/gfx/cairo/cairo/src",
+    ]
+    CXXFLAGS += CONFIG['CAIRO_FT_CFLAGS']
 
 if CONFIG['MOZ_WIDGET_TOOLKIT'] == 'gtk':
     CXXFLAGS += CONFIG['MOZ_PANGO_CFLAGS']
@@ -138,30 +140,6 @@ if CONFIG['TARGET_CPU'] == 'loongarch64':
     SOURCES['skia/src/opts/SkOpts_lasx.cpp'].flags += CONFIG['LASX_FLAGS']
 """
 
-licenses = '''
-LICENSES += ["android"]
-LICENSES["android"].title = "Android Open Source License"
-LICENSES["android"].text = "LICENSE-NOTICE-android.txt"
-LICENSES["android"].spdx = "BSD-2-Clause"
-LICENSES["android"].notice = """
-<p>This license applies to various files in the Mozilla codebase, including those in the directory <code>gfx/skia/</code>.</p>
-            <!-- This is the wrong directory, what was intended? -->
-"""
-
-LICENSES += ["skia"]
-LICENSES["skia"].title = "Skia License"
-LICENSES["skia"].text = "LICENSE-NOTICE-skia.txt"
-LICENSES["skia"].spdx = "BSD-3-Clause"
-LICENSES["skia"].notice = """
-<p>This license applies to certain files in the directory <code>gfx/skia/</code>.</p>
-"""
-
-LICENSED_UNDER += [
-    "android",
-    "skia",
-]
-'''
-
 import json
 
 platforms = ['linux', 'mac', 'android', 'win']
@@ -189,7 +167,6 @@ def generate_opt_sources():
 
 def generate_platform_sources():
   sources = {}
-  sources['common'] = set()
   platform_args = {
     'win' : 'win_vc="C:/" win_sdk_version="00.0.00000.0" win_toolchain_version="00.00.00000"'
   }
@@ -239,11 +216,13 @@ def generate_separated_sources(platform_sources):
     'third_party',
     'SkAnimCodecPlayer',
     'SkCamera',
+    'SkCapture',
     'SkCanvasStack',
     'SkCanvasStateUtils',
     'SkImage_AndroidFactories',
     'SkMultiPictureDocument',
     'SkNullCanvas',
+    'SkNWayCanvas',
     'SkOverdrawCanvas',
     'SkPaintFilterCanvas',
     'SkParseColor',
@@ -266,9 +245,6 @@ def generate_separated_sources(platform_sources):
       'skia/src/codec/SkCodecImageGenerator.cpp',
       'skia/src/codec/SkColorPalette.cpp',
       'skia/src/codec/SkEncodedInfo.cpp',
-      'skia/src/codec/SkHdrAgtm.cpp',
-      'skia/src/codec/SkHdrAgtmParse.cpp',
-      'skia/src/codec/SkHdrMetadata.cpp',
       'skia/src/codec/SkImageGenerator_FromEncoded.cpp',
       'skia/src/codec/SkPixmapUtils.cpp',
       'skia/src/codec/SkSampler.cpp',
@@ -390,7 +366,6 @@ unified_ignorelist = [
   'SkPath.cpp',
   'SkPathOpsDebug.cpp',
   'SkParsePath.cpp',
-  'SkRecordCanvas.cpp',
   'SkRecorder.cpp',
   'SkRTree.cpp',
   'SkVertices.cpp',
@@ -478,25 +453,15 @@ def write_mozbuild(sources):
     write_sources(f, sources['none'], 4)
 
   f.write(footer)
-  f.write(licenses)
 
   f.close()
 
   print('Wrote ' + filename)
 
-def write_moz_yaml():
-  with open('skia/include/core/SkMilestone.h') as f:
-    milestone = re.search(r'^#define SK_MILESTONE (\d+)', f.read(), re.M).group(1)
-  with open('moz.yaml') as f:
-    manifest = f.read()
-  with open('moz.yaml', 'w') as f:
-    f.write(re.sub(r'^  release: .*$', '  release: "m%s"' % milestone, manifest, flags=re.M))
-
 def main():
   platform_sources = generate_platform_sources()
   separated_sources = generate_separated_sources(platform_sources)
   write_mozbuild(separated_sources)
-  write_moz_yaml()
 
 
 if __name__ == '__main__':

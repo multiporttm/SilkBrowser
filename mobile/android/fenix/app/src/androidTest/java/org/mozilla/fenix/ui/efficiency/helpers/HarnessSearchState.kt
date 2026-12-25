@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.ui.efficiency.helpers
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
 import java.io.File
@@ -105,8 +104,6 @@ object HarnessSearchState {
             .orEmpty()
             .size
 
-    // check() needs commit()'s result, which edit {} discards.
-    @SuppressLint("UseKtx")
     fun seedPersistentOverrideForContractTest() {
         check(
             appContext
@@ -126,8 +123,6 @@ object HarnessSearchState {
             val preferences = appContext.getSharedPreferences(SEARCH_METADATA_PREFERENCES, Context.MODE_PRIVATE)
             val customEngines = File(appContext.filesDir, CUSTOM_SEARCH_ENGINE_DIRECTORY)
 
-            // check() needs commit()'s result, which edit {} discards.
-            @SuppressLint("UseKtx")
             fun reset() {
                 check(preferences.edit().clear().commit()) {
                     "Failed to synchronously clear search metadata"

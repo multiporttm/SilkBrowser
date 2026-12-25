@@ -9,9 +9,9 @@
 }
 
 button {
-  margin-inline: 0 var(--space-small);
+  margin-inline: 0 8px;
 }
 
 .opendir {
-  margin-inline-start: var(--space-xsmall);
+  margin-inline-start: 3px;
 }

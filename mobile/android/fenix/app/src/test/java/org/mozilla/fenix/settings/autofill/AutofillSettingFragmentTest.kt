@@ -25,14 +25,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mozilla.fenix.GleanMetrics.CreditCards
 import org.mozilla.fenix.R
 import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.ext.getPreferenceKey
-import org.mozilla.fenix.helpers.FenixGleanTestRule
 import org.mozilla.fenix.settings.biometric.AutomotiveSensitiveDataAuthenticator
 import org.mozilla.fenix.settings.requirePreference
 import org.robolectric.Robolectric
@@ -43,8 +40,6 @@ class AutofillSettingFragmentTest {
     private lateinit var autofillSettingFragment: AutofillSettingFragment
     private val navController: NavController = mockk(relaxed = true)
     private lateinit var preferences: SharedPreferences
-
-    @get:Rule val gleanTestRule = FenixGleanTestRule(testContext)
 
     @Before
     fun setUp() {
@@ -122,7 +117,7 @@ class AutofillSettingFragmentTest {
             assertNotNull(manageCardsPreference?.icon)
             assertEquals(preferenceTitle, manageCardsPreference.title)
 
-            manageCardsPreference.onPreferenceClickListener?.onPreferenceClick(manageCardsPreference)
+            manageCardsPreference.performClick()
 
             verify { navController.navigate(directions) }
         }
@@ -149,7 +144,7 @@ class AutofillSettingFragmentTest {
             assertNull(manageAddressesPreference?.icon)
             assertEquals(preferenceTitle, manageAddressesPreference?.title)
 
-            manageAddressesPreference?.onPreferenceClickListener?.onPreferenceClick(manageAddressesPreference)
+            manageAddressesPreference?.performClick()
 
             verify {
                 navController.navigate(
@@ -178,7 +173,7 @@ class AutofillSettingFragmentTest {
             assertNotNull(manageAddressesPreference?.icon)
             assertEquals(preferenceTitle, manageAddressesPreference.title)
 
-            manageAddressesPreference.onPreferenceClickListener?.onPreferenceClick(manageAddressesPreference)
+            manageAddressesPreference.performClick()
 
             verify {
                 navController.navigate(
@@ -337,32 +332,6 @@ class AutofillSettingFragmentTest {
 
         assertTrue(preference.callChangeListener(true))
         assertEquals(true, storedBoolean(R.string.pref_key_credit_cards_save_security_code))
-    }
-
-    @Test
-    fun `WHEN the save security codes switch is toggled THEN the settings save cvv toggle changed event is recorded with the new state`() {
-        every { testContext.components.settings.isCreditCardSecurityCodeEnabled } returns true
-        autofillSettingFragment.updateSaveSecurityCodesSwitch()
-        val preference = saveSecurityCodesPreference()
-
-        preference.callChangeListener(false)
-        preference.callChangeListener(true)
-
-        assertEquals(
-            listOf("false", "true"),
-            CreditCards.settingsSaveCvvToggleChanged.testGetValue()!!.map { it.extra?.get("enabled") },
-        )
-    }
-
-    @Test
-    fun `WHEN save and fill payment methods is turned off THEN no settings save cvv toggle changed event is recorded`() {
-        every { testContext.components.settings.isCreditCardSecurityCodeEnabled } returns true
-        storeBoolean(R.string.pref_key_credit_cards_save_security_code, true)
-        autofillSettingFragment.updateSaveSecurityCodesSwitch()
-
-        turnSaveAndFillPaymentMethods(enabled = false)
-
-        assertNull(CreditCards.settingsSaveCvvToggleChanged.testGetValue())
     }
 
     @Test

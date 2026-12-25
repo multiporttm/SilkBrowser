@@ -164,6 +164,7 @@ tasks:
         virtualization: virtual
         variants:
             - aab
+            - conditioned_profile
             - xorigin
             - no-fission
             - standalone
@@ -176,6 +177,14 @@ tasks:
             - inc-origin-init
         run-on-projects:
             by-variant:
+                conditioned_profile:
+                    by-test-platform:
+                        .*-ccov.*: []
+                        .*-asan.*: []
+                        .*-wayland.*: []
+                        linux2404-64(-shippable)?/opt: ['trunk']
+                        windows11-64.*(-shippable)?(-qr)?/opt: []
+                        default: []
                 xorigin:
                     by-test-platform:
                         .*-asan.*: []
@@ -201,15 +210,7 @@ tasks:
                         windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
                         windows.*-64-[^-/]+/opt: ['autoland']
                         default: []
-                repeat:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
+                repeat: []
                 headless:
                     by-test-platform:
                         .*-wayland.*: []
@@ -347,8 +348,6 @@ tasks:
         variants:
             - 1proc
             - webrender-sw+1proc
-            - standalone+1proc
-            - repeat+1proc
         run-on-projects:
             by-variant:
                 webrender-sw+1proc:
@@ -356,30 +355,7 @@ tasks:
                         android-em.*/debug: built-projects
                         linux.*64/debug: built-projects
                         default: []
-                standalone+1proc:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
-                repeat+1proc:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
                 1proc: built-projects
-        max-run-time:
-            by-variant:
-                standalone+1proc: 5400
-                repeat+1proc: 7200
-                default: 3600
         mozharness:
             mochitest-flavor: a11y
 
@@ -428,7 +404,6 @@ tasks:
                         linux.*64-tsan/opt: built-projects
                         linux.*64/opt: built-projects
                         linux.*64-devedition/opt: built-projects
-                        linux.*64-enterprise/opt: built-projects
                         linux.*64-shippable/opt: ['release']
                         .*-wayland.*: []  # will change to built-projects when greened up
                         default: []
@@ -449,15 +424,7 @@ tasks:
                         windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
                         windows.*-64-[^-/]+/opt: ['autoland']
                         default: []
-                repeat:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
+                repeat: []
                 vertical-tabs:
                     by-test-platform:
                         .*-artifact.*: []
@@ -615,50 +582,20 @@ tasks:
                 macosx.*: system
                 default: default
         loopback-video: true
-        variants:
-            - standalone
-            - repeat
         run-on-projects:
-            by-variant:
-                standalone:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
-                repeat:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
-                default:
-                    by-test-platform:
-                        android.*: []
-                        .*-wayland.*: []
-                        default: built-projects
+            by-test-platform:
+                android.*: []
+                .*-wayland.*: []
+                default: built-projects
         tier: default
         max-run-time:
-            by-variant:
-                standalone: 5400
-                repeat:
-                    by-test-platform:
-                        .*/debug: 5400
-                        default: 3600
-                default:
-                    by-test-platform:
-                        .*-tsan.*: 2700
-                        linux.*/debug: 2700
-                        windows.*-ccov.*: 2700
-                        windows.*-asan.*: 2700
-                        windows.*/debug: 2700
-                        default: 1800
+            by-test-platform:
+                .*-tsan.*: 2700
+                linux.*/debug: 2700
+                windows.*-ccov.*: 2700
+                windows.*-asan.*: 2700
+                windows.*/debug: 2700
+                default: 1800
         mozharness:
             mochitest-flavor: browser
             chunked:
@@ -682,30 +619,12 @@ tasks:
         treeherder-symbol: M(mda-bc)
         schedules-component: mochitest-browser-media
         loopback-video: true
-        variants: ["wmf-media-engine", "standalone", "repeat"]
+        variants: ["wmf-media-engine"]
         run-on-projects:
             by-variant:
                 wmf-media-engine:
                     by-test-platform:
                         windows11.*: built-projects
-                        default: []
-                standalone:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
-                repeat:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
                         default: []
                 default:
                     by-test-platform:
@@ -713,13 +632,9 @@ tasks:
                         default: built-projects
         tier: default
         max-run-time:
-            by-variant:
-                standalone: 5400
-                repeat: 2400
-                default:
-                    by-test-platform:
-                        .*-tsan.*: 1800
-                        default: 1200
+            by-test-platform:
+                .*-tsan.*: 1800
+                default: 1200
         mozharness:
             mochitest-flavor: browser
         instance-size: default
@@ -763,7 +678,7 @@ tasks:
         max-run-time:
             by-test-platform:
                 .*-asan.*: 2400
-                .*-tsan.*: 3600
+                .*-tsan.*: 2400
                 .*-ccov.*: 2400
                 .*/debug: 2400
                 default: 1800
@@ -836,15 +751,7 @@ tasks:
                         windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
                         windows.*-64-[^-/]+/opt: ['autoland']
                         default: []
-                repeat+1proc:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
+                repeat+1proc: []
                 inc-origin-init: []
         chunks: dynamic
         default-chunks:
@@ -1166,13 +1073,10 @@ tasks:
         treeherder-symbol: M(mda)
         schedules-component: mochitest-plain
         max-run-time:
-            by-variant:
-                repeat: 10800
-                default:
-                    by-test-platform:
-                        windows.*-ccov.*: 7200
-                        linux.*64-tsan/opt: 7200
-                        default: 5400
+            by-test-platform:
+                windows.*-ccov.*: 7200
+                linux.*64-tsan/opt: 7200
+                default: 5400
         variants:
             - media-gpu
             - no-fission
@@ -1183,28 +1087,8 @@ tasks:
             - msix
             - geckoview-isolated-process
             - geckoview-java-media
-            - standalone
-            - repeat
         run-on-projects:
             by-variant:
-                standalone:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
-                repeat:
-                    by-test-platform:
-                        linux.*-64-shippable/opt: ['mozilla-central']
-                        linux.*-64/debug: ['autoland', 'mozilla-central']
-                        linux.*-64/opt: ['autoland']
-                        windows.*-64-[^-/]+-shippable/opt: ['mozilla-central']
-                        windows.*-64-[^-/]+/debug: ['autoland', 'mozilla-central']
-                        windows.*-64-[^-/]+/opt: ['autoland']
-                        default: []
                 geckoview-isolated-process:
                     by-test-platform:
                         android-em.*/debug: built-projects
@@ -1254,6 +1138,7 @@ tasks:
                     by-test-platform:
                         .*hw-ref.*: []
                         android-hw.*/opt: []
+                        android-em-14.*/debug: []  # Bug 1984064
                         android.*: built-projects
                         linux.*-asan/opt: []
                         linux.*-ccov/opt: []
@@ -1267,17 +1152,6 @@ tasks:
         chunks: dynamic
         default-chunks:
             by-variant:
-                standalone:
-                    by-test-platform:
-                        .*-asan.*: 12
-                        .*-ccov.*: 9
-                        .*-tsan.*: 15
-                        .*/debug.*: 9
-                        default: 6
-                repeat:
-                    by-test-platform:
-                        .*/debug.*: 6
-                        default: 4
                 wmf-media-engine: 1
                 media-gpu: 1
                 default:

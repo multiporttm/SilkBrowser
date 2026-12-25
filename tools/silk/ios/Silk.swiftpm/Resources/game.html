@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at http://mozilla.org/MPL/2.0/. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>8-Bit Challenge</title>
+    <link rel="stylesheet" href="game.css" />
+    <script src="sound.js" defer></script>
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>8-Bit Challenge</h1>
+        <button id="sfx-toggle" type="button"></button>
+      </header>
+      <div id="hud">
+        <span>🏁 <b id="dist">0</b>m</span>
+        <span>🪙 <b id="coins">0</b></span>
+        <span>🏆 <b id="hi">0</b></span>
+      </div>
+      <canvas id="c" width="800" height="260"></canvas>
+      <p>
+        Press <b>Space</b>, <b>Up Arrow</b>, or <b>Tap</b> to jump. Press
+        <b>Down Arrow</b>, <b>S</b>, or swipe down to duck. Dodge the pixel
+        obstacles, grab coins, and survive as the retro world speeds up!
+      </p>
+    </main>
+  </body>
+</html>

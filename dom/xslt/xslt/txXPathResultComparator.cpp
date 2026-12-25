@@ -47,7 +47,8 @@ nsresult txResultStringComparator::init(const nsACString& aLanguage,
     if (aResistFingerPrinting) {
       appLocale.Assign(nsRFPService::GetSpoofedJSLocale());
     } else {
-      mozilla::intl::LocaleService::GetInstance()->GetAppLocale(appLocale);
+      mozilla::intl::LocaleService::GetInstance()->GetAppLocaleAsBCP47(
+          appLocale);
     }
     result = mozilla::intl::Collator::TryCreate(appLocale, options);
   }

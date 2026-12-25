@@ -18,16 +18,15 @@
 #include "include/core/SkSpan.h"
 #include "include/core/SkString.h"
 #include "include/effects/SkRuntimeEffect.h"
-#include "include/private/SkAssert.h"
-#include "include/private/SkTArray.h"
-#include "include/private/SkTo.h"
+#include "include/private/base/SkAssert.h"
+#include "include/private/base/SkTArray.h"
+#include "src/base/SkSpinlock.h"
 #include "src/core/SkImageFilterTypes.h"
 #include "src/core/SkImageFilter_Base.h"
 #include "src/core/SkPicturePriv.h"
 #include "src/core/SkReadBuffer.h"
 #include "src/core/SkRectPriv.h"
 #include "src/core/SkRuntimeEffectPriv.h"
-#include "src/core/SkSpinlock.h"
 #include "src/core/SkWriteBuffer.h"
 
 #include <cstddef>
@@ -43,18 +42,16 @@ class SkRuntimeImageFilter final : public SkImageFilter_Base {
 public:
     SkRuntimeImageFilter(const SkRuntimeShaderBuilder& builder,
                          float maxSampleRadius,
-                         SkSpan<const std::string_view> childShaderNames,
-                         SkSpan<const sk_sp<SkImageFilter>> inputs,
-                         bool restrictOutputToInputBounds)
-            : SkImageFilter_Base(inputs)
+                         std::string_view childShaderNames[],
+                         const sk_sp<SkImageFilter> inputs[],
+                         int inputCount)
+            : SkImageFilter_Base(inputs, inputCount)
             , fRuntimeEffectBuilder(builder)
-            , fMaxSampleRadius(maxSampleRadius)
-            , fRestrictOutputToInputBounds(restrictOutputToInputBounds) {
+            , fMaxSampleRadius(maxSampleRadius) {
         SkASSERT(maxSampleRadius >= 0.f);
-        SkASSERT(childShaderNames.size() == inputs.size());
-        fChildShaderNames.reserve_exact(SkToInt(childShaderNames.size()));
-        for (std::string_view name : childShaderNames) {
-            fChildShaderNames.push_back(SkString(name));
+        fChildShaderNames.reserve_exact(inputCount);
+        for (int i = 0; i < inputCount; i++) {
+            fChildShaderNames.push_back(SkString(childShaderNames[i]));
         }
     }
 
@@ -67,7 +64,7 @@ private:
     friend void ::SkRegisterRuntimeImageFilterFlattenable();
     SK_FLATTENABLE_HOOKS(SkRuntimeImageFilter)
 
-    bool onAffectsTransparentBlack() const override { return !fRestrictOutputToInputBounds; }
+    bool onAffectsTransparentBlack() const override { return true; }
     // Currently there is no way for a client to specify the semantics of geometric uniforms that
     // should respond to the canvas matrix. Forcing translate-only is a hammer that lets the output
     // be correct at the expense of resolution when there's a lot of scaling. See skbug.com/40044507.
@@ -97,14 +94,12 @@ private:
     mutable SkRuntimeShaderBuilder fRuntimeEffectBuilder;
     STArray<1, SkString> fChildShaderNames;
     float fMaxSampleRadius;
-    bool fRestrictOutputToInputBounds;
 };
 
 sk_sp<SkImageFilter> SkImageFilters::RuntimeShader(const SkRuntimeShaderBuilder& builder,
                                                    SkScalar sampleRadius,
                                                    std::string_view childShaderName,
-                                                   sk_sp<SkImageFilter> input,
-                                                   bool restrictOutputToInputBounds) {
+                                                   sk_sp<SkImageFilter> input) {
     // If no childShaderName is provided, check to see if we can implicitly assign it to the only
     // child in the effect.
     if (childShaderName.empty()) {
@@ -115,27 +110,23 @@ sk_sp<SkImageFilter> SkImageFilters::RuntimeShader(const SkRuntimeShaderBuilder&
         childShaderName = children.front().name;
     }
 
-    return SkImageFilters::RuntimeShader(builder, sampleRadius, SkSpanFromRef(childShaderName),
-                                         SkSpanFromRef(input), restrictOutputToInputBounds);
+    return SkImageFilters::RuntimeShader(builder, sampleRadius, &childShaderName, &input, 1);
 }
 
 sk_sp<SkImageFilter> SkImageFilters::RuntimeShader(const SkRuntimeShaderBuilder& builder,
                                                    SkScalar maxSampleRadius,
-                                                   SkSpan<const std::string_view> childShaderNames,
-                                                   SkSpan<const sk_sp<SkImageFilter>> inputs,
-                                                   bool restrictOutputToInputBounds) {
+                                                   std::string_view childShaderNames[],
+                                                   const sk_sp<SkImageFilter> inputs[],
+                                                   int inputCount) {
     if (maxSampleRadius < 0.f) {
         return nullptr; // invalid sample radius
-    }
-    if (childShaderNames.size() != inputs.size()) {
-        return nullptr; // every input must be bound to exactly one child shader name
     }
 
     auto child_is_shader = [](const SkRuntimeEffect::Child* child) {
         return child && child->type == SkRuntimeEffect::ChildType::kShader;
     };
 
-    for (size_t i = 0; i < childShaderNames.size(); i++) {
+    for (int i = 0; i < inputCount; i++) {
         std::string_view name = childShaderNames[i];
         // All names must be non-empty, and present as a child shader in the effect:
         if (name.empty() || !child_is_shader(builder.effect()->findChild(name))) {
@@ -143,7 +134,7 @@ sk_sp<SkImageFilter> SkImageFilters::RuntimeShader(const SkRuntimeShaderBuilder&
         }
 
         // We don't allow duplicates, either:
-        for (size_t j = 0; j < i; j++) {
+        for (int j = 0; j < i; j++) {
             if (name == childShaderNames[j]) {
                 return nullptr;
             }
@@ -151,25 +142,7 @@ sk_sp<SkImageFilter> SkImageFilters::RuntimeShader(const SkRuntimeShaderBuilder&
     }
 
     return sk_sp<SkImageFilter>(new SkRuntimeImageFilter(builder, maxSampleRadius, childShaderNames,
-                                                         inputs, restrictOutputToInputBounds));
-}
-
-sk_sp<SkImageFilter> SkImageFilters::RuntimeShader(const SkRuntimeShaderBuilder& builder,
-                                                   SkScalar maxSampleRadius,
-                                                   std::string_view childShaderNames[],
-                                                   const sk_sp<SkImageFilter> inputs[],
-                                                   int inputCount,
-                                                   bool restrictOutputToInputBounds) {
-    if (inputCount < 0) {
-        return nullptr; // invalid input count
-    }
-    // TODO(crbug.com/582862856): Remove once callers migrate to the SkSpan overload.
-    return SkImageFilters::RuntimeShader(
-            builder,
-            maxSampleRadius,
-            SK_UNSAFE_TODO(SkSpan<const std::string_view>(childShaderNames, inputCount)),
-            SK_UNSAFE_TODO(SkSpan<const sk_sp<SkImageFilter>>(inputs, inputCount)),
-            restrictOutputToInputBounds);
+                                                         inputs, inputCount));
 }
 
 void SkRegisterRuntimeImageFilterFlattenable() {
@@ -237,23 +210,12 @@ sk_sp<SkFlattenable> SkRuntimeImageFilter::CreateProc(SkReadBuffer& buffer) {
         maxSampleRadius = buffer.readScalar();
     }
 
-    bool restrictOutputToInputBounds = false; // default before it was exposed in the factory
-    if (!buffer.isVersionLT(SkPicturePriv::kRuntimeImageFilterRestrictedOutput)) {
-        restrictOutputToInputBounds = buffer.readBool();
-    }
-
     if (!buffer.isValid()) {
         return nullptr;
     }
 
-    return SkImageFilters::RuntimeShader(
-            builder,
-            maxSampleRadius,
-            childShaderNames,
-            // TODO(crbug.com/582862856): Common should expose inputs as a span.
-            SK_UNSAFE_TODO(
-                    SkSpan<const sk_sp<SkImageFilter>>(common.inputs(), common.inputCount())),
-            restrictOutputToInputBounds);
+    return SkImageFilters::RuntimeShader(builder, maxSampleRadius, childShaderNames.data(),
+                                         common.inputs(), common.inputCount());
 }
 
 void SkRuntimeImageFilter::flatten(SkWriteBuffer& buffer) const {
@@ -270,7 +232,6 @@ void SkRuntimeImageFilter::flatten(SkWriteBuffer& buffer) const {
     fRuntimeEffectLock.release();
 
     buffer.writeScalar(fMaxSampleRadius);
-    buffer.writeBool(fRestrictOutputToInputBounds);
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -284,23 +245,14 @@ skif::FilterResult SkRuntimeImageFilter::onFilterImage(const skif::Context& ctx)
     skif::Context inputCtx = ctx.withNewDesiredOutput(
             this->applyMaxSampleRadius(ctx.mapping(), ctx.desiredOutput()));
     skif::FilterResult::Builder builder{ctx};
-    skif::LayerSpace<SkIRect> actualInputBounds = skif::LayerSpace<SkIRect>::Empty();
     for (int i = 0; i < inputCount; ++i) {
         // Record the input context's desired output as the sample bounds for the child shaders
         // since the runtime shader can go up to max sample radius away from its desired output
         // (which is the default sample bounds if we didn't override it here).
-        skif::FilterResult childOutput = this->getChildOutput(i, inputCtx);
-        actualInputBounds.join(childOutput.layerBounds());
-        builder.add(std::move(childOutput),
+        builder.add(this->getChildOutput(i, inputCtx),
                     inputCtx.desiredOutput(),
                     ShaderFlags::kNonTrivialSampling);
     }
-
-    std::optional<skif::LayerSpace<SkIRect>> explicitOutput;
-    if (fRestrictOutputToInputBounds) {
-        explicitOutput = this->applyMaxSampleRadius(ctx.mapping(), actualInputBounds);
-    }
-
     return builder.eval([&](SkSpan<sk_sp<SkShader>> inputs) {
         // lock the mutation of the builder and creation of the shader so that the builder's state
         // is const and is safe for multi-threaded access.
@@ -318,7 +270,7 @@ skif::FilterResult SkRuntimeImageFilter::onFilterImage(const skif::Context& ctx)
         fRuntimeEffectLock.release();
 
         return shader;
-    }, explicitOutput, /*evaluateInParameterSpace=*/true);
+    }, {}, /*evaluateInParameterSpace=*/true);
 }
 
 skif::LayerSpace<SkIRect> SkRuntimeImageFilter::onGetInputLayerBounds(
@@ -343,37 +295,13 @@ skif::LayerSpace<SkIRect> SkRuntimeImageFilter::onGetInputLayerBounds(
 }
 
 std::optional<skif::LayerSpace<SkIRect>> SkRuntimeImageFilter::onGetOutputLayerBounds(
-        const skif::Mapping& mapping,
-        std::optional<skif::LayerSpace<SkIRect>> contentBounds) const {
-    if (fRestrictOutputToInputBounds) {
-        const int inputCount = this->countInputs();
-        bool childIsUnbounded = false;
-        auto childOutput = skif::LayerSpace<SkIRect>::Union(
-                inputCount,
-                [&](int i) {
-                    auto o = this->getChildOutputLayerBounds(i, mapping, contentBounds);
-                    if (o) {
-                        return *o;
-                    } else {
-                        childIsUnbounded = true;
-                        // This value doesn't matter once childIsUnbounded is true
-                        return skif::LayerSpace<SkIRect>::Empty();
-                    }
-                });
-        if (!childIsUnbounded) {
-            return this->applyMaxSampleRadius(mapping, childOutput);
-        }
-    }
+        const skif::Mapping& /*mapping*/,
+        std::optional<skif::LayerSpace<SkIRect>> /*contentBounds*/) const {
     // Pessimistically assume it can cover anything
     return skif::LayerSpace<SkIRect>::Unbounded();
 }
 
 SkRect SkRuntimeImageFilter::computeFastBounds(const SkRect& src) const {
-    if (fRestrictOutputToInputBounds) {
-        SkRect bounds = this->SkImageFilter::computeFastBounds(src);
-        bounds.outset(fMaxSampleRadius, fMaxSampleRadius);
-        return bounds;
-    }
     // Can't predict what the RT Shader will generate (see onGetOutputLayerBounds)
     return SkRectPriv::MakeLargeS32();
 }

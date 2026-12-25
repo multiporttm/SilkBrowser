@@ -26,7 +26,7 @@ const systemPrincipal = Services.scriptSecurityManager.getSystemPrincipal();
  *        The name of the getter to define on object.
  * @param lambda
  *        A function that returns what the getter should return.  This will
- *        only ever be called once, unless it throws.
+ *        only ever be called once.
  */
 function defineLazyGetter(object, name, lambda) {
   Object.defineProperty(object, name, {
@@ -36,14 +36,7 @@ function defineLazyGetter(object, name, lambda) {
       // a proxy whose defineProperty handler might unwittingly trigger this
       // getter again.
       delete object[name];
-      let value;
-      try {
-        value = lambda.apply(object);
-      } catch (e) {
-        // Restore the getter so that the next access can try again.
-        defineLazyGetter(object, name, lambda);
-        throw e;
-      }
+      const value = lambda.apply(object);
       Object.defineProperty(object, name, {
         value,
         writable: true,

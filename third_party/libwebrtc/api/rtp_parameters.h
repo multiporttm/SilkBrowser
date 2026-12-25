@@ -24,7 +24,6 @@
 
 #include <cstddef>
 #include <initializer_list>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -39,22 +38,18 @@
 #include "api/rtp_header_extension_id.h"
 #include "api/rtp_transceiver_direction.h"
 #include "api/video/resolution.h"
-#include "api/video/video_codec_constants.h"
 #include "api/video_codecs/scalability_mode.h"
-#include "rtc_base/containers/flat_map.h"
 #include "rtc_base/strings/str_join.h"
+#include "rtc_base/strong_alias.h"
 #include "rtc_base/system/rtc_export.h"
 
 namespace webrtc {
 class RTCError;
 class StringBuilder;
 
-// Codec parameters, e.g. fmtp parameters, keyed and sorted by name.
-// Note that unlike with std::map, inserting or erasing elements invalidates
-// iterators and references to elements of the map.
 struct RTC_EXPORT CodecParameterMap
-    : public flat_map<std::string, std::string> {
-  using flat_map<std::string, std::string>::flat_map;
+    : public std::map<std::string, std::string> {
+  using std::map<std::string, std::string>::map;
 
   CodecParameterMap() = default;
   CodecParameterMap(const CodecParameterMap&) = default;
@@ -64,27 +59,16 @@ struct RTC_EXPORT CodecParameterMap
 
   // TODO(bugs.webrtc.org/42223790): Remove these implicit converters when
   // downstream projects have been updated to not rely on them.
-  // A std::map is already sorted and unique, so no sorting is needed.
   CodecParameterMap(
       const std::map<std::string, std::string>& o)  // NOLINT(runtime/explicit)
-      : flat_map<std::string, std::string>(sorted_unique_t(),
-                                           o.begin(),
-                                           o.end()) {}
+      : std::map<std::string, std::string>(o) {}
   CodecParameterMap(
       std::map<std::string, std::string>&& o)  // NOLINT(runtime/explicit)
-      : flat_map<std::string, std::string>(sorted_unique_t(),
-                                           std::make_move_iterator(o.begin()),
-                                           std::make_move_iterator(o.end())) {}
-
-  // NOLINTNEXTLINE(google-explicit-constructor)
-  operator std::map<std::string, std::string>() const {
-    return std::map<std::string, std::string>(begin(), end());
-  }
+      : std::map<std::string, std::string>(std::move(o)) {}
 
   CodecParameterMap(
       std::initializer_list<std::pair<absl::string_view, absl::string_view>>
           il) {
-    reserve(il.size());
     for (const auto& p : il) {
       emplace(p.first, p.second);
     }
@@ -94,7 +78,6 @@ struct RTC_EXPORT CodecParameterMap
       std::initializer_list<std::pair<absl::string_view, absl::string_view>>
           il) {
     clear();
-    reserve(il.size());
     for (const auto& p : il) {
       emplace(p.first, p.second);
     }
@@ -113,7 +96,7 @@ enum class FecMechanism {
 enum class RtcpFeedbackType {
   NONE,
   CCM,
-  LNTF,  // "goog-lntf" (deprecated, kept for UMA enum numbering)
+  LNTF,  // "goog-lntf"
   NACK,
   REMB,  // "goog-remb"
   TRANSPORT_CC,
@@ -694,11 +677,6 @@ struct RTC_EXPORT RtpEncodingParameters {
   // Allow changing the used codec for this encoding.
   std::optional<RtpCodec> codec;
 
-  // Indicates the desired complexity for this encoding. This will be gated
-  // behind a flag until https://github.com/w3c/webrtc-extensions/pull/252 has
-  // been landed.
-  std::optional<VideoCodecComplexity> encoding_complexity;
-
   bool operator==(const RtpEncodingParameters& o) const {
     return ssrc == o.ssrc && csrcs == o.csrcs &&
            bitrate_priority == o.bitrate_priority &&
@@ -711,7 +689,7 @@ struct RTC_EXPORT RtpEncodingParameters {
            active == o.active && rid == o.rid &&
            adaptive_ptime == o.adaptive_ptime &&
            scale_resolution_down_to == o.scale_resolution_down_to &&
-           codec == o.codec && encoding_complexity == o.encoding_complexity;
+           codec == o.codec;
   }
   bool operator!=(const RtpEncodingParameters& o) const {
     return !(*this == o);
@@ -750,10 +728,6 @@ struct RTC_EXPORT RtpEncodingParameters {
     }
     if (p.codec) {
       absl::Format(&sink, "codec: %v, ", *p.codec);
-    }
-    if (p.encoding_complexity) {
-      absl::Format(&sink, "encoding_complexity: %d, ",
-                   static_cast<int>(*p.encoding_complexity));
     }
     absl::Format(&sink, "adaptive_ptime: %s}",
                  p.adaptive_ptime ? "true" : "false");

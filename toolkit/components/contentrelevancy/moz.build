@@ -19,3 +19,6 @@ BROWSER_CHROME_MANIFESTS += [
 ]
 
 SPHINX_TREES["/toolkit/components/contentrelevancy"] = "docs"
+
+with Files("docs/**"):
+    SCHEDULES.exclusive = ["docs"]

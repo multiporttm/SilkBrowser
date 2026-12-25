@@ -5,14 +5,14 @@
 /**
  * A generated surface before hydration.
  *
- * @typedef {import("../../models/aitab/AITabValidation.sys.mjs").A2UISurface} A2UISurface
+ * @typedef {import("../../models/aitab/AITab.sys.mjs").A2UISurface} A2UISurface
  */
 
 /**
  * A component with its catalog properties.
  *
- * @typedef {import("../../models/aitab/AITabValidation.sys.mjs").A2UIComponent &
- *   import("../../models/aitab/AITabValidation.sys.mjs").A2UIComponentProps} AITabComponent
+ * @typedef {import("../../models/aitab/AITab.sys.mjs").A2UIComponent &
+ *   import("../../models/aitab/AITab.sys.mjs").A2UIComponentProps} AITabComponent
  */
 
 /**
@@ -23,10 +23,7 @@
  * @property {AITabComponent[]} children - Hydrated header and content components.
  */
 
-import {
-  componentTypeName,
-  httpUrl,
-} from "chrome://browser/content/aiwindow/modules/AITabUtils.mjs";
+import { httpUrl } from "chrome://browser/content/aiwindow/modules/AITabUtils.mjs";
 
 const IMAGE_POLICY = Object.freeze({
   // Keep each available image, even when sibling items have no image.
@@ -65,7 +62,6 @@ export function getImageUrls(page) {
  */
 export class A2UI {
   #components;
-  #conversions = [];
   #dataModel;
   #hydrators;
   #surface;
@@ -94,7 +90,6 @@ export class A2UI {
   toUI() {
     const surface = structuredClone(this.#surface);
     this.#dataModel = surface.dataModel;
-    this.#conversions = [];
     this.#components = new Map();
     surface.components.forEach(component => {
       this.#components.set(component.id, component);
@@ -115,7 +110,6 @@ export class A2UI {
 
     this.#getHeader(root, page);
     this.#getChildren(root, page);
-    this.#removeRepeatedTextBlockImages(page);
 
     return page;
   }
@@ -148,25 +142,6 @@ export class A2UI {
     });
   }
 
-  /**
-   * Keeps each image only on the first TextBlock that shows it.
-   *
-   * @param {HydratedAITabData} page - Updated in place.
-   */
-  #removeRepeatedTextBlockImages(page) {
-    const seen = new Set();
-    for (const child of page.children) {
-      if (child.component != "TextBlock" || !child.image) {
-        continue;
-      }
-      if (seen.has(child.image.src)) {
-        delete child.image;
-      } else {
-        seen.add(child.image.src);
-      }
-    }
-  }
-
   #hydrateList(component, dataModel = undefined) {
     if (component.title) {
       component.title = this.#resolveValue(component.title, "", dataModel);
@@ -183,8 +158,8 @@ export class A2UI {
     component.groups = this.#resolveArray(component.groups, [], dataModel);
 
     // A single list sits beside its title rather than below it.
-    // components_used in creation telemetry still reports the model's
-    // layout, and components_converted reports the change.
+    // Creation telemetry still reports the model's layout.
+    // Bug 2088273 decides how Glean reports these conversions.
     const groups = component.groups.filter(group => group?.items?.length);
     if (groups.length == 1 && !component.description) {
       component.layout = "row";
@@ -327,8 +302,8 @@ export class A2UI {
           continue;
         }
 
-        const component = structuredClone(this.#components.get(child));
-        this.#pushChild(page, component);
+        const component = this.#components.get(child);
+        this.#pushChild(page, this.#hydrateComponent(component));
       }
 
       return;
@@ -351,40 +326,12 @@ export class A2UI {
     const template = this.#components.get(componentId);
     for (const dataModel of dataModels) {
       const component = structuredClone(template);
-      this.#pushChild(page, component, dataModel);
+      this.#pushChild(page, this.#hydrateComponent(component, dataModel));
     }
   }
 
-  /**
-   * The body blocks that render as a different component from the one the
-   * model sent, for creation telemetry. Each entry is `sent>rendered`, with
-   * the names that componentTypeName gives, in render order. A block that is
-   * dropped is `sent>none`.
-   *
-   * @returns {string[]} For example ["Highlights>TextBlock"].
-   */
-  conversions() {
-    this.toUI();
-    return [...this.#conversions];
-  }
-
-  /**
-   * Hydrates a body block and adds it to the page as the component it
-   * renders as. Every body block goes through here, so conversions() reports
-   * a new conversion in a hydrator or in #normalize without more telemetry
-   * code.
-   *
-   * @param {HydratedAITabData} page
-   * @param {AITabComponent} component - A body component as the model sent it.
-   * @param {object} [dataModel] - The data a template instance binds to.
-   */
-  #pushChild(page, component, dataModel = undefined) {
-    const sent = componentTypeName(component);
-    const child = this.#normalize(this.#hydrateComponent(component, dataModel));
-    const rendered = child ? componentTypeName(child) : "none";
-    if (sent && sent != rendered) {
-      this.#conversions.push(`${sent}>${rendered}`);
-    }
+  #pushChild(page, component) {
+    const child = this.#normalizeHighlights(this.#applyImagePolicy(component));
     if (child) {
       page.children.push(child);
     }
@@ -438,17 +385,6 @@ export class A2UI {
   }
 
   /**
-   * Converts a block that the model sent in a shape that does not render
-   * well. Add each new normalization step here.
-   *
-   * @param {AITabComponent} component - A hydrated body component.
-   * @returns {AITabComponent|null} The component to render, or null to drop it.
-   */
-  #normalize(component) {
-    return this.#normalizeHighlights(this.#applyImagePolicy(component));
-  }
-
-  /**
    * Drops a Highlights block with no statements. A titled block where any
    * statement lacks a title or a body becomes a List, and a block with a
    * single statement, or without a title, becomes a TextBlock. The stored
@@ -459,9 +395,8 @@ export class A2UI {
    * without a heading. A List renders only plain text, so the statements'
    * eyebrows and sources are dropped, and a block left with no text is
    * dropped.
-   * Link-click telemetry reports the converted block as the component it
-   * renders as, and creation telemetry reports the conversion in
-   * components_converted.
+   * Link-click telemetry reports the converted block as a TextBlock.
+   * Bug 2088273 decides how Glean reports these conversions.
    *
    * @param {AITabComponent} component - A hydrated body component.
    * @returns {AITabComponent|null} The component to render, or null to drop it.

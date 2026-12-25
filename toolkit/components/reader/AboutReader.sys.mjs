@@ -12,8 +12,7 @@ let lastSelectedTheme = "auto";
 
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncPrefs: "resource://gre/modules/AsyncPrefs.sys.mjs",
-  NarrateControls:
-    "moz-src:///toolkit/components/narrate/NarrateControls.sys.mjs",
+  NarrateControls: "resource://gre/modules/narrate/NarrateControls.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(
@@ -70,14 +69,6 @@ const DEFAULT_COLORS = {
   "unvisited-links": "#0060DF",
   "visited-links": "#321C64",
   "selection-highlight": "#FFFFCC",
-};
-
-const CUSTOM_COLOR_L10N_IDS = {
-  background: "about-reader-custom-colors-background2",
-  foreground: "about-reader-custom-colors-foreground2",
-  "unvisited-links": "about-reader-custom-colors-unvisited-links2",
-  "visited-links": "about-reader-custom-colors-visited-links2",
-  "selection-highlight": "about-reader-custom-colors-selection-highlight2",
 };
 
 const zoomOnCtrl =
@@ -1139,7 +1130,8 @@ AboutReader.prototype = {
     let doc = this._doc;
     let input = doc.createElement("moz-input-color");
     input.setAttribute("name", prop);
-    input.setAttribute("data-l10n-id", CUSTOM_COLOR_L10N_IDS[prop]);
+    let labelL10nId = `about-reader-custom-colors-${prop}2`;
+    input.setAttribute("data-l10n-id", labelL10nId);
 
     let pref = `reader.custom_colors.${prop}`;
     let customColor = Services.prefs.getStringPref(pref, "");

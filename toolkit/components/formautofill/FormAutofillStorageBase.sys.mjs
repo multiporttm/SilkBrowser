@@ -131,18 +131,16 @@
  */
 
 import { FormAutofill } from "resource://autofill/FormAutofill.sys.mjs";
-import { AddressRecord } from "moz-src:///toolkit/components/formautofill/shared/AddressRecord.sys.mjs";
-import { AutofillDataTypes } from "moz-src:///toolkit/components/formautofill/shared/AutofillDataTypes.sys.mjs";
+import { AddressRecord } from "resource://gre/modules/shared/AddressRecord.sys.mjs";
+import { AutofillDataTypes } from "resource://gre/modules/shared/AutofillDataTypes.sys.mjs";
 
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  AutofillTelemetry:
-    "moz-src:///toolkit/components/formautofill/shared/AutofillTelemetry.sys.mjs",
-  CreditCardRecord:
-    "moz-src:///toolkit/components/formautofill/shared/CreditCardRecord.sys.mjs",
+  AutofillTelemetry: "resource://gre/modules/shared/AutofillTelemetry.sys.mjs",
+  CreditCardRecord: "resource://gre/modules/shared/CreditCardRecord.sys.mjs",
   FormAutofillNameUtils:
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillNameUtils.sys.mjs",
+    "resource://gre/modules/shared/FormAutofillNameUtils.sys.mjs",
   OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
 });
 
@@ -997,6 +995,8 @@ class AutofillRecords {
 
     await this._stripComputedFields(newRecord);
 
+    this._data[index] = newRecord;
+
     if (keepSyncMetadata) {
       // It's safe to move the Sync metadata from the old record to the new
       // record, since we always clone records when we return them, and we
@@ -1032,7 +1032,6 @@ class AutofillRecords {
     }
 
     await this.computeFields(newRecord);
-    this._data[index] = newRecord;
   }
 
   /**
@@ -1135,14 +1134,14 @@ class AutofillRecords {
           keepSyncMetadata: true,
         });
       } else {
-        // Merge conflict. Replace the local record with the remote record,
-        // then fork the original local record.
-        await this._replaceRecordAt(localIndex, remoteRecord, {
-          keepSyncMetadata: false,
-        });
+        // Merge conflict. Fork the local record, then replace the original
+        // with the merged record.
         let forkedLocalRecord =
           await this._forkLocalRecord(strippedLocalRecord);
         forkedGUID = forkedLocalRecord.guid;
+        await this._replaceRecordAt(localIndex, remoteRecord, {
+          keepSyncMetadata: false,
+        });
       }
     }
 

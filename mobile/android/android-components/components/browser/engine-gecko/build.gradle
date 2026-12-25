@@ -4,6 +4,16 @@
 
 import static org.mozilla.conventions.BuildConfigKt.getBuildId
 
+buildscript {
+    repositories {
+        gradle.configureMavenRepositories(delegate)
+    }
+
+    dependencies {
+        classpath libs.mozilla.glean.gradle.plugin
+    }
+}
+
 plugins {
     id 'com.android.library'
     alias(libs.plugins.dependency.analysis)
@@ -18,12 +28,21 @@ android {
     namespace = 'mozilla.components.browser.engine.gecko'
 }
 
+// Set configuration for the Glean parser to extract metrics.yaml
+// file from AAR dependencies of this project rather than look
+// for it into the project directory.
+ext.allowMetricsFromAAR = true
+
 dependencies {
     if (findProject(":geckoview") != null) {
         api project(':geckoview')
     } else {
         api getGeckoViewDependency()
     }
+
+    // We only compile against Glean. It's up to the app to add those dependencies
+    // if it wants to collect GeckoView telemetry through the Glean SDK.
+    compileOnly libs.mozilla.glean
 
     implementation project(':components:concept-engine')
     implementation project(':components:concept-fetch')
@@ -48,6 +67,7 @@ dependencies {
     testImplementation libs.kotlin.test
     testImplementation libs.kotlinx.coroutines.test
     testImplementation libs.mockwebserver
+    testImplementation libs.mozilla.glean
     testImplementation libs.okhttp
     testImplementation libs.okio
     testImplementation libs.robolectric
@@ -60,6 +80,11 @@ dependencies {
     androidTestImplementation libs.kotlin.test
 }
 
+ext {
+    gleanNamespace = "mozilla.telemetry.glean"
+    gleanPythonEnvDir = gradle.mozconfig.substs.GRADLE_GLEAN_PARSER_VENV
+}
+apply plugin: "org.mozilla.telemetry.glean-gradle-plugin"
 apply from: '../../../common-config.gradle'
 apply from: '../../../publish.gradle'
 nimbus {
@@ -71,15 +96,15 @@ ext.configurePublish(config.componentsGroupId, project.name, project.ext.descrip
 // Non-official versions are like "61.0a1", where "a1" is the milestone.
 // This simply strips that off, leaving "61.0" in this example.
 def getAppVersionWithoutMilestone() {
-    return project.mozconfig.substs.MOZ_APP_VERSION.replaceFirst(/a[0-9]/, "")
+    return gradle.mozconfig.substs.MOZ_APP_VERSION.replaceFirst(/a[0-9]/, "")
 }
 
 def getVersionNumber() {
     def appVersion = getAppVersionWithoutMilestone()
     def parts = appVersion.split('\\.')
-    def version = parts[0] + "." + parts[1] + "." + getBuildId(project.mozconfig.topobjdir, providers.environmentVariable("MOZ_BUILD_DATE").getOrNull())
+    def version = parts[0] + "." + parts[1] + "." + getBuildId(gradle.mozconfig.topobjdir, providers.environmentVariable("MOZ_BUILD_DATE").getOrNull())
 
-    if (!project.mozconfig.substs.MOZILLA_OFFICIAL && !project.mozconfig.substs.MOZ_ANDROID_FAT_AAR_ARCHITECTURES) {
+    if (!gradle.mozconfig.substs.MOZILLA_OFFICIAL && !gradle.mozconfig.substs.MOZ_ANDROID_FAT_AAR_ARCHITECTURES) {
         // Use -SNAPSHOT versions locally to enable the local GeckoView substitution flow.
         version += "-SNAPSHOT"
     }
@@ -91,8 +116,8 @@ def getArtifactSuffix() {
     def suffix = ""
 
     // Release artifacts don't specify the channel, for the sake of simplicity.
-    if (project.mozconfig.substs.MOZ_UPDATE_CHANNEL != 'release') {
-        suffix += "-${project.mozconfig.substs.MOZ_UPDATE_CHANNEL}"
+    if (gradle.mozconfig.substs.MOZ_UPDATE_CHANNEL != 'release') {
+        suffix += "-${gradle.mozconfig.substs.MOZ_UPDATE_CHANNEL}"
     }
 
     return suffix
@@ -101,18 +126,18 @@ def getArtifactSuffix() {
 def computeArtifactId() {
     def id = "geckoview" + getArtifactSuffix()
 
-    if (!project.mozconfig.substs.MOZ_ANDROID_GECKOVIEW_LITE) {
+    if (!gradle.mozconfig.substs.MOZ_ANDROID_GECKOVIEW_LITE) {
         id += "-omni"
     }
 
-    if (project.mozconfig.substs.MOZILLA_OFFICIAL && !project.mozconfig.substs.MOZ_ANDROID_FAT_AAR_ARCHITECTURES) {
+    if (gradle.mozconfig.substs.MOZILLA_OFFICIAL && !gradle.mozconfig.substs.MOZ_ANDROID_FAT_AAR_ARCHITECTURES) {
         // In automation, per-architecture artifacts identify
         // the architecture; multi-architecture artifacts don't.
         // When building locally, we produce a "skinny AAR" with
         // one target architecture masquerading as a "fat AAR"
         // to enable Gradle composite builds to substitute this
         // project into consumers easily.
-        id += "-${project.mozconfig.substs.ANDROID_CPU_ARCH}"
+        id += "-${gradle.mozconfig.substs.ANDROID_CPU_ARCH}"
     }
 
     return id

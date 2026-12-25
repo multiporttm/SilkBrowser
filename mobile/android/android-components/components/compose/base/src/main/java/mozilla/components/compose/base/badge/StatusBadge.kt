@@ -20,10 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
+import mozilla.components.compose.base.theme.acornPrivateColorScheme
 import mozilla.components.compose.base.theme.information
 import mozilla.components.compose.base.theme.onInformation
 import mozilla.components.compose.base.theme.onSuccess
@@ -62,7 +61,10 @@ fun StatusBadge(
 /**
  * A badge component used to communicate status.
  *
- * This is an opinionated component that displays the text single-line and ellipsized if needed.
+ * This is an opinionated component that applies the following styling. The text is:
+ * - displayed uppercase,
+ * - single-line, and
+ * - ellipsized if needed.
  *
  * For more flexibility, use the overloaded [StatusBadge] component.
  *
@@ -87,17 +89,17 @@ fun StatusBadge(
         shape = shape,
     ) {
         Text(
-            text = status,
+            text = status.uppercase(),
             overflow = TextOverflow.Ellipsis,
             maxLines = 1,
         )
     }
 }
 
-@Preview
+@PreviewLightDark
 @Composable
-private fun StatusBadgePreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun StatusBadgePreview() {
+    AcornTheme {
         Column(
             modifier =
                 Modifier.background(MaterialTheme.colorScheme.background).padding(AcornTheme.layout.space.static200),
@@ -116,8 +118,29 @@ private fun StatusBadgePreview(@PreviewParameter(PreviewThemeProvider::class) th
 
 @Preview
 @Composable
-private fun StatusBadgeWithCustomizationsPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+private fun StatusBadgePrivatePreview() {
+    AcornTheme(colorScheme = acornPrivateColorScheme()) {
+        Surface {
+            Column(
+                modifier = Modifier.padding(AcornTheme.layout.space.static200),
+                verticalArrangement = Arrangement.spacedBy(AcornTheme.layout.space.static100),
+            ) {
+                StatusPreviewParameter.values().forEach { param ->
+                    StatusBadge(
+                        containerColor = param.containerColor,
+                        contentColor = param.contentColor,
+                        status = param.status,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun StatusBadgeWithCustomizationsPreview() {
+    AcornTheme {
         Surface {
             Column(
                 modifier = Modifier.padding(AcornTheme.layout.space.static200),
@@ -147,32 +170,32 @@ private data class StatusPreviewParameter(
         fun values(): List<StatusPreviewParameter> {
             return listOf(
                 StatusPreviewParameter(
-                    status = "NEW",
+                    status = "New",
                     containerColor = MaterialTheme.colorScheme.information,
                     contentColor = MaterialTheme.colorScheme.onInformation,
                 ),
                 StatusPreviewParameter(
-                    status = "IN FLIGHT",
+                    status = "In flight",
                     containerColor = MaterialTheme.colorScheme.information,
                     contentColor = MaterialTheme.colorScheme.onInformation,
                 ),
                 StatusPreviewParameter(
-                    status = "ARRIVED",
+                    status = "Arrived",
                     containerColor = MaterialTheme.colorScheme.success,
                     contentColor = MaterialTheme.colorScheme.onSuccess,
                 ),
                 StatusPreviewParameter(
-                    status = "ON TIME",
+                    status = "On time",
                     containerColor = MaterialTheme.colorScheme.success,
                     contentColor = MaterialTheme.colorScheme.onSuccess,
                 ),
                 StatusPreviewParameter(
-                    status = "DELAYED",
+                    status = "Delayed",
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
                 StatusPreviewParameter(
-                    status = "CANCELLED",
+                    status = "Cancelled",
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),

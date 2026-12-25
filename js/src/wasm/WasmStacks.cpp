@@ -24,7 +24,6 @@
 #include "builtin/Promise.h"
 #include "debugger/DebugAPI.h"
 #include "gc/Memory.h"
-#include "gc/Tracer.h"
 #include "jit/Assembler.h"
 #include "jit/MacroAssembler.h"
 #include "js/Prefs.h"
@@ -39,15 +38,9 @@
 #include "wasm/WasmInstance.h"
 #include "wasm/WasmJS.h"
 #include "wasm/WasmStubs.h"
-#include "wasm/WasmTypeDef.h"
 
 #include "jit/MacroAssembler-inl.h"
 #include "vm/JSObject-inl.h"
-#include "wasm/WasmInstance-inl.h"
-
-#ifdef JS_HW_SHADOW_STACK
-#  include "util/HardwareShadowStack.h"
-#endif
 
 #ifdef XP_WIN
 // We only need the `windows.h` header, but this file can get unified built
@@ -75,9 +68,8 @@ namespace js::wasm {
 // JS-PI is built on top of these primitives; see [SMDOC] JS Promise
 // Integration in WasmPI.h.
 //
-// Implemented: `cont.new`, `resume` (with `on` suspend handlers), `suspend`,
-//              `cont.bind`.
-// Not implemented: `switch`, `resume_throw`, `resume_throw_ref`.
+// Implemented: `cont.new`, `resume` (with `on` suspend handlers), `suspend`.
+// Not implemented: `switch`, `cont.bind`, `resume_throw`, `resume_throw_ref`.
 //
 // ## Overview
 //
@@ -336,30 +328,33 @@ namespace js::wasm {
 //
 // ## Frame Areas for Params and Results
 //
-// Values are passed across a stack switch through fixed-size blocks of stack
-// slots. Each SwitchTarget has a `fullParamsArea` pointer that is made to point at
+// Values are passed across a stack switch through fixed-size blocks of
+// FP-relative stack slots reserved in the frame of the function performing the
+// switch. Each SwitchTarget has a `paramsArea` pointer that is made to point at
 // one of these regions, so the code on the other side of the switch knows where
 // to read or write the transferred values.
 //
-// There are four such regions: one below the base frame of a fresh
-// continuation, two in the resumer's frame and one in the suspender's frame.
-//
-// Fresh continuation:
-//
-//   initial params area: the params of the funcref passed to `cont.new`.
-//     ContStack::prepare reserves it just below the base frame and points
-//     initialResumeTarget.fullParamsArea at it. On the first resume the typed
-//     base-frame stub loads them into ABI registers before calling the funcref.
+// There are four such regions: three in the resumer's frame and one in the
+// suspender's frame.
 //
 // Resumer's frame:
 //
+//   resumeParamsArea: the args passed to `resume`, used as the destination for
+//     a fresh (never-resumed) continuation. EmitPrepareResume points
+//     initialResumeTarget.paramsArea here and the resumer writes the args here
+//     before the switch; on the first resume the typed base-frame stub loads
+//     them into ABI registers before calling the funcref. When resuming a
+//     suspended continuation instead, EmitPrepareResume directs the args straight
+//     into the suspender's suspendResultsArea (see below), so this area is
+//     unused in that case.
+//
 //   contResultsArea: the continuation's return values. EmitResume points
-//     handlers.returnTarget.fullParamsArea here; the base-frame stub writes the
+//     handlers.returnTarget.paramsArea here; the base-frame stub writes the
 //     values here when the continuation returns normally; the resumer reads them
 //     back in the fallthrough block.
 //
 //   handlersResultArea: one slice per handler, each holding the cont ref and the
-//     tag's params. EmitResume points each handler[i].target.fullParamsArea at its
+//     tag's params. EmitResume points each handler[i].target.paramsArea at its
 //     slice; the suspender writes them and the resumer reads them back in the
 //     handler block.
 //
@@ -367,29 +362,9 @@ namespace js::wasm {
 //
 //   suspendResultsArea: the tag's results, delivered when the suspended
 //     continuation is resumed again. EmitSuspend advertises this area's address
-//     in the resume SwitchTarget's fullParamsArea. The suspender then reads them
-//     FP-relative from here with no intermediate copy.
-//
-// ### Params area of a resume target
-//
-// The params area of a resume target is the initial params area below a fresh
-// continuation's base frame, or the suspender's suspendResultsArea. Params are
-// laid out in order from param 0 at fullParamsArea, the lowest address:
-//
-//   lower addresses                                          higher addresses
-//   fullParamsArea                 unboundParamsArea
-//   |                              |
-//   v                              v
-//   +------------------------------+------------------------------+
-//   | bound params                 | unbound params               |
-//   | param 0, 1, ...              | ..., param N-1               |
-//   +------------------------------+------------------------------+
-//
-// - `cont.bind` binds the leading params: it writes them at unboundParamsArea
-//   and advances it toward higher addresses. `resume` writes the rest there.
-// - The resumed side reads all its params from fullParamsArea.
-// - Bound params are traced by ContStack::traceBaseFrame for a fresh
-//   continuation, and by the suspender's stackmap for a suspended one.
+//     in the resume SwitchTarget's paramsArea, so the next resumer's
+//     EmitPrepareResume writes the tag results straight into it. The suspender then
+//     reads them FP-relative from here with no intermediate copy.
 //
 // ## GC Tracing and Barriers
 //
@@ -483,26 +458,9 @@ void Handlers::trace(JSTracer* trc) const {
   }
 }
 
-// Max size of the jit region of a continuation stack.
+// Min and max size of the jit region of a continuation stack.
+static constexpr size_t ContStackMinJitStackSize = 16 * 1024;
 static constexpr size_t ContStackMaxJitStackSize = 10 * 1024 * 1024;
-
-extern uint32_t MIRTypeToABIResultSize(jit::MIRType);
-
-// Size in bytes of the params area for a wasm function type, matching the
-// layout GenerateContBaseFrameStub reads params from (see WasmStubs.cpp).
-/* static */ uint32_t ContStack::ParamsAreaBytesFor(
-    const wasm::FuncType& funcType) {
-  uint32_t bytes = 0;
-  for (ValType v : funcType.args()) {
-    bytes += MIRTypeToABIResultSize(v.toMIRType());
-  }
-  return bytes;
-}
-
-/* static */ uint32_t ContStack::InitialParamsAreaBytesFor(
-    const wasm::FuncType& funcType) {
-  return AlignBytes(ParamsAreaBytesFor(funcType), jit::WasmStackAlignment);
-}
 
 // Size of additional space at the top of a continuation stack.
 // The space is allocated to C++ handlers such as error/trap handlers,
@@ -529,16 +487,6 @@ void ContStackSize::compute() {
   headerSize = RoundUp(sizeof(ContStack), pageSize);
   totalSize = topGuardSize + ContStackRedZoneSize + jitStackSize +
               bottomGuardSize + headerSize;
-#  ifdef JS_HW_SHADOW_STACK
-  // Every call pushes a return address onto both stacks, so the hardware shadow
-  // stack never needs to be larger than the native stack.
-  // TODO: We could consider using some smaller fraction of the native stack
-  // size but for now 1:1 is a safe default.
-  // TODO: ContStackAllocator::ensureInitialized should also account for
-  // shadowStackSize when computing how many stacks and arenas fit within
-  // wasm_cont_stack_max_vmem.
-  shadowStackSize = ContStackRedZoneSize + jitStackSize;
-#  endif
 
   // Assert we can't overflow when multiplying our size by capacity. Assume
   // 32-bit integers to be conservative.
@@ -608,68 +556,17 @@ void ContStack::init(ContStackArena* arena, uintptr_t allocationBase,
   // zero initialized and we don't want it all to get committed right away.
 }
 
-bool ContStack::ensureShadowStack() {
-#  ifdef JS_HW_SHADOW_STACK
-  MOZ_ASSERT(isDead());
-  if (!IsShadowStackEnabled()) {
-    return true;
-  }
-  // Unless this stack was last switched away from at its base, its shadow
-  // stack can no longer be switched to at the initial shadow stack pointer. We
-  // simply remap a fresh shadow stack region in that case.
-  // TODO: In the future we could preserve this existing mapping and resuse it
-  // by cleaning up left over entries when we first switch on to it.
-  if (shadowStackAllocationBase_ &&
-      !CanSwitchToShadowStack(initialShadowStackPointer_)) {
-    freeShadowStack();
-  }
-  if (!shadowStackAllocationBase_) {
-    shadowStackAllocationBase_ = reinterpret_cast<uintptr_t>(
-        MapShadowStack(arena_->owner_->stackSize().shadowStackSize,
-                       &initialShadowStackPointer_));
-  }
-  return !!shadowStackAllocationBase_;
-#  else
-  return true;
-#  endif
-}
-
-void ContStack::freeShadowStack() {
-#  ifdef JS_HW_SHADOW_STACK
-  if (!shadowStackAllocationBase_) {
-    return;
-  }
-  UnmapShadowStack(reinterpret_cast<void*>(shadowStackAllocationBase_),
-                   arena_->owner_->stackSize().shadowStackSize);
-  shadowStackAllocationBase_ = 0;
-  initialShadowStackPointer_ = nullptr;
-#  endif
-}
-
 void ContStack::prepare(Handle<ContObject*> continuation,
-                        Handle<JSFunction*> target, uint32_t paramsAreaBytes,
-                        void* contBaseFrameStub, const Code* creatorCode) {
+                        Handle<JSFunction*> target, void* contBaseFrameStub,
+                        const Code* creatorCode) {
   // Can only prepare a dead stack.
   MOZ_RELEASE_ASSERT(isDead());
   MOZ_RELEASE_ASSERT(target->isWasm());
 
-  initialResumeParamsType_ = &target->wasmInstance().codeMeta().getFuncTypeDef(
-      target->wasmFuncIndex());
-  MOZ_ASSERT(paramsAreaBytes ==
-             InitialParamsAreaBytesFor(initialResumeParamsType_->funcType()));
-  uint8_t* paramsArea =
-      reinterpret_cast<uint8_t*>(baseFrame()) - paramsAreaBytes;
-  MOZ_RELEASE_ASSERT(uintptr_t(paramsArea) >= stackLimitForJit_);
-
   initialResumeTarget_.framePointer = baseFrame();
-  initialResumeTarget_.stackPointer = paramsArea;
-#  ifdef JS_HW_SHADOW_STACK
-  initialResumeTarget_.shadowStackPointer = initialShadowStackPointer_;
-#  endif
+  initialResumeTarget_.stackPointer = baseFrame();
   initialResumeTarget_.resumePC = contBaseFrameStub;
   initialResumeTarget_.instance = &target->wasmInstance();
-  initialResumeTarget_.fullParamsArea = paramsAreaBytes ? paramsArea : nullptr;
-  initialResumeTarget_.unboundParamsArea = initialResumeTarget_.fullParamsArea;
   initialResumeTarget_.stack = &target_;
 
   initialResumeCallee_ = target;
@@ -705,22 +602,14 @@ void ContStack::reset() {
 
   initialResumeTarget_.framePointer = nullptr;
   initialResumeTarget_.stackPointer = nullptr;
-#  ifdef JS_HW_SHADOW_STACK
-  exitShadowStackPointer_ = nullptr;
-  initialResumeTarget_.shadowStackPointer = nullptr;
-#  endif
   initialResumeTarget_.resumePC = nullptr;
   initialResumeTarget_.instance = nullptr;
-  initialResumeTarget_.fullParamsArea = nullptr;
-  initialResumeTarget_.unboundParamsArea = nullptr;
   initialResumeTarget_.stack = nullptr;
 
   initialResumeCallee_ = nullptr;
   initialResumeCode_ = nullptr;
   handlers_ = nullptr;
   resumeTarget_ = nullptr;
-  baseFrame()->setCalleeInstance(nullptr);
-  initialResumeParamsType_ = nullptr;
 }
 
 void ContStack::poison() {
@@ -747,9 +636,6 @@ void ContStack::decommit() {
   void* base = reinterpret_cast<void*>(stackLimitForSystem_);
   size_t length = stackBase_ - stackLimitForSystem_;
   (void)gc::MarkPagesUnusedSoft(base, length);
-  // Eagerly free the shadow stack mapping. When this ContStack is allocated
-  // again, ensureShadowStack will create a fresh mapping.
-  freeShadowStack();
   pageState_ = PageState::Decommitted;
 }
 
@@ -793,46 +679,10 @@ void ContStack::freeSuspended(UniqueContStack resumeBase) {
   resumeBase = nullptr;
 }
 
-void ContStack::traceBaseFrame(JSTracer* trc) {
-  // No stackmap covers the initial params area. fullParamsArea is null once
-  // the continuation has started, or if there are no params.
-  uint8_t* paramsArea =
-      static_cast<uint8_t*>(initialResumeTarget_.fullParamsArea);
-  if (!paramsArea) {
-    return;
-  }
-  uint32_t boundBytes =
-      static_cast<uint8_t*>(initialResumeTarget_.unboundParamsArea) -
-      paramsArea;
-  if (boundBytes > 0) {
-    // Trace only the bound params; the rest of the area is not written yet.
-    uint32_t off = 0;
-    for (ValType v : initialResumeParamsType_->funcType().args()) {
-      uint32_t slotSize = MIRTypeToABIResultSize(v.toMIRType());
-      if (off + slotSize > boundBytes) {
-        break;
-      }
-      if (v.isRefType()) {
-        AnyRef* slot = reinterpret_cast<AnyRef*>(paramsArea + off);
-        TraceManuallyBarrieredEdge(trc, slot, "wasm cont.bind bound ref");
-      }
-      off += slotSize;
-    }
-  }
-}
-
 void ContStack::traceFields(JSTracer* trc) {
   // Trace the initial resume state.
   TraceEdge(trc, &initialResumeCallee_, "base frame callee");
   initialResumeTarget_.trace(trc);
-
-  // The base-frame stub stores the initial function's instance here once the
-  // stack starts running. A return_call may have removed every frame that
-  // otherwise refers to it.
-  if (Instance* instance = baseFrame()->calleeInstance()) {
-    TraceInstanceEdge(trc, instance, "cont base frame instance");
-  }
-  traceBaseFrame(trc);
 
   // This will trace our parent continuation/stack, which will trace their
   // internal fields.
@@ -906,6 +756,11 @@ void ContStack::traceSuspended(JSTracer* trc, JSObject* src) {
     }
     ++iter;
   }
+
+  // Keep the initial function's instance alive, as TraceJitFrames does when
+  // crossing the base frame of a running stack.
+  TraceInstanceEdge(trc, baseFrame()->calleeInstance(),
+                    "cont base frame instance");
 }
 
 void ContStack::updateSuspendedForMovingGC(Nursery& nursery) {
@@ -1020,9 +875,6 @@ ContStackArena::ContStackArena(ContStackAllocator* owner, void* base)
 ContStackArena::~ContStackArena() {
   MOZ_RELEASE_ASSERT(isEmpty());
   if (base_) {
-    for (uint32_t i = 0; i < capacity(); i++) {
-      stack(i)->freeShadowStack();
-    }
     gc::UnmapPages(base_, owner_->arenaSize());
   }
 }
@@ -1056,20 +908,15 @@ bool ContStackArena::contains(uintptr_t address) const {
 
 UniqueContStack ContStackArena::allocate(Handle<ContObject*> continuation,
                                          Handle<JSFunction*> target,
-                                         uint32_t paramsAreaBytes,
                                          void* contBaseFrameStub,
                                          const Code* creatorCode) {
   if (isFull()) {
     return nullptr;
   }
   uint32_t freeIndex = uint32_t(std::countr_zero(currentFreeMask_));
-  if (!stack(freeIndex)->ensureShadowStack()) {
-    return nullptr;
-  }
   currentFreeMask_ &= ~(uint64_t(1) << freeIndex);
   UniqueContStack result(stack(freeIndex));
-  result->prepare(continuation, target, paramsAreaBytes, contBaseFrameStub,
-                  creatorCode);
+  result->prepare(continuation, target, contBaseFrameStub, creatorCode);
   return result;
 }
 
@@ -1084,18 +931,6 @@ ContStack* ContStackArena::findForAddress(uintptr_t address) const {
   }
   return stack(index);
 }
-
-#  ifdef JS_HW_SHADOW_STACK
-size_t ContStackArena::shadowStackMappedBytes() const {
-  size_t count = 0;
-  for (uint32_t i = 0; i < capacity(); i++) {
-    if (stack(i)->shadowStackAllocationBase_) {
-      count++;
-    }
-  }
-  return count * owner_->stackSize().shadowStackSize;
-}
-#  endif
 
 void ContStackAllocator::ensureInitialized() {
   if (initialized_) {
@@ -1200,7 +1035,6 @@ ContStackArena* ContStackAllocator::findArenaForAddress(
 UniqueContStack ContStackAllocator::allocate(JSContext* cx,
                                              Handle<ContObject*> continuation,
                                              Handle<JSFunction*> target,
-                                             uint32_t paramsAreaBytes,
                                              void* contBaseFrameStub,
                                              const Code* creatorCode) {
   ensureInitialized();
@@ -1211,14 +1045,11 @@ UniqueContStack ContStackAllocator::allocate(JSContext* cx,
     return nullptr;
   }
 
-  UniqueContStack stack = arena->allocate(continuation, target, paramsAreaBytes,
-                                          contBaseFrameStub, creatorCode);
-  // This arena has capacity, but allocation can still fail if we are unable to
-  // map hardware shadow stack memory.
-  if (!stack) {
-    ReportOutOfMemory(cx);
-    return nullptr;
-  }
+  UniqueContStack stack =
+      arena->allocate(continuation, target, contBaseFrameStub, creatorCode);
+
+  // This arena should have capacity, so allocation should be infallible.
+  MOZ_ASSERT(stack);
 
   return stack;
 }
@@ -1263,18 +1094,11 @@ size_t ContStackAllocator::sizeOfNonHeap() const {
   if (!initialized_) {
     return 0;
   }
-  size_t size = arenas_.length() * arenaSize();
-#  ifdef JS_HW_SHADOW_STACK
-  for (const auto& arena : arenas_) {
-    size += arena->shadowStackMappedBytes();
-  }
-#  endif
-  return size;
+  return arenas_.length() * arenaSize();
 }
 
 /* static */
 ContObject* ContObject::create(JSContext* cx, Handle<JSFunction*> target,
-                               uint32_t paramsAreaBytes,
                                void* contBaseFrameStub,
                                const Code* creatorCode) {
   Rooted<ContObject*> cont(cx, NewBuiltinClassInstance<ContObject>(cx));
@@ -1284,7 +1108,7 @@ ContObject* ContObject::create(JSContext* cx, Handle<JSFunction*> target,
   }
 
   UniqueContStack stack(cx->wasm().contStacks().allocate(
-      cx, cont, target, paramsAreaBytes, contBaseFrameStub, creatorCode));
+      cx, cont, target, contBaseFrameStub, creatorCode));
   if (!stack) {
     return nullptr;
   }
@@ -1446,7 +1270,7 @@ void EmitSwitchStack(MacroAssembler& masm, Register switchTarget,
 
   // Load the cx from InstanceReg and stack target from the switch target, and
   // enter it. This will clobber scratch1, scratch2, scratch3.
-  masm.loadWasmJSContext(InstanceReg, scratch1);
+  masm.loadPtr(Address(InstanceReg, wasm::Instance::offsetOfCx()), scratch1);
   masm.loadPtr(Address(switchTarget, offsetof(wasm::SwitchTarget, stack)),
                scratch2);
   EmitEnterStackTarget(masm, scratch1, scratch2, scratch3);
@@ -1465,14 +1289,6 @@ void EmitSwitchStack(MacroAssembler& masm, Register switchTarget,
     masm.Mov(vixl::sp, PseudoStackPointer64);
   }
 #  endif
-
-#  ifdef JS_HW_SHADOW_STACK
-  // Switch SSP to the switch target when shadow stack is enabled.
-  masm.loadPtr(
-      Address(switchTarget, offsetof(wasm::SwitchTarget, shadowStackPointer)),
-      scratch1);
-  masm.switchToShadowStackPtr(scratch1);
-#  endif
   masm.loadPtr(
       Address(switchTarget, offsetof(wasm::SwitchTarget, framePointer)),
       FramePointer);
@@ -1490,17 +1306,10 @@ void EmitClearSwitchTarget(MacroAssembler& masm, Register switchTarget) {
                                                            framePointer)));
   masm.storePtr(ImmWord(0), Address(switchTarget, offsetof(wasm::SwitchTarget,
                                                            stackPointer)));
-#  ifdef JS_HW_SHADOW_STACK
-  masm.storePtr(
-      ImmWord(0),
-      Address(switchTarget, offsetof(wasm::SwitchTarget, shadowStackPointer)));
-#  endif
   masm.storePtr(ImmWord(0),
                 Address(switchTarget, offsetof(wasm::SwitchTarget, resumePC)));
-  masm.storePtr(ImmWord(0), Address(switchTarget, offsetof(wasm::SwitchTarget,
-                                                           fullParamsArea)));
-  masm.storePtr(ImmWord(0), Address(switchTarget, offsetof(wasm::SwitchTarget,
-                                                           unboundParamsArea)));
+  masm.storePtr(ImmWord(0), Address(switchTarget,
+                                    offsetof(wasm::SwitchTarget, paramsArea)));
   masm.storePtr(ImmWord(0),
                 Address(switchTarget, offsetof(wasm::SwitchTarget, instance)));
   masm.storePtr(ImmWord(0),
@@ -1539,9 +1348,9 @@ void EmitFindHandler(MacroAssembler& masm, Register instance, Register tag,
                      Register output, Register scratch1, Register scratch2,
                      Register scratch3, Register scratch4, Label* fail) {
   // stack = cx->currentStack
-  Register cx = masm.wasmJSContext(instance, scratch1);
-  masm.loadPtr(Address(cx, JSContext::offsetOfWasm() +
-                               wasm::Context::offsetOfCurrentStack()),
+  masm.loadPtr(Address(instance, wasm::Instance::offsetOfCx()), scratch1);
+  masm.loadPtr(Address(scratch1, JSContext::offsetOfWasm() +
+                                     wasm::Context::offsetOfCurrentStack()),
                scratch1);
 
   // if (!stack):
@@ -1616,7 +1425,7 @@ void EmitFindHandler(MacroAssembler& masm, Register instance, Register tag,
 //
 // Clobbers scratch; preserves all other input registers.
 // Build a SwitchTarget at -(switchTargetFramePushed) relative to FramePointer.
-// Callers must store fullParamsArea into the resulting SwitchTarget themselves.
+// Callers must store paramsArea into the resulting SwitchTarget themselves.
 static void EmitBuildSwitchTarget(MacroAssembler& masm,
                                   uint32_t switchTargetFramePushed,
                                   uint32_t returnFramePushed, Register instance,
@@ -1634,14 +1443,6 @@ static void EmitBuildSwitchTarget(MacroAssembler& masm,
       Address(FramePointer, -static_cast<int32_t>(switchTargetFramePushed) +
                                 static_cast<int32_t>(offsetof(
                                     wasm::SwitchTarget, stackPointer))));
-#  ifdef JS_HW_SHADOW_STACK
-  masm.moveShadowStackPtrTo(scratch);
-  masm.storePtr(
-      scratch,
-      Address(FramePointer, -static_cast<int32_t>(switchTargetFramePushed) +
-                                static_cast<int32_t>(offsetof(
-                                    wasm::SwitchTarget, shadowStackPointer))));
-#  endif
   masm.storePtr(
       resumePC,
       Address(FramePointer, -static_cast<int32_t>(switchTargetFramePushed) +
@@ -1650,13 +1451,8 @@ static void EmitBuildSwitchTarget(MacroAssembler& masm,
   masm.storePtr(
       ImmWord(0),
       Address(FramePointer, -static_cast<int32_t>(switchTargetFramePushed) +
-                                static_cast<int32_t>(offsetof(
-                                    wasm::SwitchTarget, fullParamsArea))));
-  masm.storePtr(
-      ImmWord(0),
-      Address(FramePointer, -static_cast<int32_t>(switchTargetFramePushed) +
-                                static_cast<int32_t>(offsetof(
-                                    wasm::SwitchTarget, unboundParamsArea))));
+                                static_cast<int32_t>(
+                                    offsetof(wasm::SwitchTarget, paramsArea))));
   masm.storePtr(
       instance,
       Address(FramePointer, -static_cast<int32_t>(switchTargetFramePushed) +
@@ -1709,9 +1505,9 @@ void EmitSuspend(jit::MacroAssembler& masm, jit::Register instance,
                  uint32_t* suspendFramePushed,
                  uint32_t suspendResultsAreaBase) {
   // Load cx->currentStack into scratch1.
-  Register cx = masm.wasmJSContext(instance, scratch1);
-  masm.loadPtr(Address(cx, JSContext::offsetOfWasm() +
-                               wasm::Context::offsetOfCurrentStack()),
+  masm.loadPtr(Address(instance, wasm::Instance::offsetOfCx()), scratch1);
+  masm.loadPtr(Address(scratch1, JSContext::offsetOfWasm() +
+                                     wasm::Context::offsetOfCurrentStack()),
                scratch1);
 
   // Load the containing handlers into scratch2.
@@ -1774,11 +1570,10 @@ void EmitSuspend(jit::MacroAssembler& masm, jit::Register instance,
                         instance, scratch4, scratch3, scratch2);
 
   // Compute the suspendResultsArea address and store it into the SwitchTarget's
-  // fullParamsArea and unboundParamsArea, so cont.bind and the next resumer
-  // write the tag results straight into it. We store nullptr when there are no
-  // tag results, so an unexpected result write traps instead of silently
-  // clobbering the frame. scratch1 is free here (was currentStack, no longer
-  // needed).
+  // paramsArea, so the next resumer writes the tag results straight into it. We
+  // store nullptr when there are no tag results, so an unexpected result write
+  // traps instead of silently clobbering the frame. scratch1 is free here (was
+  // currentStack, no longer needed).
   if (suspendResultsAreaBase) {
     masm.computeEffectiveAddress(
         Address(FramePointer, -static_cast<int32_t>(suspendResultsAreaBase)),
@@ -1789,13 +1584,8 @@ void EmitSuspend(jit::MacroAssembler& masm, jit::Register instance,
   masm.storePtr(
       scratch1,
       Address(FramePointer, -static_cast<int32_t>(switchTargetFramePushed) +
-                                static_cast<int32_t>(offsetof(
-                                    wasm::SwitchTarget, fullParamsArea))));
-  masm.storePtr(
-      scratch1,
-      Address(FramePointer, -static_cast<int32_t>(switchTargetFramePushed) +
-                                static_cast<int32_t>(offsetof(
-                                    wasm::SwitchTarget, unboundParamsArea))));
+                                static_cast<int32_t>(
+                                    offsetof(wasm::SwitchTarget, paramsArea))));
 
   // Go to the target handler.
   masm.computeEffectiveAddress(
@@ -1804,7 +1594,7 @@ void EmitSuspend(jit::MacroAssembler& masm, jit::Register instance,
   MOZ_ASSERT(*suspendFramePushed == masm.framePushed());
 
   masm.wasmTrapInstruction();
-  masm.bindIndirectTarget(&resumeLabel, TargetKind::Jump);
+  masm.bind(&resumeLabel);
   *suspendCodeOffset = *resumeLabel.target();
   masm.addCodeLabel(resumeLabel);
   masm.append(callSiteDesc, *resumeLabel.target());
@@ -1849,36 +1639,42 @@ static void EmitCheckContIsResumable(MacroAssembler& masm, Register cont,
   masm.assertPtrZero(Address(scratch1, wasm::ContStack::offsetOfHandlers()));
 }
 
-void EmitPrepareResume(MacroAssembler& masm, Register cont, Register output,
-                       Label* fail) {
-  // output = resume base (ContStack*); traps if the cont is not resumable.
-  EmitCheckContIsResumable(masm, cont, output, fail);
+void EmitPrepareResume(MacroAssembler& masm, Register cont,
+                       uint32_t resumeParamsAreaBase, Register output,
+                       Register scratch1, Register scratch2, Label* fail) {
+  // scratch1 = resume base (ContStack*); traps if the cont is not resumable.
+  EmitCheckContIsResumable(masm, cont, scratch1, fail);
 
-  // output = resumeBase.resumeTarget.unboundParamsArea.
-  masm.loadPtr(Address(output, wasm::ContStack::offsetOfResumeTarget()),
+  // scratch2 = resumeBase.resumeTarget.
+  masm.loadPtr(Address(scratch1, wasm::ContStack::offsetOfResumeTarget()),
+               scratch2);
+
+  // output = &resumeBase.initialResumeTarget.
+  masm.computeEffectiveAddress(
+      Address(scratch1, wasm::ContStack::offsetOfInitialResumeTarget()),
+      output);
+
+  Label reResume;
+  Label done;
+  masm.branchPtr(Assembler::NotEqual, scratch2, output, &reResume);
+
+  // Initial resume: the suspender has not advertised a destination, so point
+  // the resume target's paramsArea at the resumer's own resumeParamsArea (the
+  // base frame stub reads it from there) and return that address.
+  masm.computeEffectiveAddress(
+      Address(FramePointer, -static_cast<int32_t>(resumeParamsAreaBase)),
+      output);
+  masm.storePtr(output,
+                Address(scratch2, offsetof(wasm::SwitchTarget, paramsArea)));
+  masm.jump(&done);
+
+  // Re-resume: the params go straight into the destination the suspender
+  // advertised (its suspendResultsArea), with no intermediate copy.
+  masm.bind(&reResume);
+  masm.loadPtr(Address(scratch2, offsetof(wasm::SwitchTarget, paramsArea)),
                output);
-  masm.loadPtr(Address(output, offsetof(wasm::SwitchTarget, unboundParamsArea)),
-               output);
-}
 
-void EmitFinishContBind(MacroAssembler& masm, Register inputCont,
-                        Register outputCont, Register scratch,
-                        uint32_t boundBytes) {
-  // Move the ContStack from inputCont to outputCont.
-  masm.loadPrivate(Address(inputCont, wasm::ContObject::offsetOfResumeBase()),
-                   scratch);
-  masm.storeValue(UndefinedValue(),
-                  Address(inputCont, wasm::ContObject::offsetOfResumeBase()));
-  masm.storePrivateValue(
-      scratch, Address(outputCont, wasm::ContObject::offsetOfResumeBase()));
-
-  if (boundBytes > 0) {
-    masm.loadPtr(Address(scratch, wasm::ContStack::offsetOfResumeTarget()),
-                 scratch);
-    masm.addPtr(
-        Imm32(int32_t(boundBytes)),
-        Address(scratch, offsetof(wasm::SwitchTarget, unboundParamsArea)));
-  }
+  masm.bind(&done);
 }
 
 // Reserves stack space for a Handlers struct and initializes its self pointer.
@@ -1895,7 +1691,7 @@ static void EmitPushHandlers(MacroAssembler& masm, size_t sizeOfHandlers,
                              Register scratch2, Register scratch3,
                              uint32_t* handlersFramePushed) {
   // Load cx into scratch3, and cx->currentStack into scratch1
-  masm.loadWasmJSContext(instance, scratch3);
+  masm.loadPtr(Address(instance, wasm::Instance::offsetOfCx()), scratch3);
   masm.loadPtr(Address(scratch3, JSContext::offsetOfWasm() +
                                      wasm::Context::offsetOfCurrentStack()),
                scratch1);
@@ -2013,10 +1809,10 @@ static void EmitInitializeHandler(
       masm, handlerFramePushed - offsetof(wasm::Handler, target),
       returnFramePushed, instance, stackTarget, scratch2, scratch3);
 
-  // Store the handler's fullParamsArea. The handlers params area always
-  // contains at least the continuation for this handler (stored ahead of any
-  // tag params), so handlersParamsAreaBase is never zero here. scratch2
-  // (resumePC) is free after EmitBuildSwitchTarget.
+  // Store the handler's paramsArea. The handlers params area always contains at
+  // least the continuation for this handler (stored ahead of any tag params),
+  // so handlersParamsAreaBase is never zero here. scratch2 (resumePC) is free
+  // after EmitBuildSwitchTarget.
   MOZ_ASSERT(handlersParamsAreaBase != 0);
   masm.computeEffectiveAddress(
       Address(FramePointer,
@@ -2025,11 +1821,11 @@ static void EmitInitializeHandler(
       scratch2);
   masm.storePtr(
       scratch2,
-      Address(FramePointer,
-              -static_cast<int32_t>(handlerFramePushed) +
-                  static_cast<int32_t>(offsetof(wasm::Handler, target)) +
-                  static_cast<int32_t>(
-                      offsetof(wasm::SwitchTarget, fullParamsArea))));
+      Address(
+          FramePointer,
+          -static_cast<int32_t>(handlerFramePushed) +
+              static_cast<int32_t>(offsetof(wasm::Handler, target)) +
+              static_cast<int32_t>(offsetof(wasm::SwitchTarget, paramsArea))));
 }
 
 // Transfers ownership of the ContStack from cont to the Handlers struct on the
@@ -2201,10 +1997,10 @@ void EmitResume(MacroAssembler& masm, Register instance, Register cont,
   EmitBuildSwitchTarget(
       masm, handlersFramePushed - offsetof(wasm::Handlers, returnTarget),
       handlersFramePushed, instance, scratch1, scratch2, scratch3);
-  // Store contResultsArea into the return target's fullParamsArea so the typed
-  // base frame stub can write cont results there. When there are no cont
-  // results we store nullptr, so an unexpected result write traps instead of
-  // silently clobbering the frame.
+  // Store contResultsArea into the return target's paramsArea so the typed base
+  // frame stub can write cont results there. When there are no cont results we
+  // store nullptr, so an unexpected result write traps instead of silently
+  // clobbering the frame.
   if (contResultsAreaBase) {
     masm.computeEffectiveAddress(
         Address(FramePointer, -static_cast<int32_t>(contResultsAreaBase)),
@@ -2212,12 +2008,11 @@ void EmitResume(MacroAssembler& masm, Register instance, Register cont,
   } else {
     masm.movePtr(ImmWord(0), scratch3);
   }
-  masm.storePtr(
-      scratch3,
-      Address(FramePointer,
-              -(int32_t)(handlersFramePushed -
-                         offsetof(wasm::Handlers, returnTarget)) +
-                  (int32_t)offsetof(wasm::SwitchTarget, fullParamsArea)));
+  masm.storePtr(scratch3,
+                Address(FramePointer,
+                        -(int32_t)(handlersFramePushed -
+                                   offsetof(wasm::Handlers, returnTarget)) +
+                            (int32_t)offsetof(wasm::SwitchTarget, paramsArea)));
   // scratch1 still has currentStack's stack target.
 
   masm.store32(
@@ -2241,9 +2036,9 @@ void EmitResume(MacroAssembler& masm, Register instance, Register cont,
   // (SwitchTarget*).
   EmitActivateResumeBase(masm, instance, cont, scratch1, scratch2, scratch3);
 
-  // The resume params were already written at the resume target's
-  // unboundParamsArea returned by EmitPrepareResume, so there is nothing to
-  // set up here.
+  // The resume params were already written straight into the resume target's
+  // paramsArea by EmitPrepareResume (which also advertised the destination), so
+  // there is nothing to set up here.
 
   // Perform the stack switch, using cont as a scratch now that it's dead.
   EmitSwitchStack(masm, scratch2, scratch1, scratch3, cont);
@@ -2255,7 +2050,7 @@ void EmitResume(MacroAssembler& masm, Register instance, Register cont,
   MOZ_ASSERT(*resumeFramePushed == handlersFramePushed);
 
   for (uint32_t i = 0; i < numHandlers; i++) {
-    masm.bindIndirectTarget(&handlerCodeLabels[i], TargetKind::Jump);
+    masm.bind(&handlerCodeLabels[i]);
     masm.addCodeLabel(handlerCodeLabels[i]);
     // All registers are dead here, except for InstanceReg. Jump to our final
     // handler's label.
@@ -2263,7 +2058,7 @@ void EmitResume(MacroAssembler& masm, Register instance, Register cont,
   }
 
   masm.wasmTrapInstruction();
-  masm.bindIndirectTarget(&returnLabel, TargetKind::Jump);
+  masm.bind(&returnLabel);
   masm.addCodeLabel(returnLabel);
 
   *resumeCodeOffset = *returnLabel.target();

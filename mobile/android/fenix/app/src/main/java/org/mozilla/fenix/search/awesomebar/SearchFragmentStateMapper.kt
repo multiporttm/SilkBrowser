@@ -27,6 +27,5 @@ fun SearchFragmentState.toSearchProviderState() =
         showFlightsSuggestions = showFlightsSuggestions,
         showTrendingSearches = showTrendingSearches,
         showRecentSearches = showRecentSearches,
-        showShortcutsSuggestions = showShortcutsSuggestions,
         searchEngineSource = searchEngineSource,
     )

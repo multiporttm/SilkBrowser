@@ -4,7 +4,6 @@
 
 import { Preferences } from "chrome://global/content/preferences/Preferences.mjs";
 import { SettingGroupManager } from "chrome://browser/content/preferences/config/SettingGroupManager.mjs";
-import { PRIVATE_BROWSING_AUTO_START } from "chrome://browser/content/preferences/settings/privateBrowsing.mjs";
 
 const { XPCOMUtils } = ChromeUtils.importESModule(
   "resource://gre/modules/XPCOMUtils.sys.mjs"
@@ -17,8 +16,6 @@ const lazy = XPCOMUtils.declareLazy({
     "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs",
   CustomizableUI:
     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
-  PolicySearchEngine:
-    "moz-src:///toolkit/components/search/PolicySearchEngine.sys.mjs",
   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
@@ -273,6 +270,11 @@ Preferences.addSetting({
 });
 
 Preferences.addSetting({
+  id: "permanentPBEnabledPref",
+  pref: "browser.privatebrowsing.autostart",
+});
+
+Preferences.addSetting({
   id: "urlbarSuggestionsEnabledPref",
   pref: "browser.urlbar.suggest.searches",
 });
@@ -317,7 +319,7 @@ Preferences.addSetting({
     "urlbarSuggestionsEnabledPref",
     "suggestionsInSearchFieldsCheckbox",
     "searchSuggestionsEnabledPref",
-    PRIVATE_BROWSING_AUTO_START,
+    "permanentPBEnabledPref",
   ],
   get: (_, deps) => {
     let searchBarVisible =
@@ -361,7 +363,7 @@ Preferences.addSetting({
   disabled: deps => {
     return (
       !deps.searchSuggestionsEnabledPref.value ||
-      deps[PRIVATE_BROWSING_AUTO_START].value
+      deps.permanentPBEnabledPref.value
     );
   },
   visible: () => {
@@ -378,7 +380,7 @@ Preferences.addSetting({
     "suggestionsInSearchFieldsCheckbox",
     "urlbarSuggestionsEnabledPref",
     "searchSuggestionsEnabledPref",
-    PRIVATE_BROWSING_AUTO_START,
+    "permanentPBEnabledPref",
   ],
   get: (newCheckedValue, deps) => {
     if (!deps.searchSuggestionsEnabledPref.value) {
@@ -390,7 +392,7 @@ Preferences.addSetting({
     return (
       !deps.suggestionsInSearchFieldsCheckbox.value ||
       !deps.urlbarSuggestionsEnabledPref.value ||
-      deps[PRIVATE_BROWSING_AUTO_START].value
+      deps.permanentPBEnabledPref.value
     );
   },
 });
@@ -409,7 +411,7 @@ Preferences.addSetting({
   pref: "browser.urlbar.suggest.trending",
   deps: [
     "searchSuggestionsEnabledPref",
-    PRIVATE_BROWSING_AUTO_START,
+    "permanentPBEnabledPref",
     // Required to dynamically update the disabled state when the default engine is changed.
     "defaultEngineNormal",
     "trendingFeaturegatePref",
@@ -422,7 +424,7 @@ Preferences.addSetting({
       );
     return (
       !deps.searchSuggestionsEnabledPref.value ||
-      deps[PRIVATE_BROWSING_AUTO_START].value ||
+      deps.permanentPBEnabledPref.value ||
       !trendingSupported
     );
   },
@@ -430,11 +432,10 @@ Preferences.addSetting({
 
 Preferences.addSetting({
   id: "urlBarSuggestionPermanentPBMessage",
-  deps: ["urlBarSuggestionCheckbox", PRIVATE_BROWSING_AUTO_START],
+  deps: ["urlBarSuggestionCheckbox", "permanentPBEnabledPref"],
   visible: deps => {
     return (
-      deps.urlBarSuggestionCheckbox.visible &&
-      deps[PRIVATE_BROWSING_AUTO_START].value
+      deps.urlBarSuggestionCheckbox.visible && deps.permanentPBEnabledPref.value
     );
   },
 });
@@ -830,13 +831,22 @@ Preferences.addSetting(
      * @type {Set<string>}
      *   List of names of search engines that are disabled by enterprise policies.
      */
-    #enterpriseDisabledEngineNames = new Set();
+    #enterpriseDisabledEngineNames = null;
 
     setup() {
       Services.obs.addObserver(
         this.emitChange,
         "browser-search-engine-modified"
       );
+
+      if (Services.policies?.status == Ci.nsIEnterprisePolicies.ACTIVE) {
+        let activePolicies = Services.policies.getActivePolicies();
+        if (activePolicies.SearchEngines?.Remove) {
+          this.#enterpriseDisabledEngineNames = new Set(
+            activePolicies.SearchEngines?.Remove
+          );
+        }
+      }
 
       return () =>
         Services.obs.removeObserver(
@@ -964,12 +974,10 @@ Preferences.addSetting(
     async makeEngineList() {
       /** @type {SettingControlConfig[]} */
       let configs = [];
-      this.#enterpriseDisabledEngineNames.clear();
       for (let engine of await lazy.SearchService.getEngines()) {
         // If this engine has been excluded by enterprise policies, then don't
         // display it.
-        if (lazy.SearchService.isEngineRemovedByPolicy(engine)) {
-          this.#enterpriseDisabledEngineNames.add(engine.name);
+        if (this.#enterpriseDisabledEngineNames?.has(engine.name)) {
           continue;
         }
 
@@ -1017,7 +1025,9 @@ Preferences.addSetting(
         // Addon search engines need an edit button to edit the alias names
         // and an outlink icon, but they should not have a toggle or a delete
         // button.
-        if (engine instanceof lazy.AddonSearchEngine) {
+        if (!(engine instanceof lazy.AddonSearchEngine)) {
+          config.items.push(this.handleDeletionOptions(engine));
+        } else {
           maybeMakeSetting({
             id: outlinkId,
             onUserClick(e) {
@@ -1036,10 +1046,6 @@ Preferences.addSetting(
             iconSrc: "chrome://global/skin/icons/open-in-new.svg",
             slot: "actions",
           });
-        } else if (!(engine instanceof lazy.PolicySearchEngine)) {
-          // Policy engines are reinstalled on every startup, so removing or
-          // disabling one cannot stick and must not be offered.
-          config.items.push(this.handleDeletionOptions(engine));
         }
 
         configs.push(config);

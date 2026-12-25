@@ -15,8 +15,6 @@ export class SmartWindowTasksChild extends JSWindowActorChild {
     "SmartWindowTasks:RequestPauseMonitor",
     "SmartWindowTasks:RequestConstants",
     "SmartWindowTasks:RequestOpenUrl",
-    "SmartWindowTasks:RequestListResearch",
-    "SmartWindowTasks:RequestOpenResearchReport",
   ]);
 
   #eventToMessageMap = new Map([
@@ -28,11 +26,6 @@ export class SmartWindowTasksChild extends JSWindowActorChild {
     ["SmartWindowTasks:RequestPauseMonitor", "SmartWindowTasks:PauseMonitor"],
     ["SmartWindowTasks:RequestConstants", "SmartWindowTasks:GetConstants"],
     ["SmartWindowTasks:RequestOpenUrl", "SmartWindowTasks:OpenUrl"],
-    ["SmartWindowTasks:RequestListResearch", "SmartWindowTasks:ListResearch"],
-    [
-      "SmartWindowTasks:RequestOpenResearchReport",
-      "SmartWindowTasks:OpenResearchReport",
-    ],
   ]);
 
   /**

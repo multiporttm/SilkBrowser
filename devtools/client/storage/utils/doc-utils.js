@@ -5,7 +5,7 @@
 "use strict";
 
 const MDN_BASE_URL =
-  "https://source.firefox.dev/docs/devtools-user/storage_inspector/";
+  "https://firefox-source-docs.mozilla.org/devtools-user/storage_inspector/";
 
 /**
  * Get the MDN URL for the specified storage type.

@@ -15,31 +15,12 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   ClientID: "resource://gre/modules/ClientID.sys.mjs",
   DoHConfigController: "moz-src:///toolkit/components/doh/DoHConfig.sys.mjs",
-  DoHDiscovery: "moz-src:///toolkit/components/doh/DoHDiscovery.sys.mjs",
   EnrollmentType: "resource://nimbus/ExperimentAPI.sys.mjs",
   Heuristics: "moz-src:///toolkit/components/doh/DoHHeuristics.sys.mjs",
   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
-
-// When true (and no DoHConfig applies), run RFC 9462 DDR discovery.
-XPCOMUtils.defineLazyPreferenceGetter(
-  lazy,
-  "kDDREnabled",
-  "network.trr.ddr.enabled",
-  false
-);
-
-// When false, DDR discovery still runs (and records telemetry) but the
-// discovered resolver is not set as the system TRR endpoint. Lets us measure
-// DDR availability without switching users' DNS.
-XPCOMUtils.defineLazyPreferenceGetter(
-  lazy,
-  "kDDRUseResolver",
-  "network.trr.ddr.use_resolver",
-  false
-);
 
 // When this is set we suppress automatic TRR selection beyond dry-run as well
 // as sending observer notifications during heuristics throttling.
@@ -135,24 +116,13 @@ const ROLLOUT_URI_PREF = "doh-rollout.uri";
 const TRR_SELECT_DRY_RUN_RESULT_PREF =
   "doh-rollout.trr-selection.dry-run-result";
 
-// Cleared when DISABLED_PREF is cleared, so heuristics and DDR start fresh.
-const ROLLOUT_STATE_PREFS = [
-  ROLLOUT_MODE_PREF,
-  ROLLOUT_URI_PREF,
-  BREADCRUMB_PREF,
-  SKIP_HEURISTICS_PREF,
-  TRR_SELECT_DRY_RUN_RESULT_PREF,
-  "doh-rollout.doorhanger-decision",
-];
-
 const kLinkStatusChangedTopic = "network:link-status-changed";
 const kConnectivityTopic = "network:captive-portal-connectivity-changed";
-const kNetworkIDChangedTopic = "network:networkid-changed";
 const kPrefChangedTopic = "nsPref:changed";
 
 // Helper function to hash the network ID concatenated with telemetry client ID.
 // This prevents us from being able to tell if 2 clients are on the same network.
-async function getHashedNetworkID() {
+function getHashedNetworkID() {
   let currentNetworkID = lazy.gNetworkLinkService.networkID;
   if (!currentNetworkID) {
     return "";
@@ -164,7 +134,7 @@ async function getHashedNetworkID() {
 
   hasher.init(Ci.nsICryptoHash.SHA256);
   // Concat the client ID with the network ID before hashing.
-  let clientNetworkID = (await lazy.ClientID.getClientID()) + currentNetworkID;
+  let clientNetworkID = lazy.ClientID.getClientID() + currentNetworkID;
   hasher.update(
     clientNetworkID.split("").map(c => c.charCodeAt(0)),
     clientNetworkID.length
@@ -175,21 +145,12 @@ async function getHashedNetworkID() {
 export const DoHController = {
   _heuristicsAreEnabled: false,
 
-  // reason is a setState() state name, "incomplete" or null when enabled.
-  offReason: { reason: null, trippedHeuristics: [] },
-
-  _setOffReason(reason, trippedHeuristics = []) {
-    this.offReason = { reason, trippedHeuristics };
-    Services.obs.notifyObservers(null, "doh:off-reason-changed");
-  },
-
   async init() {
     await lazy.DoHConfigController.initComplete;
 
     Services.obs.addObserver(this, lazy.DoHConfigController.kConfigUpdateTopic);
     Services.prefs.addObserver(NETWORK_TRR_MODE_PREF, this);
     Services.prefs.addObserver(NETWORK_TRR_URI_PREF, this);
-    Services.prefs.addObserver(DISABLED_PREF, this);
 
     if (lazy.DoHConfigController.currentConfig.enabled) {
       // At init time set these heuristics to false if we may run heuristics
@@ -198,12 +159,8 @@ export const DoHController = {
       }
 
       await this.maybeEnableHeuristics();
-    } else if (this.shouldRunDDR()) {
-      // No DoHConfig applies, but DDR is enabled and DoH is off. Run heuristics
-      // and, if they pass, try to discover a designated resolver (RFC 9462).
-      await this.maybeEnableDDR();
-    } else {
-      await this._maybeRollback();
+    } else if (Services.prefs.getBoolPref(FIRST_RUN_PREF, false)) {
+      await this.rollback();
     }
 
     this._asyncShutdownBlocker = async () => {
@@ -235,7 +192,6 @@ export const DoHController = {
     );
     Services.prefs.removeObserver(NETWORK_TRR_MODE_PREF, this);
     Services.prefs.removeObserver(NETWORK_TRR_URI_PREF, this);
-    Services.prefs.removeObserver(DISABLED_PREF, this);
     lazy.AsyncShutdown.profileBeforeChange.removeBlocker(
       this._asyncShutdownBlocker
     );
@@ -260,7 +216,6 @@ export const DoHController = {
   // 2. If there are any non-DoH enterprise policies active
   async maybeEnableHeuristics() {
     if (Services.prefs.getBoolPref(DISABLED_PREF, false)) {
-      this._setOffReason("manuallyDisabled");
       return;
     }
 
@@ -287,7 +242,6 @@ export const DoHController = {
           Glean.networking.dohHeuristicsResult.set(
             lazy.Heuristics.Telemetry.enterpriseEnabled
           );
-          this._setOffReason(null);
           break;
       }
       Services.prefs.setBoolPref(SKIP_HEURISTICS_PREF, true);
@@ -306,12 +260,6 @@ export const DoHController = {
     }
 
     await this.runTRRSelection();
-    if (
-      this._heuristicsAreEnabled ||
-      Services.prefs.getBoolPref(DISABLED_PREF, false)
-    ) {
-      return;
-    }
     // If we enter this branch it means that no automatic selection was possible.
     // In this case, we try to set a fallback (as defined by DoHConfigController).
     if (!Services.prefs.prefHasUserValue(ROLLOUT_URI_PREF)) {
@@ -329,121 +277,11 @@ export const DoHController = {
 
       Services.prefs.setStringPref(ROLLOUT_URI_PREF, uri || "");
     }
-    this._startHeuristics();
-  },
-
-  _startHeuristics() {
-    this._setOffReason("incomplete");
     this.runHeuristicsThrottled("startup");
     Services.obs.addObserver(this, kLinkStatusChangedTopic);
     Services.obs.addObserver(this, kConnectivityTopic);
 
     this._heuristicsAreEnabled = true;
-  },
-
-  // RFC 9462 DDR runs when the pref is on, no DoHConfig provides a provider,
-  // and the user hasn't set a TRR mode/URI of their own.
-  shouldRunDDR() {
-    return (
-      lazy.kDDREnabled &&
-      Services.prefs.getIntPref(NETWORK_TRR_MODE_PREF, 0) === 0 &&
-      !Services.prefs.prefHasUserValue(NETWORK_TRR_MODE_PREF) &&
-      !Services.prefs.prefHasUserValue(NETWORK_TRR_URI_PREF)
-    );
-  },
-
-  _ddrModeActive: false,
-  async maybeEnableDDR() {
-    if (Services.prefs.getBoolPref(DISABLED_PREF, false)) {
-      await this._maybeRollback("manuallyDisabled");
-      return;
-    }
-
-    let policyResult = await lazy.Heuristics.checkEnterprisePolicy();
-    if (policyResult != "no_policy_set") {
-      Services.prefs.setBoolPref(SKIP_HEURISTICS_PREF, true);
-      await this._maybeRollback(
-        policyResult == "enable_doh" ? null : "policyDisabled"
-      );
-      return;
-    }
-    Services.prefs.clearUserPref(SKIP_HEURISTICS_PREF);
-
-    this._ddrModeActive = true;
-    Services.obs.addObserver(this, kNetworkIDChangedTopic);
-    this._startHeuristics();
-  },
-
-  // Incremented whenever the network changes, so that a DDR attempt started on
-  // a previous network doesn't apply its result to the current one.
-  _ddrNetworkGeneration: 0,
-
-  // The network ID of the network that the current DDR attempt, or the
-  // designated resolver in use, belongs to. Empty if unknown.
-  _ddrNetworkID: "",
-
-  // Separate so that tests can control it.
-  _getNetworkID() {
-    return lazy.gNetworkLinkService.networkID;
-  },
-
-  // Runs DDR discovery and, if a designated resolver is found and verified
-  // (RFC 9462), enables DoH with it - unless network.trr.ddr.use_resolver is
-  // false, in which case discovery and verification still run (for telemetry)
-  // but the resolver is not used. DoH is disabled otherwise, unless the network
-  // changed in the meantime and a newer attempt is responsible for the result.
-  async runDDR() {
-    let generation = this._ddrNetworkGeneration;
-    let isCurrent = () => generation == this._ddrNetworkGeneration;
-    this._ddrNetworkID = this._getNetworkID();
-
-    let discovered = await lazy.DoHDiscovery.discover();
-    if (discovered && !isCurrent()) {
-      // discover() leaves the outcome of the attempt to verify().
-      Glean.networking.dohDdrResult.network_changed.add(1);
-      return;
-    }
-    let verified = discovered && (await lazy.DoHDiscovery.verify(discovered));
-    if (!isCurrent()) {
-      return;
-    }
-
-    if (!verified || !lazy.kDDRUseResolver) {
-      await this.setState("disabled");
-      return;
-    }
-
-    Services.dns.setDetectedTrrURI(discovered.uri);
-    await this.setState("enabled");
-  },
-
-  // RFC 9462 section 4: a designated resolver must only be used on the network
-  // that designated it, so stop using it as soon as the network changes rather
-  // than when the heuristics for the new network complete.
-  _onDDRNetworkChanged() {
-    this._ddrNetworkGeneration++;
-    if (Services.prefs.getIntPref(ROLLOUT_MODE_PREF, 0) != 0) {
-      this.setState("disabled");
-    }
-  },
-
-  // Link status changes also happen for changes that don't affect which network
-  // we're on, so only the link going down counts as a new network, unless the
-  // network ID is unknown and we can't tell.
-  _onDDRLinkStatusChanged() {
-    if (!lazy.gNetworkLinkService.isLinkUp || !this._ddrNetworkID) {
-      this._onDDRNetworkChanged();
-    }
-  },
-
-  _onDDRNetworkIDChanged() {
-    if (this._getNetworkID() == this._ddrNetworkID) {
-      return;
-    }
-    this._onDDRNetworkChanged();
-    // Platforms report the link change before the new network ID, so the
-    // heuristics run it triggered may have been for the previous network.
-    this.runHeuristicsThrottled("netchange");
   },
 
   _runsWhileThrottling: 0,
@@ -519,7 +357,6 @@ export const DoHController = {
       lazy.Heuristics.Telemetry.incomplete
     );
     let results = await lazy.Heuristics.run();
-    let networkID = await getHashedNetworkID();
 
     if (
       !lazy.gNetworkLinkService.isLinkUp ||
@@ -538,10 +375,7 @@ export const DoHController = {
       return;
     }
 
-    let trippedHeuristics = lazy.Heuristics.Telemetry.heuristicNames().filter(
-      name => results[name] === lazy.Heuristics.DISABLE_DOH
-    );
-    let decision = trippedHeuristics.length
+    let decision = Object.values(results).includes(lazy.Heuristics.DISABLE_DOH)
       ? lazy.Heuristics.DISABLE_DOH
       : lazy.Heuristics.ENABLE_DOH;
 
@@ -566,7 +400,7 @@ export const DoHController = {
       // care about the startup case though - we want to look at whether the
       // heuristics result is consistent for networkIDs often seen at startup.
       // TODO: Use this data to implement cached results to use early at startup.
-      networkID,
+      networkID: getHashedNetworkID(),
     };
 
     const oHTTPexperiment = lazy.NimbusFeatures.dooh.getEnrollmentMetadata(
@@ -584,17 +418,11 @@ export const DoHController = {
       Glean.networking.dohHeuristicsResult.set(
         lazy.Heuristics.Telemetry.fromResults(results)
       );
-      await this.setState("disabled", trippedHeuristics);
+      await this.setState("disabled");
     } else {
       Glean.networking.dohHeuristicsResult.set(lazy.Heuristics.Telemetry.pass);
       Glean.networking.dohHeuristicsPassCount.add(1);
-      if (this._ddrModeActive) {
-        // Heuristics passed - try to discover a designated resolver. If none is
-        // found, DoH stays off for this network.
-        await this.runDDR();
-      } else {
-        await this.setState("enabled");
-      }
+      await this.setState("enabled");
     }
 
     // For telemetry, we group the heuristics results into three categories.
@@ -640,7 +468,7 @@ export const DoHController = {
     Glean.doh.evaluateV2Heuristics.record(resultsForTelemetry);
   },
 
-  async setState(state, trippedHeuristics = []) {
+  async setState(state) {
     switch (state) {
       case "disabled":
         Services.prefs.setIntPref(ROLLOUT_MODE_PREF, 0);
@@ -678,10 +506,6 @@ export const DoHController = {
         break;
     }
 
-    if (state != "shutdown") {
-      this._setOffReason(state == "enabled" ? null : state, trippedHeuristics);
-    }
-
     Glean.doh["state" + state[0].toUpperCase() + state.slice(1)].record({
       value: "null",
     });
@@ -713,11 +537,6 @@ export const DoHController = {
   async disableHeuristics(state) {
     await this.setState(state);
 
-    if (this._ddrModeActive) {
-      Services.obs.removeObserver(this, kNetworkIDChangedTopic);
-      this._ddrModeActive = false;
-    }
-
     if (!this._heuristicsAreEnabled) {
       return;
     }
@@ -737,14 +556,6 @@ export const DoHController = {
 
   async rollback() {
     await this.disableHeuristics("rollback");
-  },
-
-  // Rolls back what a previous run may have enabled, then sets the off reason.
-  async _maybeRollback(reason = "rollback") {
-    if (Services.prefs.getBoolPref(FIRST_RUN_PREF, false)) {
-      await this.rollback();
-    }
-    this._setOffReason(reason);
   },
 
   async runTRRSelection() {
@@ -836,9 +647,6 @@ export const DoHController = {
       case kConnectivityTopic:
         this.onConnectivityAvailable();
         break;
-      case kNetworkIDChangedTopic:
-        this._onDDRNetworkIDChanged();
-        break;
       case kPrefChangedTopic:
         this.onPrefChanged(data);
         break;
@@ -861,18 +669,6 @@ export const DoHController = {
         Services.prefs.setBoolPref(DISABLED_PREF, true);
         await this.disableHeuristics("manuallyDisabled");
         break;
-      case DISABLED_PREF:
-        if (
-          Services.prefs.getBoolPref(DISABLED_PREF, false) ||
-          this._heuristicsAreEnabled
-        ) {
-          break;
-        }
-        for (let name of ROLLOUT_STATE_PREFS) {
-          Services.prefs.clearUserPref(name);
-        }
-        await this.reset();
-        break;
     }
   },
 
@@ -892,10 +688,6 @@ export const DoHController = {
 
   _lastDebounceTimestamp: 0,
   onConnectionChanged() {
-    if (this._ddrModeActive) {
-      this._onDDRLinkStatusChanged();
-    }
-
     if (!lazy.gNetworkLinkService.isLinkUp) {
       // Network is down - reset debounce timer.
       this._cancelDebounce();

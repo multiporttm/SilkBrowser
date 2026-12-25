@@ -63,23 +63,13 @@ var localProviderModules = [
     name: "UrlbarProviderAliasEngines",
     module:
       "moz-src:///browser/components/urlbar/UrlbarProviderAliasEngines.sys.mjs",
-    supportedSAPs: [
-      "newtab_searchbar",
-      "private_newtab_searchbar",
-      "searchbar",
-      "urlbar",
-    ],
+    supportedSAPs: ["newtab_searchbar", "searchbar", "urlbar"],
   },
   {
     name: "UrlbarProviderAutofill",
     module:
       "moz-src:///browser/components/urlbar/UrlbarProviderAutofill.sys.mjs",
-    supportedSAPs: [
-      "newtab_searchbar",
-      "private_newtab_searchbar",
-      "smartbar",
-      "urlbar",
-    ],
+    supportedSAPs: ["newtab_searchbar", "smartbar", "urlbar"],
   },
   {
     name: "UrlbarProviderBookmarkKeywords",
@@ -91,13 +81,7 @@ var localProviderModules = [
     name: "UrlbarProviderCalculator",
     module:
       "moz-src:///browser/components/urlbar/UrlbarProviderCalculator.sys.mjs",
-    supportedSAPs: [
-      "newtab_searchbar",
-      "private_newtab_searchbar",
-      "searchbar",
-      "smartbar",
-      "urlbar",
-    ],
+    supportedSAPs: ["newtab_searchbar", "searchbar", "smartbar", "urlbar"],
   },
   {
     name: "UrlbarProviderAiChat",
@@ -114,24 +98,13 @@ var localProviderModules = [
     name: "UrlbarProviderHeuristicFallback",
     module:
       "moz-src:///browser/components/urlbar/UrlbarProviderHeuristicFallback.sys.mjs",
-    supportedSAPs: [
-      "newtab_searchbar",
-      "private_newtab_searchbar",
-      "searchbar",
-      "smartbar",
-      "urlbar",
-    ],
+    supportedSAPs: ["newtab_searchbar", "searchbar", "smartbar", "urlbar"],
   },
   {
     name: "UrlbarProviderHistoryUrlHeuristic",
     module:
       "moz-src:///browser/components/urlbar/UrlbarProviderHistoryUrlHeuristic.sys.mjs",
-    supportedSAPs: [
-      "newtab_searchbar",
-      "private_newtab_searchbar",
-      "smartbar",
-      "urlbar",
-    ],
+    supportedSAPs: ["newtab_searchbar", "smartbar", "urlbar"],
   },
   {
     name: "UrlbarProviderInputHistory",
@@ -172,13 +145,7 @@ var localProviderModules = [
     name: "UrlbarProviderRecentSearches",
     module:
       "moz-src:///browser/components/urlbar/UrlbarProviderRecentSearches.sys.mjs",
-    supportedSAPs: [
-      "newtab_searchbar",
-      "private_newtab_searchbar",
-      "searchbar",
-      "smartbar",
-      "urlbar",
-    ],
+    supportedSAPs: ["newtab_searchbar", "searchbar", "smartbar", "urlbar"],
   },
   {
     name: "UrlbarProviderRemoteTabs",
@@ -205,22 +172,10 @@ var localProviderModules = [
     supportedSAPs: ["urlbar"],
   },
   {
-    name: "UrlbarProviderSearchModeUrl",
-    module:
-      "moz-src:///browser/components/urlbar/UrlbarProviderSearchModeUrl.sys.mjs",
-    supportedSAPs: ["private_newtab_searchbar", "newtab_searchbar", "urlbar"],
-  },
-  {
     name: "UrlbarProviderSearchSuggestions",
     module:
       "moz-src:///browser/components/urlbar/UrlbarProviderSearchSuggestions.sys.mjs",
-    supportedSAPs: [
-      "newtab_searchbar",
-      "private_newtab_searchbar",
-      "searchbar",
-      "smartbar",
-      "urlbar",
-    ],
+    supportedSAPs: ["newtab_searchbar", "searchbar", "smartbar", "urlbar"],
   },
   {
     name: "UrlbarProviderSemanticHistorySearch",
@@ -238,12 +193,7 @@ var localProviderModules = [
     name: "UrlbarProviderTokenAliasEngines",
     module:
       "moz-src:///browser/components/urlbar/UrlbarProviderTokenAliasEngines.sys.mjs",
-    supportedSAPs: [
-      "newtab_searchbar",
-      "private_newtab_searchbar",
-      "searchbar",
-      "urlbar",
-    ],
+    supportedSAPs: ["newtab_searchbar", "searchbar", "urlbar"],
   },
   {
     name: "UrlbarProviderTopSites",
@@ -255,13 +205,7 @@ var localProviderModules = [
     name: "UrlbarProviderUnitConversion",
     module:
       "moz-src:///browser/components/urlbar/UrlbarProviderUnitConversion.sys.mjs",
-    supportedSAPs: [
-      "newtab_searchbar",
-      "private_newtab_searchbar",
-      "searchbar",
-      "smartbar",
-      "urlbar",
-    ],
+    supportedSAPs: ["newtab_searchbar", "searchbar", "smartbar", "urlbar"],
   },
 ];
 
@@ -293,6 +237,13 @@ const DEFAULT_CHUNK_RESULTS_DELAY_MS = 16;
  * instantiate query objects and pass those to the providers.
  */
 export class ProvidersManager {
+  /**
+   * Interrupt() allows to stop any running SQL query, some provider may be
+   * running a query that shouldn't be interrupted, and if so it should
+   * bump this through disableInterrupt and enableInterrupt.
+   */
+  static interruptLevel = 0;
+
   /**
    * @param {UrlbarSapName} sapName
    *  The SAP name this manager is for.
@@ -585,8 +536,11 @@ export class ProvidersManager {
       return;
     }
     query.cancel();
-    if (!query.finished) {
-      lazy.PlacesUtils.interruptLargeCacheDBConnection();
+    if (!ProvidersManager.interruptLevel) {
+      try {
+        let db = lazy.PlacesUtils.promiseLargeCacheDBConnection();
+        db.interrupt();
+      } catch (ex) {}
     }
     this.queries.delete(queryContext);
   }
@@ -596,13 +550,15 @@ export class ProvidersManager {
    * be interrupted. Otherwise, when a query is canceled any running SQL query
    * is interrupted abruptly.
    *
-   * @template T
-   * @param {() => T} taskFn a Task to execute in the critical section.
-   * @returns {Promise<T>}
-   *   Resolves to the task's return value.
+   * @param {Function} taskFn a Task to execute in the critical section.
    */
   static async runInCriticalSection(taskFn) {
-    return lazy.PlacesUtils.runInLargeCacheDBCriticalSection(taskFn);
+    this.interruptLevel++;
+    try {
+      await taskFn();
+    } finally {
+      this.interruptLevel--;
+    }
   }
 
   /**
@@ -785,7 +741,6 @@ export class Query {
     this.controller = controller;
     this.providers = providers;
     this.started = false;
-    this.finished = false;
     this.canceled = false;
 
     // This is used as a last safety filter in add(), thus we keep an unmodified
@@ -924,7 +879,6 @@ export class Query {
       await this._chunkTimer?.fire();
     }
 
-    this.finished = true;
     // Break cycles with the controller to avoid leaks.
     this.controller = null;
   }
@@ -977,18 +931,12 @@ export class Query {
     // In search mode, don't allow heuristic results in the following cases
     // since they don't make sense:
     //   * When the search string is empty, or
-    //   * In a local search mode where navigation isn't enabled, except for
-    //     autofill results, or
-    //   * For URLs in an engine search mode where navigation is enabled, so
-    //     that the user searches by default and is offered to visit instead
+    //   * In local search mode, except for autofill results
     if (
       result.heuristic &&
       this.context.searchMode &&
       (!this.context.trimmedSearchString ||
-        (this.context.searchMode.engineName
-          ? this.context.navigationInSearchModeEnabled &&
-            result.type == lazy.UrlbarShared.RESULT_TYPE.URL
-          : !this.context.navigationInSearchModeEnabled && !result.autofill))
+        (!this.context.searchMode.engineName && !result.autofill))
     ) {
       return;
     }
@@ -1009,9 +957,7 @@ export class Query {
       !(
         result.source == lazy.UrlbarShared.RESULT_SOURCE.ACTIONS &&
         this.acceptableSources.includes(lazy.UrlbarShared.RESULT_SOURCE.TABS)
-      ) &&
-      // Allow the result to visit a URL typed in an engine search mode.
-      provider.name != "UrlbarProviderSearchModeUrl"
+      )
     ) {
       return;
     }

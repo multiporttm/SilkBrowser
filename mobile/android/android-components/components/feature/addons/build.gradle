@@ -52,10 +52,8 @@ dependencies {
     implementation project(':components:ui-icons')
     implementation project(':components:ui-widgets')
 
-    api libs.androidx.activity
-    api libs.androidx.fragment
+    implementation libs.androidx.activity
     implementation libs.androidx.appcompat
-    implementation libs.androidx.appcompat.resources
     implementation libs.androidx.cardview
     implementation platform(libs.androidx.compose.bom)
     implementation libs.androidx.compose.material3

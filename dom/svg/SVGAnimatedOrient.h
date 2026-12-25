@@ -51,14 +51,10 @@ class SVGAnimatedOrient {
   void GetAnimAngleValueString(nsAString& aValue) const;
 
   float GetBaseValue() const {
-    return std::clamp(mBaseVal * GetDegreesPerUnit(mBaseValUnit),
-                      std::numeric_limits<float>::lowest(),
-                      std::numeric_limits<float>::max());
+    return mBaseVal * GetDegreesPerUnit(mBaseValUnit);
   }
   float GetAnimValue() const {
-    return std::clamp(mAnimVal * GetDegreesPerUnit(mAnimValUnit),
-                      std::numeric_limits<float>::lowest(),
-                      std::numeric_limits<float>::max());
+    return mAnimVal * GetDegreesPerUnit(mAnimValUnit);
   }
   SVGEnumValue GetAnimType() const { return mAnimType; }
 
@@ -83,6 +79,8 @@ class SVGAnimatedOrient {
 
   static bool IsValidUnitType(uint16_t aUnitType);
 
+  static bool GetValueFromString(const nsAString& aString, float& aValue,
+                                 uint16_t* aUnitType);
   static float GetDegreesPerUnit(uint16_t aUnit);
 
  private:

@@ -18,12 +18,12 @@ class TestGetCurrentUrlChrome(
     ChromeHandlerMixin, WindowManagerMixin, MarionetteTestCase
 ):
     def setUp(self):
-        super().setUp()
+        super(TestGetCurrentUrlChrome, self).setUp()
         self.marionette.set_context("chrome")
 
     def tearDown(self):
         self.close_all_windows()
-        super().tearDown()
+        super(TestGetCurrentUrlChrome, self).tearDown()
 
     def test_browser_window(self):
         url = self.marionette.absolute_url("test.html")

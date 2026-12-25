@@ -381,11 +381,10 @@ def full_task_set(target_task_set):
               Calculated try_task_config.json:
               {
                   "parameters": {
-                      "bugbug_confidence_threshold": "medium",
                       "filters": [
                           "try_auto"
                       ],
-                      "optimize_strategies": "gecko_taskgraph.optimize:tryselect.bugbug_reduced_manifests_config_selection",
+                      "optimize_strategies": "gecko_taskgraph.optimize:tryselect.bugbug_reduced_manifests_config_selection_medium",
                       "optimize_target_tasks": true,
                       "test_manifest_loader": "bugbug",
                       "try_mode": "try_auto",
@@ -397,37 +396,6 @@ def full_task_set(target_task_set):
             """
             ).lstrip(),
             id="auto selector",
-        ),
-        pytest.param(
-            "auto",
-            ["try", "auto", "--test-load", "light"],
-            dedent(
-                """
-              Commit message:
-              Tasks automatically selected.
-
-              mach try command: `./mach try auto --test-load light`
-
-              Pushed via `mach try auto`
-              Calculated try_task_config.json:
-              {
-                  "parameters": {
-                      "bugbug_confidence_threshold": "high",
-                      "filters": [
-                          "try_auto"
-                      ],
-                      "optimize_strategies": "gecko_taskgraph.optimize:tryselect.bugbug_reduced_manifests_config_selection",
-                      "optimize_target_tasks": true,
-                      "test_manifest_loader": "bugbug",
-                      "try_mode": "try_auto",
-                      "try_task_config": {}
-                  },
-                  "version": 2
-              }
-
-            """
-            ).lstrip(),
-            id="auto test load",
         ),
         pytest.param(
             "auto",
@@ -443,11 +411,10 @@ def full_task_set(target_task_set):
               Calculated try_task_config.json:
               {
                   "parameters": {
-                      "bugbug_confidence_threshold": "medium",
                       "filters": [
                           "try_auto"
                       ],
-                      "optimize_strategies": "gecko_taskgraph.optimize:tryselect.bugbug_reduced_manifests_config_selection",
+                      "optimize_strategies": "gecko_taskgraph.optimize:tryselect.bugbug_reduced_manifests_config_selection_medium",
                       "optimize_target_tasks": true,
                       "test_manifest_loader": "bugbug",
                       "try_mode": "try_auto",
@@ -474,11 +441,10 @@ def full_task_set(target_task_set):
               Calculated try_task_config.json:
               {
                   "parameters": {
-                      "bugbug_confidence_threshold": "medium",
                       "filters": [
                           "try_auto"
                       ],
-                      "optimize_strategies": "gecko_taskgraph.optimize:tryselect.bugbug_reduced_manifests_config_selection",
+                      "optimize_strategies": "gecko_taskgraph.optimize:tryselect.bugbug_reduced_manifests_config_selection_medium",
                       "optimize_target_tasks": true,
                       "test_manifest_loader": "bugbug",
                       "try_mode": "try_auto",
@@ -895,8 +861,6 @@ def test_run_mach(
     likely there is duplication of test coverage between here and the specific
     selector tests."""
     capfd.readouterr()
-    mocker.patch("tryselect.push._is_hg_try", return_value=True)
-    mocker.patch("tryselect.push.MACH_TRY_PUSH_TO_VCS", True)
     if isinstance(commands[0], str):
         commands = [commands]
 

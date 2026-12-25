@@ -1,12 +1,8 @@
 /**
- * Test for LoginHelperDOM.isUsernameFieldType
+ * Test for LoginHelper.isUsernameFieldType
  */
 
 "use strict";
-
-const { LoginHelperDOM } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/passwordmgr/shared/LoginHelperDOM.sys.mjs"
-);
 
 const autocompleteTypes = {
   "": true,
@@ -156,7 +152,7 @@ TESTCASES.forEach(testcase => {
     );
     let input = document.querySelector("input");
     Assert.equal(
-      LoginHelperDOM.isUsernameFieldType(input),
+      LoginHelper.isUsernameFieldType(input),
       testcase.expected,
       testcase.description
     );

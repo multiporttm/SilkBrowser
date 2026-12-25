@@ -25,7 +25,6 @@ import mozilla.components.concept.engine.prompt.ShareData
 import mozilla.components.support.utils.BuildManufacturerChecker
 import org.mozilla.fenix.GleanMetrics.TabsTray
 import org.mozilla.fenix.NavGraphDirections
-import org.mozilla.fenix.components.metrics.MetricsUtils.TabGroupAccessPoint
 import org.mozilla.fenix.components.share.CacheHelper
 import org.mozilla.fenix.components.share.ShareSheetChooserAction
 import org.mozilla.fenix.components.share.ShareSource
@@ -45,14 +44,16 @@ private const val TAB_GROUP_SHARE_DOT_SIZE_PX = 128
  * @param group The group the expanded view is showing.
  * @param homepageAsNewTabEnabled Whether the homepage as a new tab (HNT) feature is enabled.
  * @param dispatch Dispatches a [TabGroupAction] to the host's store.
+ * @param addNewHomepageTab Opens a new homepage tab and returns its ID.
  * @param onTabClick Invoked when a tab in the group is clicked.
  * @param onShareClick Invoked when the group is shared.
- * @param onAddNewTabCompleted Invoked after the new tab request has been dispatched.
+ * @param onAddNewTabCompleted Invoked after a new tab has been added to the group.
  */
 fun expandedTabGroupActions(
     group: TabsTrayItem.TabGroup,
     homepageAsNewTabEnabled: Boolean,
     dispatch: (TabGroupAction) -> Unit,
+    addNewHomepageTab: () -> String,
     onTabClick: (TabsTrayItem.Tab) -> Unit,
     onShareClick: () -> Unit,
     onAddNewTabCompleted: () -> Unit = {},
@@ -64,7 +65,7 @@ fun expandedTabGroupActions(
                 else -> {}
             }
         },
-        onTabClose = { tab, _ -> dispatch(TabGroupAction.TabClosed(tab = tab, group = group)) },
+        onTabClose = { dispatch(TabGroupAction.TabClosed(tab = it, group = group)) },
         onDeleteTabGroupClick = { dispatch(TabGroupAction.DeleteClicked(group)) },
         onEditTabGroupClick = { dispatch(TabGroupAction.EditTabGroupClicked(group = group)) },
         onCloseTabGroupClick = { dispatch(TabGroupAction.CloseTabGroupClicked(group = group)) },
@@ -72,7 +73,14 @@ fun expandedTabGroupActions(
         onAddNewTabClick =
             if (homepageAsNewTabEnabled) {
                 {
-                    dispatch(TabGroupAction.AddNewTabToGroupClicked(group = group))
+                    val newTabId = addNewHomepageTab()
+                    dispatch(
+                        TabGroupAction.TabAddedToExistingTabGroup(
+                            tabId = newTabId,
+                            groupId = group.id,
+                            groupTitle = group.title,
+                        )
+                    )
                     onAddNewTabCompleted()
                 }
             } else {
@@ -85,17 +93,15 @@ fun expandedTabGroupActions(
  * Opens the expanded view of the tab group with [groupId] in the Tab Group flow.
  *
  * @param groupId The ID of the group to expand.
- * @param accessPoint Where the expand was triggered from, for telemetry.
  */
-internal fun Fragment.navigateToExpandedTabGroup(groupId: String, accessPoint: TabGroupAccessPoint) =
-    runIfFragmentIsAttached {
-        findNavController()
-            .navigate(
-                NavGraphDirections.actionGlobalTabGroupFlowFragment(
-                    entryPoint = TabGroupFlowEntryPoint.ViewGroup(groupId = groupId, accessPoint = accessPoint)
-                )
+internal fun Fragment.navigateToExpandedTabGroup(groupId: String) = runIfFragmentIsAttached {
+    findNavController()
+        .navigate(
+            NavGraphDirections.actionGlobalTabGroupFlowFragment(
+                entryPoint = TabGroupFlowEntryPoint.ViewGroup(groupId = groupId)
             )
-    }
+        )
+}
 
 /**
  * Shares [group]'s tabs through the system share sheet.

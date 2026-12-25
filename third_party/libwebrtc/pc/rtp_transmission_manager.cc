@@ -87,7 +87,7 @@ RtpTransmissionManager::RtpTransmissionManager(
     ConnectionContext* context,
     CodecLookupHelper* codec_lookup_helper,
     UsagePattern* usage_pattern,
-    RunWithObserverFunction run_with_observer,
+    PeerConnectionObserver* observer,
     LegacyStatsCollectorInterface* legacy_stats,
     absl::AnyInvocable<void()> on_negotiation_needed)
     : env_(env),
@@ -96,13 +96,14 @@ RtpTransmissionManager::RtpTransmissionManager(
       context_(context),
       codec_lookup_helper_(codec_lookup_helper),
       usage_pattern_(usage_pattern),
-      run_with_observer_(std::move(run_with_observer)),
+      observer_(observer),
       legacy_stats_(legacy_stats),
       on_negotiation_needed_(std::move(on_negotiation_needed)),
       weak_ptr_factory_(this) {}
 
 void RtpTransmissionManager::Close() {
   closed_ = true;
+  observer_ = nullptr;
 }
 
 // Implementation of SetStreamsObserver
@@ -126,10 +127,11 @@ RtpTransmissionManager::GetDefaultHeaderExtensions(MediaType media_type) {
   return media_engine()->video().GetRtpHeaderExtensions(&env_.field_trials());
 }
 
-bool RtpTransmissionManager::RunWithObserver(
+void RtpTransmissionManager::RunWithObserver(
     absl::AnyInvocable<void(PeerConnectionObserver*) &&> task) {  // NOLINT
   RTC_DCHECK_RUN_ON(signaling_thread());
-  return run_with_observer_(std::move(task));
+  RTC_DCHECK(observer_);
+  std::move(task)(observer_);
 }
 
 PLAN_B_ONLY VoiceMediaSendChannelInterface*
@@ -288,13 +290,16 @@ RtpTransmissionManager::CreateAndAddTransceiver(
   RTC_DCHECK(!FindSenderById(sender_id));
   std::vector<RtpHeaderExtensionCapability> header_extensions =
       std::move(header_extensions_to_negotiate);
-  // If we have already negotiated header extensions for this type,
-  // and it is not stopped,
-  // reuse the negotiated state for new transceivers of the same type.
-  for (const auto& transceiver : transceivers()->List()) {
-    if (transceiver->media_type() == media_type && !transceiver->stopping()) {
-      header_extensions = transceiver->GetHeaderExtensionsToNegotiate();
-      break;
+  if (!env_.field_trials().IsDisabled(
+          "WebRTC-HeaderExtensionNegotiateMemory")) {
+    // If we have already negotiated header extensions for this type,
+    // and it is not stopped,
+    // reuse the negotiated state for new transceivers of the same type.
+    for (const auto& transceiver : transceivers()->List()) {
+      if (transceiver->media_type() == media_type && !transceiver->stopping()) {
+        header_extensions = transceiver->GetHeaderExtensionsToNegotiate();
+        break;
+      }
     }
   }
   if (header_extensions.empty()) {
@@ -466,7 +471,7 @@ PLAN_B_ONLY void RtpTransmissionManager::RemoveTrackPlanB(
   transceiver->RemoveSenderPlanB(sender.get());
 }
 
-PLAN_B_ONLY bool RtpTransmissionManager::CreateAudioReceiverPlanB(
+PLAN_B_ONLY void RtpTransmissionManager::CreateAudioReceiverPlanB(
     MediaStreamInterface* stream,
     const RtpSenderInfo& remote_sender_info) {
   RTC_DCHECK(!IsUnifiedPlan());
@@ -476,24 +481,23 @@ PLAN_B_ONLY bool RtpTransmissionManager::CreateAudioReceiverPlanB(
   // TODO(https://crbug.com/webrtc/9480): When we remove remote_streams(), use
   // the constructor taking stream IDs instead.
   auto audio_receiver = make_ref_counted<AudioRtpReceiver>(
-      network_thread(), remote_sender_info.sender_id, streams, false,
+      worker_thread(), remote_sender_info.sender_id, streams, false,
       voice_media_receive_channel(), &env_.clock());
   auto task = (remote_sender_info.sender_id == kDefaultAudioSenderId)
                   ? audio_receiver->GetSetupForUnsignaledMediaChannel()
                   : audio_receiver->GetSetupForMediaChannel(
                         remote_sender_info.first_ssrc);
-  network_thread()->BlockingCall([&]() mutable { std::move(task)(); });
+  worker_thread()->BlockingCall([&]() mutable { std::move(task)(); });
 
   auto receiver = RtpReceiverProxyWithInternal<RtpReceiverInternal>::Create(
-      signaling_thread(), network_thread(), std::move(audio_receiver));
+      signaling_thread(), worker_thread(), std::move(audio_receiver));
   GetAudioTransceiver()->internal()->AddReceiverPlanB(receiver);
-  // Record usage before firing OnAddTrack(), which may release `this`.
-  NoteUsageEvent(UsageEvent::AUDIO_ADDED);
-  return RunWithObserver(
+  RunWithObserver(
       [&](auto observer) { observer->OnAddTrack(receiver, streams); });
+  NoteUsageEvent(UsageEvent::AUDIO_ADDED);
 }
 
-PLAN_B_ONLY bool RtpTransmissionManager::CreateVideoReceiverPlanB(
+PLAN_B_ONLY void RtpTransmissionManager::CreateVideoReceiverPlanB(
     MediaStreamInterface* stream,
     const RtpSenderInfo& remote_sender_info) {
   RTC_DCHECK(!IsUnifiedPlan());
@@ -503,7 +507,7 @@ PLAN_B_ONLY bool RtpTransmissionManager::CreateVideoReceiverPlanB(
   // TODO(https://crbug.com/webrtc/9480): When we remove remote_streams(), use
   // the constructor taking stream IDs instead.
   auto video_receiver = make_ref_counted<VideoRtpReceiver>(
-      network_thread(), remote_sender_info.sender_id, streams,
+      worker_thread(), remote_sender_info.sender_id, streams,
       /*enable_sframe_at_owner=*/nullptr,
       /*media_channel=*/nullptr, &env_.clock());
 
@@ -512,15 +516,14 @@ PLAN_B_ONLY bool RtpTransmissionManager::CreateVideoReceiverPlanB(
           ? std::nullopt
           : std::optional<uint32_t>(remote_sender_info.first_ssrc),
       video_media_receive_channel());
-  network_thread()->BlockingCall([&]() mutable { std::move(task)(); });
+  worker_thread()->BlockingCall([&]() mutable { std::move(task)(); });
 
   auto receiver = RtpReceiverProxyWithInternal<RtpReceiverInternal>::Create(
-      signaling_thread(), network_thread(), std::move(video_receiver));
+      signaling_thread(), worker_thread(), std::move(video_receiver));
   GetVideoTransceiver()->internal()->AddReceiverPlanB(receiver);
-  // Record usage before firing OnAddTrack(), which may release `this`.
-  NoteUsageEvent(UsageEvent::VIDEO_ADDED);
-  return RunWithObserver(
+  RunWithObserver(
       [&](auto observer) { observer->OnAddTrack(receiver, streams); });
+  NoteUsageEvent(UsageEvent::VIDEO_ADDED);
 }
 
 // TODO(deadbeef): Keep RtpReceivers around even if track goes away in remote
@@ -543,7 +546,7 @@ RtpTransmissionManager::RemoveAndStopReceiver(
   return receiver;
 }
 
-PLAN_B_ONLY bool RtpTransmissionManager::OnRemoteSenderAddedPlanB(
+PLAN_B_ONLY void RtpTransmissionManager::OnRemoteSenderAddedPlanB(
     const RtpSenderInfo& sender_info,
     MediaStreamInterface* stream,
     MediaType media_type) {
@@ -554,16 +557,15 @@ PLAN_B_ONLY bool RtpTransmissionManager::OnRemoteSenderAddedPlanB(
                    << " and stream_id=" << sender_info.stream_id;
 
   if (media_type == MediaType::AUDIO) {
-    return CreateAudioReceiverPlanB(stream, sender_info);
+    CreateAudioReceiverPlanB(stream, sender_info);
+  } else if (media_type == MediaType::VIDEO) {
+    CreateVideoReceiverPlanB(stream, sender_info);
+  } else {
+    RTC_DCHECK_NOTREACHED() << "Invalid media type";
   }
-  if (media_type == MediaType::VIDEO) {
-    return CreateVideoReceiverPlanB(stream, sender_info);
-  }
-  RTC_DCHECK_NOTREACHED() << "Invalid media type";
-  return true;
 }
 
-PLAN_B_ONLY bool RtpTransmissionManager::OnRemoteSenderRemovedPlanB(
+PLAN_B_ONLY void RtpTransmissionManager::OnRemoteSenderRemovedPlanB(
     const RtpSenderInfo& sender_info,
     MediaStreamInterface* stream,
     MediaType media_type) {
@@ -599,10 +601,8 @@ PLAN_B_ONLY bool RtpTransmissionManager::OnRemoteSenderRemovedPlanB(
   }
   if (receiver) {
     RTC_DCHECK(!closed_);
-    return RunWithObserver(
-        [&](auto observer) { observer->OnRemoveTrack(receiver); });
+    RunWithObserver([&](auto observer) { observer->OnRemoveTrack(receiver); });
   }
-  return true;
 }
 
 PLAN_B_ONLY void RtpTransmissionManager::OnLocalSenderAdded(

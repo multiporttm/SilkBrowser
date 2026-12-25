@@ -117,7 +117,7 @@ class DownloadUIRenameMiddleware(
         currentName: String,
         newName: String,
     ): RenameFileError? {
-        if (downloadFileUtils.fileExists(directoryPath, newName, includePending = true)) {
+        if (downloadFileUtils.fileExists(directoryPath, newName)) {
             return if (newName.equals(currentName, ignoreCase = true)) {
                 RenameFileError.CaseOnlyNameChange(newName)
             } else {

@@ -1,4 +1,4 @@
-use object::{Object, ObjectSection, pe, read};
+use object::{pe, read, Object, ObjectSection};
 use std::fs;
 use std::path::PathBuf;
 
@@ -14,7 +14,7 @@ fn coff_extended_relocations() {
         .expect("Could not find .text section in relocs_overflow.o");
     match code_section.flags() {
         object::SectionFlags::Coff { characteristics } => {
-            assert!(characteristics.contains(pe::IMAGE_SCN_LNK_NRELOC_OVFL))
+            assert!(characteristics & pe::IMAGE_SCN_LNK_NRELOC_OVFL != 0)
         }
         _ => panic!("Invalid section flags flavour."),
     };

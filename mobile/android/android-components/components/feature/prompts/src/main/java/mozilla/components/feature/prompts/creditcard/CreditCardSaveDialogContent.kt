@@ -38,7 +38,6 @@ import mozilla.components.compose.base.button.OutlinedButton
 import mozilla.components.compose.base.theme.AcornTheme
 import mozilla.components.concept.storage.CreditCardEntry
 import mozilla.components.feature.prompts.R
-import mozilla.components.feature.prompts.ext.hasSecurityCode
 import mozilla.components.support.utils.creditCardIssuerNetwork
 import mozilla.components.ui.icons.R as iconsR
 
@@ -51,8 +50,7 @@ private const val SECURITY_CODE_MASK_CHAR = "\u2022\u2060\u2006\u2060"
  * @param creditCard The [CreditCardEntry] to save.
  * @param appName The name of the app, shown in the body text.
  * @param isUpdate Whether the credit card updates an already saved credit card.
- * @param saveSecurityCode The state of the "Save security codes" toggle, which is shown only when [creditCard] has a
- *   security code.
+ * @param saveSecurityCode The state of the "Save security codes" toggle.
  * @param onSaveSecurityCodeChange Invoked when the user changes the toggle.
  * @param onEditClick Invoked when the user taps the edit button on the credit card.
  * @param onSave Invoked when the user saves the credit card, or null to disable the Save button.
@@ -70,8 +68,6 @@ internal fun CreditCardSaveDialogContent(
     onSave: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    val hasSecurityCode = creditCard.hasSecurityCode
-
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(modifier = Modifier.fillMaxWidth().padding(AcornTheme.layout.space.static200)) {
             Text(
@@ -93,7 +89,7 @@ internal fun CreditCardSaveDialogContent(
             Text(
                 text =
                     stringResource(
-                        if (saveSecurityCode && hasSecurityCode) {
+                        if (saveSecurityCode) {
                             R.string.mozac_feature_prompts_save_payment_method_prompt_body_with_security_code
                         } else {
                             R.string.mozac_feature_prompts_save_payment_method_prompt_body_without_security_code
@@ -108,20 +104,18 @@ internal fun CreditCardSaveDialogContent(
 
             CreditCardDetails(
                 creditCard = creditCard,
-                showSecurityCode = saveSecurityCode && hasSecurityCode,
+                showSecurityCode = saveSecurityCode && !creditCard.cardCvv.isNullOrEmpty(),
                 onEditClick = onEditClick,
             )
 
             Spacer(modifier = Modifier.height(AcornTheme.layout.space.static200))
 
-            if (hasSecurityCode) {
-                SaveSecurityCodeToggle(
-                    checked = saveSecurityCode,
-                    onCheckedChange = onSaveSecurityCodeChange,
-                )
+            SaveSecurityCodeToggle(
+                checked = saveSecurityCode,
+                onCheckedChange = onSaveSecurityCodeChange,
+            )
 
-                Spacer(modifier = Modifier.height(AcornTheme.layout.space.static200))
-            }
+            Spacer(modifier = Modifier.height(AcornTheme.layout.space.static200))
 
             FooterButtons(
                 isUpdate = isUpdate,
@@ -284,18 +278,16 @@ private val previewCreditCard =
 @Composable
 private fun CreditCardSaveDialogContentPreview() {
     AcornTheme {
-        CreditCardSheet(onRequestDismiss = {}) {
-            CreditCardSaveDialogContent(
-                creditCard = previewCreditCard,
-                appName = "Firefox",
-                isUpdate = false,
-                saveSecurityCode = true,
-                onSaveSecurityCodeChange = {},
-                onEditClick = {},
-                onSave = {},
-                onDismiss = {},
-            )
-        }
+        CreditCardSaveDialogContent(
+            creditCard = previewCreditCard,
+            appName = "Firefox",
+            isUpdate = false,
+            saveSecurityCode = true,
+            onSaveSecurityCodeChange = {},
+            onEditClick = {},
+            onSave = {},
+            onDismiss = {},
+        )
     }
 }
 
@@ -303,17 +295,15 @@ private fun CreditCardSaveDialogContentPreview() {
 @Composable
 private fun CreditCardUpdateDialogContentPreview() {
     AcornTheme {
-        CreditCardSheet(onRequestDismiss = {}) {
-            CreditCardSaveDialogContent(
-                creditCard = previewCreditCard.copy(guid = "1"),
-                appName = "Firefox",
-                isUpdate = true,
-                saveSecurityCode = false,
-                onSaveSecurityCodeChange = {},
-                onEditClick = {},
-                onSave = {},
-                onDismiss = {},
-            )
-        }
+        CreditCardSaveDialogContent(
+            creditCard = previewCreditCard.copy(guid = "1"),
+            appName = "Firefox",
+            isUpdate = true,
+            saveSecurityCode = false,
+            onSaveSecurityCodeChange = {},
+            onEditClick = {},
+            onSave = {},
+            onDismiss = {},
+        )
     }
 }

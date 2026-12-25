@@ -47,7 +47,7 @@ else:
     ]
 
 if CONFIG["OS_TARGET"] == "WINNT" and CONFIG["TARGET_CPU"] == "x86_64":
-    if CONFIG["CC_TYPE"] == "clang-cl":
+    if CONFIG["CC_TYPE"] not in ("gcc", "clang"):
         SOURCES += [
             "win64UnwindInfoTests.asm",
         ]

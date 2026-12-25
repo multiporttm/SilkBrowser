@@ -307,7 +307,7 @@ To see more help for a specific command, run:
             sys.stdout = orig_stdout
             sys.stderr = orig_stderr
 
-    def _run(self, argv):  # noqa: PLR0915
+    def _run(self, argv):
         from mozversioncontrol import StaleWorkspaceError
 
         if self.populate_context_handler:
@@ -383,8 +383,7 @@ To see more help for a specific command, run:
         if self._telemetry_future is not None:
             import threading
 
-            telemetry_init_done = threading.Event()
-            context._telemetry_init_done = telemetry_init_done
+            context._telemetry_init_done = threading.Event()
             context._telemetry_init_error = None
 
             def _finish_telemetry_init(future):
@@ -396,7 +395,7 @@ To see more help for a specific command, run:
                 except Exception as e:
                     context._telemetry_init_error = e
                 finally:
-                    telemetry_init_done.set()
+                    context._telemetry_init_done.set()
 
             self._telemetry_future.add_done_callback(_finish_telemetry_init)
 

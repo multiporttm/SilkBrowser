@@ -49,11 +49,6 @@ const {
   PREFS,
 } = require("resource://devtools/client/accessibility/constants.js");
 
-function getLabelAndTooltip(id) {
-  const { label, title } = L10N.getAttributes(id);
-  return { label, tooltip: title };
-}
-
 class AccessibilityPrefs extends Component {
   static get propTypes() {
     return {
@@ -81,14 +76,15 @@ class AccessibilityPrefs extends Component {
         menuId: "accessibility-tree-filters-prefs-menu",
         toolboxDoc: this.props.toolboxDoc,
         className: `devtools-button badge toolbar-menu-button prefs`,
-        title: L10N.getStr("accessibility-prefs-button-tooltip"),
+        title: L10N.getStr("accessibility.tree.filters.prefs"),
       },
       MenuList({}, [
         MenuItem({
           key: "pref-scroll-into-view",
           checked: this.props[PREFS.SCROLL_INTO_VIEW],
           className: `pref ${PREFS.SCROLL_INTO_VIEW}`,
-          ...getLabelAndTooltip("accessibility-pref-scroll-into-view"),
+          label: L10N.getStr("accessibility.pref.scroll.into.view.label"),
+          tooltip: L10N.getStr("accessibility.pref.scroll.into.view.title"),
           onClick: this.onPrefClick.bind(this, PREFS.SCROLL_INTO_VIEW),
         }),
         hr({ key: "hr" }),
@@ -96,7 +92,8 @@ class AccessibilityPrefs extends Component {
           role: "link",
           key: "accessibility-tree-filters-prefs-menu-help",
           className: "help",
-          ...getLabelAndTooltip("accessibility-prefs-documentation"),
+          label: L10N.getStr("accessibility.documentation.label"),
+          tooltip: L10N.getStr("accessibility.learnMore"),
           onClick: this.onLearnMoreClick,
         }),
       ])

@@ -9,7 +9,7 @@ partial interface Window {
 };
 
 dictionary IdleRequestOptions {
-  unsigned long timeout = 0;
+  unsigned long timeout;
 };
 
 [Exposed=Window] interface IdleDeadline {

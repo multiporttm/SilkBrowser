@@ -75,9 +75,7 @@ enum class State {
   D(CheckWeakMapMarking, 24)             \
   D(YieldWhileGrayMarking, 25)           \
   D(CheckHeapBeforeMinorGC, 26)          \
-  D(ConcurrentMarkingMutatorDelays, 27)  \
-  D(ConcurrentMarkingMarkerDelays, 28)   \
-  D(BufferRedzones, 29)
+  D(ConcurrentMarkingDelays, 27)
 
 enum class ZealMode {
 #define ZEAL_MODE(name, value) name = value,

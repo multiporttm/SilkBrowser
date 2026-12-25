@@ -3,11 +3,21 @@
 
 "use strict";
 
+/* import-globals-from ../head.js */
+Services.scriptloader.loadSubScript(
+  new URL("../head.js", getRootDirectory(gTestPath)).href,
+  this
+);
+
+const { Region } = ChromeUtils.importESModule(
+  "resource://gre/modules/Region.sys.mjs"
+);
+
 // Trailing slash needed, see promiseNavigateAndLoad in head.js
 const WATCHABLE_PAGE = "https://example.com/";
 const MODEL_REPLY = "Hello from mock.";
 
-const l10n = new Localization(["browser/aiWindow.ftl"]);
+const l10n = new Localization(["preview/aiWindow.ftl"]);
 
 /**
  * Waits for the last assistant message to show `text`, then clicks a button
@@ -36,13 +46,10 @@ async function clickLastAssistantFooterButton(
             ?.innerText.trim() === shownText,
         "Waiting for the assistant message to show its text"
       );
-      const find = () => lastOf("assistant-message-footer");
-      await ContentTaskUtils.waitForMutationCondition(
-        chatContent.shadowRoot,
-        { childList: true, subtree: true },
-        find
+      const footer = await ContentTaskUtils.waitForCondition(
+        () => lastOf("assistant-message-footer"),
+        "Waiting for the assistant message footer"
       );
-      const footer = find();
       await footer.updateComplete;
       footer.shadowRoot.querySelector(selector).click();
     }
@@ -69,27 +76,40 @@ async function assertLastAssistantMessageCopied(aichatBrowser, expected) {
 }
 
 describe("when the user copies an assistant message", () => {
-  useHomeRegion("US");
+  let gWin;
   let gSidebarBrowser;
   let gAichatBrowser;
-
-  const page = useAIWindowPerTest({
-    engine: true,
-    prefs: [
-      ["browser.smartwindow.agent.enabled", true],
-      [
-        "browser.smartwindow.agent.supportedRegions",
-        JSON.stringify([["US", ["en-*"]]]),
-      ],
-    ],
-  });
+  let gRestoreSignIn;
+  let gRestoreEngine;
+  let gOriginalRegion;
 
   beforeEach(async () => {
-    ({ sidebarBrowser: gSidebarBrowser } = await openAIWindowSidebar(
-      page.win,
-      WATCHABLE_PAGE
-    ));
+    gOriginalRegion = Region.home;
+    Region._setHomeRegion("US", false);
+    await SpecialPowers.pushPrefEnv({
+      set: [
+        ["browser.smartwindow.agent.enabled", true],
+        [
+          "browser.smartwindow.agent.supportedRegions",
+          JSON.stringify([["US", ["en-*"]]]),
+        ],
+      ],
+    });
+    gRestoreSignIn = skipSignIn();
+    ({ restore: gRestoreEngine } = await stubEngineNetworkBoundaries({
+      serverOptions: { streamChunks: [MODEL_REPLY] },
+    }));
+    ({ win: gWin, sidebarBrowser: gSidebarBrowser } =
+      await openAIWindowWithSidebar(WATCHABLE_PAGE));
     gAichatBrowser = await getAichatBrowser(gSidebarBrowser);
+  });
+
+  afterEach(async () => {
+    await BrowserTestUtils.closeWindow(gWin);
+    await gRestoreEngine();
+    gRestoreSignIn();
+    await SpecialPowers.popPrefEnv();
+    Region._setHomeRegion(gOriginalRegion, false);
   });
 
   describe("that is localized", () => {
@@ -100,7 +120,7 @@ describe("when the user copies an assistant message", () => {
       await SpecialPowers.spawn(gAichatBrowser, [], async () => {
         const chatContent = content.document.querySelector("ai-chat-content");
         const card = await ContentTaskUtils.waitForCondition(
-          () => chatContent.shadowRoot?.querySelector("agent-monitor-item"),
+          () => chatContent.shadowRoot.querySelector("agent-monitor-item"),
           "Waiting for the watch task card"
         );
         await card.updateComplete;
@@ -109,7 +129,7 @@ describe("when the user copies an assistant message", () => {
 
       await assertLastAssistantMessageCopied(
         gAichatBrowser,
-        await l10n.formatValue("smartwindow-tasks-chat-canceled")
+        await l10n.formatValue("smartwindow-agent-monitor-canceled")
       );
     });
   });
@@ -118,10 +138,6 @@ describe("when the user copies an assistant message", () => {
     it("should copy the model's reply", async () => {
       await typeInSmartbar(gSidebarBrowser, "hello");
       await submitSmartbar(gSidebarBrowser);
-      await page.engine.respondTo({
-        purpose: "chat",
-        response: MODEL_REPLY,
-      });
 
       await assertLastAssistantMessageCopied(gAichatBrowser, MODEL_REPLY);
     });

@@ -60,10 +60,11 @@ XPCOMUtils.defineLazyServiceGetter(
 );
 
 ChromeUtils.defineLazyGetter(lazy, "log", () => {
-  return console.createInstance({
+  let consoleOptions = {
     maxLogLevelPref: "geo.provider.network.loglevel",
-    logModule: "NetworkGeolocationCache",
-  });
+    prefix: "NetworkGeolocationCache",
+  };
+  return console.createInstance(consoleOptions);
 });
 
 // Build a Set of access-point MAC addresses from a wifi list.

@@ -12,10 +12,10 @@
 #  include <sys/ipc.h>
 #  include <sys/shm.h>
 
-#  include "WindowSurfaceX11.h"
 #  include "gfxPlatform.h"
 #  include "mozilla/PodOperations.h"
 #  include "mozilla/X11Util.h"
+#  include "mozilla/gfx/gfxVars.h"
 #  include "mozilla/ipc/SharedMemoryMapping.h"
 #  include "nsPrintfCString.h"
 #  include "nsTArray.h"
@@ -153,13 +153,33 @@ bool nsShmImage::CreateImage(const IntSize& aSize) {
 
   mSize = aSize;
 
-  mFormat = mozilla::widget::WindowSurfaceX11::GetVisualFormat(mVisual, mDepth);
-  // Report BGRX / RGBX as BGRA / RGBA to the compositor. The alpha channel will
-  // be discarded when we put the image.
-  if (mFormat == SurfaceFormat::B8G8R8X8) {
-    mFormat = SurfaceFormat::B8G8R8A8;
-  } else if (mFormat == SurfaceFormat::R8G8B8X8) {
-    mFormat = SurfaceFormat::R8G8B8A8;
+  BackendType backend = gfxVars::ContentBackend();
+
+  mFormat = SurfaceFormat::UNKNOWN;
+  switch (mDepth) {
+    case 32:
+      if (mVisual->red_mask == 0xff0000 && mVisual->green_mask == 0xff00 &&
+          mVisual->blue_mask == 0xff) {
+        mFormat = SurfaceFormat::B8G8R8A8;
+      }
+      break;
+    case 24:
+      // Only support the BGRX layout, and report it as BGRA to the compositor.
+      // The alpha channel will be discarded when we put the image.
+      // Cairo/pixman lacks some fast paths for compositing BGRX onto BGRA, so
+      // just report it as BGRX directly in that case.
+      if (mVisual->red_mask == 0xff0000 && mVisual->green_mask == 0xff00 &&
+          mVisual->blue_mask == 0xff) {
+        mFormat = backend == BackendType::CAIRO ? SurfaceFormat::B8G8R8X8
+                                                : SurfaceFormat::B8G8R8A8;
+      }
+      break;
+    case 16:
+      if (mVisual->red_mask == 0xf800 && mVisual->green_mask == 0x07e0 &&
+          mVisual->blue_mask == 0x1f) {
+        mFormat = SurfaceFormat::R5G6B5_UINT16;
+      }
+      break;
   }
 
   if (mFormat == SurfaceFormat::UNKNOWN) {

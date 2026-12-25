@@ -8,6 +8,12 @@
 #include <shobjidl.h>
 #include <windows.h>
 
+#ifdef __MINGW32__
+// MinGW-w64 headers are missing PropVariantToString.
+#  include <propsys.h>
+PSSTDAPI PropVariantToString(REFPROPVARIANT propvar, PWSTR psz, UINT cch);
+#endif
+
 #include "JumpListBuilder.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -241,13 +247,13 @@ class TestingJumpListBackend : public JumpListBackend {
 
   virtual bool IsAvailable() override { return true; }
 
-  MOCK_METHOD(HRESULT, SetAppID, (LPCWSTR), (override));
-  MOCK_METHOD(HRESULT, BeginList, (UINT*, REFIID, void**), (override));
-  MOCK_METHOD(HRESULT, AddUserTasks, (IObjectArray*), (override));
-  MOCK_METHOD(HRESULT, AppendCategory, (LPCWSTR, IObjectArray*), (override));
-  MOCK_METHOD(HRESULT, CommitList, (), (override));
-  MOCK_METHOD(HRESULT, AbortList, (), (override));
-  MOCK_METHOD(HRESULT, DeleteList, (LPCWSTR), (override));
+  MOCK_METHOD(HRESULT, SetAppID, (LPCWSTR));
+  MOCK_METHOD(HRESULT, BeginList, (UINT*, REFIID, void**));
+  MOCK_METHOD(HRESULT, AddUserTasks, (IObjectArray*));
+  MOCK_METHOD(HRESULT, AppendCategory, (LPCWSTR, IObjectArray*));
+  MOCK_METHOD(HRESULT, CommitList, ());
+  MOCK_METHOD(HRESULT, AbortList, ());
+  MOCK_METHOD(HRESULT, DeleteList, (LPCWSTR));
 
   virtual HRESULT AppendKnownCategory(KNOWNDESTCATEGORY category) override {
     return 0;

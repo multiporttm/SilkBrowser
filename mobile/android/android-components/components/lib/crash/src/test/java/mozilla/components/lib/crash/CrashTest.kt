@@ -4,7 +4,6 @@
 
 package mozilla.components.lib.crash
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Parcel
 import android.os.Parcelable
@@ -21,8 +20,6 @@ import org.junit.runner.RunWith
 class CrashTest {
 
     @Test
-    // Fixture path, never touched on disk.
-    @SuppressLint("SdCardPath")
     fun `fromIntent() can deserialize a GeckoView crash Intent`() {
         val originalCrash =
             Crash.NativeCodeCrash(

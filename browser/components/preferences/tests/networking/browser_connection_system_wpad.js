@@ -4,7 +4,7 @@
 "use strict";
 
 add_task(async function test_system_wpad() {
-  await openPreferencesViaOpenPreferencesAPI("sync", { leaveOpen: true });
+  await openPreferencesViaOpenPreferencesAPI("general", { leaveOpen: true });
   const connectionURL =
     "chrome://browser/content/preferences/dialogs/connection.xhtml";
 

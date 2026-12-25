@@ -46,7 +46,6 @@ function SimpleTable(props) {
     props;
 
   const {
-    targetFront,
     source,
     type,
     level,
@@ -83,7 +82,6 @@ function SimpleTable(props) {
         typeof cellValue === "undefined"
           ? ""
           : GripMessageBody({
-              targetFront,
               grip: cellValue,
               mode: MODE.SHORT,
               useQuotes: false,

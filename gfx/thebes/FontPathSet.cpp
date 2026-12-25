@@ -14,7 +14,6 @@
 #include "mozilla/ProfilerMarkers.h"
 #include "mozilla/StaticMonitor.h"
 #include "mozilla/StaticPtr.h"
-#include "mozilla/glean/GfxMetrics.h"
 #include "nsPrintfCString.h"
 #include "nsThreadUtils.h"
 
@@ -27,9 +26,6 @@ static StaticRefPtr<nsISerialEventTarget> sTaskQueue MOZ_GUARDED_BY(sMonitor);
 // The collection for the next build, which is only set while a build is queued
 // and has not started.
 static StaticRefPtr<IDWriteFontCollection> sPendingCollection
-    MOZ_GUARDED_BY(sMonitor);
-// The collection that the latest set is (or will be) built from.
-static StaticRefPtr<IDWriteFontCollection> sLatestCollection
     MOZ_GUARDED_BY(sMonitor);
 // Mirrors whether sTaskQueue is set, so that IsEnabled doesn't need the lock.
 static Atomic<bool, Relaxed> sEnabled;
@@ -98,10 +94,6 @@ void FontPathSet::Build() {
   TimeStamp start = TimeStamp::Now();
   nsTHashSet<nsString> paths;
   bool collected = CollectFontPaths(collection, paths);
-  if (collected) {
-    glean::fontlist::font_path_set_build_time.AccumulateRawDuration(
-        TimeStamp::Now() - start);
-  }
   // Background task queue threads are not usually profiled, so we add the
   // marker to the main thread.
   PROFILER_MARKER_TEXT("FontPathSet build (background)", GRAPHICS,
@@ -124,7 +116,6 @@ void FontPathSet::Build() {
   if (set) {
     oldSet = sCurrent.forget();
     sCurrent = set.forget();
-    glean::fontlist::font_path_set_built.Set(true);
   }
 
   // If RebuildFrom was called during the build, another build will have been
@@ -156,7 +147,6 @@ void FontPathSet::Enable() {
         sCurrent = nullptr;
         sTaskQueue = nullptr;
         sPendingCollection = nullptr;
-        sLatestCollection = nullptr;
         lock.NotifyAll();
       },
       ShutdownPhase::XPCOMWillShutdown);
@@ -167,7 +157,6 @@ void FontPathSet::Enable() {
   // enabled.
   sCurrent = new FontPathSet(nsTHashSet<nsString>());
   sEnabled = true;
-  glean::fontlist::font_path_set_built.Set(false);
 }
 
 /* static */
@@ -181,7 +170,7 @@ void FontPathSet::RebuildFrom(IDWriteFontCollection* aCollection) {
   }
 
   StaticMonitorAutoLock lock(sMonitor);
-  if (!sTaskQueue || aCollection == sLatestCollection) {
+  if (!sTaskQueue) {
     return;
   }
 
@@ -195,7 +184,6 @@ void FontPathSet::RebuildFrom(IDWriteFontCollection* aCollection) {
     return;
   }
 
-  sLatestCollection = aCollection;
   sCurrent->mIsLatest = false;
 }
 

@@ -58,7 +58,7 @@ class IntentProcessorTest {
         val url = "https://mozilla.org"
         val intent =
             Intent(Intent.ACTION_VIEW).apply {
-                data = url.toUri()
+                data = android.net.Uri.parse(url)
             }
 
         intentProcessor.handleIntent(intent.toSafeIntent(), null)

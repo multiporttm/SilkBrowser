@@ -8,8 +8,6 @@ import json
 import os
 import urllib.request
 
-from mozharness.base.script import resource_marker
-
 
 class SecretsMixin:
     def _fetch_secret(self, secret_name):
@@ -72,8 +70,7 @@ class SecretsMixin:
                     self.info("No default for secret; not writing " + filename)
                     continue
             else:
-                with resource_marker("secret", secret_name):
-                    secret = self._fetch_secret(secret_name)
+                secret = self._fetch_secret(secret_name)
 
             open(filename, "w").write(secret)
 

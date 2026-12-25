@@ -15,7 +15,7 @@
  * is a 16-bit code unit of a Unicode code point, not a "character".
  */
 
-#  ifdef _WIN32
+#  ifdef WIN32
 #    define MOZ_USE_CHAR16_WRAPPER
 #    include <cstddef>
 #    include <cstdint>

@@ -49,9 +49,6 @@ document.addEventListener(
         case "context-openlinkinsplitview":
           gContextMenu.openLinkInSplitView(event);
           break;
-        case "context-openlinkminiwindow":
-          gContextMenu.openLinkInMiniWindow();
-          break;
         case "context-openlinkprivate":
           gContextMenu.openLinkInPrivateWindow();
           break;
@@ -201,9 +198,6 @@ document.addEventListener(
           }
           gContextMenu.addSearchFieldAsEngine().catch(console.error);
           break;
-        case "context-look-up":
-          gContextMenu.lookUpDictionary();
-          break;
         case "context-searchselect":
         case "context-searchselect-private":
           gContextMenu.loadSearch({ event });
@@ -220,9 +214,6 @@ document.addEventListener(
         }
         case "context-translate-selection":
           gContextMenu.openSelectTranslationsPanel(event);
-          break;
-        case "context-translate-page":
-          gContextMenu.translatePage(event).catch(console.error);
           break;
         case "context-turn-on-highlight-menu":
           gContextMenu.turnOnHighlightMenu();

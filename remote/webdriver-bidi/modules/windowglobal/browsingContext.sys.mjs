@@ -62,8 +62,7 @@ class BrowsingContextModule extends WindowGlobalBiDiModule {
     contextNodes,
     selector,
     maxReturnedNodeCount,
-    returnedNodes,
-    lookup
+    returnedNodes
   ) {
     if (returnedNodes === null) {
       returnedNodes = [];
@@ -74,7 +73,7 @@ class BrowsingContextModule extends WindowGlobalBiDiModule {
 
       if (contextNode.nodeType === ELEMENT_NODE) {
         if ("role" in selector) {
-          const role = await lookup.getComputedRole(contextNode);
+          const role = await lazy.accessibility.getComputedRole(contextNode);
 
           if (selector.role !== role) {
             match = false;
@@ -82,7 +81,7 @@ class BrowsingContextModule extends WindowGlobalBiDiModule {
         }
 
         if ("name" in selector) {
-          const name = await lookup.getAccessibleName(contextNode);
+          const name = await lazy.accessibility.getAccessibleName(contextNode);
           if (selector.name !== name) {
             match = false;
           }
@@ -107,8 +106,7 @@ class BrowsingContextModule extends WindowGlobalBiDiModule {
         childNodes,
         selector,
         maxReturnedNodeCount,
-        returnedNodes,
-        lookup
+        returnedNodes
       );
     }
 
@@ -191,8 +189,7 @@ class BrowsingContextModule extends WindowGlobalBiDiModule {
       contextNodes,
       selector,
       maxReturnedNodeCount,
-      null,
-      new lazy.accessibility.AccessibleLookup()
+      null
     );
   }
 
@@ -449,7 +446,6 @@ class BrowsingContextModule extends WindowGlobalBiDiModule {
           if (!params.initial && !this.#contextCreatedHandled) {
             this.emitEvent("browsingContext.contextCreated", {
               context: this.messageHandler.context,
-              hasPlannedNavigation: false,
             });
 
             // This is an internal event used by the script module
@@ -551,7 +547,7 @@ class BrowsingContextModule extends WindowGlobalBiDiModule {
     return this.messageHandler.window.document.baseURI;
   }
 
-  _getScreenshotParameters(params = {}) {
+  _getScreenshotRect(params = {}) {
     const { clip, origin } = params;
 
     const originRect = this.#getOriginRectangle(origin);
@@ -588,15 +584,7 @@ class BrowsingContextModule extends WindowGlobalBiDiModule {
       }
     }
 
-    const rect = this.#rectangleIntersection(originRect, clipRect);
-
-    return {
-      x: rect.x,
-      y: rect.y,
-      width: rect.width,
-      height: rect.height,
-      devicePixelRatio: this.messageHandler.window.devicePixelRatio,
-    };
+    return this.#rectangleIntersection(originRect, clipRect);
   }
 
   async _locateNodes(params = {}) {

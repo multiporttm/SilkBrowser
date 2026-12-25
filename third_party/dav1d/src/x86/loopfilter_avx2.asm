@@ -522,23 +522,23 @@ SECTION .text
 
     ; load L/E/I/H
 %ifidn %2, v
-    pmovzxwd      m1, [lq]
-    pmovzxwd      m0, [lq+l_strideq]
+    movu          m1, [lq]
+    movu          m0, [lq+l_strideq]
 %else
-    movd         xm1, [lq]
-    movd         xm2, [lq+l_strideq*2]
-    pinsrd       xm1, [lq+l_strideq], 1
-    pinsrd       xm2, [lq+l_stride3q], 1
-    punpcklqdq   xm1, xm2
+    movq         xm1, [lq]
+    movq         xm2, [lq+l_strideq*2]
+    movhps       xm1, [lq+l_strideq]
+    movhps       xm2, [lq+l_stride3q]
     lea           lq, [lq+l_strideq*4]
-    movd        xm10, [lq]
-    movd         xm0, [lq+l_strideq*2]
-    pinsrd      xm10, [lq+l_strideq], 1
-    pinsrd       xm0, [lq+l_stride3q], 1
-    punpcklqdq  xm10, xm0
+    movq        xm10, [lq]
+    movq         xm0, [lq+l_strideq*2]
+    movhps      xm10, [lq+l_strideq]
+    movhps       xm0, [lq+l_stride3q]
     lea           lq, [lq+l_strideq*4]
     vinserti128   m1, xm10, 1
-    psrld         m0, m1, 16
+    vinserti128   m2, xm0, 1
+    shufps        m0, m1, m2, q3131
+    shufps        m1, m2, q2020
 %endif
     pxor          m2, m2
     pcmpeqb      m10, m2, m0
@@ -1418,7 +1418,7 @@ INIT_YMM avx2
 cglobal lpf_v_sb_y_8bpc, 7, 10, 16, 32 * 11, \
                     dst, stride, mask, l, l_stride, lut, \
                     w, stride3, mstride, tmp
-    add    l_strideq, l_strideq
+    shl    l_strideq, 2
     sub           lq, l_strideq
     mov     mstrideq, strideq
     neg     mstrideq
@@ -1445,7 +1445,7 @@ cglobal lpf_v_sb_y_8bpc, 7, 10, 16, 32 * 11, \
     call .v4
 
 .end:
-    add           lq, 16
+    add           lq, 32
     add         dstq, 32
     add        maskq, 1
     sub           wd, 8
@@ -1460,8 +1460,8 @@ INIT_YMM avx2
 cglobal lpf_h_sb_y_8bpc, 7, 10, 16, 32 * 21, \
                     dst, stride, mask, l, l_stride, lut, \
                     h, stride3, l_stride3, tmp
-    add    l_strideq, l_strideq
-    sub           lq, 2
+    shl    l_strideq, 2
+    sub           lq, 4
     lea     stride3q, [strideq*3]
     lea   l_stride3q, [l_strideq*3]
 
@@ -1504,7 +1504,7 @@ INIT_YMM avx2
 cglobal lpf_v_sb_uv_8bpc, 7, 10, 16, \
                      dst, stride, mask, l, l_stride, lut, \
                      w, stride3, mstride, tmp
-    add    l_strideq, l_strideq
+    shl    l_strideq, 2
     sub           lq, l_strideq
     mov     mstrideq, strideq
     neg     mstrideq
@@ -1524,7 +1524,7 @@ cglobal lpf_v_sb_uv_8bpc, 7, 10, 16, \
     call mangle(private_prefix %+ _lpf_v_sb_y_8bpc_avx2).v4
 
 .end:
-    add           lq, 16
+    add           lq, 32
     add         dstq, 32
     add        maskq, 1
     sub           wd, 8
@@ -1535,8 +1535,8 @@ INIT_YMM avx2
 cglobal lpf_h_sb_uv_8bpc, 7, 10, 16, \
                      dst, stride, mask, l, l_stride, lut, \
                      h, stride3, l_stride3, tmp
-    add    l_strideq, l_strideq
-    sub           lq, 2
+    shl    l_strideq, 2
+    sub           lq, 4
     lea     stride3q, [strideq*3]
     lea   l_stride3q, [l_strideq*3]
 

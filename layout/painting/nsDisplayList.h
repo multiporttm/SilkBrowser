@@ -760,6 +760,12 @@ class nsDisplayListBuilder {
    */
   void SetInTransform(bool aInTransform) { mInTransform = aInTransform; }
 
+  /**
+   * Returns true if we're currently building a display list that's
+   * under an nsDisplayFilters.
+   */
+  bool IsInFilter() const { return mInFilter; }
+
   bool IsInViewTransitionCapture() const { return mInViewTransitionCapture; }
 
   /**
@@ -1101,22 +1107,30 @@ class nsDisplayListBuilder {
   };
 
   /**
-   * A helper class to temporarily set the value of mFilterASR.
+   * A helper class to temporarily set the value of mFilterASR and
+   * mInFilter.
    */
   class AutoEnterFilter {
    public:
     AutoEnterFilter(nsDisplayListBuilder* aBuilder, bool aUsingFilter)
-        : mBuilder(aBuilder), mOldValue(aBuilder->mFilterASR) {
+        : mBuilder(aBuilder),
+          mOldValue(aBuilder->mFilterASR),
+          mOldInFilter(aBuilder->mInFilter) {
       if (!aBuilder->mFilterASR && aUsingFilter) {
         aBuilder->mFilterASR = aBuilder->CurrentActiveScrolledRoot();
+        aBuilder->mInFilter = true;
       }
     }
 
-    ~AutoEnterFilter() { mBuilder->mFilterASR = mOldValue; }
+    ~AutoEnterFilter() {
+      mBuilder->mFilterASR = mOldValue;
+      mBuilder->mInFilter = mOldInFilter;
+    }
 
    private:
     nsDisplayListBuilder* mBuilder;
     const ActiveScrolledRoot* mOldValue;
+    bool mOldInFilter;
   };
 
   class AutoEnterViewTransitionCapture {
@@ -1468,15 +1482,6 @@ class nsDisplayListBuilder {
                                              const nsRect& aDirtyRect,
                                              nsRect* aOutDirtyRect);
 
-    // ComputeVisibleRectForFrame without a display list builder.
-    // aCanUseFixedPosDisplayPort is whether a fixed-position frame in the
-    // root displayport may use the viewport (or the displayport) as its dirty
-    // rect. aTestDataManager, if non-null, receives the APZ test data.
-    static nsRect ComputeVisibleRectForFrame(
-        nsIFrame* aFrame, const nsRect& aVisibleRect, const nsRect& aDirtyRect,
-        bool aCanUseFixedPosDisplayPort, nsRect* aOutDirtyRect,
-        layers::WebRenderLayerManager* aTestDataManager);
-
     nsRect GetVisibleRectForFrame(nsDisplayListBuilder* aBuilder,
                                   nsIFrame* aFrame, nsRect* aDirtyRect) {
       return ComputeVisibleRectForFrame(aBuilder, aFrame, mVisibleRect,
@@ -1650,16 +1655,14 @@ class nsDisplayListBuilder {
    * WeakFrames are used to track whether a rect still belongs to the region.
    * Modified frames and rects are removed and re-added to the region if needed.
    */
-  template <typename RegionType>
   struct WeakFrameRegion {
-    using RectType = typename RegionType::RectType;
-
     nsTHashSet<void*> mFrameSet;
     // WeakFrame does not store the frame pointer after the frame has been
     // deleted, so keep the raw pointer around to remove it from mFrameSet.
     nsTArray<std::pair<WeakFrame, void*>> mFrames;
-    nsTArray<RectType> mRects;
+    nsTArray<pixman_box32_t> mRects;
 
+    template <typename RectType>
     void Add(nsIFrame* aFrame, const RectType& aRect) {
       if (mFrameSet.Contains(aFrame)) {
         return;
@@ -1667,7 +1670,7 @@ class nsDisplayListBuilder {
 
       mFrameSet.Insert(aFrame);
       mFrames.EmplaceBack(aFrame, aFrame);
-      mRects.AppendElement(aRect);
+      mRects.AppendElement(nsRegion::RectToBox(aRect));
     }
 
     void Clear() {
@@ -1680,8 +1683,12 @@ class nsDisplayListBuilder {
 
     size_t SizeOfExcludingThis(MallocSizeOf) const;
 
-    RegionType ToRegion() const {
-      return RegionType(gfx::ArrayView<RectType>(mRects));
+    typedef gfx::ArrayView<pixman_box32_t> BoxArrayView;
+
+    nsRegion ToRegion() const { return nsRegion(BoxArrayView(mRects)); }
+
+    LayoutDeviceIntRegion ToLayoutDeviceIntRegion() const {
+      return LayoutDeviceIntRegion(BoxArrayView(mRects));
     }
   };
 
@@ -1850,11 +1857,11 @@ class nsDisplayListBuilder {
   AutoTArray<RefPtr<nsCaret>, 1> mPaintedCarets;
 
   // Tracked regions used for retained display list.
-  WeakFrameRegion<LayoutDeviceIntRegion> mRetainedWindowDraggingRegion;
-  WeakFrameRegion<LayoutDeviceIntRegion> mRetainedWindowNoDraggingRegion;
+  WeakFrameRegion mRetainedWindowDraggingRegion;
+  WeakFrameRegion mRetainedWindowNoDraggingRegion;
 
   // Window opaque region is calculated during layer building.
-  WeakFrameRegion<nsRegion> mRetainedWindowOpaqueRegion;
+  WeakFrameRegion mRetainedWindowOpaqueRegion;
 
   std::unordered_set<const DisplayItemClipChain*, DisplayItemClipChainHasher,
                      DisplayItemClipChainEqualer>
@@ -1913,6 +1920,7 @@ class nsDisplayListBuilder {
   bool mInEventsOnly;
   // True while traversing clamped content to reach marked abspos frames.
   bool mInLineClampAbsPosTraversal = false;
+  bool mInFilter;
   bool mInViewTransitionCapture;
   bool mIsInChromePresContext;
   bool mSyncDecodeImages;
@@ -2266,30 +2274,14 @@ class nsDisplayItem {
     mOldListIndex = aIndex;
   }
 
-  bool GetOldListIndex(nsDisplayList* aList, nsDisplayItem* aOuterItem,
+  bool GetOldListIndex(nsDisplayList* aList, uint32_t aListKey,
                        OldListIndex* aOutIndex) {
-    if (mOldList != reinterpret_cast<uintptr_t>(aList)) [[unlikely]] {
+    if (mOldList != reinterpret_cast<uintptr_t>(aList)) {
 #ifdef MOZ_DIAGNOSTIC_ASSERT_ENABLED
-      uint32_t sameKeyItems = 0;
-      for (nsDisplayItem* i : mFrame->DisplayItems()) {
-        if (i->Frame() == mFrame && i->GetPerFrameKey() == GetPerFrameKey()) {
-          sameKeyItems++;
-        }
-      }
-      nsIFrame* outerFrame = aOuterItem ? aOuterItem->Frame() : nullptr;
-      nsPrintfCString reason(
+      MOZ_CRASH_UNSAFE_PRINTF(
           "Item found was in the wrong list! type %d "
-          "(outer type was %d at depth %d, now is %d) "
-          "frame type %d position %d modified %d same key items %u "
-          "outer frame type %d outer is frame %d outer modified %d "
-          "root content doc %d",
-          GetPerFrameKey(), mOldListKey, mOldNestingDepth,
-          aOuterItem ? aOuterItem->GetPerFrameKey() : 0, int(mFrame->Type()),
-          int(mFrame->StyleDisplay()->mPosition), mFrame->IsFrameModified(),
-          sameKeyItems, outerFrame ? int(outerFrame->Type()) : -1,
-          outerFrame == mFrame, outerFrame && outerFrame->IsFrameModified(),
-          mFrame->PresContext()->IsRootContentDocumentCrossProcess());
-      MOZ_CRASH_UNSAFE(reason.get());
+          "(outer type was %d at depth %d, now is %d)",
+          GetPerFrameKey(), mOldListKey, mOldNestingDepth, aListKey);
 #endif
       return false;
     }
@@ -5005,25 +4997,6 @@ class nsDisplayWrapper final : public nsDisplayWrapList {
  */
 class nsDisplayOpacity final : public nsDisplayWrapList {
  public:
-  // Only try folding our opacity down if we have at most
-  // |kOpacityMaxChildCount| children that don't overlap and can all apply the
-  // opacity to themselves.
-  static constexpr size_t kOpacityMaxChildCount = 3;
-  // |kOpacityMaxListSize| defines an early exit condition for opacity items
-  // that are likely have more child items than |kOpacityMaxChildCount|.
-  static constexpr size_t kOpacityMaxListSize = kOpacityMaxChildCount * 2;
-
-  // Whether aFrame has been split, in which case its opacity items might need
-  // to merge, so the opacity isn't applied to the children.
-  static bool IsSplitForOpacity(const nsIFrame* aFrame) {
-    return aFrame->GetPrevContinuation() || aFrame->GetNextContinuation() ||
-           aFrame->HasAnyStateBits(NS_FRAME_PART_OF_IBSPLIT);
-  }
-
-  // Whether none of aRects intersect, so that the opacity can be applied to
-  // each child.
-  static bool RectsAreDisjoint(Span<const nsRect> aRects);
-
   nsDisplayOpacity(nsDisplayListBuilder* aBuilder, nsIFrame* aFrame,
                    nsDisplayList* aList,
                    const ActiveScrolledRoot* aActiveScrolledRoot,
@@ -5115,7 +5088,6 @@ class nsDisplayOpacity final : public nsDisplayWrapList {
 
   void WriteDebugInfo(std::stringstream& aStream) override;
   bool CanUseAsyncAnimations() override;
-  static bool CanUseAsyncAnimations(nsIFrame* aFrame);
   WebRenderCommandsResult CreateWebRenderCommands(
       wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
       const StackingContextHelper& aSc,
@@ -5467,9 +5439,6 @@ class nsDisplayOwnLayer : public nsDisplayWrapList {
   bool IsScrollbarContainer() const;
   bool IsRootScrollbarContainer() const;
   bool IsScrollbarLayerForRoot() const;
-  static LayerIntRect ScrollThumbVisibleRect(nsIFrame* aFrame,
-                                             const nsRect& aBounds,
-                                             ViewID aTargetViewId);
   bool IsZoomingLayer() const;
   bool IsFixedPositionLayer() const;
   bool IsStickyPositionLayer() const;
@@ -5480,8 +5449,6 @@ class nsDisplayOwnLayer : public nsDisplayWrapList {
   bool CreatesStackingContextHelper() override { return true; }
 
  protected:
-  static bool IsScrollbarLayerForRoot(nsIFrame* aFrame, ViewID aTargetViewId);
-
   nsDisplayOwnLayerFlags mFlags;
 
   /**
@@ -5605,19 +5572,16 @@ class nsDisplayStickyPosition final : public nsDisplayOwnLayer {
   static bool ShouldGetStickyAnimationId(nsIFrame* aStickyFrame);
   bool ShouldGetStickyAnimationId() const;
 
-  static StickyScrollContainer* GetStickyScrollContainer(nsIFrame* aFrame);
-
-  static void SetStickyScrollData(nsIFrame* aFrame,
-                                  StickyScrollContainer* aStickyScrollContainer,
-                                  layers::WebRenderLayerScrollData* aLayerData);
-
  private:
   NS_DISPLAY_ALLOW_CLONING()
 
-  static void CalculateLayerScrollRanges(
-      nsIFrame* aFrame, StickyScrollContainer* aStickyScrollContainer,
-      float aAppUnitsPerDevPixel, float aScaleX, float aScaleY,
-      LayerRectAbsolute& aStickyOuter, LayerRectAbsolute& aStickyInner);
+  void CalculateLayerScrollRanges(StickyScrollContainer* aStickyScrollContainer,
+                                  float aAppUnitsPerDevPixel, float aScaleX,
+                                  float aScaleY,
+                                  LayerRectAbsolute& aStickyOuter,
+                                  LayerRectAbsolute& aStickyInner);
+
+  StickyScrollContainer* GetStickyScrollContainer();
 
   // This stores the ASR that this sticky container item would have assuming it
   // has no fixed descendants. This may be the same as the ASR returned by
@@ -5762,8 +5726,6 @@ class nsDisplayFixedPosition : public nsDisplayOwnLayer {
   bool UpdateScrollData(layers::WebRenderScrollData* aData,
                         layers::WebRenderLayerScrollData* aLayerData) override;
   bool ShouldGetFixedAnimationId() override;
-  static bool ShouldGetFixedAnimationId(nsIFrame* aFrame,
-                                        ViewID aScrollTargetId);
   void WriteDebugInfo(std::stringstream& aStream) override;
 
  protected:
@@ -5989,18 +5951,6 @@ class nsDisplayEffectsBase : public nsDisplayWrapList {
  */
 class nsDisplayMasksAndClipPaths final : public nsDisplayEffectsBase {
  public:
-  // The clip of a mask / clip-path that is a simple shape, defined in the
-  // current space of aBuilder and chained to its current clip chain.
-  // aToReferenceFrame is aFrame's offset in that space and aToDevice maps that
-  // space to device pixels.
-  static Maybe<wr::WrClipChainId> CreateSimpleClipRegion(
-      nsIFrame* aFrame, const nsPoint& aToReferenceFrame,
-      const gfx::Matrix& aToDevice, wr::DisplayListBuilder& aBuilder);
-  // The polygon of a polygon clip-path, to add to its mask image clip.
-  static void FillPolygonData(nsIFrame* aFrame,
-                              nsTArray<wr::LayoutPoint>& aPoints,
-                              wr::FillRule& aFillRule);
-
   nsDisplayMasksAndClipPaths(nsDisplayListBuilder* aBuilder, nsIFrame* aFrame,
                              nsDisplayList* aList,
                              const ActiveScrolledRoot* aActiveScrolledRoot,
@@ -6057,12 +6007,6 @@ class nsDisplayMasksAndClipPaths final : public nsDisplayEffectsBase {
    */
   bool PaintMask(nsDisplayListBuilder* aBuilder, gfxContext* aMaskContext,
                  bool aHandleOpacity, bool* aMaskPainted = nullptr);
-  // PaintMask for the mask of aFrame, at aToReferenceFrame, with bounds
-  // aBounds.
-  static bool PaintMask(nsIFrame* aFrame, nsDisplayListBuilder* aBuilder,
-                        const nsPoint& aToReferenceFrame, const nsRect& aBounds,
-                        gfxContext* aMaskContext, bool aHandleOpacity,
-                        bool* aMaskPainted);
 
   const nsTArray<nsRect>& GetDestRects() { return mDestRects; }
 
@@ -6500,15 +6444,10 @@ class nsDisplayTransform final : public nsPaintedDisplayItem {
    */
   static PrerenderInfo ShouldPrerenderTransformedContent(
       nsDisplayListBuilder* aBuilder, nsIFrame* aFrame, nsRect* aDirtyRect);
-  // The same, when painting to the window, without a display list builder.
-  static PrerenderInfo ShouldPrerenderTransformedContent(
-      nsIFrame* aFrame, nsRect* aDirtyRect, const nsIFrame* aRootReferenceFrame,
-      bool aPreserves3DAllowAsyncAnimation);
 
   bool CanUseAsyncAnimations() override;
 
   bool MayBeAnimated(nsDisplayListBuilder* aBuilder) const;
-  static bool MayBeAnimated(nsIFrame* aFrame);
 
   void WriteDebugInfo(std::stringstream& aStream) override;
 
@@ -6743,23 +6682,6 @@ class nsDisplayText final : public nsPaintedDisplayItem {
   void RenderToContext(gfxContext* aCtx, nsDisplayListBuilder* aBuilder,
                        const nsRect& aVisibleRect, float aOpacity = 1.0f,
                        bool aIsRecording = false);
-
-  // CreateWebRenderCommands and RenderToContext for aFrame, usable without a
-  // display item. aVisibleRect is relative to the reference frame.
-  static WebRenderCommandsResult CreateWebRenderCommandsForFrame(
-      nsTextFrame* aFrame, const nsPoint& aToReferenceFrame,
-      const nsRect& aVisibleRect, nscoord aVisIStartEdge, nscoord aVisIEndEdge,
-      bool aBackfaceHidden, uint32_t aImageDecodeFlags,
-      mozilla::wr::DisplayListBuilder& aBuilder,
-      mozilla::wr::IpcResourceUpdateQueue& aResources,
-      const StackingContextHelper& aSc,
-      layers::RenderRootStateManager* aManager);
-  static void RenderTextFrame(nsTextFrame* aFrame, gfxContext* aCtx,
-                              const nsPoint& aToReferenceFrame,
-                              const nsRect& aVisibleRect,
-                              nscoord aVisIStartEdge, nscoord aVisIEndEdge,
-                              uint32_t aImageDecodeFlags, bool aForGlyphMask,
-                              float aOpacity, bool aIsRecording);
 
   bool CanApplyOpacity(WebRenderLayerManager* aManager,
                        nsDisplayListBuilder* aBuilder) const final;

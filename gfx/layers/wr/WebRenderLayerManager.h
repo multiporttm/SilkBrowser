@@ -102,7 +102,8 @@ class WebRenderLayerManager final : public WindowRenderer {
       const ScrollPositionUpdate& aUpdateInfo) override;
 
   void DidComposite(TransactionId aTransactionId,
-                    const CompositeTimings& aTimings);
+                    const mozilla::TimeStamp& aCompositeStart,
+                    const mozilla::TimeStamp& aCompositeEnd);
 
   void ClearCachedResources();
   void UpdateTextureFactoryIdentifier(

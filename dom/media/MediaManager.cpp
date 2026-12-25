@@ -1831,13 +1831,10 @@ void GetUserMediaStreamTask::PrepareDOMStream() {
     }
   }
   if (mVideoDevice) {
-    nsString videoLabel = mVideoDevice->mName;
-    if (mVideoDevice->GetMediaSource() == MediaSourceEnum::Browser) {
-      videoLabel = u"Tab"_ns;
-    }
+    const nsString& videoDeviceName = mVideoDevice->mName;
     RefPtr<MediaTrack> track = mtg->CreateSourceTrack(MediaSegment::VIDEO);
     videoTrackSource = new LocalTrackSource(
-        principal, videoLabel, mVideoDeviceListener,
+        principal, videoDeviceName, mVideoDeviceListener,
         mVideoDevice->GetMediaSource(), track, peerIdentity, *mVideoTrackingId);
     MOZ_ASSERT(MediaManager::IsOn(mConstraints.mVideo));
     RefPtr<MediaStreamTrack> domTrack = new dom::VideoStreamTrack(
@@ -2392,10 +2389,6 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
   Maybe<MediaDeviceSet> speakers;
   RefPtr devices = new MediaDeviceSetRefCnt();
 
-  if (aParams.mVideo) {
-    videoBackend = aParams.HasFakeCams() ? fakeBackend : realBackend;
-  }
-
   // Enumerate microphones first, then cameras, then speakers, since
   // the enumerateDevices() algorithm expects them listed in that order.
   if (const auto& audio = aParams.mAudio; audio.isSome()) {
@@ -2406,7 +2399,6 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
     GetMediaDevices(audioBackend, audio->mInputType, chromeCaller, audios,
                     audio->mForcedDeviceName.get());
     if (audio->mInputType == MediaSourceEnum::Microphone &&
-        aParams.VideoInputType() == MediaSourceEnum::Camera &&
         audioBackend == videoBackend) {
       micsOfVideoBackend.emplace();
       micsOfVideoBackend->AppendElements(audios);
@@ -2414,6 +2406,7 @@ MediaManager::EnumerateRawDevices(EnumerationParams aParams) {
     devices->AppendElements(std::move(audios));
   }
   if (const auto& video = aParams.mVideo; video.isSome()) {
+    videoBackend = aParams.HasFakeCams() ? fakeBackend : realBackend;
     MediaDeviceSet videos;
     LOG("EnumerateRawDevices: Getting video sources with {} backend",
         videoBackend == fakeBackend ? "fake" : "real");
@@ -2562,7 +2555,6 @@ static void ForeachObservedPref(const Function& aFunction) {
   aFunction("media.audio_loopback_dev"_ns);
   aFunction("media.video_loopback_dev"_ns);
   aFunction("media.getusermedia.fake-camera-name"_ns);
-  aFunction("media.getusermedia.fake-microphone-name"_ns);
 #ifdef MOZ_WEBRTC
   aFunction("media.navigator.video.resize_mode.enabled"_ns);
   aFunction("media.navigator.video.default_resize_mode"_ns);
@@ -3262,6 +3254,20 @@ RefPtr<MediaManager::StreamPromise> MediaManager::GetUserMedia(
   }
   if (isChrome) {
     flags += EnumerationFlag::ChromeCaller;
+  }
+  if (privileged && videoType == MediaSourceEnum::Browser &&
+      c.mVideo.IsMediaTrackConstraints() &&
+      c.mVideo.GetAsMediaTrackConstraints().mDeviceId.WasPassed()) {
+    // Bug 2041678: For automation purposes when calling getUserMedia
+    // in privileged context to record a browser window, since we avoid
+    // the interface to choose the device and just provide it directly,
+    // we have to invalidate the device cache.
+    MOZ_ALWAYS_SUCCEEDS(mMediaThread->Dispatch(NS_NewRunnableFunction(
+        __func__, [self = RefPtr(this), this, videoType] {
+          if (mBackend) {
+            mBackend->InvalidateDesktopCaptureDeviceCache(videoType);
+          }
+        })));
   }
   RefPtr<MediaManager> self = this;
   return EnumerateDevicesImpl(

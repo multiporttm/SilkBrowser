@@ -20,8 +20,7 @@ export const ToolbarIconColor = {
     const state = {
       active: false,
       fullscreen: false,
-      customtitlebar:
-        window.document.documentElement.hasAttribute("customtitlebar"),
+      customtitlebar: false,
       toolbarLuminanceCache: new Map(),
     };
 

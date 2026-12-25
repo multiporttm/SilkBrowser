@@ -7,7 +7,6 @@ package mozilla.components.browser.state.action
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.os.SystemClock
-import android.view.KeyEvent
 import java.util.Locale
 import mozilla.components.browser.state.search.RegionState
 import mozilla.components.browser.state.search.SearchEngine
@@ -42,7 +41,6 @@ import mozilla.components.concept.engine.HitResult
 import mozilla.components.concept.engine.content.blocking.Tracker
 import mozilla.components.concept.engine.history.HistoryItem
 import mozilla.components.concept.engine.manifest.WebAppManifest
-import mozilla.components.concept.engine.media.PictureInPictureVideoDetails
 import mozilla.components.concept.engine.media.RecordingDevice
 import mozilla.components.concept.engine.mediasession.MediaSession
 import mozilla.components.concept.engine.permission.PermissionRequest
@@ -459,10 +457,7 @@ sealed class ContentAction : BrowserAction() {
     /** Removes the [HitResult] of the [ContentState] with the given [sessionId]. */
     data class ConsumeHitResultAction(val sessionId: String) : ContentAction()
 
-    /**
-     * Adds the [PromptRequest] to the [ContentState] with the given [sessionId], or updates the existing one with the
-     * same [PromptRequest.uid].
-     */
+    /** Updates the [PromptRequest] of the [ContentState] with the given [sessionId]. */
     data class UpdatePromptRequestAction(val sessionId: String, val promptRequest: PromptRequest) : ContentAction()
 
     /** Removes the [PromptRequest] of the [ContentState] with the given [sessionId]. */
@@ -614,15 +609,6 @@ sealed class ContentAction : BrowserAction() {
 
     /** Inform that the tab with [tabId] stopped rendering a pdf. */
     data class ExitedPdfViewer(val tabId: String) : ContentAction()
-
-    /** Inform that a key event was unhandled by the content in the tab with [tabId]. */
-    data class UnhandledKeyEventAction(
-        val tabId: String,
-        val keyEvent: KeyEvent,
-    ) : ContentAction()
-
-    /** Removes the unhandled key event of the tab with [tabId]. */
-    data class ConsumeUnhandledKeyEventAction(val tabId: String) : ContentAction()
 }
 
 /** [BrowserAction] implementations related to translating a web content page. */
@@ -1558,30 +1544,12 @@ sealed class PictureInPictureAction : BrowserAction() {
      * renders [engineSession] in place of the session it had.
      *
      * @property engineSession The session cloning the video.
-     * @property videoDetails Details of the video.
      */
-    data class EnterAction(
-        override val tabId: String,
-        val engineSession: EngineSession,
-        val videoDetails: PictureInPictureVideoDetails,
-    ) : PictureInPictureAction(), ActionWithTab
-
-    /**
-     * The video of the tab with the given [tabId] shown in the picture-in-picture window changed size.
-     *
-     * @property videoDetails Details of the video at its new size.
-     */
-    data class UpdateDetailsAction(
-        override val tabId: String,
-        val videoDetails: PictureInPictureVideoDetails,
-    ) : PictureInPictureAction(), ActionWithTab
+    data class EnterAction(override val tabId: String, val engineSession: EngineSession) :
+        PictureInPictureAction(), ActionWithTab
 
     /** The engine takes the video of the tab with the given [tabId] out of picture-in-picture. */
     data class ExitAction(override val tabId: String) : PictureInPictureAction(), ActionWithTab
-
-    /** Updates whether the tab with the given [tabId] has a video that a [RequestAction] can show. */
-    data class UpdateAvailabilityAction(override val tabId: String, val available: Boolean) :
-        PictureInPictureAction(), ActionWithTab
 
     /** The picture-in-picture window is going down, and its session is closed. */
     data object CloseWindowAction : PictureInPictureAction()

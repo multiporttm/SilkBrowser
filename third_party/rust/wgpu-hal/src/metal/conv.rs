@@ -3,9 +3,9 @@ use objc2_foundation::{NSArray, NSRange};
 use objc2_metal::{
     MTLAccelerationStructureBoundingBoxGeometryDescriptor, MTLAccelerationStructureDescriptor,
     MTLAccelerationStructureGeometryDescriptor, MTLAccelerationStructureInstanceDescriptorType,
-    MTLAccelerationStructureInstanceOptions, MTLAccelerationStructureTriangleGeometryDescriptor,
-    MTLAccelerationStructureUsage, MTLAttributeFormat, MTLBlendFactor, MTLBlendOperation,
-    MTLBlitOption, MTLClearColor, MTLColorWriteMask, MTLCompareFunction, MTLCullMode, MTLIndexType,
+    MTLAccelerationStructureTriangleGeometryDescriptor, MTLAccelerationStructureUsage,
+    MTLAttributeFormat, MTLBlendFactor, MTLBlendOperation, MTLBlitOption, MTLClearColor,
+    MTLColorWriteMask, MTLCompareFunction, MTLCullMode, MTLIndexType,
     MTLInstanceAccelerationStructureDescriptor, MTLOrigin,
     MTLPrimitiveAccelerationStructureDescriptor, MTLPrimitiveTopologyClass, MTLPrimitiveType,
     MTLRenderStages, MTLResourceUsage, MTLSamplerAddressMode, MTLSamplerBorderColor,
@@ -441,11 +441,11 @@ pub fn map_acceleration_structure_descriptor<'a>(
                             .flags
                             .contains(wgt::AccelerationStructureGeometryFlags::OPAQUE),
                     );
-                    let no_duplicate_any_hit = triangles.flags.contains(
+                    if !triangles.flags.contains(
                         wgt::AccelerationStructureGeometryFlags::NO_DUPLICATE_ANY_HIT_INVOCATION,
-                    );
-                    descriptor
-                        .setAllowDuplicateIntersectionFunctionInvocation(!no_duplicate_any_hit);
+                    ) {
+                        descriptor.allowDuplicateIntersectionFunctionInvocation();
+                    }
                     // descriptor.setIntersectionFunctionTableOffset(offset);
                     descriptor.into_super()
                 })
@@ -472,11 +472,11 @@ pub fn map_acceleration_structure_descriptor<'a>(
                             .flags
                             .contains(wgt::AccelerationStructureGeometryFlags::OPAQUE),
                     );
-                    let no_duplicate_any_hit = aabbs.flags.contains(
+                    if !aabbs.flags.contains(
                         wgt::AccelerationStructureGeometryFlags::NO_DUPLICATE_ANY_HIT_INVOCATION,
-                    );
-                    descriptor
-                        .setAllowDuplicateIntersectionFunctionInvocation(!no_duplicate_any_hit);
+                    ) {
+                        descriptor.allowDuplicateIntersectionFunctionInvocation();
+                    }
                     // descriptor.setIntersectionFunctionTableOffset(offset);
                     descriptor.into_super()
                 })
@@ -519,24 +519,4 @@ pub fn map_texture_component_swizzle(
         blue: map_component_swizzle(swizzle.b),
         alpha: map_component_swizzle(swizzle.a),
     }
-}
-
-pub fn map_acceleration_structure_instance_flags(
-    flags: wgt::AccelerationStructureInstanceFlags,
-) -> MTLAccelerationStructureInstanceOptions {
-    let mut base = MTLAccelerationStructureInstanceOptions::None;
-
-    if flags.contains(wgt::AccelerationStructureInstanceFlags::FRONT_FACE_CCW) {
-        base |= MTLAccelerationStructureInstanceOptions::TriangleFrontFacingWindingCounterClockwise;
-    }
-
-    if flags.contains(wgt::AccelerationStructureInstanceFlags::FORCE_OPAQUE) {
-        base |= MTLAccelerationStructureInstanceOptions::Opaque;
-    }
-
-    if flags.contains(wgt::AccelerationStructureInstanceFlags::FORCE_NO_OPAQUE) {
-        base |= MTLAccelerationStructureInstanceOptions::NonOpaque;
-    }
-
-    base
 }

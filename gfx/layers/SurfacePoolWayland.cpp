@@ -77,7 +77,7 @@ bool SurfacePoolWayland::CanRecycleSurfaceForRequest(
     const widget::WaylandSurfaceLock* aWaylandSurfaceLock, const IntSize& aSize,
     GLContext* aGL) {
   widget::WaylandSurface* waylandSurface =
-      aWaylandSurfaceLock ? aWaylandSurfaceLock->GetSurface() : nullptr;
+      aWaylandSurfaceLock ? aWaylandSurfaceLock->GetWaylandSurface() : nullptr;
   if (aEntry.mWaylandSurface != waylandSurface) {
     LOGVERBOSE(
         "SurfacePoolWayland::CanRecycleSurfaceForRequest(): can't recycle due "
@@ -133,17 +133,20 @@ RefPtr<WaylandBuffer> SurfacePoolWayland::ObtainBufferFromPool(
   if (aGL) {
     buffer = widget::WaylandBuffer::CreateDMABuf(
         LayoutDeviceIntSize::FromUnknownSize(aSize), aGL, aFormat);
+  } else if (XRE_IsGPUProcess()) {
+    // The parent process can only present DMABuf surfaces.
+    buffer = widget::WaylandBuffer::CreateMappableDMABuf(
+        LayoutDeviceIntSize::FromUnknownSize(aSize), aFormat);
   } else {
     buffer = widget::WaylandBuffer::CreateSHM(
         LayoutDeviceIntSize::FromUnknownSize(aSize), aFormat);
   }
   if (buffer) {
     RefPtr<widget::WaylandSurface> waylandSurface;
-    // Null aWaylandSurfaceLock means we want to create global ref count. Uh-oh.
     if (aWaylandSurfaceLock) {
-      waylandSurface = aWaylandSurfaceLock->GetSurface();
-    } else if (auto* surface = buffer->GetSurface()) {
-      surface->GlobalRefCountCreate();
+      waylandSurface = aWaylandSurfaceLock->GetWaylandSurface();
+    } else if (auto* dmabuf = buffer->GetDMABufSurface()) {
+      dmabuf->GlobalRefCountCreate();
     }
     mInUseEntries.insert(
         {buffer.get(),
@@ -357,8 +360,8 @@ bool SurfacePoolHandleWayland::IsBufferInUse(
   if (aWaylandSurfaceLock) {
     return aBuffer->IsAttached(*aWaylandSurfaceLock);
   }
-  auto* surface = aBuffer->GetSurface();
-  return surface && surface->IsGlobalRefSet();
+  auto* dmabuf = aBuffer->GetDMABufSurface();
+  return dmabuf && dmabuf->IsGlobalRefSet();
 }
 
 Maybe<GLuint> SurfacePoolHandleWayland::GetFramebufferForBuffer(

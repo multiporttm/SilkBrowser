@@ -8,14 +8,13 @@
 
 #include "nsZipWriter.h"
 #include "nsIOutputStream.h"
-#include "nsIThreadRetargetableStreamListener.h"
+#include "nsIStreamListener.h"
 
-class nsZipDataStream final : public nsIThreadRetargetableStreamListener {
+class nsZipDataStream final : public nsIStreamListener {
  public:
   NS_DECL_THREADSAFE_ISUPPORTS
   NS_DECL_NSIREQUESTOBSERVER
   NS_DECL_NSISTREAMLISTENER
-  NS_DECL_NSITHREADRETARGETABLESTREAMLISTENER
 
   nsZipDataStream() = default;
 
@@ -27,7 +26,7 @@ class nsZipDataStream final : public nsIThreadRetargetableStreamListener {
  private:
   ~nsZipDataStream() = default;
 
-  nsCOMPtr<nsIStreamListener> mOutputStreamListener;
+  nsCOMPtr<nsIStreamListener> mOutput;
   nsCOMPtr<nsIOutputStream> mStream;
   RefPtr<nsZipWriter> mWriter;
   RefPtr<nsZipHeader> mHeader;

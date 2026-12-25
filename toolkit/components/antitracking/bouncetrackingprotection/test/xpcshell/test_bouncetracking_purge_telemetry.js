@@ -53,8 +53,8 @@ add_setup(async function () {
   );
 
   await UrlClassifierTestUtils.addTestTrackers();
-  registerCleanupFunction(async () => {
-    await UrlClassifierTestUtils.cleanupTestTrackers();
+  registerCleanupFunction(() => {
+    UrlClassifierTestUtils.cleanupTestTrackers();
   });
 });
 

@@ -86,7 +86,7 @@ class TestServerQuitApplication(MarionetteTestCase):
 
 class TestQuitRestart(MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        MarionetteTestCase.setUp(self)
 
         self.pid = self.marionette.process_id
         self.profile = self.marionette.profile
@@ -106,7 +106,7 @@ class TestQuitRestart(MarionetteTestCase):
 
         self.marionette.clear_pref("startup.homepage_welcome_url")
 
-        super().tearDown()
+        MarionetteTestCase.tearDown(self)
 
     @property
     def is_safe_mode(self):

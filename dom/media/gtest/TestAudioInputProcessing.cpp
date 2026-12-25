@@ -58,7 +58,7 @@ class MockGraph : public MediaTrackGraphImpl {
 
   void UpdateEnumeratorDefaultDeviceTracking() override {}
 
-  MOCK_METHOD(bool, OnGraphThread, (), (const, override));
+  MOCK_CONST_METHOD0(OnGraphThread, bool());
 
  protected:
   ~MockGraph() = default;

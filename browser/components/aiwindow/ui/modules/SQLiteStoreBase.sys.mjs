@@ -3,9 +3,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+const lazy = {};
 
-const lazy = XPCOMUtils.declareLazy({
+ChromeUtils.defineESModuleGetters(lazy, {
   Sqlite: "resource://gre/modules/Sqlite.sys.mjs",
 });
 
@@ -21,12 +21,7 @@ const DEFAULT_MAX_DB_SIZE_BYTES = 75 * 1024 * 1024;
  * @example
  * class MyStore extends SQLiteStoreBase {
  *   get logPrefix() { return "MyStore"; }
- *   createLog() {
- *     return console.createInstance({
- *       logModule: "MyStore",
- *       maxLogLevelPref: "browser.mystore.logLevel",
- *     });
- *   }
+ *   get logLevelPref() { return "browser.mystore.logLevel"; }
  *   get shutdownBlockerName() { return "MyStore: Shutdown"; }
  *   get CURRENT_SCHEMA_VERSION() { return 1; }
  *   get databaseFileName() { return "my-store.sqlite"; }
@@ -54,13 +49,8 @@ export class SQLiteStoreBase {
     throw new Error("Subclass must implement logPrefix");
   }
 
-  /**
-   * @abstract
-   * @returns {ConsoleInstance} A new console for the store, whose logModule
-   *   is the name of its MOZ_LOG module.
-   */
-  createLog() {
-    throw new Error("Subclass must implement createLog");
+  get logLevelPref() {
+    throw new Error("Subclass must implement logLevelPref");
   }
 
   get shutdownBlockerName() {
@@ -129,25 +119,6 @@ export class SQLiteStoreBase {
    */
   async beforeCloseConnection() {}
 
-  /**
-   * @returns {string|null} Observer topic notified with a record's id once
-   *   its save commits, or null to notify nothing.
-   */
-  get savedTopic() {
-    return null;
-  }
-
-  /**
-   * Notifies `savedTopic` observers that a record's save committed.
-   *
-   * @param {string} id
-   */
-  notifySaved(id) {
-    if (this.savedTopic) {
-      Services.obs.notifyObservers(null, this.savedTopic, id);
-    }
-  }
-
   // -- Public getters --
 
   /**
@@ -157,7 +128,10 @@ export class SQLiteStoreBase {
    */
   get log() {
     if (!this.#log) {
-      this.#log = this.createLog();
+      this.#log = console.createInstance({
+        logModule: this.logPrefix,
+        maxLogLevelPref: this.logLevelPref,
+      });
     }
     return this.#log;
   }

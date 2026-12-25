@@ -46,6 +46,7 @@ class WebRenderCanvasRendererAsync final : public WebRenderCanvasRenderer {
 
  protected:
   Maybe<wr::PipelineId> mPipelineId;
+  bool mIsAsync = false;
 };
 
 }  // namespace layers

@@ -40,7 +40,6 @@ val EMPTY_SEARCH_FRAGMENT_STATE =
         showFlightsSuggestions = false,
         showTrendingSearches = false,
         showRecentSearches = false,
-        showShortcutsSuggestions = false,
         showQrButton = false,
         tabId = null,
         pastedText = null,

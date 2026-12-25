@@ -103,7 +103,8 @@ constructor(
 
         override fun merge(permissionRequest: PermissionRequest) {
             if (!isCompleted && uri == permissionRequest.uri && permissions == permissionRequest.permissions) {
-                val geckoPermissionRequest: Content? = permissionRequest as? Content
+                val geckoPermissionRequest: GeckoPermissionRequest.Content? =
+                    permissionRequest as? GeckoPermissionRequest.Content
                 geckoPermissionRequest?.let {
                     geckoResults.addAll(it.geckoResults)
                     it.geckoResults.clear()
@@ -179,7 +180,8 @@ constructor(
 
         override fun merge(permissionRequest: PermissionRequest) {
             if (permissions == permissionRequest.permissions) {
-                val geckoPermissionRequest: App? = permissionRequest as? App
+                val geckoPermissionRequest: GeckoPermissionRequest.App? =
+                    permissionRequest as? GeckoPermissionRequest.App
                 geckoPermissionRequest?.let {
                     callbacks.addAll(it.callbacks)
                     it.callbacks.clear()
@@ -224,6 +226,7 @@ constructor(
                     mapVideoPermission(mediaSource)
                 }
 
+            @Suppress("SwitchIntDef")
             private fun mapAudioPermission(mediaSource: MediaSource) =
                 when (mediaSource.source) {
                     SOURCE_AUDIOCAPTURE -> Permission.ContentAudioCapture(mediaSource.id, mediaSource.name)
@@ -232,6 +235,7 @@ constructor(
                     else -> Permission.Generic(mediaSource.id, mediaSource.name)
                 }
 
+            @Suppress("SwitchIntDef")
             private fun mapVideoPermission(mediaSource: MediaSource) =
                 when (mediaSource.source) {
                     SOURCE_CAMERA -> Permission.ContentVideoCamera(mediaSource.id, mediaSource.name)

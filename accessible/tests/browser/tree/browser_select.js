@@ -41,11 +41,8 @@ addAccessibleTask(
       "Local dropdown cannot be reached while select is collapsed"
     );
 
-    // Focus the combo box. The dropdown is only parented to the select once
-    // the parent process has received the select's focus event.
-    let focused = waitForEvent(EVENT_FOCUS, "select");
+    // Focus the combo box.
     await invokeFocus(browser, "select");
-    await focused;
 
     // Expand the combobox dropdown.
     let p = waitForEvent(EVENT_STATE_CHANGE, LOCAL_DROPDOWN_ID);

@@ -13,8 +13,8 @@
 namespace SkSL {
 
 class ErrorReporter;
-class OutputStream;
 struct NativeShader;
+class OutputStream;
 enum class PrettyPrint : bool;
 struct Program;
 struct ShaderCaps;
@@ -24,10 +24,7 @@ enum class IncludeSyntheticCode : bool {
     kYes = true,
 };
 
-using ValidateWGSLProc = bool (*)(ErrorReporter&,
-                                  const ShaderCaps&,
-                                  std::string_view wgsl,
-                                  std::string* warnings);
+using ValidateWGSLProc = bool (*)(ErrorReporter&, std::string_view wgsl, std::string* warnings);
 
 /**
  * Convert a Program into WGSL code.

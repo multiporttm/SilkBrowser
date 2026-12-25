@@ -2,18 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-const localization = new Localization(
-  [
-    "browser/aiWindow.ftl",
-    "branding/brand.ftl",
-    "toolkit/branding/brandings.ftl",
-  ],
-  true
-);
-
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   AGENT_UI_TYPES:
     "moz-src:///browser/components/aiwindow/ui/modules/AgentUI.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
@@ -34,12 +24,43 @@ const lazy = XPCOMUtils.declareLazy({
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
   TOTAL_NUM_URLS_IN_MONITOR:
     "moz-src:///browser/components/aiwindow/models/agents/Monitor.sys.mjs",
+  Region: "resource://gre/modules/Region.sys.mjs",
+  RegionLocaleMap: "moz-src:///toolkit/modules/RegionLocaleMap.sys.mjs",
   SCHEDULE_TYPES:
     "moz-src:///browser/components/aiwindow/models/agents/Schedule.sys.mjs",
-  SmartWindowAvailability:
-    "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
 });
+
+const localization = new Localization(
+  [
+    "preview/aiWindow.ftl",
+    "branding/brand.ftl",
+    "toolkit/branding/brandings.ftl",
+  ],
+  true
+);
+
+import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+
+const SUPPORTED_REGIONS_DEFAULT = [
+  ["US", ["*"]],
+  ["CA", ["en-*"]],
+  ["GB", ["en-*"]],
+];
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "monitorSupportedRegions",
+  "browser.smartwindow.agent.supportedRegions",
+  JSON.stringify(SUPPORTED_REGIONS_DEFAULT),
+  null,
+  json =>
+    lazy.RegionLocaleMap.fromJSON(json, {
+      fallback: SUPPORTED_REGIONS_DEFAULT,
+      onInvalid: value =>
+        console.warn("Invalid JSON in supportedRegions pref:", value),
+    })
+);
 
 /**
  * Titles of the pages open in non-private windows.
@@ -61,18 +82,17 @@ function getOpenTabTitles() {
   return titles;
 }
 
-export const DAILY_SCHEDULE_L10N_ID =
-  "smartwindow-tasks-details-schedule-daily";
+export const DAILY_SCHEDULE_L10N_ID = "ai-tasks-alert-schedule-daily-at";
 
 // Indexed by the weekday values used by the scheduler (0 = Sunday)
 export const WEEKLY_SCHEDULE_L10N_IDS = Object.freeze([
-  "smartwindow-tasks-details-schedule-weekly-sunday",
-  "smartwindow-tasks-details-schedule-weekly-monday",
-  "smartwindow-tasks-details-schedule-weekly-tuesday",
-  "smartwindow-tasks-details-schedule-weekly-wednesday",
-  "smartwindow-tasks-details-schedule-weekly-thursday",
-  "smartwindow-tasks-details-schedule-weekly-friday",
-  "smartwindow-tasks-details-schedule-weekly-saturday",
+  "ai-tasks-alert-schedule-weekly-sunday",
+  "ai-tasks-alert-schedule-weekly-monday",
+  "ai-tasks-alert-schedule-weekly-tuesday",
+  "ai-tasks-alert-schedule-weekly-wednesday",
+  "ai-tasks-alert-schedule-weekly-thursday",
+  "ai-tasks-alert-schedule-weekly-friday",
+  "ai-tasks-alert-schedule-weekly-saturday",
 ]);
 
 /**
@@ -216,9 +236,9 @@ export const MonitorUIUtils = {
       if (!skipConfirmation) {
         // Localize the prompt strings
         const [title, message, deleteButton] = await localization.formatValues([
-          { id: "smartwindow-tasks-delete-dialog-title" },
-          { id: "smartwindow-tasks-delete-dialog-message" },
-          { id: "smartwindow-tasks-delete-dialog-confirm-button" },
+          { id: "ai-tasks-alert-delete-confirmation-title" },
+          { id: "ai-tasks-alert-delete-confirmation-message" },
+          { id: "ai-tasks-alert-delete-confirm-button" },
         ]);
 
         // Set up the button flags for the prompt
@@ -543,14 +563,16 @@ export const MonitorUIUtils = {
   },
 
   /**
-   * Check whether the user's home region and locale are allowed to use
-   * monitors, whether or not the agent is enabled, so that the tasks page can
-   * explain why monitors are unavailable. Gate the feature itself on
-   * `SmartWindowAvailability.isAvailable("agent")`.
+   * Check whether the user's region is allowed to use monitors. The
+   * 'browser.smartwindow.agent.supportedRegions' pref pairs each region with
+   * the app locales it covers, so a supported region on its own is not enough.
    *
    * @returns {boolean} True if the home region and app locale are supported
    */
   isMonitorRegionSupported() {
-    return lazy.SmartWindowAvailability.isRegionSupported("agent");
+    return lazy.monitorSupportedRegions.matches(
+      lazy.Region.home,
+      Services.locale.appLocaleAsBCP47
+    );
   },
 };

@@ -243,9 +243,7 @@ COINIT ProcessRuntime::GetDesiredApartmentType(
     const ProcessRuntime::ProcessCategory aProcessCategory) {
   switch (aProcessCategory) {
     case ProcessCategory::GeckoBrowserParent:
-      // Disallow OLE1 DDE explicitly on the main thread.
-      return static_cast<COINIT>(COINIT_APARTMENTTHREADED |
-                                 COINIT_DISABLE_OLE1DDE);
+      return COINIT_APARTMENTTHREADED;
     case ProcessCategory::GeckoContent:
       return COINIT_MULTITHREADED;
     case ProcessCategory::GeckoChild:

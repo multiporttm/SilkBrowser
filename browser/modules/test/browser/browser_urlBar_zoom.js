@@ -27,7 +27,7 @@ async function testZoomButtonAppearsAndDisappearsBasedOnZoomChanges(
     "label",
     zoomResetButton
   );
-  FullZoom.enlarge(gBrowser.selectedBrowser);
+  FullZoom.enlarge();
   await labelUpdatePromise;
   info("Zoom increased to " + Math.floor(ZoomManager.zoom * 100) + "%");
   is(zoomResetButton.hidden, false, "Zoom reset button is now visible");
@@ -75,7 +75,7 @@ add_task(async function () {
     window,
     "FullZoomChange"
   );
-  FullZoom.enlarge(gBrowser.selectedBrowser);
+  FullZoom.enlarge();
   await zoomChangePromise;
   is(
     zoomResetButton.hidden,

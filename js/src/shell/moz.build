@@ -7,8 +7,6 @@ if CONFIG["JS_BUNDLED_EDITLINE"]:
     DIRS += ["../editline"]
     USE_LIBS += ["editline"]
 USE_LIBS += ["static:js"]
-if CONFIG["JS_MINIDUMPS"]:
-    USE_LIBS += ["jsminidump"]
 
 include("../js-compileflags.mozbuild")
 include("../js-config.mozbuild")
@@ -23,7 +21,6 @@ UNIFIED_SOURCES += [
     "ModuleLoader.cpp",
     "OSObject.cpp",
     "ShellModuleObjectWrapper.cpp",
-    "ShellOptions.cpp",
     "WasmTesting.cpp",
 ]
 
@@ -88,7 +85,6 @@ SOURCE_HEADERS += [
     "ModuleLoader.h",
     "OSObject.h",
     "ShellModuleObjectWrapper.h",
-    "ShellOptions.h",
     "StringUtils.h",
     "WasmTesting.h",
 ]

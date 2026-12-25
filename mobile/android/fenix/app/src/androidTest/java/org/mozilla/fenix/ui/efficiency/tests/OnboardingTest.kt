@@ -5,7 +5,6 @@
 package org.mozilla.fenix.ui.efficiency.tests
 
 import org.junit.Test
-import org.mozilla.fenix.customannotations.Critical
 import org.mozilla.fenix.customannotations.SmokeTest
 import org.mozilla.fenix.ui.efficiency.helpers.BaseTest
 import org.mozilla.fenix.ui.efficiency.navigation.LaunchConfig
@@ -31,9 +30,9 @@ class OnboardingTest : BaseTest(LaunchConfig(skipOnboarding = false)) {
         on.onboarding.navigateToPage().mozVerify(OnboardingSelectors.TERMS_OF_USE_TITLE)
     }
 
-    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3960907
+    // TestRail link: https://mozilla.testrail.io/index.php?/cases/view/3349494
     // Verifies the default-browser card is shown (its title renders as "Open all your links…").
-    @Critical
+    @SmokeTest
     @Test
     fun verifyTheSetAsDefaultBrowserOnboardingCardTest() {
         on.onboarding

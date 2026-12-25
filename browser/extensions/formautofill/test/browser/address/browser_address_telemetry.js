@@ -3,7 +3,7 @@
 requestLongerTimeout(3);
 
 const { AddressTelemetry } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/AutofillTelemetry.sys.mjs"
+  "resource://gre/modules/shared/AutofillTelemetry.sys.mjs"
 );
 
 // Telemetry definitions

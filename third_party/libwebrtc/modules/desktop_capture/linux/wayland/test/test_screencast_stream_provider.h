@@ -51,9 +51,7 @@ class TestScreenCastStreamProvider {
 
   explicit TestScreenCastStreamProvider(Observer* observer,
                                         uint32_t width,
-                                        uint32_t height,
-                                        uint32_t max_frame_rate = 60,
-                                        bool fixate_max_frame_rate = false);
+                                        uint32_t height);
   ~TestScreenCastStreamProvider();
 
   uint32_t PipeWireNodeId();
@@ -64,15 +62,11 @@ class TestScreenCastStreamProvider {
   void StopStreaming();
 
  private:
-  spa_rectangle NegotiatedSize() const;
-
   Observer* observer_;
 
-  // Resolution and framerate parameters.
+  // Resolution parameters.
   uint32_t width_ = 0;
   uint32_t height_ = 0;
-  uint32_t max_frame_rate_ = 60;
-  bool fixate_max_frame_rate_ = false;
 
   bool is_streaming_ = false;
   uint32_t pw_node_id_ = 0;

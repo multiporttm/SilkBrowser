@@ -7,22 +7,34 @@
 
 #include "include/core/SkGraphics.h"
 
-#include "src/core/SkContextPriv.h"
+#include "src/core/SkBitmapProcState.h"
+#include "src/core/SkBlitMask.h"
+#include "src/core/SkBlitRow.h"
+#include "src/core/SkCpu.h"
 #include "src/core/SkImageFilter_Base.h"
+#include "src/core/SkMemset.h"
+#include "src/core/SkOpts.h"
 #include "src/core/SkResourceCache.h"
 #include "src/core/SkStrikeCache.h"
+#include "src/core/SkSwizzlePriv.h"
 #include "src/core/SkTypefaceCache.h"
 
 void SkGraphics::Init() {
     // SkGraphics::Init() must be thread-safe and idempotent.
-    SkContexts::GetGlobalSkContext(/*enableRuntimeOpts=*/true);
+    SkCpu::CacheRuntimeFeatures();
+    SkOpts::Init();
+    SkOpts::Init_BitmapProcState();
+    SkOpts::Init_BlitMask();
+    SkOpts::Init_BlitRow();
+    SkOpts::Init_Memset();
+    SkOpts::Init_Swizzler();
 }
 
 ///////////////////////////////////////////////////////////////////////////////
 
 void SkGraphics::DumpMemoryStatistics(SkTraceMemoryDump* dump) {
-    SkResourceCache::DumpMemoryStatistics(dump);
-    SkStrikeCache::DumpMemoryStatistics(dump);
+  SkResourceCache::DumpMemoryStatistics(dump);
+  SkStrikeCache::DumpMemoryStatistics(dump);
 }
 
 void SkGraphics::PurgeAllCaches() {
@@ -34,110 +46,80 @@ void SkGraphics::PurgeAllCaches() {
 ///////////////////////////////////////////////////////////////////////////////
 
 size_t SkGraphics::GetFontCacheLimit() {
-#if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     return SkStrikeCache::GlobalStrikeCache()->getCacheSizeLimit();
-#else
-    return SkContexts::GetGlobalSkContext()->fontCacheLimit();
-#endif
 }
 
 size_t SkGraphics::SetFontCacheLimit(size_t bytes) {
-#if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     return SkStrikeCache::GlobalStrikeCache()->setCacheSizeLimit(bytes);
-#else
-    return SkContexts::GetGlobalSkContext()->setFontCacheLimit(bytes);
-#endif
 }
 
 size_t SkGraphics::GetFontCacheUsed() {
-#if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     return SkStrikeCache::GlobalStrikeCache()->getTotalMemoryUsed();
-#else
-    return SkContexts::GetGlobalSkContext()->fontCacheUsed();
-#endif
 }
 
 int SkGraphics::GetFontCacheCountLimit() {
-#if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     return SkStrikeCache::GlobalStrikeCache()->getCacheCountLimit();
-#else
-    return SkContexts::GetGlobalSkContext()->fontCacheCountLimit();
-#endif
 }
 
 int SkGraphics::SetFontCacheCountLimit(int count) {
-#if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     return SkStrikeCache::GlobalStrikeCache()->setCacheCountLimit(count);
-#else
-    return SkContexts::GetGlobalSkContext()->setFontCacheCountLimit(count);
-#endif
 }
 
 int SkGraphics::GetFontCacheCountUsed() {
-#if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     return SkStrikeCache::GlobalStrikeCache()->getCacheCountUsed();
-#else
-    return SkContexts::GetGlobalSkContext()->fontCacheCountUsed();
-#endif
 }
 
 void SkGraphics::PurgeFontCache() {
-#if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     SkStrikeCache::GlobalStrikeCache()->purgeAll();
-#else
-    SkContexts::GetGlobalSkContext()->purgeFontCache();
-#endif
     SkTypefaceCache::PurgeAll();
 }
 
 void SkGraphics::PurgePinnedFontCache() {
-#if defined(SK_ENABLE_THREADLOCAL_STRIKECACHE)
     SkStrikeCache::GlobalStrikeCache()->purgePinned();
-#else
-    SkContexts::GetGlobalSkContext()->purgePinnedFontCache();
-#endif
 }
 
-size_t SkGraphics::GetResourceCacheTotalBytesUsed() {
-    return SkContexts::GetGlobalSkContext()->resourceCacheTotalBytesUsed();
-}
+size_t SkGraphics::GetResourceCacheTotalBytesUsed() { return SkResourceCache::GetTotalBytesUsed(); }
 
-size_t SkGraphics::GetResourceCacheTotalByteLimit() {
-    return SkContexts::GetGlobalSkContext()->resourceCacheTotalByteLimit();
-}
+size_t SkGraphics::GetResourceCacheTotalByteLimit() { return SkResourceCache::GetTotalByteLimit(); }
 
 size_t SkGraphics::SetResourceCacheTotalByteLimit(size_t newLimit) {
-    return SkContexts::GetGlobalSkContext()->setResourceCacheTotalByteLimit(newLimit);
+    return SkResourceCache::SetTotalByteLimit(newLimit);
 }
 
 size_t SkGraphics::GetResourceCacheSingleAllocationByteLimit() {
-    return SkContexts::GetGlobalSkContext()->resourceCacheSingleAllocationByteLimit();
+    return SkResourceCache::GetSingleAllocationByteLimit();
 }
 
 size_t SkGraphics::SetResourceCacheSingleAllocationByteLimit(size_t newLimit) {
-    return SkContexts::GetGlobalSkContext()->setResourceCacheSingleAllocationByteLimit(newLimit);
+    return SkResourceCache::SetSingleAllocationByteLimit(newLimit);
 }
 
 void SkGraphics::PurgeResourceCache() {
     SkImageFilter_Base::PurgeCache();
-    return SkContexts::GetGlobalSkContext()->purgeResourceCache();
+    return SkResourceCache::PurgeAll();
 }
 
+static int gTypefaceCacheCountLimit = 1024; // historical default value
+
 int SkGraphics::GetTypefaceCacheCountLimit() {
-    return SkContexts::GetGlobalSkContext()->typefaceCacheCountLimit();
+    return gTypefaceCacheCountLimit;
 }
 
 int SkGraphics::SetTypefaceCacheCountLimit(int count) {
-    return SkContexts::GetGlobalSkContext()->setTypefaceCacheCountLimit(count);
+    const int prev = gTypefaceCacheCountLimit;
+    gTypefaceCacheCountLimit = count;
+    return prev;
 }
 
-SkGraphics::OpenTypeSVGDecoderFactory SkGraphics::SetOpenTypeSVGDecoderFactory(
-        OpenTypeSVGDecoderFactory svgDecoderFactory) {
-    SkSharedState* shrdState = SkContexts::GetGlobalSkContext()->priv().sharedState();
-    return shrdState->setSVGDecoderFactory(svgDecoderFactory);
+static SkGraphics::OpenTypeSVGDecoderFactory gSVGDecoderFactory = nullptr;
+
+SkGraphics::OpenTypeSVGDecoderFactory
+SkGraphics::SetOpenTypeSVGDecoderFactory(OpenTypeSVGDecoderFactory svgDecoderFactory) {
+    OpenTypeSVGDecoderFactory old(gSVGDecoderFactory);
+    gSVGDecoderFactory = svgDecoderFactory;
+    return old;
 }
 
 SkGraphics::OpenTypeSVGDecoderFactory SkGraphics::GetOpenTypeSVGDecoderFactory() {
-    SkSharedState* shrdState = SkContexts::GetGlobalSkContext()->priv().sharedState();
-    return shrdState->svgDecoderFactory();
+    return gSVGDecoderFactory;
 }

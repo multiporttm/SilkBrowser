@@ -47,12 +47,6 @@ class TabGroupsList extends MozLitElement {
     return /** @type {BrowserWindow} */ (this.documentGlobal);
   }
 
-  get #metricSource() {
-    return this.closest("panelview")?.id == "toolbar-tabGroupsListView"
-      ? lazy.TabMetrics.METRIC_SOURCE.TOOLBAR_GROUP_LIST
-      : lazy.TabMetrics.METRIC_SOURCE.APP_MENU_GROUP_LIST;
-  }
-
   connectedCallback() {
     super.connectedCallback();
     this.#populate();
@@ -83,7 +77,7 @@ class TabGroupsList extends MozLitElement {
       group.documentGlobal.focus();
     } else {
       lazy.SessionStore.openSavedTabGroup(group.id, this.#win, {
-        source: this.#metricSource,
+        source: lazy.TabMetrics.METRIC_SOURCE.APP_MENU_GROUP_LIST,
       });
     }
   }
@@ -102,6 +96,9 @@ class TabGroupsList extends MozLitElement {
   #groupRow(group, isOpen) {
     const groupName = group.name || this._defaultGroupName;
     const style = styleMap({
+      "--tab-group-color": `var(--tab-group-${group.color})`,
+      "--tab-group-color-invert": `var(--tab-group-${group.color}-invert)`,
+      "--tab-group-color-pale": `var(--tab-group-${group.color}-pale)`,
       "--tab-group-background-color": `var(--tab-group-${group.color})`,
     });
     return html`
@@ -123,7 +120,9 @@ class TabGroupsList extends MozLitElement {
             "tab-group-row-icon": true,
             "tab-group-icon-closed": !isOpen,
           })}
-          src="chrome://browser/skin/tabbrowser/tab-group-label-22.svg"
+          src="chrome://browser/skin/tabbrowser/tab-group-chicklet.svg"
+          width="16"
+          height="16"
           alt=""
           role="presentation"
         />
@@ -165,7 +164,7 @@ class TabGroupsList extends MozLitElement {
     const newTab = win.gBrowser.addTrustedTab(win.BROWSER_NEW_TAB_URL);
     win.gBrowser.addTabGroup([newTab], {
       metricsContext: win.gBrowser.TabMetrics.userTriggeredContext(
-        this.#metricSource
+        win.gBrowser.TabMetrics.METRIC_SOURCE.TAB_OVERFLOW_MENU
       ),
     });
   }

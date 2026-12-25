@@ -17,9 +17,6 @@ class TestRustSyncManager : RustSyncManager {
     lateinit var requestedSyncParams: SyncParams
         private set
 
-    /** Whether [sync] was called. */
-    fun hasSynced() = ::requestedSyncParams.isInitialized
-
     override fun disconnect() {
         isConnected = false
     }

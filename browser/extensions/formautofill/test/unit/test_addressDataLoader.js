@@ -18,10 +18,10 @@ const SUPPORT_COUNTRIES_TESTCASES = [
 var AddressMetaDataLoader, FormAutofillUtils;
 add_setup(async () => {
   ({ FormAutofillUtils } = ChromeUtils.importESModule(
-    "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs"
+    "resource://gre/modules/shared/FormAutofillUtils.sys.mjs"
   ));
   ({ AddressMetaDataLoader } = ChromeUtils.importESModule(
-    "moz-src:///toolkit/components/formautofill/shared/AddressMetaDataLoader.sys.mjs"
+    "resource://gre/modules/shared/AddressMetaDataLoader.sys.mjs"
   ));
 });
 

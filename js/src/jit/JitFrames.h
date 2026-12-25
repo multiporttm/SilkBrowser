@@ -16,7 +16,6 @@
 #include "js/Id.h"
 #include "js/TypeDecls.h"
 #include "js/Value.h"
-#include "util/PointerAuthentication.h"
 
 namespace js {
 
@@ -351,24 +350,13 @@ struct ResumeFromException {
   uint8_t* stackPointer;
   uint8_t* target;
 #ifdef JS_HW_SHADOW_STACK
-  // These fields are used to communicate the shadow stack pointer between the
-  // JIT and exception handling / frame unwinding logic in both directions. If
-  // the shadow stack is disabled for this thread/process at runtime, then they
-  // are both nullptr.
-  //
-  // Just before calling HandleException, the JIT reads the shadow stack pointer
-  // into this field, which is where frame iteration begins. On returning back
-  // to the JIT, it contains the new desired shadow stack pointer before jumping
-  // to target. While the initial value is always on the main stack's shadow
-  // stack, the final value may be on a continuation stack's shadow stack.
+  // Tracks the shadow stack pointer throughout the frame iteration and
+  // unwinding process. Initialized by the JIT before entering HandleException,
+  // and on exit back to the JIT, contains the new desired shadow stack pointer
+  // before jumping to target.
+  // If the shadow stack is disabled for this thread/process at runtime, then
+  // this field is nullptr.
   uintptr_t* shadowStackPointer = nullptr;
-  // When we're resuming in a catch handler on a continuation stack, we must
-  // first switch to its shadow stack before unwinding to |shadowStackPointer|.
-  // With CET, this switch requires a valid restore token. This field holds the
-  // shadow stack pointer where that stack was last switched away from, below
-  // which a restore token was left. If we're resuming on the main stack, it is
-  // nullptr.
-  uintptr_t* shadowStackSwitchPointer = nullptr;
 #endif
   ExceptionResumeKind kind;
   wasm::Instance* instance;
@@ -398,9 +386,6 @@ struct ResumeFromException {
 #ifdef JS_HW_SHADOW_STACK
   static size_t offsetOfShadowStackPointer() {
     return offsetof(ResumeFromException, shadowStackPointer);
-  }
-  static size_t offsetOfShadowStackSwitchPointer() {
-    return offsetof(ResumeFromException, shadowStackSwitchPointer);
   }
 #endif
 
@@ -482,7 +467,7 @@ class CommonFrameLayout {
   bool isResumingGenerator() const { return descriptor_.isResumingGenerator(); }
   void setHasCachedSavedFrame() { descriptor_.setHasCachedSavedFrame(); }
   void clearHasCachedSavedFrame() { descriptor_.clearHasCachedSavedFrame(); }
-  uint8_t* returnAddress() const { return StripInstructionPAC(returnAddress_); }
+  uint8_t* returnAddress() const { return returnAddress_; }
   void setReturnAddress(uint8_t* addr) { returnAddress_ = addr; }
 
   uint8_t* callerFramePtr() const { return callerFramePtr_; }
@@ -1028,9 +1013,7 @@ class InvalidationBailoutStack {
   MachineState machine() { return MachineState::FromBailout(regs_, fpregs_); }
 
   IonScript* ionScript() const { return ionScript_; }
-  uint8_t* osiPointReturnAddress() const {
-    return StripInstructionPAC(osiPointReturnAddress_);
-  }
+  uint8_t* osiPointReturnAddress() const { return osiPointReturnAddress_; }
   static size_t offsetOfFpRegs() {
     return offsetof(InvalidationBailoutStack, fpregs_);
   }

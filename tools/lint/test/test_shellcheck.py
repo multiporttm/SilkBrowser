@@ -8,7 +8,6 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.mark.lint_config(name="shellcheck")
 def test_basic(lint, paths):
     results = lint(paths())
     print(results)

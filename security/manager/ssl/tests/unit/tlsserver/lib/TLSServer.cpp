@@ -35,6 +35,8 @@
 namespace mozilla {
 namespace test {
 
+static const uint16_t LISTEN_PORT = 8443;
+
 SSLAntiReplayContext* antiReplay = nullptr;
 
 SSLAntiReplayContext* GetAntiReplayContext() { return antiReplay; }
@@ -371,9 +373,8 @@ void HandleConnection(PRFileDesc* aSocket,
   }
 }
 
-// Tells the test the server is ready, and the port it listens on.
 // returns 0 on success, non-zero on error
-int DoCallback(uint16_t aServerPort) {
+int DoCallback() {
   UniquePRFileDesc socket(PR_NewTCPSocket());
   if (!socket) {
     PrintPRError("PR_NewTCPSocket failed");
@@ -387,8 +388,7 @@ int DoCallback(uint16_t aServerPort) {
     return 1;
   }
 
-  char request[64];
-  SprintfLiteral(request, "GET /?port=%d HTTP/1.0\r\n\r\n", aServerPort);
+  const char* request = "GET / HTTP/1.0\r\n\r\n";
   SendAll(socket.get(), request, strlen(request));
   char buf[4096];
   memset(buf, 0, sizeof(buf));
@@ -598,13 +598,9 @@ int StartServer(int argc, char* argv[], SSLSNISocketConfig sniSocketConfig,
   PR_SetSocketOption(serverSocket.get(), &socketOption);
 
   PRNetAddr serverAddr;
-  PR_InitializeNetAddr(PR_IpAddrLoopback, 0, &serverAddr);
+  PR_InitializeNetAddr(PR_IpAddrLoopback, LISTEN_PORT, &serverAddr);
   if (PR_Bind(serverSocket.get(), &serverAddr) != PR_SUCCESS) {
     PrintPRError("PR_Bind failed");
-    return 1;
-  }
-  if (PR_GetSockName(serverSocket.get(), &serverAddr) != PR_SUCCESS) {
-    PrintPRError("PR_GetSockName failed");
     return 1;
   }
 
@@ -685,7 +681,7 @@ int StartServer(int argc, char* argv[], SSLSNISocketConfig sniSocketConfig,
   }
 
   if (gCallbackPort != 0) {
-    if (DoCallback(PR_ntohs(serverAddr.inet.port))) {
+    if (DoCallback()) {
       return 1;
     }
   }

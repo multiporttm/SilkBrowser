@@ -50,12 +50,6 @@ add_task(async function test_setup_preexisting_permissions() {
     Ci.nsIPermissionManager.ALLOW_ACTION,
     Ci.nsIPermissionManager.EXPIRE_SESSION
   );
-  PermissionTestUtils.add(
-    "https://www.pre-existing-allow.com",
-    "clipboard-read",
-    Ci.nsIPermissionManager.ALLOW_ACTION,
-    Ci.nsIPermissionManager.EXPIRE_SESSION
-  );
 
   // Pre-existing DENY permissions that should be overridden
   // with ALLOW.
@@ -96,12 +90,6 @@ add_task(async function test_setup_preexisting_permissions() {
     Ci.nsIPermissionManager.DENY_ACTION,
     Ci.nsIPermissionManager.EXPIRE_SESSION
   );
-  PermissionTestUtils.add(
-    "https://www.pre-existing-deny.com",
-    "clipboard-read",
-    Ci.nsIPermissionManager.DENY_ACTION,
-    Ci.nsIPermissionManager.EXPIRE_SESSION
-  );
 });
 
 add_task(async function test_setup_activate_policies() {
@@ -133,10 +121,6 @@ add_task(async function test_setup_activate_policies() {
           Block: ["https://www.deny.com", "https://www.pre-existing-allow.com"],
         },
         ScreenShare: {
-          Allow: ["https://www.allow.com", "https://www.pre-existing-deny.com"],
-          Block: ["https://www.deny.com", "https://www.pre-existing-allow.com"],
-        },
-        Clipboard: {
           Allow: ["https://www.allow.com", "https://www.pre-existing-deny.com"],
           Block: ["https://www.deny.com", "https://www.pre-existing-allow.com"],
         },
@@ -210,10 +194,6 @@ add_task(async function test_xr_policy() {
   checkAllPermissionsForType("xr");
 });
 
-add_task(async function test_clipboard_policy() {
-  checkAllPermissionsForType("clipboard-read");
-});
-
 add_task(async function test_change_permission() {
   // Checks that changing a permission will still retain the
   // value set through the engine.
@@ -259,12 +239,6 @@ add_task(async function test_change_permission() {
     Ci.nsIPermissionManager.DENY_ACTION,
     Ci.nsIPermissionManager.EXPIRE_SESSION
   );
-  PermissionTestUtils.add(
-    "https://www.allow.com",
-    "clipboard-read",
-    Ci.nsIPermissionManager.DENY_ACTION,
-    Ci.nsIPermissionManager.EXPIRE_SESSION
-  );
 
   checkPermission("allow.com", "ALLOW", "camera");
   checkPermission("allow.com", "ALLOW", "microphone");
@@ -273,7 +247,6 @@ add_task(async function test_change_permission() {
   checkPermission("allow.com", "ALLOW", "autoplay-media");
   checkPermission("allow.com", "ALLOW", "xr");
   checkPermission("allow.com", "ALLOW", "screen");
-  checkPermission("allow.com", "ALLOW", "clipboard-read");
 
   // Also change one un-managed permission to make sure it doesn't
   // cause any problems to the policy engine or the permission manager.
@@ -316,12 +289,6 @@ add_task(async function test_change_permission() {
   PermissionTestUtils.add(
     "https://www.unmanaged.com",
     "screen",
-    Ci.nsIPermissionManager.DENY_ACTION,
-    Ci.nsIPermissionManager.EXPIRE_SESSION
-  );
-  PermissionTestUtils.add(
-    "https://www.unmanaged.com",
-    "clipboard-read",
     Ci.nsIPermissionManager.DENY_ACTION,
     Ci.nsIPermissionManager.EXPIRE_SESSION
   );

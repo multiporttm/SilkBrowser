@@ -42,10 +42,9 @@ class InterceptorTest {
         assertFalse(interceptorInvoked1)
         assertFalse(interceptorInvoked2)
 
-        client.fetch(Request(url = "https://www.mozilla.org")).use { response ->
-            assertTrue(fake.resourceFetched)
-            assertTrue(response.isSuccess)
-        }
+        val response = client.fetch(Request(url = "https://www.mozilla.org"))
+        assertTrue(fake.resourceFetched)
+        assertTrue(response.isSuccess)
 
         assertTrue(interceptorInvoked1)
         assertTrue(interceptorInvoked2)
@@ -81,12 +80,11 @@ class InterceptorTest {
                 },
             )
 
-        client.fetch(Request(url = "https://www.mozilla.org")).use { response ->
-            assertTrue(fake.resourceFetched)
-            assertTrue(response.isSuccess)
+        val response = client.fetch(Request(url = "https://www.mozilla.org"))
+        assertTrue(fake.resourceFetched)
+        assertTrue(response.isSuccess)
 
-            assertEquals("https://www.mozilla.org/a/b/c", response.url)
-        }
+        assertEquals("https://www.mozilla.org/a/b/c", response.url)
         assertEquals(listOf("A", "B", "C"), order)
     }
 
@@ -102,11 +100,10 @@ class InterceptorTest {
                 }
             )
 
-        client.fetch(Request(url = "https://www.mozilla.org")).use { response ->
-            assertFalse(fake.resourceFetched)
-            assertTrue(response.isSuccess)
-            assertEquals(203, response.status)
-        }
+        val response = client.fetch(Request(url = "https://www.mozilla.org"))
+        assertFalse(fake.resourceFetched)
+        assertTrue(response.isSuccess)
+        assertEquals(203, response.status)
     }
 }
 

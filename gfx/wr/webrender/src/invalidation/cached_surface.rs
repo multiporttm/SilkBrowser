@@ -7,7 +7,7 @@ use api::PropertyBindingId;
 use api::units::*;
 use smallvec::SmallVec;
 use crate::composite::CompositeState;
-use crate::internal_types::FastHashMap;
+use crate::internal_types::{FastHashMap, FrameId};
 use crate::invalidation::compare::ImageDependency;
 use crate::invalidation::compare::{ColorBinding, OpacityBinding, OpacityBindingInfo, PrimitiveComparisonKey};
 use crate::invalidation::compare::{PrimitiveComparer, PrimitiveDependency, ColorBindingInfo};
@@ -60,6 +60,7 @@ impl CachedSurface {
         &mut self,
         background_color: Option<ColorF>,
         local_tile_rect: PictureRect,
+        frame_id: FrameId,
         is_visible: bool,
     ) {
         // TODO(gw): This is a hack / fix for Box2D::union in euclid not working with
@@ -91,6 +92,8 @@ impl CachedSurface {
         );
         self.current_descriptor.clear();
         self.root.clear(local_tile_rect);
+
+        self.current_descriptor.last_updated_frame_id = frame_id;
     }
 
     pub fn add_prim_dependency(
@@ -439,6 +442,9 @@ pub struct CachedSurfaceDescriptor {
     /// Picture space rect that contains valid pixels region of this tile.
     pub local_valid_rect: PictureRect,
 
+    /// The last frame this tile had its dependencies updated (dependency updating is
+    /// skipped if a tile is off-screen).
+    pub last_updated_frame_id: FrameId,
 
     /// Packed per-prim dependency information
     pub dep_data: Vec<u8>,
@@ -455,6 +461,7 @@ impl CachedSurfaceDescriptor {
             dep_data: Vec::new(),
             vert_data: Vec::new(),
             prims: Vec::new(),
+            last_updated_frame_id: FrameId::INVALID,
         }
     }
 

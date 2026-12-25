@@ -9,6 +9,7 @@
 #include "GreekCasing.h"
 #include "TextDrawTarget.h"
 #include "ThebesRLBox.h"
+#include "cairo.h"
 #include "gfx2DGlue.h"
 #include "gfxContext.h"
 #include "gfxFontMissingGlyphs.h"
@@ -48,6 +49,7 @@
 #include "nsUGenCategory.h"
 #include "nsUnicodeProperties.h"
 #ifdef XP_WIN
+#  include "cairo-win32.h"
 #  include "gfxWindowsPlatform.h"
 #endif
 
@@ -866,8 +868,7 @@ void gfxShapedText::SetMissingGlyph(uint32_t aIndex, uint32_t aChar,
   g.SetMissing();
 }
 
-bool gfxShapedText::FilterIfIgnorable(uint32_t aIndex, uint32_t aCh,
-                                      uint32_t aGlyphID, float aAdvance) {
+bool gfxShapedText::FilterIfIgnorable(uint32_t aIndex, uint32_t aCh) {
   if (!IsIgnorable(aCh)) {
     return false;
   }
@@ -878,27 +879,23 @@ bool gfxShapedText::FilterIfIgnorable(uint32_t aIndex, uint32_t aCh,
   // combining jamos; see bug 1238243.
   auto* charGlyphs = GetCharacterGlyphs();
   auto category = GetGeneralCategory(aCh);
-  const uint32_t charLength = aCh > 0xFFFF ? 2 : 1;
   if (category == HB_UNICODE_GENERAL_CATEGORY_OTHER_LETTER &&
-      aIndex + charLength < GetLength() &&
-      !charGlyphs[aIndex + charLength].IsClusterStart()) {
-    return false;
-  }
-  // For Format-Control characters, we avoid filtering if the glyph is _not_
-  // .notdef and has a positive advance width (e.g. Mongolian Vowel Separator
-  // in some fonts).
-  if (category == HB_UNICODE_GENERAL_CATEGORY_FORMAT && aGlyphID != 0 &&
-      aAdvance > 0) {
+      aIndex + 1 < GetLength() && !charGlyphs[aIndex + 1].IsClusterStart()) {
     return false;
   }
   CompressedGlyph& g = charGlyphs[aIndex];
+  // For Format-Control characters, we avoid filtering if the glyph is _not_
+  // .notdef and has a positive advance width (e.g. Mongolian Vowel Separator
+  // in some fonts).
+  if (category == HB_UNICODE_GENERAL_CATEGORY_FORMAT) {
+    if (!g.IsSimpleGlyph() ||
+        (g.GetSimpleGlyph() != 0 && g.GetSimpleAdvance() > 0)) {
+      return false;
+    }
+  }
   // A compressedGlyph that is set to MISSING but has no DetailedGlyphs list
   // will be zero-width/invisible, which is what we want here.
   g.SetComplex(g.IsClusterStart(), g.IsLigatureGroupStart()).SetMissing();
-  if (charLength == 2) {
-    CompressedGlyph& low = charGlyphs[aIndex + 1];
-    low.SetComplex(low.IsClusterStart(), false);
-  }
   return true;
 }
 
@@ -1181,7 +1178,7 @@ void gfxFont::InitMetrics() {
   FinishInitFontMetrics();
 }
 
-// Work out whether we should snap inter-glyph spacing to pixels.
+// Work out whether cairo will snap inter-glyph spacing to pixels.
 //
 // Layout does not align text to pixel boundaries, so, with font drawing
 // backends that snap glyph positions to pixels, it is important that
@@ -1199,7 +1196,29 @@ gfxFont::RoundingFlags gfxFont::GetRoundOffsetsToPixels(
     return RoundingFlags(0);
   }
 
-  if (ShouldRoundXOffset()) {
+  cairo_t* cr = static_cast<cairo_t*>(
+      aDrawTarget->GetNativeSurface(NativeSurfaceType::CAIRO_CONTEXT));
+  if (cr) {
+    cairo_surface_t* target = cairo_get_target(cr);
+
+    // Check whether the cairo surface's font options hint metrics.
+    cairo_font_options_t* fontOptions = cairo_font_options_create();
+    cairo_surface_get_font_options(target, fontOptions);
+    cairo_hint_metrics_t hintMetrics =
+        cairo_font_options_get_hint_metrics(fontOptions);
+    cairo_font_options_destroy(fontOptions);
+
+    switch (hintMetrics) {
+      case CAIRO_HINT_METRICS_OFF:
+        return RoundingFlags(0);
+      case CAIRO_HINT_METRICS_ON:
+        return RoundingFlags::kRoundX | RoundingFlags::kRoundY;
+      default:
+        break;
+    }
+  }
+
+  if (ShouldRoundXOffset(cr)) {
     return RoundingFlags::kRoundX | RoundingFlags::kRoundY;
   } else {
     return RoundingFlags::kRoundY;
@@ -2545,9 +2564,7 @@ void gfxFont::Draw(const gfxTextRun* aTextRun, uint32_t aStart, uint32_t aEnd,
 
   if (fontParams.haveColorGlyphs && !UseNativeColrFontSupport()) {
     DeviceColor ctxColor;
-    fontParams.currentColor = aRunParams.foregroundColor
-                                  ? *aRunParams.foregroundColor
-                              : aRunParams.context->GetDeviceColor(ctxColor)
+    fontParams.currentColor = aRunParams.context->GetDeviceColor(ctxColor)
                                   ? sRGBColor::FromABGR(ctxColor.ToABGR())
                                   : sRGBColor::OpaqueBlack();
     fontParams.palette = GetFontEntry()->GetPalette(aRunParams.fontPalette,
@@ -2923,26 +2940,24 @@ bool gfxFont::RenderColorGlyph(DrawTarget* aDrawTarget, gfxContext* aContext,
 
     Rect bounds;
     if (paintGraph) {
-      bounds = COLRFonts::GetColorGlyphBounds(colr, hbShaper->GetHBFont(),
-                                              aGlyphId, aFontParams.scaledFont,
-                                              mFUnitsConvFactor);
-      // These are unhinted outline bounds, not raster bounds. Allow a pixel
-      // for hinting and rounding of synthesized outlines (as in
-      // DrawTargetSkia::GetGlyphLocalBounds). At the 2x cache scale this leaves
-      // two device pixels of padding, without changing layout metrics.
-      if (!bounds.IsEmpty()) {
-        bounds.Inflate(1);
-      }
+      bounds = COLRFonts::GetColorGlyphBounds(
+          colr, hbShaper->GetHBFont(), aGlyphId, aDrawTarget,
+          aFontParams.scaledFont, mFUnitsConvFactor);
     } else {
       bounds = GetFontEntry()->GetFontExtents(mFUnitsConvFactor);
     }
     bounds.RoundOut();
 
-    // Tell the cache what palette we're using; if it has changed, it
+    // Tell the cache what colors we're using; if they have changed, it
     // will discard any currently-cached entries.
+    HashMap<uint32_t, RefPtr<SourceSurface>>::AddPtr cached;
     if (useCache) {
-      mColorGlyphCache->SetPalette(aFontParams.palette);
-      snapshot = mColorGlyphCache->Lookup(aGlyphId, aFontParams.currentColor);
+      mColorGlyphCache->SetColors(aFontParams.currentColor,
+                                  aFontParams.palette);
+      cached = mColorGlyphCache->mCache.lookupForAdd(aGlyphId);
+      if (cached) {
+        snapshot = cached->value();
+      }
     }
 
     const int kScale = 2;
@@ -2961,28 +2976,26 @@ bool gfxFont::RenderColorGlyph(DrawTarget* aDrawTarget, gfxContext* aContext,
         drawOptions.mCompositionOp = CompositionOp::OP_OVER;
         drawOptions.mAlpha = 1.0f;
         bool ok = false;
-        bool usedCurrentColor = false;
         if (paintGraph) {
           ok = COLRFonts::PaintGlyphGraph(
               colr, hbShaper->GetHBFont(), paintGraph, target, nullptr,
               aFontParams.scaledFont, drawOptions, -bounds.TopLeft(),
               aFontParams.currentColor, aFontParams.palette->Colors(), aGlyphId,
-              mFUnitsConvFactor, &usedCurrentColor);
+              mFUnitsConvFactor);
         } else {
           auto face(GetFontEntry()->GetHBFace());
           ok = COLRFonts::PaintGlyphLayers(
               colr, face, layers, target, nullptr, aFontParams.scaledFont,
               drawOptions, -bounds.TopLeft(), aFontParams.currentColor,
-              aFontParams.palette->Colors(), &usedCurrentColor);
+              aFontParams.palette->Colors());
         }
         if (ok) {
           snapshot = target->Snapshot();
           if (useCache) {
             // Save a snapshot of the rendering in the cache.
-            mColorGlyphCache->Put(
-                aGlyphId,
-                usedCurrentColor ? Some(aFontParams.currentColor) : Nothing(),
-                snapshot);
+            // (We ignore potential failure here, and just paint the snapshot
+            // without caching it.)
+            (void)mColorGlyphCache->mCache.add(cached, aGlyphId, snapshot);
           }
         }
       }
@@ -3008,78 +3021,23 @@ bool gfxFont::RenderColorGlyph(DrawTarget* aDrawTarget, gfxContext* aContext,
         mFUnitsConvFactor);
   }
 
-  auto face(GetFontEntry()->GetHBFace());
-  return COLRFonts::PaintGlyphLayers(
-      colr, face, layers, aDrawTarget, aTextDrawer, aFontParams.scaledFont,
-      aFontParams.drawOptions, aPoint, aFontParams.currentColor,
-      aFontParams.palette->Colors());
+  if (layers) {
+    auto face(GetFontEntry()->GetHBFace());
+    return COLRFonts::PaintGlyphLayers(
+        colr, face, layers, aDrawTarget, aTextDrawer, aFontParams.scaledFont,
+        aFontParams.drawOptions, aPoint, aFontParams.currentColor,
+        aFontParams.palette->Colors());
+  }
+
+  return false;
 }
 
-void gfxFont::ColorGlyphCache::SetPalette(FontPalette* aPalette) {
-  if (aPalette != mPalette) {
+void gfxFont::ColorGlyphCache::SetColors(sRGBColor aCurrentColor,
+                                         FontPalette* aPalette) {
+  if (aCurrentColor != mCurrentColor || aPalette != mPalette) {
     mCache.clear();
-    mOldCache.clear();
-    mCacheBytes = 0;
+    mCurrentColor = aCurrentColor;
     mPalette = aPalette;
-  }
-}
-
-already_AddRefed<SourceSurface> gfxFont::ColorGlyphCache::Lookup(
-    uint32_t aGlyphId, sRGBColor aCurrentColor) {
-  RefPtr<SourceSurface> surface = LookupKey(Key(aGlyphId));
-  if (!surface) {
-    surface = LookupKey(Key(aGlyphId, aCurrentColor));
-  }
-  return surface.forget();
-}
-
-void gfxFont::ColorGlyphCache::Put(uint32_t aGlyphId,
-                                   Maybe<sRGBColor> aCurrentColor,
-                                   SourceSurface* aSurface) {
-  uint64_t key = aCurrentColor ? Key(aGlyphId, *aCurrentColor) : Key(aGlyphId);
-  auto p = mCache.lookupForAdd(key);
-  MOZ_ASSERT(!p);
-  PutKey(p, key, aSurface);
-}
-
-already_AddRefed<SourceSurface> gfxFont::ColorGlyphCache::LookupKey(
-    uint64_t aKey) {
-  auto addPtr = mCache.lookupForAdd(aKey);
-  if (addPtr) {
-    return do_AddRef(addPtr->value());
-  }
-  auto p = mOldCache.lookup(aKey);
-  if (!p) {
-    return nullptr;
-  }
-  RefPtr<SourceSurface> surface = std::move(p->value());
-  mOldCache.remove(p);
-  PutKey(addPtr, aKey, surface);
-  return surface.forget();
-}
-
-void gfxFont::ColorGlyphCache::PutKey(Map::AddPtr& aPtr, uint64_t aKey,
-                                      SourceSurface* aSurface) {
-  IntSize size = aSurface->GetSize();
-  size_t bytes = size_t(size.width) * size_t(size.height) *
-                 BytesPerPixel(aSurface->GetFormat());
-  if (bytes > kMaxBytes) {
-    return;
-  }
-  // We ignore potential failure here, and just paint the snapshot without
-  // caching it.
-  bool added;
-  if (mCacheBytes + bytes <= kMaxBytes) {
-    added = mCache.add(aPtr, aKey, aSurface);
-  } else {
-    // Starting a new generation invalidates aPtr.
-    mOldCache.swap(mCache);
-    mCache.clear();
-    mCacheBytes = 0;
-    added = mCache.putNew(aKey, aSurface);
-  }
-  if (added) {
-    mCacheBytes += bytes;
   }
 }
 
@@ -3556,19 +3514,14 @@ static uint8_t IsBoundarySpace(uint8_t aChar, uint8_t aNextChar) {
 #  define GFX_MAYBE_UNUSED
 #endif
 
-template <typename T>
-static constexpr gfxFontShaper::TextEncoding TextEncodingFor =
-    sizeof(T) == sizeof(uint8_t) ? gfxFontShaper::TextEncoding::Latin1
-                                 : gfxFontShaper::TextEncoding::Utf16;
-
 template <typename T, typename Func>
 bool gfxFont::ProcessShapedWordInternal(
-    const T* aText, uint8_t aLength, uint32_t aHash,
-    const ShapingParams& aParams, uint16_t aAppUnitsPerDevUnit,
-    gfx::ShapedTextFlags aFlags, gfxTextPerfMetrics* aTextPerf GFX_MAYBE_UNUSED,
-    Func aCallback) {
-  WordCacheKey key(aText, aLength, aHash, aParams.mScript, aParams.mLanguage,
-                   aAppUnitsPerDevUnit, aFlags, aParams.mRounding);
+    const T* aText, uint8_t aLength, uint32_t aHash, Script aRunScript,
+    nsAtom* aLanguage, bool aVertical, uint16_t aAppUnitsPerDevUnit,
+    gfx::ShapedTextFlags aFlags, RoundingFlags aRounding,
+    gfxTextPerfMetrics* aTextPerf GFX_MAYBE_UNUSED, Func aCallback) {
+  WordCacheKey key(aText, aLength, aHash, aRunScript, aLanguage,
+                   aAppUnitsPerDevUnit, aFlags, aRounding);
   {
     // If we have a word cache, attempt to look up the word in it.
     AutoReadLock lock(mLock);
@@ -3593,14 +3546,14 @@ bool gfxFont::ProcessShapedWordInternal(
   // only when it comes time to cache the new entry.
 
   UniquePtr<gfxShapedWord> newShapedWord(
-      gfxShapedWord::Create(aText, aLength, aParams.mScript, aParams.mLanguage,
-                            aAppUnitsPerDevUnit, aFlags, aParams.mRounding));
+      gfxShapedWord::Create(aText, aLength, aRunScript, aLanguage,
+                            aAppUnitsPerDevUnit, aFlags, aRounding));
   if (!newShapedWord) {
     NS_WARNING("failed to create gfxShapedWord - expect missing text");
     return false;
   }
-  DebugOnly<bool> ok = ShapeText(aText, TextEncodingFor<T>, 0, aLength, aParams,
-                                 newShapedWord.get());
+  DebugOnly<bool> ok = ShapeText(aText, 0, aLength, aRunScript, aLanguage,
+                                 aVertical, aRounding, newShapedWord.get());
   NS_WARNING_ASSERTION(ok, "failed to shape word - expect garbled text");
 
   {
@@ -3690,16 +3643,29 @@ bool gfxFont::ProcessSingleSpaceShapedWord(
     RoundingFlags aRounding,
     const std::function<void(gfxShapedWord*)>& aCallback) {
   static const uint8_t space = ' ';
-  const ShapingParams params{/* mLanguage = */ nullptr, Script::LATIN,
-                             aVertical, aRounding};
   return ProcessShapedWordInternal(
       &space, 1, gfxShapedWord::HashMix(gfxShapedWord::sHashInitialValue, ' '),
-      params, aAppUnitsPerDevUnit, aFlags, nullptr, aCallback);
+      Script::LATIN, /* aLanguage = */ nullptr, aVertical, aAppUnitsPerDevUnit,
+      aFlags, aRounding, nullptr, aCallback);
 }
 
-bool gfxFont::ShapeText(const void* aText,
-                        gfxFontShaper::TextEncoding aEncoding, uint32_t aOffset,
-                        uint32_t aLength, const ShapingParams& aParams,
+bool gfxFont::ShapeText(const uint8_t* aText, uint32_t aOffset,
+                        uint32_t aLength, Script aScript, nsAtom* aLanguage,
+                        bool aVertical, RoundingFlags aRounding,
+                        gfxShapedText* aShapedText) {
+  nsDependentCSubstring ascii((const char*)aText, aLength);
+  nsAutoString utf16;
+  AppendASCIItoUTF16(ascii, utf16);
+  if (utf16.Length() != aLength) {
+    return false;
+  }
+  return ShapeText(utf16.BeginReading(), aOffset, aLength, aScript, aLanguage,
+                   aVertical, aRounding, aShapedText);
+}
+
+bool gfxFont::ShapeText(const char16_t* aText, uint32_t aOffset,
+                        uint32_t aLength, Script aScript, nsAtom* aLanguage,
+                        bool aVertical, RoundingFlags aRounding,
                         gfxShapedText* aShapedText) {
   // XXX Currently, we do all vertical shaping through harfbuzz.
   // Vertical graphite support may be wanted as a future enhancement.
@@ -3707,7 +3673,7 @@ bool gfxFont::ShapeText(const void* aText,
   // On workers (offscreen canvas), `UseGraphiteShaping` always returns false,
   // and shaping uses harfbuzz.
   if (gfxPlatform::GetPlatform()->UseGraphiteShaping() &&
-      FontCanSupportGraphite() && !aParams.mVertical) {
+      FontCanSupportGraphite() && !aVertical) {
     gfxGraphiteShaper* shaper = mGraphiteShaper;
     if (!shaper) {
       shaper = new gfxGraphiteShaper(this);
@@ -3716,17 +3682,17 @@ bool gfxFont::ShapeText(const void* aText,
         shaper = mGraphiteShaper;
       }
     }
-    if (shaper->ShapeText(aText, aEncoding, aOffset, aLength, aParams,
-                          aShapedText)) {
-      PostShapingFixup(aOffset, aLength, aParams.mVertical, aShapedText);
+    if (shaper->ShapeText(aText, aOffset, aLength, aScript, aLanguage,
+                          aVertical, aRounding, aShapedText)) {
+      PostShapingFixup(aText, aOffset, aLength, aVertical, aShapedText);
       return true;
     }
   }
 
   gfxHarfBuzzShaper* shaper = GetHarfBuzzShaper();
-  if (shaper && shaper->ShapeText(aText, aEncoding, aOffset, aLength, aParams,
-                                  aShapedText)) {
-    PostShapingFixup(aOffset, aLength, aParams.mVertical, aShapedText);
+  if (shaper && shaper->ShapeText(aText, aOffset, aLength, aScript, aLanguage,
+                                  aVertical, aRounding, aShapedText)) {
+    PostShapingFixup(aText, aOffset, aLength, aVertical, aShapedText);
     if (GetFontEntry()->HasTrackingTable()) {
       // Convert font size from device pixels back to CSS px
       // to use in selecting tracking value
@@ -3762,8 +3728,9 @@ bool gfxFont::ShapeText(const void* aText,
   return false;
 }
 
-void gfxFont::PostShapingFixup(uint32_t aOffset, uint32_t aLength,
-                               bool aVertical, gfxShapedText* aShapedText) {
+void gfxFont::PostShapingFixup(const char16_t* aText, uint32_t aOffset,
+                               uint32_t aLength, bool aVertical,
+                               gfxShapedText* aShapedText) {
   if (ApplySyntheticBold()) {
     const Metrics& metrics = GetMetrics(aVertical ? nsFontMetrics::eVertical
                                                   : nsFontMetrics::eHorizontal);
@@ -3783,8 +3750,9 @@ void gfxFont::PostShapingFixup(uint32_t aOffset, uint32_t aLength,
 
 template <typename T>
 bool gfxFont::ShapeFragmentWithoutWordCache(const T* aText, uint32_t aOffset,
-                                            uint32_t aLength,
-                                            const ShapingParams& aParams,
+                                            uint32_t aLength, Script aScript,
+                                            nsAtom* aLanguage, bool aVertical,
+                                            RoundingFlags aRounding,
                                             gfxTextRun* aTextRun) {
   aTextRun->SetupClusterBoundaries(aOffset, aText, aLength);
 
@@ -3818,8 +3786,8 @@ bool gfxFont::ShapeFragmentWithoutWordCache(const T* aText, uint32_t aOffset,
       }
     }
 
-    ok = ShapeText(aText, TextEncodingFor<T>, aOffset, fragLen, aParams,
-                   aTextRun);
+    ok = ShapeText(aText, aOffset, fragLen, aScript, aLanguage, aVertical,
+                   aRounding, aTextRun);
 
     aText += fragLen;
     aOffset += fragLen;
@@ -3840,13 +3808,14 @@ static bool IsInvalidControlChar(uint32_t aCh) {
 
 template <typename T>
 bool gfxFont::ShapeTextWithoutWordCache(const T* aText, uint32_t aOffset,
-                                        uint32_t aLength,
-                                        const ShapingParams& aParams,
+                                        uint32_t aLength, Script aScript,
+                                        nsAtom* aLanguage, bool aVertical,
+                                        RoundingFlags aRounding,
                                         gfxTextRun* aTextRun) {
   uint32_t fragStart = 0;
   bool ok = true;
 
-  for (uint32_t i = 0; ok; ++i) {
+  for (uint32_t i = 0; i <= aLength && ok; ++i) {
     T ch = (i < aLength) ? aText[i] : '\n';
     bool invalid = gfxFontGroup::IsInvalidChar(ch);
     uint32_t length = i - fragStart;
@@ -3858,7 +3827,8 @@ bool gfxFont::ShapeTextWithoutWordCache(const T* aText, uint32_t aOffset,
 
     if (length > 0) {
       ok = ShapeFragmentWithoutWordCache(aText + fragStart, aOffset + fragStart,
-                                         length, aParams, aTextRun);
+                                         length, aScript, aLanguage, aVertical,
+                                         aRounding, aTextRun);
     }
 
     if (i == aLength) {
@@ -3878,7 +3848,8 @@ bool gfxFont::ShapeTextWithoutWordCache(const T* aText, uint32_t aOffset,
                !(aTextRun->GetFlags() &
                  gfx::ShapedTextFlags::TEXT_HIDE_CONTROL_CHARACTERS)) {
       if (GetFontEntry()->IsUserFont() && HasCharacter(ch)) {
-        ShapeFragmentWithoutWordCache(aText + i, aOffset + i, 1, aParams,
+        ShapeFragmentWithoutWordCache(aText + i, aOffset + i, 1, aScript,
+                                      aLanguage, aVertical, aRounding,
                                       aTextRun);
       } else {
         aTextRun->SetMissingGlyph(aOffset + i, ch, this);
@@ -3948,7 +3919,6 @@ bool gfxFont::SplitAndInitTextRun(
                static_cast<uint32_t>(std::numeric_limits<uint8_t>::max()));
 
   bool vertical = aOrientation == ShapedTextFlags::TEXT_ORIENT_VERTICAL_UPRIGHT;
-  const ShapingParams params{aLanguage, aRunScript, vertical, rounding};
 
   // If spaces can participate in shaping (e.g. within lookups for automatic
   // fractions), need to shape without using the word cache which segments
@@ -3966,8 +3936,9 @@ bool gfxFont::SplitAndInitTextRun(
   if (canParticipate) {
     if (aRunLength > wordCacheCharLimit || HasSpaces(aString, aRunLength)) {
       TEXT_PERF_INCR(tp, wordCacheSpaceRules);
-      return ShapeTextWithoutWordCache(aString, aRunStart, aRunLength, params,
-                                       aTextRun);
+      return ShapeTextWithoutWordCache(aString, aRunStart, aRunLength,
+                                       aRunScript, aLanguage, vertical,
+                                       rounding, aTextRun);
     }
   }
 
@@ -4013,7 +3984,8 @@ bool gfxFont::SplitAndInitTextRun(
     if (length > wordCacheCharLimit) {
       TEXT_PERF_INCR(tp, wordCacheLong);
       bool ok = ShapeFragmentWithoutWordCache(
-          aString + wordStart, aRunStart + wordStart, length, params, aTextRun);
+          aString + wordStart, aRunStart + wordStart, length, aRunScript,
+          aLanguage, vertical, rounding, aTextRun);
       if (!ok) {
         return false;
       }
@@ -4029,8 +4001,9 @@ bool gfxFont::SplitAndInitTextRun(
       }
       MOZ_ASSERT(length <= std::numeric_limits<uint8_t>::max());
       bool processed = ProcessShapedWordInternal(
-          aString + wordStart, static_cast<uint8_t>(length), hash, params,
-          appUnitsPerDevUnit, wordFlags, tp, [&](gfxShapedWord* aShapedWord) {
+          aString + wordStart, static_cast<uint8_t>(length), hash, aRunScript,
+          aLanguage, vertical, appUnitsPerDevUnit, wordFlags, rounding, tp,
+          [&](gfxShapedWord* aShapedWord) {
             aTextRun->CopyGlyphDataFrom(aShapedWord, aRunStart + wordStart);
           });
       if (!processed) {
@@ -4054,8 +4027,8 @@ bool gfxFont::SplitAndInitTextRun(
         bool processed = ProcessShapedWordInternal(
             &boundary, 1,
             gfxShapedWord::HashMix(gfxShapedWord::sHashInitialValue, boundary),
-            params, appUnitsPerDevUnit,
-            flags | gfx::ShapedTextFlags::TEXT_IS_8BIT, tp,
+            aRunScript, aLanguage, vertical, appUnitsPerDevUnit,
+            flags | gfx::ShapedTextFlags::TEXT_IS_8BIT, rounding, tp,
             [&](gfxShapedWord* aShapedWord) {
               aTextRun->CopyGlyphDataFrom(aShapedWord, aRunStart + i);
               if (boundary == ' ') {
@@ -4091,8 +4064,8 @@ bool gfxFont::SplitAndInitTextRun(
                !(aTextRun->GetFlags() &
                  gfx::ShapedTextFlags::TEXT_HIDE_CONTROL_CHARACTERS)) {
       if (GetFontEntry()->IsUserFont() && HasCharacter(ch)) {
-        ShapeFragmentWithoutWordCache(aString + i, aRunStart + i, 1, params,
-                                      aTextRun);
+        ShapeFragmentWithoutWordCache(aString + i, aRunStart + i, 1, aRunScript,
+                                      aLanguage, vertical, rounding, aTextRun);
       } else {
         aTextRun->SetMissingGlyph(aRunStart + i, ch, this);
       }

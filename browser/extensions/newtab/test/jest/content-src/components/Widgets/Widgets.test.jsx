@@ -37,6 +37,26 @@ const ENABLED_STATE = {
   },
 };
 
+const LEGACY_WEATHER_FORECAST_STATE = {
+  ...INITIAL_STATE,
+  Prefs: {
+    ...INITIAL_STATE.Prefs,
+    values: {
+      ...INITIAL_STATE.Prefs.values,
+      "nova.enabled": false,
+      "widgets.enabled": true,
+      "widgets.system.weatherForecast.enabled": true,
+      "weather.display": "detailed",
+      showWeather: true,
+      "system.showWeather": true,
+    },
+  },
+  Weather: {
+    ...INITIAL_STATE.Weather,
+    initialized: true,
+  },
+};
+
 function renderWidgets(state, props = {}) {
   const store = createStore(combineReducers(reducers), state);
   jest.spyOn(store, "dispatch");
@@ -65,6 +85,7 @@ const PREF_WIDGETS_SYSTEM_TIMER_ENABLED = "widgets.system.focusTimer.enabled";
 const PREF_WIDGETS_CLOCKS_ENABLED = "widgets.clocks.enabled";
 const PREF_WIDGETS_PRIVACY_ENABLED = "widgets.privacy.enabled";
 const PREF_WIDGETS_CROSSWORD_ENABLED = "widgets.crossword.enabled";
+const PREF_WIDGETS_STOCKS_ENABLED = "widgets.stocks.enabled";
 const PREF_WIDGETS_RECENT_SEARCHES_ENABLED = "widgets.recentSearches.enabled";
 const PREF_WIDGETS_HOROSCOPES_ENABLED = "widgets.horoscopes.enabled";
 const PREF_WIDGETS_TRAVEL_ENABLED = "widgets.travel.enabled";
@@ -321,13 +342,14 @@ describe("<Widgets> handleHideAllWidgets", () => {
   }
 
   function expectAllWidgetPrefsDisabled(calls) {
-    expect(calls).toHaveLength(11);
+    expect(calls).toHaveLength(12);
     for (const name of [
       PREF_WIDGETS_LISTS_ENABLED,
       PREF_WIDGETS_TIMER_ENABLED,
       PREF_WIDGETS_CLOCKS_ENABLED,
       PREF_WIDGETS_PRIVACY_ENABLED,
       PREF_WIDGETS_CROSSWORD_ENABLED,
+      PREF_WIDGETS_STOCKS_ENABLED,
       PREF_WIDGETS_PICTURE_OF_THE_DAY_ENABLED,
       PREF_WIDGETS_RECENT_SEARCHES_ENABLED,
       PREF_WIDGETS_HOROSCOPES_ENABLED,
@@ -342,9 +364,7 @@ describe("<Widgets> handleHideAllWidgets", () => {
   }
 
   it("should dispatch SetPref actions when hide button is clicked", () => {
-    const hideButton = container.querySelector(
-      "panel-item[data-l10n-id='newtab-widget-section-menu-hide-all']"
-    );
+    const hideButton = container.querySelector("#hide-all-widgets-button");
     expect(hideButton).toBeInTheDocument();
 
     fireEvent.click(hideButton);
@@ -352,12 +372,34 @@ describe("<Widgets> handleHideAllWidgets", () => {
     expectAllWidgetPrefsDisabled(setPrefActions());
   });
 
+  it("should dispatch SetPref actions when Enter key is pressed on hide button", () => {
+    const hideButton = container.querySelector("#hide-all-widgets-button");
+
+    fireEvent.keyDown(hideButton, { key: "Enter" });
+
+    expectAllWidgetPrefsDisabled(setPrefActions());
+  });
+
+  it("should dispatch SetPref actions when Space key is pressed on hide button", () => {
+    const hideButton = container.querySelector("#hide-all-widgets-button");
+
+    fireEvent.keyDown(hideButton, { key: " " });
+
+    expectAllWidgetPrefsDisabled(setPrefActions());
+  });
+
+  it("should not dispatch SetPref actions when other keys are pressed", () => {
+    const hideButton = container.querySelector("#hide-all-widgets-button");
+
+    for (const key of ["Escape", "Tab", "a", "ArrowDown"]) {
+      store.dispatch.mockClear();
+      fireEvent.keyDown(hideButton, { key });
+      expect(setPrefActions()).toHaveLength(0);
+    }
+  });
+
   it("should dispatch WIDGETS_HIDE_ALL with correct data when hide button is clicked", () => {
-    fireEvent.click(
-      container.querySelector(
-        "panel-item[data-l10n-id='newtab-widget-section-menu-hide-all']"
-      )
-    );
+    fireEvent.click(container.querySelector("#hide-all-widgets-button"));
 
     const hideAllAction = actionsFrom(store).find(
       action => action.type === at.WIDGETS_HIDE_ALL
@@ -388,9 +430,7 @@ describe("<Widgets> handleHideAllWidgets", () => {
     );
 
     fireEvent.click(
-      maximized.container.querySelector(
-        "panel-item[data-l10n-id='newtab-widget-section-menu-hide-all']"
-      )
+      maximized.container.querySelector("#hide-all-widgets-button")
     );
 
     const hideAllAction = actionsFrom(maximized.store).find(
@@ -402,11 +442,7 @@ describe("<Widgets> handleHideAllWidgets", () => {
   });
 
   it("should dispatch WIDGETS_HIDE_ALL with active=true only for enabled widgets", () => {
-    fireEvent.click(
-      container.querySelector(
-        "panel-item[data-l10n-id='newtab-widget-section-menu-hide-all']"
-      )
-    );
+    fireEvent.click(container.querySelector("#hide-all-widgets-button"));
 
     const hideAllAction = actionsFrom(store).find(
       action => action.type === at.WIDGETS_HIDE_ALL
@@ -439,9 +475,7 @@ describe("<Widgets> handleHideAllWidgets", () => {
     );
 
     fireEvent.click(
-      partial.container.querySelector(
-        "panel-item[data-l10n-id='newtab-widget-section-menu-hide-all']"
-      )
+      partial.container.querySelector("#hide-all-widgets-button")
     );
 
     const hideAllAction = actionsFrom(partial.store).find(
@@ -474,9 +508,7 @@ describe("<Widgets> handleHideAllWidgets", () => {
     );
 
     fireEvent.click(
-      maximized.container.querySelector(
-        "panel-item[data-l10n-id='newtab-widget-section-menu-hide-all']"
-      )
+      maximized.container.querySelector("#hide-all-widgets-button")
     );
 
     const hideAllAction = actionsFrom(maximized.store).find(
@@ -485,6 +517,31 @@ describe("<Widgets> handleHideAllWidgets", () => {
 
     expect(hideAllAction).toBeDefined();
     expect(hideAllAction.data.widget_size).toBe("large");
+  });
+
+  it("should dispatch WIDGETS_HIDE_ALL when Enter key is pressed", () => {
+    fireEvent.keyDown(container.querySelector("#hide-all-widgets-button"), {
+      key: "Enter",
+    });
+
+    const hideAllAction = actionsFrom(store).find(
+      action => action.type === at.WIDGETS_HIDE_ALL
+    );
+
+    expect(hideAllAction).toBeDefined();
+
+    const listsTarget = hideAllAction.data.targets.find(
+      t => t.telemetryName === "lists"
+    );
+    const timerTarget = hideAllAction.data.targets.find(
+      t => t.telemetryName === "focus_timer"
+    );
+
+    expect(listsTarget).toBeDefined();
+    expect(listsTarget.active).toBe(true);
+
+    expect(timerTarget).toBeDefined();
+    expect(timerTarget.active).toBe(true);
   });
 });
 
@@ -514,6 +571,30 @@ describe("<Widgets> feedback link", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("should render the feedback link when trainhopConfig feedbackEnabled is true", () => {
+    const { container } = renderWidgets(
+      widgetsState({
+        ...BASE_PREFS,
+        trainhopConfig: { widgets: { feedbackEnabled: true } },
+      })
+    );
+    expect(
+      container.querySelector(".widgets-feedback-link")
+    ).toBeInTheDocument();
+  });
+
+  it("should render the feedback link when the pref is true", () => {
+    const { container } = renderWidgets(
+      widgetsState({
+        ...BASE_PREFS,
+        [PREF_WIDGETS_FEEDBACK_ENABLED]: true,
+      })
+    );
+    expect(
+      container.querySelector(".widgets-feedback-link")
+    ).toBeInTheDocument();
+  });
+
   it("should dispatch OPEN_LINK and WIDGETS_CONTAINER_ACTION when feedback link is clicked", () => {
     const { container, store } = renderWidgets(
       widgetsState({
@@ -522,11 +603,7 @@ describe("<Widgets> feedback link", () => {
       })
     );
 
-    fireEvent.click(
-      container.querySelector(
-        "panel-item[data-l10n-id='newtab-widget-section-menu-learn-more']"
-      )
-    );
+    fireEvent.click(container.querySelector(".widgets-feedback-link"));
 
     const dispatched = actionsFrom(store);
     const openLink = dispatched.find(a => a.type === at.OPEN_LINK);
@@ -551,11 +628,7 @@ describe("<Widgets> feedback link", () => {
       })
     );
 
-    fireEvent.click(
-      container.querySelector(
-        "panel-item[data-l10n-id='newtab-widget-section-menu-learn-more']"
-      )
-    );
+    fireEvent.click(container.querySelector(".widgets-feedback-link"));
 
     const openLink = actionsFrom(store).find(a => a.type === at.OPEN_LINK);
 
@@ -573,11 +646,7 @@ describe("<Widgets> hide all widgets toast", () => {
 
   function clickHideButton(prefs) {
     const { container, store } = renderWidgets(widgetsState(prefs));
-    fireEvent.click(
-      container.querySelector(
-        "panel-item[data-l10n-id='newtab-widget-section-menu-hide-all']"
-      )
-    );
+    fireEvent.click(container.querySelector("#hide-all-widgets-button"));
     return actionsFrom(store);
   }
 
@@ -684,6 +753,8 @@ describe("<Widgets> handleToggleMaximize", () => {
       [PREF_WIDGETS_SYSTEM_TIMER_ENABLED]: true,
       "widgets.system.weather.enabled": true,
       "widgets.system.clocks.enabled": true,
+      "widgets.system.weatherForecast.enabled": true,
+      "weather.display": "detailed",
       showWeather: true,
       "system.showWeather": true,
       "widgets.maximized": false,
@@ -765,6 +836,13 @@ describe("<Widgets> handleToggleMaximize", () => {
           "widgets.system.clocks.enabled": true,
         })
       );
+      expect(
+        container.querySelector(".widgets-add-button")
+      ).not.toBeInTheDocument();
+    });
+
+    it("should not render the Add widgets button when Nova is disabled", () => {
+      const { container } = renderWidgets(novaState({ "nova.enabled": false }));
       expect(
         container.querySelector(".widgets-add-button")
       ).not.toBeInTheDocument();
@@ -931,25 +1009,9 @@ describe("<Widgets> widget order", () => {
     [PREF_WIDGETS_SYSTEM_TIMER_ENABLED]: true,
   };
 
-  it("should render FocusTimer before Lists with default order (empty pref)", () => {
+  it("should render Lists before FocusTimer with default order (empty pref)", () => {
     const { container } = renderWidgets(
       widgetsState({ ...ORDER_PREFS, [PREF_WIDGETS_ORDER]: "" })
-    );
-    const timerNode = container.querySelector(".focus-timer.widget");
-    const listsNode = container.querySelector(".lists.widget");
-    // DOCUMENT_POSITION_FOLLOWING (4): listsNode comes after timerNode
-    expect(
-      timerNode.compareDocumentPosition(listsNode) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-  });
-
-  it("should render Lists before FocusTimer when order pref reverses them", () => {
-    const { container } = renderWidgets(
-      widgetsState({
-        ...ORDER_PREFS,
-        [PREF_WIDGETS_ORDER]: "lists,focusTimer,weather",
-      })
     );
     const listsNode = container.querySelector(".lists.widget");
     const timerNode = container.querySelector(".focus-timer.widget");
@@ -960,14 +1022,26 @@ describe("<Widgets> widget order", () => {
     ).toBeTruthy();
   });
 
+  it("should render FocusTimer before Lists when order pref reverses them", () => {
+    const { container } = renderWidgets(
+      widgetsState({
+        ...ORDER_PREFS,
+        [PREF_WIDGETS_ORDER]: "focusTimer,lists,weather",
+      })
+    );
+    const timerNode = container.querySelector(".focus-timer.widget");
+    const listsNode = container.querySelector(".lists.widget");
+    // DOCUMENT_POSITION_FOLLOWING (4): listsNode comes after timerNode
+    expect(
+      timerNode.compareDocumentPosition(listsNode) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
   it("should not dispatch SET_PREF for widgets.order when a widget is disabled", () => {
     const { container, store } = renderWidgets(widgetsState(ORDER_PREFS));
 
-    fireEvent.click(
-      container.querySelector(
-        "panel-item[data-l10n-id='newtab-widget-section-menu-hide-all']"
-      )
-    );
+    fireEvent.click(container.querySelector("#hide-all-widgets-button"));
 
     const orderPrefCalls = actionsFrom(store).filter(
       action =>
@@ -976,6 +1050,61 @@ describe("<Widgets> widget order", () => {
     );
 
     expect(orderPrefCalls).toHaveLength(0);
+  });
+});
+
+describe("<Widgets> hideAllWidgets legacy weather telemetry", () => {
+  it("dispatches WIDGETS_ENABLED for weather when !novaEnabled && weatherForecastEnabled", () => {
+    const { container, store } = renderWidgets(LEGACY_WEATHER_FORECAST_STATE);
+    const hideAllButton = container.querySelector("#hide-all-widgets-button");
+    expect(hideAllButton).toBeInTheDocument();
+
+    fireEvent.click(hideAllButton);
+
+    const dispatched = store.dispatch.mock.calls.map(([action]) => action);
+    expect(dispatched).toContainEqual(
+      expect.objectContaining({
+        type: at.WIDGETS_ENABLED,
+        data: expect.objectContaining({
+          widget_name: "weather",
+          widget_source: "widget",
+          enabled: false,
+        }),
+      })
+    );
+  });
+
+  it("does not dispatch WIDGETS_ENABLED for weather when weatherForecastEnabled is false", () => {
+    const state = {
+      ...LEGACY_WEATHER_FORECAST_STATE,
+      Prefs: {
+        ...LEGACY_WEATHER_FORECAST_STATE.Prefs,
+        values: {
+          ...LEGACY_WEATHER_FORECAST_STATE.Prefs.values,
+          "widgets.system.weatherForecast.enabled": false,
+          "widgets.lists.enabled": true,
+          "widgets.system.lists.enabled": true,
+        },
+      },
+      ListsWidget: {
+        selected: "list-1",
+        lists: { "list-1": { label: "My List", tasks: [], completed: [] } },
+      },
+    };
+    const { container, store } = renderWidgets(state);
+    const hideAllButton = container.querySelector("#hide-all-widgets-button");
+    expect(hideAllButton).toBeInTheDocument();
+
+    fireEvent.click(hideAllButton);
+
+    const dispatched = store.dispatch.mock.calls.map(([action]) => action);
+    const weatherEnabledCalls = dispatched.filter(
+      action =>
+        action.type === at.WIDGETS_ENABLED &&
+        action.data?.widget_name === "weather" &&
+        action.data?.widget_source === "widget"
+    );
+    expect(weatherEnabledCalls).toHaveLength(0);
   });
 });
 
@@ -1012,10 +1141,10 @@ function makeNovaWidgetState(widgets, extraPrefs = {}) {
       system: "widgets.system.weather.enabled",
       size: "widgets.weather.size",
     },
-    privacy: {
-      enabled: "widgets.privacy.enabled",
-      system: "widgets.system.privacy.enabled",
-      size: "widgets.privacy.size",
+    stocks: {
+      enabled: "widgets.stocks.enabled",
+      system: "widgets.system.stocks.enabled",
+      size: "widgets.stocks.size",
     },
     clocks: {
       enabled: "widgets.clocks.enabled",
@@ -1083,7 +1212,7 @@ describe("<Widgets> sidebar widget leaves the row", () => {
       PRIVACY_SIDEBAR
     );
     const { container } = renderWidgets(state);
-    expect(rowWidgetIds(container)).toEqual(["lists", "weather"]);
+    expect(rowWidgetIds(container)).toEqual(["lists", "privacy"]);
   });
 });
 
@@ -1119,7 +1248,7 @@ describe("<Widgets> overflow detection", () => {
     const state = makeNovaWidgetState([
       ["lists", "medium"],
       ["focusTimer", "medium"],
-      ["privacy", "medium"],
+      ["stocks", "medium"],
     ]);
     const { container } = renderWidgets(state);
     const section = getSectionContainer(container);
@@ -1131,7 +1260,7 @@ describe("<Widgets> overflow detection", () => {
 
   it("overflow detection is size-agnostic", () => {
     const state = makeNovaWidgetState([
-      ["privacy", "medium"],
+      ["stocks", "medium"],
       ["clocks", "medium"],
       ["lists", "medium"],
       ["focusTimer", "medium"],
@@ -1148,7 +1277,7 @@ describe("<Widgets> overflow detection", () => {
       ["lists", "large"],
       ["focusTimer", "medium"],
       ["weather", "medium"],
-      ["privacy", "medium"],
+      ["stocks", "medium"],
     ]);
     const { container } = renderWidgets(state);
     const section = getSectionContainer(container);
@@ -1239,14 +1368,10 @@ describe("<Widgets> extension widget", () => {
   };
   const EXTENSION_WIDGETS = {
     [EXTENSION_ID]: {
-      id: EXTENSION_ID,
-      extensionID: EXTENSION_ID,
       src: EXTENSION_SRC,
       name: "Tally",
       telemetryName: EXTENSION_ID,
       validSizes: ["medium", "large"],
-      enabled: true,
-      size: "large",
     },
   };
 
@@ -1306,106 +1431,6 @@ describe("<Widgets> extension widget", () => {
     expect(
       container.querySelector('[data-widget-id="extensionWidget"]')
     ).not.toBeInTheDocument();
-  });
-});
-
-describe("<Widgets> generated widget", () => {
-  const GENERATED_ID = "generated@mozilla.org";
-
-  function generatedWidgetState(extraPrefs = {}) {
-    return {
-      ...makeNovaWidgetState([], {
-        "widgets.generated.enabled": true,
-        "widgets.order": GENERATED_ID,
-        ...extraPrefs,
-      }),
-      ExtensionWidgets: {
-        [GENERATED_ID]: {
-          id: GENERATED_ID,
-          extensionID: GENERATED_ID,
-          src: "moz-extension://uuid/widget.html",
-          name: "Tally",
-          validSizes: ["medium", "large"],
-          enabled: true,
-          size: "medium",
-          telemetryName: "generated",
-          generated: true,
-          systemEnabledPref: "widgets.generated.enabled",
-        },
-      },
-    };
-  }
-
-  it("renders in the row at its size", () => {
-    const { container } = renderWidgets(generatedWidgetState());
-    const card = container.querySelector(
-      `moz-widget[widget-id="${GENERATED_ID}"]`
-    );
-    expect(card.getAttribute("size")).toBe("medium");
-  });
-
-  it("hides through WIDGETS_EXTENSIONS_SET", () => {
-    const { container, store } = renderWidgets(generatedWidgetState());
-    fireEvent.click(
-      container.querySelector(
-        'panel-item[data-l10n-id="newtab-widget-section-menu-hide-all"]'
-      )
-    );
-    const actions = actionsFrom(store);
-    expect(actions).toContainEqual(
-      expect.objectContaining({
-        type: at.WIDGETS_EXTENSIONS_SET,
-        data: { id: GENERATED_ID, enabled: false },
-      })
-    );
-    expect(
-      actions.find(action => action.type === at.WIDGETS_HIDE_ALL).data.targets
-    ).toContainEqual({
-      enabledPref: undefined,
-      telemetryName: "generated",
-      active: true,
-    });
-  });
-
-  it("resizes through WIDGETS_EXTENSIONS_SET on maximize", () => {
-    const { container, store } = renderWidgets(
-      generatedWidgetState({
-        "widgets.system.maximized": true,
-        "widgets.maximized": false,
-      })
-    );
-    fireEvent.click(container.querySelector("#toggle-widgets-size-button"));
-    const actions = actionsFrom(store);
-    expect(actions).toContainEqual(
-      expect.objectContaining({
-        type: at.WIDGETS_EXTENSIONS_SET,
-        data: { id: GENERATED_ID, size: "large" },
-      })
-    );
-    expect(
-      actions.find(action => action.type === at.SET_MULTIPLE_PREFS).data.values
-    ).not.toHaveProperty("undefined");
-  });
-
-  it("leaves WidgetManager alone while unavailable", () => {
-    const { container, store } = renderWidgets({
-      ...makeNovaWidgetState([["focusTimer", "medium"]], {
-        "widgets.system.maximized": true,
-        "widgets.maximized": false,
-      }),
-      ExtensionWidgets: generatedWidgetState().ExtensionWidgets,
-    });
-    fireEvent.click(container.querySelector("#toggle-widgets-size-button"));
-    fireEvent.click(
-      container.querySelector(
-        'panel-item[data-l10n-id="newtab-widget-section-menu-hide-all"]'
-      )
-    );
-    expect(
-      actionsFrom(store).filter(
-        action => action.type === at.WIDGETS_EXTENSIONS_SET
-      )
-    ).toEqual([]);
   });
 });
 
@@ -1585,6 +1610,22 @@ describe("<Widgets> row toggle", () => {
 });
 
 describe("<Widgets> maximize toggle", () => {
+  // Nova is disabled, but the size toggle is still offered and only flips
+  // widgets.maximized (no per-widget size prefs).
+  const nonNovaState = (extra = {}) => ({
+    ...ENABLED_STATE,
+    Prefs: {
+      ...ENABLED_STATE.Prefs,
+      values: {
+        ...ENABLED_STATE.Prefs.values,
+        "nova.enabled": false,
+        "widgets.system.maximized": true,
+        "widgets.maximized": false,
+        ...extra,
+      },
+    },
+  });
+
   const dispatchedActions = store =>
     store.dispatch.mock.calls.map(([action]) => action);
 
@@ -1659,6 +1700,21 @@ describe("<Widgets> maximize toggle", () => {
     );
   });
 
+  it("does not include any size prefs when Nova is disabled", () => {
+    const { container, store } = renderWidgets(nonNovaState());
+
+    fireEvent.click(container.querySelector("#toggle-widgets-size-button"));
+
+    const setPrefs = dispatchedActions(store).find(
+      a => a.type === at.SET_MULTIPLE_PREFS
+    );
+    expect(setPrefs.data.values["widgets.maximized"]).toBe(true);
+    const sizeKeys = Object.keys(setPrefs.data.values).filter(k =>
+      k.endsWith(".size")
+    );
+    expect(sizeKeys).toHaveLength(0);
+  });
+
   it("toggles via Enter and Space but ignores other keys", () => {
     const state = makeNovaWidgetState([["lists", "medium"]], {
       "widgets.system.maximized": true,
@@ -1730,43 +1786,6 @@ describe("<Widgets> manage widgets menu item", () => {
     fireEvent.click(manageItem);
     expect(openWidgetsPanel).toHaveBeenCalledTimes(1);
     expect(openWidgetsPanel).toHaveBeenCalledWith("manage_widgets");
-  });
-});
-
-describe("<Widgets> create widget button", () => {
-  const novaState = widgetStudioAvailable => ({
-    ...ENABLED_STATE,
-    Prefs: {
-      ...ENABLED_STATE.Prefs,
-      values: {
-        ...ENABLED_STATE.Prefs.values,
-        "nova.enabled": true,
-        widgetStudioAvailable,
-      },
-    },
-  });
-
-  it("is hidden when Widget Studio is unavailable", () => {
-    const { container } = renderWidgets(novaState(false));
-    expect(container.querySelector("#create-widget-button")).toBeNull();
-  });
-
-  it("opens Widget Studio and records telemetry when clicked", () => {
-    const { container, store } = renderWidgets(novaState(true));
-    fireEvent.click(container.querySelector("#create-widget-button"));
-    const actions = actionsFrom(store);
-    expect(actions).toContainEqual(
-      expect.objectContaining({
-        type: at.TELEMETRY_USER_EVENT,
-        data: expect.objectContaining({
-          event: "CUSTOM_WIDGETS_CLICK",
-          button: "widgets_header_create_widget",
-        }),
-      })
-    );
-    expect(actions).toContainEqual(
-      expect.objectContaining({ type: at.OPEN_WIDGET_STUDIO })
-    );
   });
 });
 
@@ -1874,13 +1893,13 @@ describe("<Widgets> maximize toggle size sync", () => {
     expect(sets).toContainEqual(
       expect.objectContaining({
         data: expect.objectContaining({
-          name: "widgets.weather.size",
+          name: "widgets.privacy.size",
           value: "large",
         }),
       })
     );
     expect(
-      sets.filter(action => action.data.name === "widgets.privacy.size")
+      sets.filter(action => action.data.name === "widgets.weather.size")
     ).toHaveLength(0);
   });
 
@@ -2394,6 +2413,10 @@ describe("<Widgets> grid slots", () => {
     rerender({});
     expectSlots(initialKeys);
 
+    setPref(store, "nova.enabled", false);
+    expect(grid(container).querySelector("[data-slot-key]")).toBeNull();
+    setPref(store, "nova.enabled", true);
+    expectSlots(initialKeys);
     expect(grid(container).children).toHaveLength(3);
     const nodes = [...grid(container).querySelectorAll("[data-widget-id]")];
     setPref(store, "widgets.order", "lists,focusTimer");
@@ -2532,8 +2555,8 @@ describe("<Widgets> row ad slot", () => {
           "widgets.system.maximized": true,
           "widgets.system.clocks.enabled": true,
           "widgets.clocks.enabled": true,
-          "widgets.system.privacy.enabled": true,
-          "widgets.privacy.enabled": true,
+          "widgets.system.stocks.enabled": true,
+          "widgets.stocks.enabled": true,
           ...values,
         },
       },
@@ -2671,16 +2694,16 @@ describe("<Widgets> row ad slot", () => {
     (held, resident) => {
       const { container } = renderWidgets(
         adState({
-          "widgets.order": "clocks,lists,privacy",
+          "widgets.order": "clocks,lists,stocks",
           "widgets.clocks.size": resident,
-          "widgets.privacy.size": held,
+          "widgets.stocks.size": held,
         })
       );
 
       dragLastToFront(container);
 
       const dragged = container.querySelector(".widget-wrapper[data-dragging]");
-      expect(dragged).toHaveAttribute("data-widget-id", "privacy");
+      expect(dragged).toHaveAttribute("data-widget-id", "stocks");
       expect(dragged.parentElement.nextElementSibling).toHaveAttribute(
         "data-slot-key",
         "widgets-row-ad"
@@ -2697,7 +2720,7 @@ describe("<Widgets> row ad slot", () => {
     const one = renderWidgets(
       adState({
         "widgets.clocks.enabled": false,
-        "widgets.privacy.enabled": false,
+        "widgets.stocks.enabled": false,
       })
     ).container;
     expect(adCell(one)).toHaveAttribute("data-widgets-before", "1");
@@ -2735,19 +2758,19 @@ describe("<Widgets> row ad slot", () => {
 
   it("slots the row ad after the first widget", () => {
     const { container } = renderWidgets(
-      adState({ "widgets.order": "clocks,lists,privacy" })
+      adState({ "widgets.order": "clocks,lists,stocks" })
     );
     expect(slotKeys(container).slice(0, 4)).toEqual([
       "clocks",
       "widgets-row-ad",
       "lists",
-      "privacy",
+      "stocks",
     ]);
   });
 
   it("adds and removes the row ad slot as the variant changes", () => {
     const { container, store } = renderWidgets(
-      adState({ "widgets.order": "clocks,lists,privacy" })
+      adState({ "widgets.order": "clocks,lists,stocks" })
     );
     setPref(store, "pageLayouts.variant", "nova-full-width");
     expect(slotKeys(container)).not.toContain("widgets-row-ad");
@@ -2759,7 +2782,7 @@ describe("<Widgets> row ad slot", () => {
       "clocks",
       "widgets-row-ad",
       "lists",
-      "privacy",
+      "stocks",
     ]);
     expect(grid(container).querySelectorAll("[data-slot-key]")).toHaveLength(
       grid(container).children.length

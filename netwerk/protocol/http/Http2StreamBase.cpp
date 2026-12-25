@@ -848,10 +848,8 @@ nsresult Http2StreamBase::ConvertResponseHeaders(
   aHeadersIn.Truncate();
   aHeadersOut.AppendLiteral("X-Firefox-Spdy: h2");
   aHeadersOut.AppendLiteral("\r\n\r\n");
-  if (LOG_ENABLED()) {
-    LOG(("decoded response headers are:"));
-    LogHeaders(PromiseFlatCString(aHeadersOut).get());
-  }
+  LOG(("decoded response headers are:\n%s",
+       PromiseFlatCString(aHeadersOut).get()));
   HandleResponseHeaders(aHeadersOut, httpResponseCode);
 
   return NS_OK;
@@ -1294,16 +1292,6 @@ nsresult Http2StreamBase::OnReadSegment(const char* buf, uint32_t count,
 
     case SENDING_BODY:
       MOZ_ASSERT(mTxInlineFrameUsed, "OnReadSegment Send Data Header 0b");
-      if (count < mTxStreamFrameSize) {
-        // We don't have enough bytes left for the frame we already
-        // committed to, so sending it would read past the end of buf.
-        // Give back the flow-control credit we spent on it and fail,
-        // instead of quietly getting stuck here forever.
-        session->IncrementServerSessionWindow(mTxStreamFrameSize);
-        mServerReceiveWindow += mTxStreamFrameSize;
-        mTransmitError = NS_ERROR_UNEXPECTED;
-        return NS_ERROR_UNEXPECTED;
-      }
       rv = TransmitFrame(buf, countRead, false);
       MOZ_ASSERT(NS_FAILED(rv) || !mTxInlineFrameUsed,
                  "Transmit Frame should be all or nothing");

@@ -225,7 +225,9 @@ export class TemporalSuggestions extends SuggestProvider {
         }
       }
       controller.removeResult(details.result, {
-        acknowledgeDismissal: true,
+        acknowledgeDismissalL10n: {
+          id: "urlbar-temporal-seasonal-dismissal-acknowledgment",
+        },
       });
     }
   }

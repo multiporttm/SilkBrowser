@@ -93,8 +93,6 @@ impl crate::Api for Api {
     type PipelineCache = PipelineCache;
 
     type AccelerationStructure = AccelerationStructure;
-
-    type AdapterOptions = MetalAdapterOptions;
 }
 
 crate::impl_dyn_resource!(
@@ -138,17 +136,9 @@ impl OsFeatures {
     }
 }
 
-crate::adapter_options! {
-    /// Options for enumerating Metal adapters.
-    #[backend(wgt::Backend::Metal)]
-    #[derive(Clone, Debug)]
-    pub struct MetalAdapterOptions;
-}
-
 #[derive(Debug)]
 pub struct Instance {
     flags: wgt::InstanceFlags,
-    options: wgt::MetalBackendOptions,
 }
 
 impl Instance {
@@ -164,10 +154,7 @@ impl crate::Instance for Instance {
         profiling::scope!("Init Metal Backend");
         // We do not enable metal validation based on the validation flags as it affects the entire
         // process. Instead, we enable the validation inside the test harness itself in tests/src/native.rs.
-        Ok(Instance {
-            flags: desc.flags,
-            options: desc.backend_options.metal.clone(),
-        })
+        Ok(Instance { flags: desc.flags })
     }
 
     unsafe fn create_surface(
@@ -203,13 +190,12 @@ impl crate::Instance for Instance {
     unsafe fn enumerate_adapters(
         &self,
         _surface_hint: Option<&Surface>,
-        _options: Option<&MetalAdapterOptions>,
     ) -> Vec<crate::ExposedAdapter<Api>> {
         let devices = objc2_metal::MTLCopyAllDevices();
         let instance_flags = self.flags;
         let mut adapters: Vec<crate::ExposedAdapter<Api>> = devices
             .into_iter()
-            .filter_map(|d| AdapterShared::expose(d, instance_flags, &self.options))
+            .map(|d| AdapterShared::expose(d, instance_flags))
             .collect();
         adapters.sort_by_key(|ad| {
             (
@@ -479,18 +465,14 @@ impl AdapterShared {
     fn expose(
         device: Retained<ProtocolObject<dyn MTLDevice>>,
         instance_flags: wgt::InstanceFlags,
-        options: &wgt::MetalBackendOptions,
-    ) -> Option<crate::ExposedAdapter<Api>> {
-        let oclp_root_patched = cfg!(target_os = "macos")
-            && std::path::Path::new("/System/Library/CoreServices/OpenCore-Legacy-Patcher.plist")
-                .exists();
+    ) -> crate::ExposedAdapter<Api> {
         autoreleasepool(|_| {
             let name = device.name().to_string();
-            let capabilities_query = CapabilitiesQuery::query(&device, options, oclp_root_patched)?;
+            let capabilities_query = CapabilitiesQuery::new(&device);
             let shared = AdapterShared::new(device, &capabilities_query, instance_flags);
             let capabilities = capabilities_query.capabilities(instance_flags);
             let features = capabilities_query.features(&capabilities);
-            Some(crate::ExposedAdapter {
+            crate::ExposedAdapter {
                 info: wgt::AdapterInfo {
                     name,
                     // These are hardcoded based on typical values for Metal devices
@@ -500,16 +482,12 @@ impl AdapterShared {
                     subgroup_min_size: 4,
                     subgroup_max_size: 64,
                     transient_saves_memory: Some(shared.private_caps.supports_memoryless_storage),
-                    queue_families: vec![wgt::QueueFamilyInfo {
-                        capabilities: wgt::QueueFlags::all(),
-                        num_queues: 1,
-                    }],
                     ..wgt::AdapterInfo::new(shared.private_caps.device_type(), wgt::Backend::Metal)
                 },
                 features,
                 capabilities,
                 adapter: Adapter::new(Arc::new(shared)),
-            })
+            }
         })
     }
 }
@@ -872,7 +850,6 @@ impl crate::Queue for Queue {
         &self,
         _surface: &Surface,
         texture: SurfaceTexture,
-        _damage_rects: &[wgt::Rect<u32>],
     ) -> Result<(), crate::SurfaceError> {
         autoreleasepool(|_| {
             // We do not bother adjusting `command_buffer_created_not_submitted`
@@ -923,10 +900,6 @@ impl crate::DynBuffer for Buffer {}
 impl Buffer {
     fn as_raw(&self) -> NonNull<ProtocolObject<dyn MTLBuffer>> {
         unsafe { NonNull::new_unchecked(Retained::as_ptr(&self.raw) as *mut _) }
-    }
-
-    pub fn raw_handle(&self) -> &ProtocolObject<dyn MTLBuffer> {
-        &self.raw
     }
 }
 
@@ -1336,11 +1309,7 @@ pub struct ComputePipeline {
 #[cfg(send_sync)]
 static_assertions::assert_impl_all!(ComputePipeline: Send, Sync);
 
-impl crate::ComputePipeline for ComputePipeline {
-    fn get_subgroup_size(&self) -> Option<u32> {
-        self.raw.threadExecutionWidth().try_into().ok()
-    }
-}
+impl crate::DynComputePipeline for ComputePipeline {}
 
 #[derive(Debug)]
 pub struct RayTracingPipeline {}

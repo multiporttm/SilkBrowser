@@ -879,6 +879,29 @@ export var PlacesUtils = {
   SYNC_BOOKMARK_VALIDATORS,
   SYNC_CHANGE_RECORD_VALIDATORS,
 
+  QueryInterface: ChromeUtils.generateQI(["nsIObserver"]),
+
+  _shutdownFunctions: [],
+  registerShutdownFunction(aFunc) {
+    // If this is the first registered function, add the shutdown observer.
+    if (!this._shutdownFunctions.length) {
+      Services.obs.addObserver(this, this.TOPIC_SHUTDOWN);
+    }
+    this._shutdownFunctions.push(aFunc);
+  },
+
+  // nsIObserver
+  observe(aSubject, aTopic) {
+    switch (aTopic) {
+      case this.TOPIC_SHUTDOWN:
+        Services.obs.removeObserver(this, this.TOPIC_SHUTDOWN);
+        while (this._shutdownFunctions.length) {
+          this._shutdownFunctions.shift().apply(this);
+        }
+        break;
+    }
+  },
+
   /**
    * Determines whether or not a ResultNode is a host container.
    *
@@ -1553,7 +1576,7 @@ export var PlacesUtils = {
    * let db = await PlacesUtils.promiseDBConnection();
    * let rows = await db.executeCached(sql, params);
    */
-  promiseDBConnection: () => gAsyncDBConnPromised(),
+  promiseDBConnection: () => lazy.gAsyncDBConnPromised,
 
   /**
    * This is pretty much the same as promiseDBConnection, but with a larger
@@ -1561,44 +1584,9 @@ export var PlacesUtils = {
    *
    * @see promiseDBConnection
    */
-  promiseLargeCacheDBConnection: () => gAsyncDBLargeCacheConnPromised(),
+  promiseLargeCacheDBConnection: () => lazy.gAsyncDBLargeCacheConnPromised,
   get largeCacheDBConnDeferred() {
     return gAsyncDBLargeCacheConnDeferred;
-  },
-
-  /**
-   * Runs a task whose statements on the large cache connection must not be
-   * interrupted by interruptLargeCacheDBConnection, like writes to temp tables.
-   *
-   * @template T
-   * @param {() => T} taskFn
-   *   The task to run.
-   * @returns {Promise<T>}
-   *   Resolves to the task's return value.
-   */
-  async runInLargeCacheDBCriticalSection(taskFn) {
-    gLargeCacheDBCriticalLevel++;
-    try {
-      return await taskFn();
-    } finally {
-      gLargeCacheDBCriticalLevel--;
-    }
-  },
-
-  /**
-   * Interrupts any statement running on the large cache connection, unless a
-   * runInLargeCacheDBCriticalSection task is running. Interrupted statements
-   * don't reject, they resolve with the rows read so far.
-   */
-  interruptLargeCacheDBConnection() {
-    if (!gLargeCacheDBConn || gLargeCacheDBCriticalLevel) {
-      return;
-    }
-    try {
-      gLargeCacheDBConn.interrupt();
-    } catch {
-      // The connection may already be closed.
-    }
   },
 
   /**
@@ -1606,7 +1594,7 @@ export var PlacesUtils = {
    * should prefer `withConnectionWrapper`, which ensures that all database
    * operations finish before the connection is closed.
    */
-  promiseUnsafeWritableDBConnection: () => gAsyncDBWrapperPromised(),
+  promiseUnsafeWritableDBConnection: () => lazy.gAsyncDBWrapperPromised,
 
   /**
    * Performs a read/write operation on the Places database through a Sqlite.sys.mjs
@@ -1641,7 +1629,7 @@ export var PlacesUtils = {
     if (!name) {
       throw new TypeError("Expecting a user-readable name");
     }
-    let db = await gAsyncDBWrapperPromised();
+    let db = await lazy.gAsyncDBWrapperPromised;
     return db.executeBeforeShutdown(name, task);
   },
 
@@ -1691,9 +1679,6 @@ export var PlacesUtils = {
    * @param {any} [aOptions.includeItemIds]
    *   Opt-in to include the deprecated id property.
    *   Use it if you must. It'll be removed once the switch to GUIDs is complete.
-   * @param {boolean} [aOptions.includeIcons]
-   *   Opt-in to include the iconUri property, as looking up favicons is
-   *   expensive for large trees.
    *
    * @returns {Promise}
    *   Resolves to a JS object that represents either a single item or a
@@ -1729,8 +1714,7 @@ export var PlacesUtils = {
    *  - charset (string): the last known charset of the bookmark.
    *  - keyword (string): the bookmark's keyword (unset if none).
    *  - postData (string): the bookmark's keyword postData (unset if none).
-   *  - iconUri (string): the bookmark's favicon url, only if
-   *    aOptions.includeIcons is set.
+   *  - iconUri (string): the bookmark's favicon url.
    * The last four properties are not set at all if they're irrelevant (e.g.
    * |charset| is not set if no charset was previously set for the bookmark
    * url).
@@ -1845,21 +1829,18 @@ export var PlacesUtils = {
        )
        SELECT d.level, d.id, d.guid, d.parent, d.parentGuid, d.type,
               d.position AS [index], IFNULL(d.title, '') AS title, d.dateAdded,
-              d.lastModified, h.url, ${
-                aOptions.includeIcons
-                  ? `(SELECT icon_url FROM moz_icons i
+              d.lastModified, h.url, (SELECT icon_url FROM moz_icons i
                       JOIN moz_icons_to_pages ON icon_id = i.id
                       JOIN moz_pages_w_icons pi ON page_id = pi.id
-                      WHERE pi.page_url_hash = h.url_hash AND pi.page_url = h.url
-                      ORDER BY (flags & ${Ci.nsIFaviconService.ICONDATA_FLAGS_RICH}) ASC, width DESC, i.id DESC LIMIT 1)`
-                  : "NULL"
-              } AS iconUri,
+                      WHERE pi.page_url_hash = hash(h.url) AND pi.page_url = h.url
+                      ORDER BY (flags & ${Ci.nsIFaviconService.ICONDATA_FLAGS_RICH}) ASC, width DESC LIMIT 1) AS iconUri,
               (SELECT tags FROM tagged WHERE place_id = h.id) AS tags,
               (SELECT a.content FROM moz_annos a
                JOIN moz_anno_attributes n ON a.anno_attribute_id = n.id
                WHERE place_id = h.id AND n.name = :charset_anno
               ) AS charset
        FROM descendants d
+       LEFT JOIN moz_bookmarks b3 ON b3.id = d.parent
        LEFT JOIN moz_places h ON h.id = d.fk
        ORDER BY d.level, d.parent, d.position`;
 
@@ -3133,106 +3114,37 @@ function setupDbForShutdown(conn, name) {
   }
 }
 
-const MAX_CONNECTION_ATTEMPTS = 3;
-
-/**
- * Returns a function that lazily opens a shared Sqlite.sys.mjs connection to
- * the Places database. If opening fails, the next call tries again, up to
- * MAX_CONNECTION_ATTEMPTS times, after that it resolves to undefined. Nothing
- * is attempted if the main Places connection is not open.
- *
- * @param {string} name
- *   Used for logging, and as key of the places.connection_open metric.
- * @param {(source: mozIStorageConnection) => Promise<OpenedConnection>} openFn
- *   Opens the connection from the main Places connection.
- * @returns {() => Promise<OpenedConnection|undefined>}
- */
-function lazyConnectionGetter(name, openFn) {
-  let promise = null;
-  let failures = 0;
-  // Places clients can use the database until profile-change-teardown, the
-  // connections are closed at profile-before-change.
-  let isShuttingDown = () =>
-    Services.startup.isInOrBeyondShutdownPhase(
-      Ci.nsIAppStartup.SHUTDOWN_PHASE_APPSHUTDOWN
-    );
-  let record = category => {
-    if (!isShuttingDown()) {
-      Glean.places.connectionOpen.get(name, category).add(1);
-    }
-  };
-  return () => {
-    if (promise) {
-      return promise;
-    }
-    if (failures >= MAX_CONNECTION_ATTEMPTS || (failures && isShuttingDown())) {
-      return Promise.resolve();
-    }
-    let source = PlacesUtils.history.DBConnection;
-    if (!source) {
-      failures = MAX_CONNECTION_ATTEMPTS;
-      if (!isShuttingDown()) {
-        record("main_unavailable");
-        console.error(
-          `Cannot open the Places ${name} connection, the main connection is not open. Database status: ${PlacesUtils.history.databaseStatus}`
-        );
-      }
-      return Promise.resolve();
-    }
-    promise = openFn(source).then(
-      conn => {
-        record(failures ? "success_after_retry" : "success");
-        return conn;
-      },
-      ex => {
-        promise = null;
-        failures++;
-        if (failures == MAX_CONNECTION_ATTEMPTS) {
-          record("gave_up");
-        }
-        if (!isShuttingDown()) {
-          console.error(
-            `Failed to open the Places ${name} connection, attempt ${failures} of ${MAX_CONNECTION_ATTEMPTS}:`,
-            ex
-          );
-        }
-        return undefined;
-      }
-    );
-    return promise;
-  };
-}
-
-const gAsyncDBConnPromised = lazyConnectionGetter("readonly", async source => {
-  let conn = await lazy.Sqlite.cloneStorageConnection({
-    connection: source,
+ChromeUtils.defineLazyGetter(lazy, "gAsyncDBConnPromised", () =>
+  lazy.Sqlite.cloneStorageConnection({
+    connection: PlacesUtils.history.DBConnection,
     readOnly: true,
-  });
-  setupDbForShutdown(conn, "PlacesUtils read-only connection");
-  return conn;
-});
+  })
+    .then(conn => {
+      setupDbForShutdown(conn, "PlacesUtils read-only connection");
+      return conn;
+    })
+    .catch(console.error)
+);
 
-const gAsyncDBWrapperPromised = lazyConnectionGetter(
-  "wrapped",
-  async source => {
-    let conn = await lazy.Sqlite.wrapStorageConnection({ connection: source });
-    setupDbForShutdown(conn, "PlacesUtils wrapped connection");
-    return conn;
-  }
+ChromeUtils.defineLazyGetter(lazy, "gAsyncDBWrapperPromised", () =>
+  lazy.Sqlite.wrapStorageConnection({
+    connection: PlacesUtils.history.DBConnection,
+  })
+    .then(conn => {
+      setupDbForShutdown(conn, "PlacesUtils wrapped connection");
+      return conn;
+    })
+    .catch(console.error)
 );
 
 var gAsyncDBLargeCacheConnDeferred = Promise.withResolvers();
-var gLargeCacheDBConn = null;
-var gLargeCacheDBCriticalLevel = 0;
-const gAsyncDBLargeCacheConnPromised = lazyConnectionGetter(
-  "large_cache",
-  async source => {
-    let conn = await lazy.Sqlite.cloneStorageConnection({
-      connection: source,
-      readOnly: true,
-    });
-    setupDbForShutdown(conn, "PlacesUtils large cache read-only connection");
-    try {
+ChromeUtils.defineLazyGetter(lazy, "gAsyncDBLargeCacheConnPromised", () =>
+  lazy.Sqlite.cloneStorageConnection({
+    connection: PlacesUtils.history.DBConnection,
+    readOnly: true,
+  })
+    .then(async conn => {
+      setupDbForShutdown(conn, "PlacesUtils large cache read-only connection");
       // Components like the urlbar often fallback to a table scan due to lack
       // of full text indices.  A larger cache helps reducing IO and improves
       // performance. This value is expected to be larger than the default
@@ -3259,12 +3171,8 @@ const gAsyncDBLargeCacheConnPromised = lazyConnectionGetter(
             AND userContextId = NEW.userContextId
             AND groupId = NEW.groupId;
         END`);
-    } catch (ex) {
-      await conn.close().catch(console.error);
-      throw ex;
-    }
-    gLargeCacheDBConn = conn;
-    gAsyncDBLargeCacheConnDeferred.resolve(conn);
-    return conn;
-  }
+      gAsyncDBLargeCacheConnDeferred.resolve(conn);
+      return conn;
+    })
+    .catch(console.error)
 );

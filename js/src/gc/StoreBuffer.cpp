@@ -84,11 +84,11 @@ StoreBuffer::WholeCellBuffer& StoreBuffer::WholeCellBuffer::operator=(
 }
 
 bool StoreBuffer::WholeCellBuffer::init() {
-  MOZ_ASSERT(!storage_);
-
-  storage_ = MakeUnique<LifoAlloc>(LifoAllocBlockSize, js::MallocArena);
   if (!storage_) {
-    return false;
+    storage_ = MakeUnique<LifoAlloc>(LifoAllocBlockSize, js::MallocArena);
+    if (!storage_) {
+      return false;
+    }
   }
 
   // This prevents LifoAlloc::Enum from crashing with a release
@@ -179,11 +179,11 @@ size_t StoreBuffer::GenericBuffer::sizeOfExcludingThis(
 }
 
 bool StoreBuffer::GenericBuffer::init() {
-  MOZ_ASSERT(!storage_);
-
-  storage_ = MakeUnique<LifoAlloc>(LifoAllocBlockSize, js::MallocArena);
   if (!storage_) {
-    return false;
+    storage_ = MakeUnique<LifoAlloc>(LifoAllocBlockSize, js::MallocArena);
+    if (!storage_) {
+      return false;
+    }
   }
 
   clear();
@@ -286,22 +286,20 @@ bool StoreBuffer::isEmpty() const {
          bufferGeneric.isEmpty();
 }
 
-bool StoreBuffer::init() {
-  MOZ_ASSERT(!enabled_);
-  checkEmpty();
-
-  return bufferWholeCell.init() && bufferGeneric.init();
-}
-
-void StoreBuffer::enable() {
+bool StoreBuffer::enable() {
   if (enabled_) {
-    return;
+    return true;
   }
 
   checkEmpty();
+  if (!bufferWholeCell.init() || !bufferGeneric.init()) {
+    return false;
+  }
 
   updateSize();
+
   enabled_ = true;
+  return true;
 }
 
 void StoreBuffer::updateSize() {

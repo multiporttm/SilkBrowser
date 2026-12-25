@@ -52,47 +52,6 @@ pub unsafe extern "C" fn urlpattern_pattern_free(pattern: UrlPatternGlue) {
     drop(Box::from_raw(pattern.0 as *mut SpiderMonkeyUrlPattern));
 }
 
-fn for_each_component_regexp<F>(pattern: &SpiderMonkeyUrlPattern, mut f: F)
-where
-    F: FnMut(&SpiderMonkeyRegexp),
-{
-    let components = [
-        &pattern.protocol,
-        &pattern.username,
-        &pattern.password,
-        &pattern.hostname,
-        &pattern.port,
-        &pattern.pathname,
-        &pattern.search,
-        &pattern.hash,
-    ];
-    for component in components {
-        if let Ok(ref regexp) = component.regexp {
-            f(regexp);
-        }
-        if let InnerMatcher::RegExp { ref regexp, .. } = component.matcher.inner {
-            if let Ok(ref r) = regexp {
-                f(r);
-            }
-        }
-    }
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn urlpattern_unroot_regexps(pattern: UrlPatternGlue) {
-    let q_pattern = &*(pattern.0 as *const SpiderMonkeyUrlPattern);
-    for_each_component_regexp(q_pattern, |r| r.unroot());
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn urlpattern_trace_regexps(
-    pattern: UrlPatternGlue,
-    closure: *mut std::ffi::c_void,
-) {
-    let q_pattern = &*(pattern.0 as *const SpiderMonkeyUrlPattern);
-    for_each_component_regexp(q_pattern, |r| r.trace(closure));
-}
-
 #[no_mangle]
 pub unsafe extern "C" fn urlpattern_get_has_regexp_groups(pattern: UrlPatternGlue) -> bool {
     let q_pattern = &*(pattern.0 as *const SpiderMonkeyUrlPattern);
@@ -178,8 +137,8 @@ pub unsafe extern "C" fn urlpattern_component_is_regexp_string_empty(
 ) -> bool {
     let component = &*(component_ptr as *const Component);
     match &component.regexp {
-        Ok(regexp) => regexp.pattern_string() == "^$",
-        Err(_) => false,
+        Ok(regexp) => return regexp.pattern_string() == "^$",
+        Err(_) => return false,
     }
 }
 
@@ -275,8 +234,12 @@ pub unsafe extern "C" fn urlpattern_process_match_input_from_string(
             let tuple_soi_and_string = tuple_struct.1;
             let string = match tuple_soi_and_string.0 {
                 quirks::StringOrInit::String(x) => x,
-                quirks::StringOrInit::Init(_) => {
-                    unreachable!("process_match_input returned Init for a String input")
+                _ => {
+                    assert!(
+                        false,
+                        "Pulling init out of StringOrInit shouldn't happen in _from_string"
+                    );
+                    return false;
                 }
             };
             let base = match tuple_soi_and_string.1 {
@@ -328,8 +291,12 @@ pub unsafe extern "C" fn urlpattern_process_match_input_from_init(
         let tuple_soi_and_string = tuple_struct.1;
         let init = match tuple_soi_and_string.0 {
             quirks::StringOrInit::Init(x) => x,
-            quirks::StringOrInit::String(_) => {
-                unreachable!("process_match_input returned String for an Init input")
+            _ => {
+                assert!(
+                    false,
+                    "Pulling string out of StringOrInit shouldn't happen in _from_init"
+                );
+                return false;
             }
         };
 
@@ -348,8 +315,8 @@ pub unsafe extern "C" fn urlpattern_process_match_input_from_init(
             },
         };
         unsafe { *res = tmp };
-        true
+        return true;
     } else {
-        false
+        return false;
     }
 }

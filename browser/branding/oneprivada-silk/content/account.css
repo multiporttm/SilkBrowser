@@ -1,0 +1,40 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  display: flex;
+  justify-content: center;
+  text-align: center;
+}
+
+main {
+  max-width: 420px;
+  padding: var(--space-xxlarge);
+
+  img {
+    width: 96px;
+  }
+
+  input {
+    box-sizing: border-box;
+    width: 100%;
+    margin-block: var(--space-xsmall);
+    padding: var(--space-small) var(--space-medium);
+  }
+
+  [hidden] {
+    display: none;
+  }
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-small);
+  margin-block-start: var(--space-medium);
+}

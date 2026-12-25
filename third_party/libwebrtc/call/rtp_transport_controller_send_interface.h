@@ -53,6 +53,7 @@ class RtpRtcpInterface;
 struct RtpSenderObservers {
   RtcpRttStats* rtcp_rtt_stats;
   RtcpIntraFrameObserver* intra_frame_callback;
+  RtcpLossNotificationObserver* rtcp_loss_notification_observer;
   ReportBlockDataObserver* report_block_data_observer;
   StreamDataCountersCallback* rtp_stats;
   BitrateStatisticsObserver* bitrate_observer;
@@ -126,6 +127,7 @@ class RtpTransportControllerSendInterface {
   virtual void ReconfigureBandwidthEstimation(
       const BandwidthEstimationSettings& settings) = 0;
 
+  virtual void SetPacingFactor(float pacing_factor) = 0;
   virtual void SetQueueTimeLimit(int limit_ms) = 0;
 
   virtual StreamFeedbackProvider* GetStreamFeedbackProvider() = 0;

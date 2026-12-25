@@ -22,7 +22,7 @@ import { ContentToggle } from "./ContentToggle";
 import { TextBoxTile } from "./TextBoxTile";
 import { LinkParagraph } from "./LinkParagraph";
 
-export const HEADER_STYLES = [
+const HEADER_STYLES = [
   "backgroundColor",
   "border",
   "padding",
@@ -40,7 +40,7 @@ const TILE_STYLES = [
   "paddingInline",
 ];
 
-export const CONTAINER_STYLES = [
+const CONTAINER_STYLES = [
   "padding",
   "margin",
   "marginBlock",

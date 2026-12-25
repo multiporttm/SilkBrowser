@@ -20,8 +20,7 @@ const Tree = createFactory(
 const DominatorTreeItem = createFactory(
   require("resource://devtools/client/memory/components/DominatorTreeItem.js")
 );
-const FluentReact = require("resource://devtools/client/shared/vendor/fluent-react.js");
-const Localized = createFactory(FluentReact.Localized);
+const { L10N } = require("resource://devtools/client/memory/utils.js");
 const {
   TREE_ROW_HEIGHT,
   dominatorTreeState,
@@ -96,12 +95,12 @@ class DominatorTreeSiblingLinkClass extends Component {
           className: "heap-tree-item-field heap-tree-item-name",
           style: { marginInlineStart: depth * TREE_ROW_HEIGHT },
         },
-        Localized(
-          { id: "memory-tree-item-load-more" },
-          dom.a({
+        dom.a(
+          {
             className: "load-more-link",
             onClick: () => onLoadMoreSiblings(item),
-          })
+          },
+          L10N.getStr("tree-item.load-more")
         )
       )
     );

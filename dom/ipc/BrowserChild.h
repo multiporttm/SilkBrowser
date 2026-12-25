@@ -10,7 +10,6 @@
 #include "mozilla/DOMEventTargetHelper.h"
 #include "mozilla/EventDispatcher.h"
 #include "mozilla/EventForwards.h"
-#include "mozilla/WeakPtr.h"
 #include "mozilla/dom/CoalescedMouseData.h"
 #include "mozilla/dom/CoalescedTouchData.h"
 #include "mozilla/dom/CoalescedWheelData.h"
@@ -64,6 +63,7 @@ namespace layers {
 class APZChild;
 class APZEventState;
 class AsyncDragMetrics;
+class IAPZCTreeManager;
 class ImageCompositeNotification;
 class PCompositorBridgeChild;
 }  // namespace layers
@@ -513,7 +513,8 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
   Maybe<bool> IsLayersConnected() { return mLayersConnected; }
 
   void DidComposite(mozilla::layers::TransactionId aTransactionId,
-                    const mozilla::layers::CompositeTimings& aTimings);
+                    const TimeStamp& aCompositeStart,
+                    const TimeStamp& aCompositeEnd);
 
   void ClearCachedResources();
   void SchedulePaint();
@@ -966,18 +967,7 @@ class BrowserChild final : public nsMessageManagerScriptExecutor,
   RefPtr<CoalescedMouseMoveFlusher> mCoalescedMouseEventFlusher;
   RefPtr<CoalescedTouchMoveFlusher> mCoalescedTouchMoveEventFlusher;
 
-  // mApzChild is owned by IPC. A strong reference here would form a cycle
-  // through ContentProcessController, which holds this BrowserChild. So
-  // use WeakPtr here.
-  //
-  // Note that every operation on a WeakPtr, not just dereferencing it, has to
-  // happen on the referent's thread. Here, both ends are on the main thread.
-  // APZChild is, as its class comment explains. BrowserChild is because
-  // the NS_IMPL_CYCLE_COLLECTING_ADDREF and NS_IMPL_CYCLE_COLLECTING_RELEASE
-  // carry an NS_ASSERT_OWNINGTHREAD, which confines refcounting, and hence
-  // destruction, to the thread that constructed it, and the constructor
-  // asserts that that is the main thread.
-  WeakPtr<layers::APZChild> mApzChild;
+  RefPtr<layers::IAPZCTreeManager> mApzcTreeManager;
   RefPtr<SessionStoreChild> mSessionStoreChild;
 
   int32_t mCancelContentJSEpoch;

@@ -13,8 +13,12 @@ import androidx.core.view.MenuHost
 import androidx.core.view.MenuProvider
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
+import androidx.preference.PreferenceFragmentCompat
 
-/** Base class for settings fragments that provide their own view and contribute to the options menu. */
+/**
+ * Similar behavior as [BaseSettingsFragment], but doesn't extend [PreferenceFragmentCompat] and is a regular [Fragment]
+ * instead.
+ */
 open class BaseSettingsLikeFragment : Fragment(), MenuProvider {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)

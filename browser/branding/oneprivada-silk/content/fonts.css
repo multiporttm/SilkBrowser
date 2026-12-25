@@ -2,32 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+@import url("chrome://branding/content/inter.css");
+
 /* Inter on Windows. macOS already draws the interface in SF Pro. */
 @media (-moz-platform: windows) {
-  @font-face {
-    font-family: "Silk Inter";
-    font-weight: 400;
-    src: url("chrome://branding/content/Inter-Regular.otf");
-  }
-
-  @font-face {
-    font-family: "Silk Inter";
-    font-weight: 500;
-    src: url("chrome://branding/content/Inter-Medium.otf");
-  }
-
-  @font-face {
-    font-family: "Silk Inter";
-    font-weight: 600;
-    src: url("chrome://branding/content/Inter-SemiBold.otf");
-  }
-
-  @font-face {
-    font-family: "Silk Inter";
-    font-weight: 700;
-    src: url("chrome://branding/content/Inter-Bold.otf");
-  }
-
   :root:root,
   :root :is(toolbar, .urlbar, .urlbarView, .tabbrowser-tab, panel, menupopup, tooltip, button) {
     font-family: "Silk Inter", "Segoe UI", sans-serif;

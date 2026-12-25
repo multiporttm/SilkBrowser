@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.tabgroups
 
+import mozilla.telemetry.glean.private.NoExtras
 import org.mozilla.fenix.GleanMetrics.Metrics
 import org.mozilla.fenix.GleanMetrics.TabsTray
 import org.mozilla.fenix.components.metrics.MetricsUtils.TabGroupAccessPoint
@@ -36,15 +37,11 @@ class TabGroupTelemetry(private val tabGroupAccessPoint: TabGroupAccessPoint) {
         if (formState.inEditState) {
             val originalGroup = context.groups.find { it.id == formState.tabGroupId }
             if (originalGroup != null && originalGroup.title != formState.name) {
-                TabsTray.tabGroupNameChanged.record(
-                    TabsTray.TabGroupNameChangedExtra(accessPoint = tabGroupAccessPoint.telemetryId)
-                )
+                TabsTray.tabGroupNameChanged.record(NoExtras())
             }
         } else {
-            TabsTray.tabGroupCreated.record(
-                TabsTray.TabGroupCreatedExtra(accessPoint = tabGroupAccessPoint.telemetryId)
-            )
-            TabsTray.tabGroupNamed.record(TabsTray.TabGroupNamedExtra(accessPoint = tabGroupAccessPoint.telemetryId))
+            TabsTray.tabGroupCreated.record(NoExtras())
+            TabsTray.tabGroupNamed.record(NoExtras())
         }
     }
 
@@ -57,16 +54,9 @@ class TabGroupTelemetry(private val tabGroupAccessPoint: TabGroupAccessPoint) {
     fun recordThemeChanged(context: TabGroupTelemetryContext, theme: TabGroupTheme) {
         val formState = context.formState ?: return
         if (formState.inEditState) {
-            TabsTray.tabGroupColorChanged.record(
-                TabsTray.TabGroupColorChangedExtra(
-                    tabGroupColorChanged = theme.name,
-                    accessPoint = tabGroupAccessPoint.telemetryId,
-                )
-            )
+            TabsTray.tabGroupColorChanged.record(TabsTray.TabGroupColorChangedExtra(theme.name))
         } else {
-            TabsTray.tabGroupColorAssigned.record(
-                TabsTray.TabGroupColorAssignedExtra(color = theme.name, accessPoint = tabGroupAccessPoint.telemetryId)
-            )
+            TabsTray.tabGroupColorAssigned.record(TabsTray.TabGroupColorAssignedExtra(theme.name))
         }
     }
 
@@ -76,29 +66,7 @@ class TabGroupTelemetry(private val tabGroupAccessPoint: TabGroupAccessPoint) {
      * @param tabCount: Number of tabs being added
      */
     fun recordTabAddedToGroup(tabCount: Int) {
-        TabsTray.tabAddedToGroup.record(
-            TabsTray.TabAddedToGroupExtra(tabCount = tabCount, accessPoint = tabGroupAccessPoint.telemetryId)
-        )
-    }
-
-    /**
-     * Records a tab moved to a group
-     *
-     * @param tabCount: Number of tabs being moved
-     */
-    fun recordTabMovedToGroup(tabCount: Int) {
-        TabsTray.tabMovedToGroup.record(
-            TabsTray.TabMovedToGroupExtra(tabCount = tabCount, accessPoint = tabGroupAccessPoint.telemetryId)
-        )
-    }
-
-    /**
-     * Records the [TabsTray.tabGroupCreated] event and the creation mode counter, both for this access point. Use
-     * [recordCreatedFromMenu] alone when the event is recorded elsewhere, such as when the form is saved.
-     */
-    fun recordGroupCreatedWithMode() {
-        TabsTray.tabGroupCreated.record(TabsTray.TabGroupCreatedExtra(accessPoint = tabGroupAccessPoint.telemetryId))
-        recordCreatedFromMenu()
+        TabsTray.tabAddedToGroup.record(TabsTray.TabAddedToGroupExtra(tabCount = tabCount))
     }
 
     /** Records a TabGroup creation from a menu. */
@@ -107,8 +75,6 @@ class TabGroupTelemetry(private val tabGroupAccessPoint: TabGroupAccessPoint) {
             when (tabGroupAccessPoint) {
                 TabGroupAccessPoint.TABS_TRAY -> CreationMode.TAB_MENU.telemetryId
                 TabGroupAccessPoint.BROWSER_MENU -> CreationMode.BROWSER_MENU.telemetryId
-                TabGroupAccessPoint.CONTEXTUAL_MENU -> CreationMode.CONTEXTUAL_MENU.telemetryId
-                TabGroupAccessPoint.GROUP_STRIP -> CreationMode.GROUP_STRIP.telemetryId
             }
         Metrics.tabGroupCreationMode[label].add()
     }
@@ -133,7 +99,5 @@ class TabGroupTelemetry(private val tabGroupAccessPoint: TabGroupAccessPoint) {
         BROWSER_MENU("browser_menu"),
         FAB("fab"),
         DRAG_AND_DROP("drag_and_drop"),
-        CONTEXTUAL_MENU("contextual_menu"),
-        GROUP_STRIP("group_strip"),
     }
 }

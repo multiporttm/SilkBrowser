@@ -92,7 +92,7 @@ constructor(
 
     override fun showPrompt() {
         if (view == null) {
-            view = inflate(context, LAYOUT_ID, this)
+            view = View.inflate(context, LAYOUT_ID, this)
             bindViews()
         }
         view?.isVisible = true

@@ -245,7 +245,7 @@ bool TouchEvent::PrefEnabled(nsIDocShell* aDocShell) {
         firstTime = false;
       }
 
-#ifndef MOZ_WIDGET_ANDROID
+#if defined(XP_WIN) || defined(MOZ_WIDGET_GTK)
       if (enabled && aDocShell) {
         // APZ might be disabled on this particular widget, in which case
         // TouchEvent support will also be disabled. Try to detect that.

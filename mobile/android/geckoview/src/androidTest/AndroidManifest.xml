@@ -35,8 +35,7 @@
                     android:value="Receives the crash reports of the GeckoView junit tests" />
         </service>
 
-        <!-- Runs a GeckoRuntime with a crash handler in a separate process, for crash tests
-             such as ParentCrashTest -->
+        <!-- This is needed for ParentCrashTest -->
         <service
                 android:name=".crash.RuntimeCrashTestService"
                 android:enabled="true"

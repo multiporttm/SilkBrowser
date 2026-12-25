@@ -102,9 +102,7 @@
       "source_context_list": [
         "req",
         "srcdoc",
-        "iframe",
-        "iframe-inherit",
-        "iframe-data-inherit"
+        "iframe"
       ],
       "delivery_type": "*",
       "delivery_value": "*",
@@ -128,12 +126,10 @@
         "beacon",
         "link-css-tag",
         "link-prefetch-tag",
-        "mathml-a-tag",
         "object-tag",
         "picture-tag",
         "script-tag",
         "script-tag-dynamic-import",
-        "svg-a-tag",
         "video-tag"
       ],
       "origin": "*",
@@ -154,21 +150,6 @@
         "cross-ws"
       ],
       "subresource": "*",
-      "expectation": "*"
-    },
-    {
-      // Mixed content autoupgrade upgrades image requests, so without
-      // upgrade-insecure-requests they are upgraded rather than blocked.
-      "expansion": "*",
-      "source_scheme": "*",
-      "source_context_list": "*",
-      "delivery_type": "*",
-      "delivery_value": null,
-      "redirection": "*",
-      "subresource": [
-        "img-tag"
-      ],
-      "origin": "*",
       "expectation": "*"
     },
     {
@@ -205,9 +186,6 @@
       "srcdoc": [
         "meta"
       ],
-      "iframe-data": [
-        "meta"
-      ],
       "worker-classic": [
         "http-rp"
       ],
@@ -237,7 +215,6 @@
       "img-tag": [],
       "link-css-tag": [],
       "link-prefetch-tag": [],
-      "mathml-a-tag": [],
       "object-tag": [],
       "picture-tag": [],
       "script-tag": [],
@@ -246,7 +223,6 @@
       "sharedworker-import": [],
       "sharedworker-import-data": [],
       "sharedworker-module": [],
-      "svg-a-tag": [],
       "video-tag": [],
       "websocket": [],
       "worker-classic": [],

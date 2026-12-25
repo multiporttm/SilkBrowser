@@ -46,7 +46,6 @@ import org.mozilla.fenix.ui.efficiency.core.UiElement
 import org.mozilla.fenix.ui.efficiency.core.VerbHost
 import org.mozilla.fenix.ui.efficiency.core.WaitPolicy
 import org.mozilla.fenix.ui.efficiency.core.driveUntil
-import org.mozilla.fenix.ui.efficiency.core.driveUntilEitherDirection
 import org.mozilla.fenix.ui.efficiency.core.facts
 import org.mozilla.fenix.ui.efficiency.core.groupAbsent
 import org.mozilla.fenix.ui.efficiency.core.groupPresent
@@ -104,7 +103,7 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             }
         }
 
-    override fun dismissOverlays(excluding: Set<Selector>) = dismissKnownOverlaysIfPresent(excluding)
+    override fun dismissOverlays() = dismissKnownOverlaysIfPresent()
 
     // Both layers, because they answer different questions. dump() is the readable trace and the
     // structured dumpNode records triage queries; dumpAll() additionally writes a screenshot and
@@ -262,7 +261,6 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
                             mDevice.waitForIdle()
                         }
                         is NavigationStep.WaitForIdle -> composeRule.waitForIdle()
-                        is NavigationStep.WaitUntilPresent -> mozVerify(navigationStep.selector, navigationStep.timeout)
                         is NavigationStep.PressBackUntilGone ->
                             mozPressBackUntilGone(navigationStep.selector, navigationStep.maxPresses)
                     }
@@ -447,35 +445,26 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
         }
     }
 
-    private fun mozVerifyElement(
-        selector: Selector,
-        applyPreconditions: Boolean = true,
-        trait: ElementState.Trait = ElementState.Trait.DISPLAYED,
-    ): Boolean {
+    private fun mozVerifyElement(selector: Selector, applyPreconditions: Boolean = true): Boolean {
         // MUST NOT throw. The page probes poll this before navigation starts, and an escaped
         // exception reaches navigateToPage() -> failure screenshot -> StrictMode penaltyDeath, which
         // masks the real error. Both halves below degrade to false instead.
         val result = locate(selector, applyPreconditions)
         val element = (result as? ElementResolution.Found)?.element ?: return false
-        return ElementState.probe(element, trait)
+        return ElementState.probe(element, ElementState.Trait.DISPLAYED)
     }
 
     // --- Preconditions and interference ------------------------------------------
 
     private fun ensureReachable(selector: Selector) {
         val dir = selector.scrollDirection ?: return
-        val how = if (selector.bidirectional) "$dir then ${dir.opposite()}" else "$dir"
-        Log.i("Preconditions", "'${selector.description}' requires scroll. Swiping $how to bring into view.")
+        Log.i("Preconditions", "'${selector.description}' requires scroll. Swiping $dir to bring into view.")
         reportAround(
             "precondition_scroll",
-            "Bringing '${selector.description}' into view (swipe ${how.lowercase()})",
+            "Bringing '${selector.description}' into view (swipe ${dir.name.lowercase()})",
         ) {
             // IMPORTANT: do not allow nested preconditions during swipe-to lookup
-            if (selector.bidirectional) {
-                mozSwipeToEitherDirection(selector, primary = dir, maxSwipes = 10)
-            } else {
-                mozSwipeTo(selector, direction = dir, maxSwipes = 10)
-            }
+            mozSwipeTo(selector, direction = dir, maxSwipes = 10)
         }
     }
 
@@ -497,18 +486,11 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
      * Returns true if an overlay was DETECTED and a dismiss attempted - not that it worked. Callers re-probe for their
      * own target rather than trusting this.
      *
-     * An overlay whose presence selector names the same element as one in [excluding] is skipped: a page can be both a
-     * navigation destination and a registered overlay (the Add to Home screen dialog is both), and while arriving at it
-     * its own anchor must not be mistaken for a popup to clear. Without this, a readiness poll that lands
-     * mid-entrance - one anchor up, another not yet - would dismiss the dialog it is waiting for (flaked
-     * verifyTheAddToHomeScreenSubMenuOptionTest).
-     *
      * Exercised with one registered overlay only; read the OverlayRegistry KDoc before adding more.
      */
-    fun dismissKnownOverlaysIfPresent(excluding: Set<Selector> = emptySet()): Boolean {
+    fun dismissKnownOverlaysIfPresent(): Boolean {
         var handled = false
         for (overlay in OverlayRegistry.known) {
-            if (excluding.any { it.namesSameElementAs(overlay.presence) }) continue
             if (mozVerifyElement(overlay.presence, applyPreconditions = false)) {
                 Log.i("BasePage", "⚠ Blocking overlay detected: '${overlay.name}' — attempting dismiss")
                 for (dismiss in overlay.dismiss) {
@@ -525,26 +507,17 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
 
     // --- Verbs: is it there? -----------------------------------------------------
 
-    fun mozVerify(
-        selector: Selector,
-        timeout: Long = 5_000,
-        interval: Long = 500,
-        applyPreconditions: Boolean = false,
-    ) =
+    fun mozVerify(selector: Selector, timeout: Long = 5_000, interval: Long = 500) =
         require(
             verb = "verify",
             selector = selector,
             policy = WaitPolicy.Poll(timeout, interval),
-            applyPreconditions = applyPreconditions,
+            applyPreconditions = false,
             predicate = { ElementState.probe(it, ElementState.Trait.DISPLAYED) },
         )
 
     /** On screen right now? Never throws, never waits, so it can drive control flow. */
     fun mozIsElementPresent(selector: Selector): Boolean = mozVerifyElement(selector, applyPreconditions = false)
-
-    /** Checked/on right now? Never throws, never waits, so it can drive control flow (e.g. toggle only if needed). */
-    fun mozIsElementChecked(selector: Selector): Boolean =
-        mozVerifyElement(selector, applyPreconditions = false, trait = ElementState.Trait.CHECKED)
 
     /** Read an element's text once it is non-blank; an async fill (e.g. an autofilled password) can lag the action. */
     fun mozReadText(
@@ -878,9 +851,7 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
         reportAround("set_slider", "Setting '${selector.description}' to $value", dumpOnFailure = true) {
             composeRule.onNodeWithTag(selector.value).run {
                 assertExists()
-                performSemanticsAction(SemanticsActions.SetProgress) {
-                    val _ = it(value)
-                }
+                performSemanticsAction(SemanticsActions.SetProgress) { it(value).let {} }
             }
         }
 
@@ -940,26 +911,6 @@ abstract class BasePage(protected val composeRule: AndroidComposeTestRule<HomeAc
             probe = { ElementState.isClickablyVisible(it, CLICKABLE_VISIBILITY_PERCENT) },
             settle = { SystemClock.sleep(500) },
             step = { Gestures.onScreen(direction) },
-        )
-
-    /**
-     * Like [mozSwipeTo], but for an element that may lie on either side of the current position: scroll [primary], and
-     * on a miss reverse and scroll up to twice as far. Reuses the same [mozSwipeTo] scroll loop for both passes.
-     * Selected by [Selector.bidirectional].
-     */
-    fun mozSwipeToEitherDirection(
-        selector: Selector,
-        primary: SwipeDirection = SwipeDirection.DOWN,
-        maxSwipes: Int = 10,
-    ) =
-        driveUntilEitherDirection(
-            verb = "swipe_to",
-            selector = selector,
-            primary = primary,
-            maxSwipes = maxSwipes,
-            probe = { ElementState.isClickablyVisible(it, CLICKABLE_VISIBILITY_PERCENT) },
-            settle = { SystemClock.sleep(500) },
-            step = { direction -> Gestures.onScreen(direction) },
         )
 
     /**

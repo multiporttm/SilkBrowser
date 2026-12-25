@@ -11,6 +11,7 @@
 #include "PathSkia.h"
 #include "StackArray.h"
 #include "UnscaledFontDWrite.h"
+#include "cairo-dwrite.h"
 #include "dwrite_3.h"
 #include "gfxDWriteCommon.h"
 #include "gfxFont.h"
@@ -190,15 +191,14 @@ bool UnscaledFontDWrite::GetFontFileData(FontFileDataOutput aDataCallback,
   // Try to catch any device memory exceptions that may occur while attempting
   // to read the file fragment.
   void* context = nullptr;
-  bool success = false;
   hr = E_FAIL;
   MOZ_SEH_TRY {
     uint32_t fileSize = static_cast<uint32_t>(fileSize64);
     const void* fragmentStart = nullptr;
     hr = stream->ReadFileFragment(&fragmentStart, 0, fileSize, &context);
     if (SUCCEEDED(hr)) {
-      success = aDataCallback((uint8_t*)fragmentStart, fileSize,
-                              mFontFace->GetIndex(), aBaton);
+      aDataCallback((uint8_t*)fragmentStart, fileSize, mFontFace->GetIndex(),
+                    aBaton);
     }
   }
   MOZ_SEH_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
@@ -208,7 +208,7 @@ bool UnscaledFontDWrite::GetFontFileData(FontFileDataOutput aDataCallback,
     return false;
   }
   stream->ReleaseFileFragment(context);
-  return success;
+  return true;
 }
 
 static bool GetFontFileName(RefPtr<IDWriteFontFace> aFontFace,
@@ -284,8 +284,9 @@ bool UnscaledFontDWrite::GetFontDescriptor(FontDescriptorOutput aCb,
   }
 
   uint32_t index = mFontFace->GetIndex();
-  return aCb(reinterpret_cast<const uint8_t*>(mFontFileName.data()),
-             mFontFileName.size() * sizeof(WCHAR), index, aBaton);
+  aCb(reinterpret_cast<const uint8_t*>(mFontFileName.data()),
+      mFontFileName.size() * sizeof(WCHAR), index, aBaton);
+  return true;
 }
 
 ScaledFontDWrite::InstanceData::InstanceData(
@@ -394,8 +395,10 @@ bool ScaledFontDWrite::GetFontInstanceData(FontInstanceDataOutput aCb,
   std::vector<wr::FontVariation> variations;
   GetVariationsFromFontFace(mFontFace, &variations);
 
-  return aCb(reinterpret_cast<uint8_t*>(&instance), sizeof(instance),
-             variations.data(), variations.size(), aBaton);
+  aCb(reinterpret_cast<uint8_t*>(&instance), sizeof(instance),
+      variations.data(), variations.size(), aBaton);
+
+  return true;
 }
 
 bool ScaledFontDWrite::GetWRFontInstanceOptions(
@@ -623,6 +626,23 @@ AntialiasMode ScaledFontDWrite::GetDefaultAAMode() {
   }
 
   return defaultMode;
+}
+
+cairo_font_face_t* ScaledFontDWrite::CreateCairoFontFace(
+    cairo_font_options_t* aFontOptions) {
+  if (!mFontFace) {
+    return nullptr;
+  }
+
+  return cairo_dwrite_font_face_create_for_dwrite_fontface(mFontFace);
+}
+
+void ScaledFontDWrite::PrepareCairoScaledFont(cairo_scaled_font_t* aFont) {
+#if 0
+  if (mGDIForced) {
+    cairo_dwrite_scaled_font_set_force_GDI_classic(aFont, true);
+  }
+#endif
 }
 
 already_AddRefed<UnscaledFont> UnscaledFontDWrite::CreateFromFontDescriptor(

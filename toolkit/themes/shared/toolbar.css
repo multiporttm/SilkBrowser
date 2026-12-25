@@ -18,6 +18,8 @@ toolbar {
   @media (-moz-platform: linux) {
     background-color: -moz-headerbar;
     color: -moz-headerbartext;
+    /* Prefer pixels over rem spacing in chrome */
+    /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
     padding: 2px 0;
 
     &:where(:-moz-window-inactive) {
@@ -37,6 +39,8 @@ toolbarseparator {
   /* NOTE: we use padding + a pseudo-element, rather than margin, so that
    * separators are draggable. This is useful for the personal bookmarks
    * toolbar */
+  /* Prefer pixels over rem spacing in chrome */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   padding: 2px;
 
   &::before {
@@ -55,7 +59,7 @@ toolbarseparator {
 }
 
 toolbarspacer {
-  /* No matching size token */
+  /* Prefer pixels over rem spacing in chrome */
   /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   width: 15px;
 }
@@ -67,6 +71,8 @@ toolbarpaletteitem {
 /* Drag and drop feedback */
 
 toolbarpaletteitem[place="toolbar"] {
+  /* Prefer pixels over rem spacing in chrome */
+  /* stylelint-disable-next-line stylelint-plugin-mozilla/use-design-tokens */
   margin-inline: -2px;
   border-inline: 2px solid transparent;
 }

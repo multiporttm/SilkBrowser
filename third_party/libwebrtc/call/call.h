@@ -63,8 +63,7 @@ class Call {
     int recv_bandwidth_bps = 0;       // Estimated available receive bandwidth.
     int64_t pacer_delay_ms = 0;
     int64_t rtt_ms = -1;
-    std::optional<int64_t> ccfb_messages_sent;
-    std::optional<int64_t> ccfb_messages_received;
+    std::optional<int64_t> ccfb_messages_received = std::nullopt;
     flat_map<uint32_t, SentCongestionControllerFeedbackStats>
       sent_ccfb_stats_per_ssrc;
     flat_map<uint32_t, ReceivedCongestionControlFeedbackStats>
@@ -152,6 +151,7 @@ class Call {
   virtual void DisconnectFromNetworkThread() = 0;
 
   virtual TaskQueueBase* network_thread() const = 0;
+  virtual TaskQueueBase* worker_thread() const = 0;
 
   virtual ~Call() = default;
 };

@@ -22,6 +22,7 @@ import androidx.media3.common.TrackGroup;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.common.util.Util;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.RendererCapabilities;
@@ -320,9 +321,12 @@ public class GeckoHlsPlayer
     }
   }
 
-  private HlsMediaSource.Factory buildDataSourceFactory() {
+  private HlsMediaSource.Factory buildDataSourceFactory(final Context ctx) {
     return new HlsMediaSource.Factory(
-        new HttpChannelDataSource.Factory(this).setUserAgent(GeckoSession.getDefaultUserAgent()));
+        new DefaultDataSource.Factory(
+            ctx,
+            new HttpChannelDataSource.Factory(this)
+                .setUserAgent(GeckoSession.getDefaultUserAgent())));
   }
 
   private long getDuration() {
@@ -627,33 +631,31 @@ public class GeckoHlsPlayer
       return;
     }
     Log.d(LOGTAG, "onTracksChanged : Tracks: [");
-    if (DEBUG) {
-      int i = 0;
-      for (final Tracks.Group g : tracks.getGroups()) {
+    int i = 0;
+    for (final Tracks.Group g : tracks.getGroups()) {
+      Log.d(
+          LOGTAG,
+          "  Group#"
+              + (i++)
+              + " type="
+              + getTrackTypeString(g.getType())
+              + ", selected="
+              + g.isSelected()
+              + ", supported="
+              + g.isSupported());
+      for (int j = 0; j < g.length; j++) {
         Log.d(
             LOGTAG,
-            "  Group#"
-                + (i++)
-                + " type="
-                + getTrackTypeString(g.getType())
-                + ", selected="
-                + g.isSelected()
+            "    Track#"
+                + j
+                + "selected="
+                + g.isTrackSelected(j)
                 + ", supported="
-                + g.isSupported());
-        for (int j = 0; j < g.length; j++) {
-          Log.d(
-              LOGTAG,
-              "    Track#"
-                  + j
-                  + "selected="
-                  + g.isTrackSelected(j)
-                  + ", supported="
-                  + g.isTrackSupported(j)
-                  + ", format="
-                  + g.getTrackFormat(j)
-                  + ", support="
-                  + getFormatSupportString(g.getTrackSupport(j)));
-        }
+                + g.isTrackSupported(j)
+                + ", format="
+                + g.getTrackFormat(j)
+                + ", support="
+                + getFormatSupportString(g.getTrackSupport(j)));
       }
     }
     Log.d(LOGTAG, "]");
@@ -770,7 +772,7 @@ public class GeckoHlsPlayer
 
     final Uri uri = Uri.parse(url);
     final MediaSource mediaSource =
-        buildDataSourceFactory().createMediaSource(MediaItem.fromUri(uri));
+        buildDataSourceFactory(ctx).createMediaSource(MediaItem.fromUri(uri));
     if (DEBUG) {
       Log.d(LOGTAG, "Uri is " + uri + ", ContentType is " + Util.inferContentType(uri));
     }

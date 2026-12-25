@@ -374,7 +374,7 @@ nsresult nsHttpHeaderArray::ParseHeaderLine(const nsACString& line,
   int32_t split = line.FindChar(':');
 
   if (split == kNotFound) {
-    LOG(("malformed header (%zu bytes): no colon\n", line.Length()));
+    LOG(("malformed header [%s]: no colon\n", PromiseFlatCString(line).get()));
     return NS_ERROR_FAILURE;
   }
 
@@ -385,13 +385,13 @@ nsresult nsHttpHeaderArray::ParseHeaderLine(const nsACString& line,
   // make sure we have a valid token for the field-name
   if (!nsHttp::IsValidToken(sub)) {
     LOG(("malformed header [%s]: field-name not a token\n",
-         PromiseFlatCString(sub).get()));
+         PromiseFlatCString(line).get()));
     return NS_ERROR_FAILURE;
   }
 
   nsHttpAtom atom = nsHttp::ResolveAtom(sub);
   if (!atom) {
-    LOG(("failed to resolve atom [%s]\n", PromiseFlatCString(sub).get()));
+    LOG(("failed to resolve atom [%s]\n", PromiseFlatCString(line).get()));
     return NS_ERROR_FAILURE;
   }
 

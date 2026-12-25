@@ -77,20 +77,20 @@ add_task(async function test() {
         ".downloadDetailsHover"
       );
       Assert.notEqual(
-        hoverTextElement.textContent,
-        normalTextElement.textContent,
+        hoverTextElement.value,
+        normalTextElement.value,
         "Messages should differ as hover contains a more detailed error message"
       );
       Assert.equal(
-        hoverTextElement.textContent,
-        hoverTextElement.getAttribute("title"),
+        hoverTextElement.value,
+        hoverTextElement.tooltipText,
         "Tooltip should be set the same as value, for long messages"
       );
 
       // Check content of the message in a fuzzy way, as it depends on l10n and
       // may change in the future.
       Assert.ok(
-        hoverTextElement.textContent.includes("interruptible"),
+        hoverTextElement.value.includes("interruptible"),
         "Should include the name of the file"
       );
     }

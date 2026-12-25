@@ -341,8 +341,7 @@ nsresult KeyPath::ExtractKey(JSContext* aCx, const JS::Value& aValue, Key& aKey,
         GetJSValFromKeyPathString(aCx, aValue, mStrings[i], value.address(),
                                   DoNotCreateProperties, nullptr, nullptr);
     if (NS_FAILED(rv)) {
-      if (rv == NS_ERROR_DOM_INDEXEDDB_DATA_ERR &&
-          !aAutoIncrementedObjectStoreKeyPath.IsVoid() &&
+      if (!aAutoIncrementedObjectStoreKeyPath.IsVoid() &&
           mStrings[i].Equals(aAutoIncrementedObjectStoreKeyPath)) {
         // We are extracting index keys of an object to be added if
         // object store key path for a string key is provided.
@@ -360,7 +359,7 @@ nsresult KeyPath::ExtractKey(JSContext* aCx, const JS::Value& aValue, Key& aKey,
     if (result.isErr()) {
       NS_ASSERTION(aKey.IsUnset(), "Encoding error should unset");
       if (result.inspectErr().Is(SpecialValues::Exception)) {
-        return result.unwrapErr().AsException().StealNSResult();
+        result.unwrapErr().AsException().SuppressException();
       }
       return NS_ERROR_DOM_INDEXEDDB_DATA_ERR;
     }

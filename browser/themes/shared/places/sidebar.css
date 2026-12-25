@@ -95,7 +95,7 @@
 
 @media (-moz-platform: windows) {
   :root[uidensity="touch"] .sidebar-placesTreechildren::-moz-tree-row {
-    min-height: var(--size-item-large);
+    min-height: 32px;
   }
 
   .sidebar-placesTreechildren::-moz-tree-cell,
@@ -142,7 +142,7 @@
   }
 
   :root[uidensity="touch"] .sidebar-placesTreechildren::-moz-tree-row {
-    min-height: var(--size-item-large);
+    min-height: 32px;
   }
 
   .sidebar-placesTreechildren::-moz-tree-cell(leaf),
@@ -168,11 +168,11 @@
   }
 
   :root[uidensity="touch"] .sidebar-placesTreechildren::-moz-tree-row {
-    min-height: var(--size-item-large);
+    min-height: 32px;
   }
 
   .sidebar-placesTreechildren::-moz-tree-separator {
-    border-top: var(--border-width) solid var(--border-color-deemphasized);
+    border-top: 1px solid #505d6d;
     margin: 0 10px;
   }
 

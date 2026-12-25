@@ -18,11 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 
 /**
  * Switch toggle.
@@ -52,11 +49,11 @@ fun Switch(
 }
 
 @Composable
-@Preview
-private fun SwitchPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+@PreviewLightDark
+private fun SwitchPreview() {
     var checked by remember { mutableStateOf(true) }
 
-    AcornTheme(theme) {
+    AcornTheme {
         Surface {
             Column {
                 Switch(

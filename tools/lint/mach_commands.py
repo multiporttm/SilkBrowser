@@ -4,12 +4,14 @@
 
 import argparse
 import copy
+import json
 import os
 
 from mach.decorators import Command, CommandArgument
-from mach.resource_usage import record_resource_usage
 from mozbuild.base import BuildEnvironmentNotFoundException
 from mozbuild.base import MachCommandConditions as conditions
+from mozbuild.util import construct_log_filename
+from mozsystemmonitor.resourcemonitor import SystemResourceMonitor
 
 here = os.path.abspath(os.path.dirname(__file__))
 EXCLUSION_FILES = [
@@ -37,15 +39,17 @@ GLOBAL_EXCLUDES = [
     "artifacts",
 ]
 
-VALID_FORMATTERS = {
-    "ruff-format",
-    "clang-format",
-    "eslint",
-    "rustfmt",
-    "stylelint",
-    "typescript-typelibs",
-}
+VALID_FORMATTERS = {"ruff-format", "clang-format", "eslint", "rustfmt", "stylelint"}
 VALID_ANDROID_FORMATTERS = {"android-format"}
+
+# Code-review bot must index issues from the whole codebase when pushing
+# to autoland or try repositories. In such cases, output warnings in the
+# task's JSON artifact but do not fail if only warnings are found.
+REPORT_WARNINGS = os.environ.get("GECKO_HEAD_REPOSITORY", "").rstrip("/") in (
+    "https://hg.mozilla.org/mozilla-central",
+    "https://hg.mozilla.org/integration/autoland",
+    "https://hg.mozilla.org/try",
+)
 
 
 def setup_argument_parser():
@@ -107,8 +111,8 @@ def lint(command_context, *runargs, **lintargs):
     lintargs["config_paths"].insert(0, here)
     lintargs["virtualenv_bin_path"] = command_context.virtualenv_manager.bin_path
     lintargs["virtualenv_manager"] = command_context.virtualenv_manager
-    if lintargs.get("show_warnings") is None and os.environ.get("MOZLINT_WARNINGS"):
-        lintargs["show_warnings"] = os.environ["MOZLINT_WARNINGS"]
+    if REPORT_WARNINGS and lintargs.get("show_warnings") is None:
+        lintargs["show_warnings"] = "soft"
     for path in EXCLUSION_FILES:
         parser.GLOBAL_SUPPORT_FILES.append(
             os.path.join(command_context.topsrcdir, path)
@@ -117,8 +121,29 @@ def lint(command_context, *runargs, **lintargs):
         "mach_command_context": command_context,
     }
 
-    with record_resource_usage(command_context, "lint"):
-        return cli.run(*runargs, setupargs=setupargs, **lintargs)
+    monitor = SystemResourceMonitor(poll_interval=0.1)
+    monitor.start()
+
+    try:
+        ret = cli.run(*runargs, setupargs=setupargs, **lintargs)
+    finally:
+        monitor.stop()
+
+        if not monitor.forwarding:
+            if os.environ.get("MOZ_AUTOMATION") == "1":
+                profile_path = "/builds/worker/profile_resource-usage.json"
+            else:
+                log_subdir = os.path.join("logs", "lint")
+                command_context._ensure_state_subdir_exists(log_subdir)
+                profile_path = command_context._get_state_filename(
+                    construct_log_filename("profile"), subdir=log_subdir
+                )
+
+            with open(profile_path, "w", encoding="utf-8", newline="\n") as f:
+                to_write = json.dumps(monitor.as_profile(), separators=(",", ":"))
+                f.write(to_write)
+
+    return ret
 
 
 @Command(

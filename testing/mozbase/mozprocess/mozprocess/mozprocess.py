@@ -7,11 +7,10 @@ import subprocess
 import threading
 import time
 from queue import Empty, Queue
-from typing import Any
 
 
 def run_and_wait(
-    args,
+    args=None,
     cwd=None,
     env=None,
     text=True,
@@ -48,7 +47,6 @@ def run_and_wait(
     if env is None:
         env = os.environ.copy()
 
-    kwargs: dict[str, Any]
     if is_win:
         kwargs = {
             "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP,

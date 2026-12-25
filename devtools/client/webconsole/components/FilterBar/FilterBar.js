@@ -34,6 +34,7 @@ const {
 const {
   l10n,
 } = require("resource://devtools/client/webconsole/utils/messages.js");
+const { PluralForm } = require("resource://devtools/shared/plural-form.js");
 const KeyShortcuts = require("resource://devtools/client/shared/key-shortcuts.js");
 
 // Constants
@@ -58,7 +59,7 @@ loader.lazyRequireGetter(
 );
 
 const disabledCssFilterButtonTitle = l10n.getStr(
-  "webconsole-filter-button-css-inactive-tooltip"
+  "webconsole.cssFilterButton.inactive.tooltip"
 );
 
 class FilterBar extends Component {
@@ -207,14 +208,14 @@ class FilterBar extends Component {
   renderClearButton() {
     return dom.button({
       className: "devtools-button devtools-clear-icon",
-      title: l10n.getStr("webconsole-clear-button-tooltip", {
-        shortcut: this.props.webConsoleUI
+      title: l10n.getFormatStr("webconsole.clearButton.tooltipWithHotkeyHint", [
+        this.props.webConsoleUI
           .getClearKeyShortcuts()
           .map(electronKey =>
             KeyShortcuts.stringifyFromElectronKey(electronKey)
           )
           .join(", "),
-      }),
+      ]),
       onClick: () => this.props.dispatch(actions.messagesClear()),
     });
   }
@@ -241,7 +242,7 @@ class FilterBar extends Component {
       FilterButton({
         active: filter[FILTERS.ERROR],
         label: getLabel(
-          l10n.getStr("webconsole-filter-button-errors"),
+          l10n.getStr("webconsole.errorsFilterButton.label"),
           FILTERS.ERROR
         ),
         filterKey: FILTERS.ERROR,
@@ -250,7 +251,7 @@ class FilterBar extends Component {
       FilterButton({
         active: filter[FILTERS.WARN],
         label: getLabel(
-          l10n.getStr("webconsole-filter-button-warnings"),
+          l10n.getStr("webconsole.warningsFilterButton.label"),
           FILTERS.WARN
         ),
         filterKey: FILTERS.WARN,
@@ -259,7 +260,7 @@ class FilterBar extends Component {
       FilterButton({
         active: filter[FILTERS.INFO],
         label: getLabel(
-          l10n.getStr("webconsole-filter-button-info"),
+          l10n.getStr("webconsole.infoFilterButton.label"),
           FILTERS.INFO
         ),
         filterKey: FILTERS.INFO,
@@ -268,7 +269,7 @@ class FilterBar extends Component {
       FilterButton({
         active: filter[FILTERS.LOG],
         label: getLabel(
-          l10n.getStr("webconsole-filter-button-logs"),
+          l10n.getStr("webconsole.logsFilterButton.label"),
           FILTERS.LOG
         ),
         filterKey: FILTERS.LOG,
@@ -277,7 +278,7 @@ class FilterBar extends Component {
       FilterButton({
         active: filter[FILTERS.DEBUG],
         label: getLabel(
-          l10n.getStr("webconsole-filter-button-debug"),
+          l10n.getStr("webconsole.debugFilterButton.label"),
           FILTERS.DEBUG
         ),
         filterKey: FILTERS.DEBUG,
@@ -289,19 +290,19 @@ class FilterBar extends Component {
       FilterButton({
         active: filter[FILTERS.CSS],
         title: filter[FILTERS.CSS] ? undefined : disabledCssFilterButtonTitle,
-        label: l10n.getStr("webconsole-filter-button-css"),
+        label: l10n.getStr("webconsole.cssFilterButton.label"),
         filterKey: FILTERS.CSS,
         dispatch,
       }),
       FilterButton({
         active: filter[FILTERS.NETXHR],
-        label: l10n.getStr("webconsole-filter-button-xhr"),
+        label: l10n.getStr("webconsole.xhrFilterButton.label"),
         filterKey: FILTERS.NETXHR,
         dispatch,
       }),
       FilterButton({
         active: filter[FILTERS.NET],
-        label: l10n.getStr("webconsole-filter-button-requests"),
+        label: l10n.getStr("webconsole.requestsFilterButton.label"),
         filterKey: FILTERS.NET,
         dispatch,
       }),
@@ -316,10 +317,10 @@ class FilterBar extends Component {
         FilterButton({
           active: filter[FILTERS.CHROME],
           label: getLabel(
-            l10n.getStr("webconsole-filter-button-chrome"),
+            l10n.getStr("webconsole.chromeFilterButton.label"),
             FILTERS.CHROME
           ),
-          title: l10n.getStr("webconsole-filter-button-chrome-tooltip"),
+          title: l10n.getStr("webconsole.chromeFilterButton.tooltip"),
           filterKey: FILTERS.CHROME,
           dispatch,
         }),
@@ -327,10 +328,10 @@ class FilterBar extends Component {
         FilterButton({
           active: filter[FILTERS.CONTENT],
           label: getLabel(
-            l10n.getStr("webconsole-filter-button-content"),
+            l10n.getStr("webconsole.contentFilterButton.label"),
             FILTERS.CONTENT
           ),
-          title: l10n.getStr("webconsole-filter-button-content-tooltip"),
+          title: l10n.getStr("webconsole.contentFilterButton.tooltip"),
           filterKey: FILTERS.CONTENT,
           dispatch,
         })
@@ -343,22 +344,20 @@ class FilterBar extends Component {
     // We want the summary to always be announced to screen reader, even if there are
     // no filtered out messages.
     // We'll hide the "0 hidden" summary when the input field is not focused.
-    const searchBoxSummary = l10n.getStr(
-      "webconsole-filtered-messages-by-text",
-      {
-        count: filteredMessagesCount.text,
-      }
-    );
+    const searchBoxSummary = PluralForm.get(
+      filteredMessagesCount.text,
+      l10n.getStr("webconsole.filteredMessagesByText.label")
+    ).replace("#1", filteredMessagesCount.text);
 
-    const searchBoxSummaryTooltip = l10n.getStr(
-      "webconsole-filtered-messages-by-text-tooltip",
-      { count: filteredMessagesCount.text }
-    );
+    const searchBoxSummaryTooltip = PluralForm.get(
+      filteredMessagesCount.text,
+      l10n.getStr("webconsole.filteredMessagesByText.tooltip")
+    ).replace("#1", filteredMessagesCount.text);
 
     return SearchBox({
       type: "filter",
-      placeholder: l10n.getStr("webconsole-filter-input-placeholder"),
-      keyShortcut: l10n.getStr("webconsole-find-key"),
+      placeholder: l10n.getStr("webconsole.filterInput.placeholder"),
+      keyShortcut: l10n.getStr("webconsole.find.key"),
       onChange: text => dispatch(actions.filterTextSet(text)),
       summary: searchBoxSummary,
       summaryTooltip: searchBoxSummaryTooltip,
@@ -402,7 +401,7 @@ class FilterBar extends Component {
         id: "split-console-close-button",
         key: "split-console-close-button",
         className: "devtools-button",
-        title: l10n.getStr("webconsole-close-split-console-button-tooltip"),
+        title: l10n.getStr("webconsole.closeSplitConsoleButton.tooltip"),
         onClick: () => {
           closeSplitConsole();
         },

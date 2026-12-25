@@ -47,17 +47,15 @@ private val ButtonsTopPadding = 12.dp
  * light/dark/private theming as the rest of the browser.
  *
  * @param onRequestDismiss Invoked when accessibility services request dismissal via the handle.
- * @param onTryGoogleLensClick Invoked when the user opts in to Google Lens and continues to the camera.
- * @param onScanQrCodeClick Invoked when the user wants the QR code scanner this time only, leaving Google Lens on.
- * @param onAlwaysUseQrScannerClick Invoked when the user turns Google Lens off in favour of the QR code scanner.
+ * @param onTryItNowClick Invoked when the user accepts and wants to continue to the camera.
+ * @param onNotNowClick Invoked when the user declines and wants to leave Google Lens.
  * @param onSettingsClick Invoked when the user taps the Google Lens settings link.
  */
 @Composable
 fun GoogleLensOptOutBottomSheet(
     onRequestDismiss: () -> Unit,
-    onTryGoogleLensClick: () -> Unit,
-    onScanQrCodeClick: () -> Unit,
-    onAlwaysUseQrScannerClick: () -> Unit,
+    onTryItNowClick: () -> Unit,
+    onNotNowClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -128,9 +126,8 @@ fun GoogleLensOptOutBottomSheet(
             )
 
             Buttons(
-                onTryGoogleLensClick = onTryGoogleLensClick,
-                onScanQrCodeClick = onScanQrCodeClick,
-                onAlwaysUseQrScannerClick = onAlwaysUseQrScannerClick,
+                onTryItNowClick = onTryItNowClick,
+                onNotNowClick = onNotNowClick,
             )
         }
     }
@@ -138,30 +135,23 @@ fun GoogleLensOptOutBottomSheet(
 
 @Composable
 private fun Buttons(
-    onTryGoogleLensClick: () -> Unit,
-    onScanQrCodeClick: () -> Unit,
-    onAlwaysUseQrScannerClick: () -> Unit,
+    onTryItNowClick: () -> Unit,
+    onNotNowClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier.padding(top = ButtonsTopPadding),
         verticalArrangement = Arrangement.spacedBy(ButtonSpacing),
     ) {
         FilledButton(
-            text = stringResource(R.string.lens_opt_out_try_google_lens_button),
+            text = stringResource(R.string.lens_opt_out_try_it_now_button),
             modifier = Modifier.fillMaxWidth(),
-            onClick = onTryGoogleLensClick,
+            onClick = onTryItNowClick,
         )
 
         OutlinedButton(
-            text = stringResource(R.string.lens_opt_out_scan_qr_code_button),
+            text = stringResource(R.string.lens_opt_out_not_now_button),
             modifier = Modifier.fillMaxWidth(),
-            onClick = onScanQrCodeClick,
-        )
-
-        OutlinedButton(
-            text = stringResource(R.string.lens_opt_out_always_use_qr_scanner_button),
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onAlwaysUseQrScannerClick,
+            onClick = onNotNowClick,
         )
     }
 }
@@ -172,9 +162,8 @@ private fun GoogleLensOptOutBottomSheetPreview() {
     FirefoxTheme {
         GoogleLensOptOutBottomSheet(
             onRequestDismiss = {},
-            onTryGoogleLensClick = {},
-            onScanQrCodeClick = {},
-            onAlwaysUseQrScannerClick = {},
+            onTryItNowClick = {},
+            onNotNowClick = {},
             onSettingsClick = {},
         )
     }

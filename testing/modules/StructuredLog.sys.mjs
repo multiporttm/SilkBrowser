@@ -90,7 +90,7 @@ function ensureSchemaRegistered() {
   });
 
   ChromeUtils.registerMarkerSchema({
-    name: "TestLog",
+    name: "Log",
     tableLabel: "{marker.data.message}",
     display: ["marker-chart", "marker-table"],
     colorField: "color",
@@ -417,7 +417,7 @@ export class StructuredLogger {
     ensureSchemaRegistered();
 
     // Add marker type
-    data.type = "TestLog";
+    data.type = "Log";
 
     // Copy test/subtest from extra if present, normalizing test path
     if (extra) {

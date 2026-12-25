@@ -18,13 +18,13 @@ namespace a11y {
 namespace utils {
 
 /**
- * Get a localized string from dom/accessible.ftl.
+ * Get a localized string from the a11y string bundle.
  * Return nil if not found.
  */
-NSString* LocalizedString(const nsACString& aL10nId) {
+NSString* LocalizedString(const nsString& aString) {
   nsString text;
 
-  Accessible::TranslateString(aL10nId, text);
+  Accessible::TranslateString(aString, text);
 
   return text.IsEmpty() ? nil : nsCocoaUtils::ToNSString(text);
 }

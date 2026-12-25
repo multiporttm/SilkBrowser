@@ -57,23 +57,15 @@ let http2Port;
 
 add_task(async function setup() {
   Services.prefs.setCharPref("network.dns.localDomains", "foo.example.com");
-  do_get_profile();
+  http2Port = Services.env.get("MOZHTTP2_PORT");
+  Assert.notEqual(http2Port, null);
+  Assert.notEqual(http2Port, "");
 
-  let server = await create_h2_server({
-    [earlyhintspath]: (req, res) => {
-      let hints = { ":status": 103, something: "something" };
-      let link = req.headers["link-to-set"];
-      if (link) {
-        hints.link = link;
-      }
-      res.stream.additionalHeaders(hints);
-      const body = "data reached";
-      res.setHeader("Content-Length", body.length);
-      res.writeHead(200, { "Content-Type": "text/plain" });
-      res.end(body);
-    },
-  });
-  http2Port = server.port();
+  do_get_profile();
+  let certdb = Cc["@mozilla.org/security/x509certdb;1"].getService(
+    Ci.nsIX509CertDB
+  );
+  addCertFromFile(certdb, "http2-ca.pem", "CTu,u,u");
 });
 
 registerCleanupFunction(async () => {

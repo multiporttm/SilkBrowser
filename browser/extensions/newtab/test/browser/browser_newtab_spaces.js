@@ -40,6 +40,8 @@ async function enrollInSpaces(payload) {
 
 function spacesPrefs(variant) {
   return [
+    // @nova-cleanup(remove-pref): Drop this pref push; Nova is the only layout.
+    ["browser.newtabpage.activity-stream.nova.enabled", true],
     ["browser.newtabpage.activity-stream.pageLayouts.variant", variant],
     ["browser.newtabpage.activity-stream.widgets.system.enabled", true],
     ["browser.newtabpage.activity-stream.widgets.enabled", true],

@@ -8,16 +8,12 @@ import {
   AIWINDOW_URL,
   AIWindow,
 } from "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs";
-import { getSmartPageName } from "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs";
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-const lazy = XPCOMUtils.declareLazy({
-  AITabStore:
-    "moz-src:///browser/components/aiwindow/ui/modules/AITabStore.sys.mjs",
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
   AIWindowToolbarButtons:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowToolbarButtons.sys.mjs",
-  getAITabPageType:
-    "moz-src:///browser/components/aiwindow/ui/modules/AITabPageTypes.sys.mjs",
   MonitorPanel:
     "moz-src:///browser/components/aiwindow/ui/modules/MonitorPanel.sys.mjs",
   URILoadingHelper: "resource:///modules/URILoadingHelper.sys.mjs",
@@ -26,25 +22,9 @@ const lazy = XPCOMUtils.declareLazy({
 const gFadingWindows = new WeakSet();
 const gSidebarAnimations = new WeakMap();
 const gSidebarWidthHandlers = new WeakMap();
-const gSmartPageTypeRequests = new WeakMap();
-
-/**
- * @param {string} url
- * @returns {Promise<?AITabPageTypeDescriptor>} The type of the stored Smart
- *   Page at url, or null when url is not a stored Smart Page.
- */
-async function getSmartPageType(url) {
-  const slug = getSmartPageName(URL.parse(url));
-  if (!slug) {
-    return null;
-  }
-  const page = await lazy.AITabStore.getBySlug(slug);
-  return page ? lazy.getAITabPageType(page.pageType) : null;
-}
 
 /**
  * @typedef {import("../components/ai-window/ai-window.mjs").SmartbarInputState} SmartbarInputState
- * @typedef {import("./AITabPageTypes.sys.mjs").AITabPageTypeDescriptor} AITabPageTypeDescriptor
  */
 
 export const AIWindowUI = {
@@ -413,7 +393,7 @@ export const AIWindowUI = {
       aiBrowser.removeAttribute("data-conversation-id");
     }
 
-    const aiWindowElement = await this.waitForAiWindow(aiBrowser);
+    const aiWindowElement = await this.getAiWindowElement(aiBrowser);
 
     // Return early if the sidebar was closed while we were waiting for the
     // content element to load, prevents opening a conversation or creating
@@ -430,13 +410,13 @@ export const AIWindowUI = {
   },
 
   /**
-   * Gets the ai-window element from a browser showing the Smart Window page,
-   * waiting for its document to be parsed if needed.
+   * Gets the ai-window element from the sidebar browser, waiting for its
+   * document to be parsed if needed.
    *
    * @param {XULElement} aiBrowser
-   * @returns {Promise<AIWindow>} The browser's AIWindow component
+   * @returns {Promise<AIWindow>} The sidebar AIWindow component
    */
-  async waitForAiWindow(aiBrowser) {
+  async getAiWindowElement(aiBrowser) {
     const isParsed = () => {
       const doc = aiBrowser.contentDocument;
       return doc?.documentURI === AIWINDOW_URL && doc.readyState !== "loading";
@@ -453,34 +433,7 @@ export const AIWindowUI = {
       });
     }
     await aiBrowser.contentWindow.customElements.whenDefined("ai-window");
-    return this.findAiWindow(aiBrowser);
-  },
-
-  /**
-   * Finds the ai-window element of a browser showing the Smart Window page,
-   * without waiting for it as `waitForAiWindow()` does.
-   *
-   * @param {?XULElement} browser
-   * @returns {?AIWindow} null while the page loads or when the browser shows
-   *   another page or runs in a content process
-   */
-  findAiWindow(browser) {
-    return browser?.contentDocument?.querySelector("ai-window:defined") ?? null;
-  },
-
-  /**
-   * Finds the ai-window element whose page embeds a browser, such as its chat
-   * browser.
-   *
-   * @param {?XULElement} browser
-   * @returns {?AIWindow}
-   */
-  findAiWindowHosting(browser) {
-    const host = browser?.getRootNode().host;
-    if (host?.localName == "ai-window") {
-      return host;
-    }
-    return browser?.ownerDocument.querySelector("ai-window:defined") ?? null;
+    return aiBrowser.contentDocument.querySelector("ai-window");
   },
 
   async focusSidebar(win, aiBrowser = null) {
@@ -491,7 +444,7 @@ export const AIWindowUI = {
 
     aiBrowser.focus();
 
-    const aiWindowElement = await this.waitForAiWindow(aiBrowser);
+    const aiWindowElement = await this.getAiWindowElement(aiBrowser);
     if (!this.isSidebarOpen(win)) {
       return false;
     }
@@ -593,9 +546,11 @@ export const AIWindowUI = {
    */
   restoreMemoriesState(win, tab = null) {
     const aiWindowEl = tab
-      ? this.findAiWindow(tab.linkedBrowser)
+      ? tab.linkedBrowser?.contentDocument?.querySelector("ai-window:defined")
       : this._getSidebarAiWindow(win);
-    aiWindowEl?.syncSmartbarMemoriesStateFromConversation();
+    if (aiWindowEl) {
+      aiWindowEl.syncSmartbarMemoriesStateFromConversation();
+    }
   },
 
   /**
@@ -614,7 +569,15 @@ export const AIWindowUI = {
       return null;
     }
 
-    const conversationId = this.findAiWindow(fullPageBrowser)?.conversationId;
+    let conversationId = null;
+    try {
+      const aiWindowEl =
+        fullPageBrowser.contentDocument?.querySelector("ai-window");
+      conversationId = aiWindowEl?.conversationId ?? null;
+    } catch {
+      // Content may not be accessible
+    }
+
     let conversation = null;
     if (conversationId) {
       conversation =
@@ -651,32 +614,6 @@ export const AIWindowUI = {
     }
 
     aiWindowEl.updateInput(state);
-    this._updateSmartPageType(win, aiWindowEl);
-  },
-
-  /**
-   * Looks up the type of the Smart Page in the selected tab and hands it to
-   * the sidebar ai-window. It is cleared first, so nothing that depends on the
-   * type shows until the lookup answers, and a lookup that a later tab switch
-   * or navigation has overtaken is dropped.
-   *
-   * @param {Window} win
-   * @param {Element} aiWindowEl - The sidebar ai-window.
-   */
-  async _updateSmartPageType(win, aiWindowEl) {
-    const url = win.gBrowser.selectedBrowser.currentURI.spec;
-    const requestId = (gSmartPageTypeRequests.get(aiWindowEl) ?? 0) + 1;
-    gSmartPageTypeRequests.set(aiWindowEl, requestId);
-    aiWindowEl.smartPageType = null;
-
-    try {
-      const pageType = await getSmartPageType(url);
-      if (gSmartPageTypeRequests.get(aiWindowEl) === requestId) {
-        aiWindowEl.smartPageType = pageType;
-      }
-    } catch (error) {
-      console.error("Could not look up the Smart Page type", error);
-    }
   },
 
   /**
@@ -725,8 +662,8 @@ export const AIWindowUI = {
   },
 
   /**
-   * Triggers updating the starter prompts and resume cards on the active
-   * ai-window for the given chrome window. The target is resolved by mode:
+   * Triggers updating the starter prompts on the active ai-window
+   * for the given chrome window. The target is resolved by mode:
    * sidebar uses the chrome window's sidebar ai-window, fullpage
    * uses the ai-window inside the owning tab's browser.
    *
@@ -735,23 +672,13 @@ export const AIWindowUI = {
    * @param {"sidebar"|"fullpage"} [mode="sidebar"]
    * @param {MozTabbrowserTab|null} [tab=null] Owner tab for fullpage mode
    */
-  updateNewChatContent(win, clear = true, mode = "sidebar", tab = null) {
+  updateStarterPrompts(win, clear = true, mode = "sidebar", tab = null) {
     const aiWindow = this._getActiveAiWindow(win, mode, tab);
     if (!aiWindow) {
       return;
     }
 
     aiWindow.loadStarterPrompts(clear, win.gBrowser.selectedTab);
-    aiWindow.loadResumeCards(win.gBrowser.selectedTab);
-  },
-
-  /**
-   * @param {Window} win
-   * @returns {boolean} Whether the open sidebar shows its conversation
-   *   starters, which it doesn't once its chat has started.
-   */
-  sidebarShowsStarters(win) {
-    return !!this._getSidebarAiWindow(win)?.showStarters;
   },
 
   /**
@@ -766,7 +693,8 @@ export const AIWindowUI = {
       return null;
     }
 
-    return this.findAiWindow(win.document.getElementById(this.BROWSER_ID));
+    const aiWindowBrowser = win.document.getElementById(this.BROWSER_ID);
+    return aiWindowBrowser?.contentDocument?.querySelector("ai-window:defined");
   },
 
   /**
@@ -796,42 +724,14 @@ export const AIWindowUI = {
   },
 
   /**
-   * Opens the sidebar on a new chat and picks up a journey there, as its
-   * journey starter does.
-   *
-   * @param {Window} win
-   * @param {{memory: object, content: object}} journey - The journey matching
-   *   the page, from JourneyManager.matchJourneyForUrls.
-   */
-  async resumeJourneyInSidebar(win, journey) {
-    await this.openSidebar(win);
-    await this._getSidebarAiWindow(win)?.resumeJourney(journey);
-  },
-
-  /**
-   * Asks in the sidebar's chat, or reveals a question it already has from
-   * the same page. With continueChat off, asks in a new chat.
+   * Opens the sidebar on a new chat and submits a message to it.
    *
    * @param {Window} win
    * @param {object} message - Options for the ai-window submitChatMessage.
-   * @param {object} [options]
-   * @param {boolean} [options.continueChat] - Whether to reuse the sidebar's chat.
    */
-  async submitToSidebarChat(win, message, { continueChat = true } = {}) {
-    if (!continueChat || !this.isSidebarOpen(win)) {
-      const conversation = continueChat
-        ? (AIWindow.getActiveConversation(win) ?? undefined)
-        : undefined;
-      await this.openSidebar(win, conversation);
-    }
-    const aiWindow = this._getSidebarAiWindow(win);
-    if (
-      aiWindow &&
-      (!continueChat ||
-        !aiWindow.revealUserMessage(message.text, message.contextPageUrl))
-    ) {
-      aiWindow.submitChatMessage(message);
-    }
+  async submitToNewSidebarChat(win, message) {
+    await this.openSidebar(win);
+    this._getSidebarAiWindow(win)?.submitChatMessage(message);
   },
 
   /**
@@ -851,7 +751,9 @@ export const AIWindowUI = {
     }
 
     if (mode === "fullpage" && tab) {
-      return this.findAiWindow(tab.linkedBrowser);
+      return tab.linkedBrowser.contentDocument.querySelector(
+        "ai-window:defined"
+      );
     }
 
     return null;

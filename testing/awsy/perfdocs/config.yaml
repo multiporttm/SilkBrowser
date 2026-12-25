@@ -4,7 +4,7 @@
 ---
 name: awsy
 manifest: None
-static-only: false
+static-only: False
 suites:
     Awsy tests:
         description: ""

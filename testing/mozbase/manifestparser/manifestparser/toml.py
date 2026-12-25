@@ -2,7 +2,6 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this file,
 # You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import functools
 import os
 import re
 
@@ -57,8 +56,10 @@ def sort_paths(paths):
     return sorted(paths, key=sort_paths_keyfn)
 
 
-@functools.cache
-def _toml_parser():
+def parse_toml_str(contents):
+    """
+    Parse TOML contents using rtoml (fastest), tomllib, or toml
+    """
     try:
         import rtoml
 
@@ -69,20 +70,8 @@ def _toml_parser():
             from tomllib import TOMLDecodeError
             from tomllib import loads as TOMLloads
         except ImportError:
-            try:
-                from tomli import TOMLDecodeError
-                from tomli import loads as TOMLloads
-            except ImportError:
-                from toml import TomlDecodeError as TOMLDecodeError
-                from toml import loads as TOMLloads
-    return TOMLloads, TOMLDecodeError
-
-
-def parse_toml_str(contents):
-    """
-    Parse TOML contents using rtoml (fastest), tomllib, tomli, or toml
-    """
-    TOMLloads, TOMLDecodeError = _toml_parser()
+            from toml import TomlDecodeError as TOMLDecodeError
+            from toml import loads as TOMLloads
 
     error = None
     manifest = None
@@ -224,7 +213,7 @@ def unused_condition(condition: str) -> bool:
     return False
 
 
-def idiomatic_condition(cond: str, condition: str) -> TupleOptStrListStr:  # noqa: PLR0912, PLR0915
+def idiomatic_condition(cond: str, condition: str) -> TupleOptStrListStr:
     """
     Given the cond (skip-if, run-if)...
     Converts a manifest condtiion into an idiomatic form
@@ -526,7 +515,7 @@ def add_unique_condition(
     return conds
 
 
-def alphabetize_toml_str(manifest, fix: bool = False):  # noqa: PLR0912, PLR0915
+def alphabetize_toml_str(manifest, fix: bool = False):
     """
     Will take a TOMLkit manifest document (i.e. from a previous invocation
     of read_toml(..., document=True) and accessing the document
@@ -536,7 +525,7 @@ def alphabetize_toml_str(manifest, fix: bool = False):  # noqa: PLR0912, PLR0915
     """
 
     from tomlkit import array, document, dumps, table
-    from tomlkit.items import Comment, KeyType, SingleKey, String
+    from tomlkit.items import Comment, String
 
     preamble: str = ""
     new_manifest = document()
@@ -661,7 +650,7 @@ def alphabetize_toml_str(manifest, fix: bool = False):  # noqa: PLR0912, PLR0915
         new_manifest.add(DEFAULT_SECTION, table())
 
     for section in sort_paths([k for k in sections.keys() if k != DEFAULT_SECTION]):
-        new_manifest.add(SingleKey(section, t=KeyType.Basic), sections[section])
+        new_manifest.add(section, sections[section])
 
     manifest_str = dumps(new_manifest)
 
@@ -847,7 +836,7 @@ class Carry:
         return False
 
 
-def add_skip_if(  # noqa: PLR0912
+def add_skip_if(
     manifest: TOMLDocument,
     filename: str,
     condition: str,

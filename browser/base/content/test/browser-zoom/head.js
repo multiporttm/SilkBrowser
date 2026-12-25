@@ -9,7 +9,7 @@ let gLoadContext = Cu.createLoadContext();
 
 registerCleanupFunction(async function () {
   await new Promise(resolve => {
-    gContentPrefs.removeByName(FullZoom.CONTENT_PREF_NAME, gLoadContext, {
+    gContentPrefs.removeByName(window.FullZoom.name, gLoadContext, {
       handleResult() {},
       handleCompletion() {
         resolve();
@@ -30,7 +30,7 @@ var FullZoomHelper = {
     let parsedZoomValue = parseFloat((parseInt(newZoom) / 100).toFixed(2));
     await new Promise(resolve => {
       gContentPrefs.setGlobal(
-        FullZoom.CONTENT_PREF_NAME,
+        FullZoom.name,
         parsedZoomValue,
         nonPrivateLoadContext,
         {
@@ -55,7 +55,7 @@ var FullZoomHelper = {
   async getGlobalValue() {
     return new Promise(resolve => {
       let cachedVal = parseFloat(
-        gContentPrefs.getCachedGlobal(FullZoom.CONTENT_PREF_NAME, gLoadContext)
+        gContentPrefs.getCachedGlobal(FullZoom.name, gLoadContext)
       );
       if (cachedVal) {
         // We've got cached information, though it may be we've cached
@@ -66,7 +66,7 @@ var FullZoomHelper = {
         return;
       }
       let value = 1.0;
-      gContentPrefs.getGlobal(FullZoom.CONTENT_PREF_NAME, gLoadContext, {
+      gContentPrefs.getGlobal(FullZoom.name, gLoadContext, {
         handleResult(pref) {
           if (pref.value) {
             value = parseFloat(pref.value);
@@ -82,18 +82,13 @@ var FullZoomHelper = {
     });
   },
 
-  /**
-   * Waits for FullZoom to finish handling a location change in `browser`.
-   * Notifications for other browsers are ignored, as they can arrive late,
-   * after the caller has started a location change in `browser`.
-   *
-   * @param {MozBrowser} browser
-   */
-  waitForLocationChange: function waitForLocationChange(browser) {
-    return TestUtils.topicObserved(
-      "browser-fullZoom:location-change",
-      subject => subject == browser
-    );
+  waitForLocationChange: function waitForLocationChange() {
+    return new Promise(resolve => {
+      Services.obs.addObserver(function obs(subj, topic) {
+        Services.obs.removeObserver(obs, topic);
+        resolve();
+      }, "browser-fullZoom:location-change");
+    });
   },
 
   selectTabAndWaitForLocationChange: function selectTabAndWaitForLocationChange(
@@ -108,7 +103,7 @@ var FullZoomHelper = {
 
     return Promise.all([
       BrowserTestUtils.switchTab(gBrowser, tab),
-      this.waitForLocationChange(tab.linkedBrowser),
+      this.waitForLocationChange(),
     ]);
   },
 
@@ -119,7 +114,7 @@ var FullZoomHelper = {
     let selected = gBrowser.selectedTab == tab;
     gBrowser.removeTab(tab);
     if (selected) {
-      return this.waitForLocationChange(gBrowser.selectedBrowser);
+      return this.waitForLocationChange();
     }
     return Promise.resolve();
   },
@@ -139,7 +134,7 @@ var FullZoomHelper = {
         }
       }, true);
 
-      this.waitForLocationChange(tab.linkedBrowser).then(function () {
+      this.waitForLocationChange().then(function () {
         didZoom = true;
         if (didLoad) {
           resolve();
@@ -176,7 +171,7 @@ var FullZoomHelper = {
         gBrowser.goForward();
       }
 
-      this.waitForLocationChange(gBrowser.selectedBrowser).then(function () {
+      this.waitForLocationChange().then(function () {
         didZoom = true;
         if (didPs) {
           resolve();

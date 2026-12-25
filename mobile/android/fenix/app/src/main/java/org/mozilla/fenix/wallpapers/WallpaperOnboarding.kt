@@ -59,11 +59,7 @@ fun WallpaperOnboarding(
             )
     ) {
         Column(
-            modifier =
-                Modifier.padding(
-                    horizontal = FirefoxTheme.layout.space.static400,
-                    vertical = FirefoxTheme.layout.space.static200,
-                ),
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(
@@ -72,7 +68,7 @@ fun WallpaperOnboarding(
                 modifier = Modifier.clickable { onCloseClicked() }.size(24.dp).align(Alignment.End),
             )
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = stringResource(R.string.wallpapers_onboarding_dialog_title_text),
@@ -81,7 +77,7 @@ fun WallpaperOnboarding(
                 style = FirefoxTheme.typography.headline7,
             )
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static50))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = stringResource(R.string.wallpapers_onboarding_dialog_body_text),
@@ -91,7 +87,7 @@ fun WallpaperOnboarding(
                 style = FirefoxTheme.typography.caption,
             )
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.height(16.dp))
 
             WallpaperThumbnails(
                 wallpapers = wallpapers,
@@ -100,7 +96,7 @@ fun WallpaperOnboarding(
                 onSelectWallpaper = { onSelectWallpaper(it) },
             )
 
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static200))
+            Spacer(modifier = Modifier.height(16.dp))
 
             TextButton(
                 modifier = Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(),
@@ -123,8 +119,8 @@ fun WallpaperOnboarding(
 private fun WallpaperSnackbarPreview() {
     FirefoxTheme {
         WallpaperOnboarding(
-            wallpapers = listOf(Wallpaper.Solid),
-            currentWallpaper = Wallpaper.Solid,
+            wallpapers = listOf(Wallpaper.Default),
+            currentWallpaper = Wallpaper.Default,
             onCloseClicked = {},
             onExploreMoreButtonClicked = {},
             loadWallpaperResource = { _, _ -> null },

@@ -36,7 +36,6 @@ mozilla::pkix::Result DoOCSPRequest(
     /*out*/ Vector<uint8_t>& result);
 
 nsCString getKeaGroupName(uint32_t aKeaGroup);
-const nsLiteralCString SignatureSchemeToName(
-    SSLSignatureScheme signatureScheme);
+nsCString getSignatureName(uint32_t aSignatureScheme);
 
 #endif  // nsNSSCallbacks_h

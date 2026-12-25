@@ -2,6 +2,14 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+extern crate memmap2;
+extern crate rustc_demangle;
+extern crate thin_vec;
+extern crate uuid;
+
+#[cfg(feature = "parse_elf")]
+extern crate object;
+
 mod compact_symbol_table;
 
 #[cfg(feature = "parse_elf")]
@@ -37,17 +45,17 @@ pub fn get_compact_symbol_table_from_file(
     None
 }
 
-#[unsafe(no_mangle)]
+#[no_mangle]
 pub unsafe extern "C" fn profiler_get_symbol_table(
     debug_path: *const c_char,
     breakpad_id: *const c_char,
     symbol_table: &mut CompactSymbolTable,
 ) -> bool {
-    let debug_path = unsafe { CStr::from_ptr(debug_path) }.to_string_lossy();
+    let debug_path = CStr::from_ptr(debug_path).to_string_lossy();
     let breakpad_id = if breakpad_id.is_null() {
         None
     } else {
-        match unsafe { CStr::from_ptr(breakpad_id) }.to_str() {
+        match CStr::from_ptr(breakpad_id).to_str() {
             Ok(s) => Some(s),
             Err(_) => return false,
         }
@@ -62,7 +70,7 @@ pub unsafe extern "C" fn profiler_get_symbol_table(
     }
 }
 
-#[unsafe(no_mangle)]
+#[no_mangle]
 pub unsafe extern "C" fn profiler_demangle_rust(
     mangled: *const c_char,
     buffer: *mut c_char,
@@ -75,8 +83,8 @@ pub unsafe extern "C" fn profiler_demangle_rust(
         return false;
     }
 
-    let buffer: *mut u8 = unsafe { mem::transmute(buffer) };
-    let mangled = match unsafe { CStr::from_ptr(mangled) }.to_str() {
+    let buffer: *mut u8 = mem::transmute(buffer);
+    let mangled = match CStr::from_ptr(mangled).to_str() {
         Ok(s) => s,
         Err(_) => return false,
     };
@@ -90,10 +98,8 @@ pub unsafe extern "C" fn profiler_demangle_rust(
             demangled.truncate(buffer_len - 1);
 
             let bytes = demangled.as_bytes();
-            unsafe {
-                ptr::copy(bytes.as_ptr(), buffer, bytes.len());
-                ptr::write(buffer.offset(bytes.len() as isize), 0);
-            }
+            ptr::copy(bytes.as_ptr(), buffer, bytes.len());
+            ptr::write(buffer.offset(bytes.len() as isize), 0);
             true
         }
         Err(_) => false,

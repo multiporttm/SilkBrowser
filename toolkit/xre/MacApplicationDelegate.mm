@@ -45,7 +45,6 @@
 #include "nsStandaloneNativeMenu.h"
 #include "nsCocoaUtils.h"
 #include "nsMenuBarX.h"
-#include "mozilla/Components.h"
 #include "mozilla/NeverDestroyed.h"
 #include "MacAutoreleasePool.h"
 
@@ -301,8 +300,6 @@ void ActivateMacAppAfterLaunch() {
   sShouldActivateAfterLaunch = true;
 }
 
-bool IsMacAppActivationPending() { return sShouldActivateAfterLaunch; }
-
 @implementation MacApplicationDelegate
 
 - (IBAction)undo:(id)aSender {
@@ -456,23 +453,30 @@ bool IsMacAppActivationPending() { return sShouldActivateAfterLaunch; }
 - (NSApplicationTerminateReply)applicationShouldTerminate:
     (NSApplication*)sender {
   LOG_STARTUP_RUN_LOOP_EVENT("term");
+  nsCOMPtr<nsIObserverService> obsServ =
+      do_GetService("@mozilla.org/observer-service;1");
+  if (!obsServ) return NSTerminateNow;
+
+  nsCOMPtr<nsISupportsPRBool> cancelQuit =
+      do_CreateInstance(NS_SUPPORTS_PRBOOL_CONTRACTID);
+  if (!cancelQuit) return NSTerminateNow;
+
+  cancelQuit->SetData(false);
+  obsServ->NotifyObservers(cancelQuit, "quit-application-requested", nullptr);
+
+  bool abortQuit;
+  cancelQuit->GetData(&abortQuit);
+  if (abortQuit) return NSTerminateCancel;
+
   nsCOMPtr<nsIAppStartup> appService =
-      mozilla::components::AppStartup::Service();
-  if (!appService) {
-    return NSTerminateNow;
-  }
-
-  bool mayQuit = true;
-  appService->CanQuit(u""_ns, &mayQuit);
-  if (!mayQuit) {
-    return NSTerminateCancel;
-  }
-
-  // Quit does not start a shutdown if the user keeps a window open from a
-  // beforeunload prompt.
-  appService->Quit(nsIAppStartup::eForceQuit, 0);
-  if (!appService->GetShuttingDown()) {
-    return NSTerminateCancel;
+      do_GetService("@mozilla.org/toolkit/app-startup;1");
+  if (appService) {
+    // Quit does not start a shutdown if the user keeps a window open from a
+    // beforeunload prompt.
+    appService->Quit(nsIAppStartup::eForceQuit, 0);
+    if (!appService->GetShuttingDown()) {
+      return NSTerminateCancel;
+    }
   }
 
   return NSTerminateNow;
@@ -517,15 +521,12 @@ bool IsMacAppActivationPending() { return sShouldActivateAfterLaunch; }
   NSAppleEventDescriptor* event =
       NSAppleEventManager.sharedAppleEventManager.currentAppleEvent;
   if (event.eventClass == kInternetEventClass && event.eventID == kAEGetURL) {
-    // Some senders, such as `open -g` and BBEdit's "Preview in", don't set
-    // 'aapd'. Fall back to whether we're already active for those.
-    shouldOpenInBackground = !NSApp.isActive;
     if (@available(macOS 15.0, *)) {
       constexpr AEKeyword kActivationExpected = 'aapd';
-      if (NSAppleEventDescriptor* activationExpected =
-              [event paramDescriptorForKeyword:kActivationExpected]) {
-        shouldOpenInBackground = !activationExpected.booleanValue;
-      }
+      shouldOpenInBackground =
+          ![event paramDescriptorForKeyword:kActivationExpected].booleanValue;
+    } else {
+      shouldOpenInBackground = !NSApp.isActive;
     }
   }
 #endif

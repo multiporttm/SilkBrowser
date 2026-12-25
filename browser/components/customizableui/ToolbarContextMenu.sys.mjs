@@ -12,15 +12,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionsUI: "resource:///modules/ExtensionsUI.sys.mjs",
   SessionStore:
     "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
-  SmartActionsToolbar:
-    "moz-src:///browser/components/aiwindow/ui/modules/SmartActionsToolbar.sys.mjs",
 });
-
-XPCOMUtils.defineLazyPreferenceGetter(
-  lazy,
-  "smartActionsToolbarEnabled",
-  "browser.smartwindow.actionsToolbar.enabled"
-);
 
 XPCOMUtils.defineLazyPreferenceGetter(
   lazy,
@@ -232,9 +224,6 @@ export var ToolbarContextMenu = {
           menuItem.addEventListener("command", onViewToolbarCommand);
         }
       }
-      if (lazy.smartActionsToolbarEnabled) {
-        lazy.SmartActionsToolbar.fillToolbarMenu(popup, firstMenuItem);
-      }
     }
 
     let moveToPanel = popup.querySelector(".customize-context-moveToPanel");
@@ -267,8 +256,8 @@ export var ToolbarContextMenu = {
     document.l10n.setAttributes(
       toggleVerticalTabsItem,
       gBrowser.tabContainer?.verticalMode
-        ? "toolbar-context-turn-off-vertical-tabs2"
-        : "toolbar-context-turn-on-vertical-tabs2"
+        ? "toolbar-context-turn-off-vertical-tabs"
+        : "toolbar-context-turn-on-vertical-tabs"
     );
     document.getElementById("toolbar-context-customize-sidebar").hidden =
       !sidebarRevampEnabled ||

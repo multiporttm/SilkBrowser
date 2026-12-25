@@ -3,7 +3,6 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import os
-import random
 import stat
 import unittest
 from unittest import mock
@@ -14,7 +13,7 @@ import mozpack.path as mozpath
 from mozpack.copier import FileCopier, FileRegistry, FileRegistrySubtree, Jarrer
 from mozpack.errors import ErrorMessage
 from mozpack.files import ExistingFile, File, GeneratedFile
-from mozpack.mozjar import JarReader, ParallelDeflater
+from mozpack.mozjar import JarReader
 from mozpack.test.test_files import MatchTestTemplate, MockDest, TestWithTmpDir
 
 
@@ -516,18 +515,6 @@ class TestJarrer(unittest.TestCase):
         self.assertEqual([f.filename for f in jar], copier.paths())
         for f in jar:
             self.assertEqual(f.uncompressed_data.read(), copier[f.filename].content)
-
-    @mock.patch.object(Jarrer, "MAX_PENDING_SIZE", 3000)
-    @mock.patch.object(ParallelDeflater, "CHUNK_SIZE", 1000)
-    def test_jarrer_parallel(self):
-        rng = random.Random(0)
-        copier = Jarrer()
-        for i, size in enumerate([5000, 10, 0, 2500, 1, 800, 4000, 3]):
-            data = bytes(rng.choice(b"abcdefgh") for _ in range(size))
-            copier.add("file%d" % i, GeneratedFile(data), compress=i % 3 != 1)
-        dest = MockDest()
-        copier.copy(dest)
-        self.check_jar(dest, copier)
 
     def test_jarrer(self):
         copier = Jarrer()

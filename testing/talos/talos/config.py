@@ -109,7 +109,7 @@ def convert_url(config, url):
         return url
 
     if ".html" in url:
-        url = f"http://{webserver}/{url}"
+        url = "http://%s/%s" % (webserver, url)
 
     return url
 
@@ -117,7 +117,7 @@ def convert_url(config, url):
 @validator
 def fix_xperf(config):
     # BBB: remove doubly-quoted xperf values from command line
-    # (the xperf suite in talos.json passes a quoted path)
+    # (needed for buildbot)
     # https://bugzilla.mozilla.org/show_bug.cgi?id=704654#c43
     if config["xperf_path"]:
         xperf_path = config["xperf_path"]
@@ -138,7 +138,7 @@ def set_webserver(config):
     port = sock.getsockname()[1]
     sock.close()
 
-    config["webserver"] = f"127.0.0.1:{port}"
+    config["webserver"] = "127.0.0.1:%d" % port
 
 
 @validator
@@ -170,10 +170,8 @@ def determine_local_symbols_path(config):
         and config["develop"]
         and "MOZ_DEVELOPER_OBJ_DIR" in os.environ
     ):
-        config["symbols_path"] = str(
-            pathlib.Path(
-                os.environ["MOZ_DEVELOPER_OBJ_DIR"], "dist", "crashreporter-symbols"
-            )
+        config["symbols_path"] = os.path.join(
+            os.environ["MOZ_DEVELOPER_OBJ_DIR"], "dist", "crashreporter-symbols"
         )
 
 
@@ -184,7 +182,7 @@ def get_active_tests(config):
     availableTests = test.test_dict()
     if not set(activeTests).issubset(availableTests):
         missing = [i for i in activeTests if i not in availableTests]
-        raise ConfigurationError(f"No definition found for test(s): {missing}")
+        raise ConfigurationError("No definition found for test(s): %s" % missing)
 
     return activeTests
 
@@ -414,7 +412,7 @@ def get_browser_config(config):
 def suites_conf():
     import json
 
-    with open(pathlib.Path(utils.here).parent / "talos.json") as f:
+    with open(os.path.join(os.path.dirname(utils.here), "talos.json")) as f:
         return json.load(f)["suites"]
 
 
@@ -426,7 +424,7 @@ def get_config(argv=None):
         try:
             suite_conf = suites_conf()[cli_opts.suite]
         except KeyError:
-            raise ConfigurationError(f"No such suite: {cli_opts.suite!r}")
+            raise ConfigurationError("No such suite: %r" % cli_opts.suite)
         argv += ["-a", ":".join(suite_conf["tests"])]
         # talos_options in the suite config should not override command line
         # options, so we prepend argv with talos_options so that, when parsed,

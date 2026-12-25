@@ -10,7 +10,7 @@ from mozperftest.metrics.utils import is_number
 
 
 class Notebook(Layer):
-    """Post standardized data to iodide and run analysis."""
+    """Post standarized data to iodide and run analysis."""
 
     name = "notebook"
     activated = False

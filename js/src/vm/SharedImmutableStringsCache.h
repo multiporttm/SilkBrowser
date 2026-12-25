@@ -229,7 +229,6 @@ class SharedImmutableStringsCache {
     }
 
     const char* chars() const { return chars_.get(); }
-    OwnedChars takeChars() { return std::move(chars_); }
     size_t length() const { return length_; }
     HashNumber hash() const { return hash_; }
   };

@@ -4,10 +4,9 @@
 "use strict";
 
 ChromeUtils.defineESModuleGetters(this, {
-  LaunchOnLogin:
-    "moz-src:///toolkit/modules/launchonlogin/LaunchOnLogin.sys.mjs",
+  LaunchOnLogin: "resource://gre/modules/LaunchOnLogin.sys.mjs",
   WindowsLaunchOnLogin:
-    "moz-src:///toolkit/modules/launchonlogin/WindowsLaunchOnLogin.sys.mjs",
+    "resource://gre/modules/launchonlogin/WindowsLaunchOnLogin.sys.mjs",
 });
 
 const { MockRegistry } = ChromeUtils.importESModule(

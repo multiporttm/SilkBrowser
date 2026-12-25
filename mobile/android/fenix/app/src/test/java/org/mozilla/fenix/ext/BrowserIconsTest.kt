@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.ext
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.widget.ImageView
 import io.mockk.every
@@ -21,8 +20,6 @@ import org.junit.Test
 
 class BrowserIconsTest {
     @Test
-    // Stubs the call that pixelSizeFor makes; extensions can't be stubbed.
-    @SuppressLint("Resources.GetDimensionPixelSizeInsteadOfPixelSizeFor")
     fun loadIntoViewTest() {
         val myUrl = "https://mozilla.com"
         val request = IconRequest(url = myUrl)

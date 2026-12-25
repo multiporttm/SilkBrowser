@@ -2,7 +2,6 @@
 // META: variant=?default
 // META: variant=?wss
 // META: variant=?wpt_flags=h2
-// META: variant=?wpt_flags=websocket-h3
 
 var test = async_test("Create WebSocket - set binaryType to something other than blob or arraybuffer - SYNTAX_ERR is returned - Connection should be closed");
 

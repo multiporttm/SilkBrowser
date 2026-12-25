@@ -239,10 +239,6 @@
 #  include <sched.h>
 
 #  include "APKOpen.h"
-#  ifdef MOZ_PROFILE_GENERATE
-#    include <android/log.h>
-extern "C" int __llvm_profile_dump(void);
-#  endif
 #endif
 
 #ifdef XP_WIN
@@ -1004,7 +1000,7 @@ nsresult ContentChild::ProvideWindowCommon(
     (void)browsingContext->SetPendingInitialization(false);
   });
 
-  browsingContext->EnsureAttached(aOpenWindowInfo->CreationURI());
+  browsingContext->EnsureAttached();
 
   // Since bug 543435, aOpenWindowInfo has the right principal to load for the
   // initial document. But creating windows is complicated and our code expects
@@ -2345,13 +2341,6 @@ mozilla::ipc::IPCResult ContentChild::RecvNotifyVisited(
   return IPC_OK();
 }
 
-mozilla::ipc::IPCResult ContentChild::RecvNotifyGlobalHistoryCleared() {
-  if (nsCOMPtr<IHistory> history = components::History::Service()) {
-    history->NotifyHistoryCleared();
-  }
-  return IPC_OK();
-}
-
 mozilla::ipc::IPCResult ContentChild::RecvThemeChanged(
     FullLookAndFeel&& aLookAndFeelData, widget::ThemeChangeKind aKind) {
   LookAndFeel::SetData(std::move(aLookAndFeelData));
@@ -3227,17 +3216,6 @@ void ContentChild::ShutdownInternal() {
     SendShutdownPerfStats(nsCString(s.c_str(), s.length()));
   }
 
-#if defined(MOZ_WIDGET_ANDROID) && defined(MOZ_PROFILE_GENERATE)
-  // On Android, once the parent closes our channel in response to
-  // FinishShutdown below, it may exit, and its exit ends this process
-  // (GeckoServiceChildProcess calls System.exit) before we dump our profile
-  // data at the end of XRE_InitChildProcess. Dump it now, while the parent is
-  // still waiting for us; the later dump is then a no-op.
-  __android_log_print(ANDROID_LOG_INFO, "GeckoContentChild",
-                      "Calling __llvm_profile_dump() during shutdown");
-  __llvm_profile_dump();
-#endif
-
   // Start a timer that will ensure we quickly exit after a reasonable period
   // of time. Prevents shutdown hangs after our connection to the parent
   // closes or when the parent is too busy to ever kill us.
@@ -3932,9 +3910,8 @@ mozilla::ipc::IPCResult ContentChild::RecvWindowFocus(
     return IPC_OK();
   }
 
-  LazyFocusActionId actionId(aActionId);
   nsGlobalWindowOuter::Cast(window)->FocusOuter(
-      aCallerType, /* aFromOtherProcess */ true, actionId);
+      aCallerType, /* aFromOtherProcess */ true, aActionId);
   return IPC_OK();
 }
 
@@ -3986,8 +3963,7 @@ mozilla::ipc::IPCResult ContentChild::RecvRaiseWindow(
   }
 
   if (RefPtr<nsFocusManager> fm = nsFocusManager::GetFocusManager()) {
-    LazyFocusActionId actionId(aActionId);
-    fm->RaiseWindow(window, aCallerType, actionId);
+    fm->RaiseWindow(window, aCallerType, aActionId);
   }
   return IPC_OK();
 }

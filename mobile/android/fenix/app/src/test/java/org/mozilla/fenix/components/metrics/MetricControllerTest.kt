@@ -11,8 +11,6 @@ import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyAll
 import kotlin.test.assertNotNull
-import mozilla.components.browser.engine.gecko.facts.GeckoEngineSessionStateFacts
-import mozilla.components.browser.session.storage.facts.SessionStorageFacts
 import mozilla.components.browser.thumbnails.facts.BrowserThumbnailsFacts
 import mozilla.components.compose.browser.awesomebar.AwesomeBarFacts as ComposeAwesomeBarFacts
 import mozilla.components.feature.autofill.facts.AutofillFacts
@@ -26,7 +24,6 @@ import mozilla.components.feature.awesomebar.provider.SessionSuggestionProvider
 import mozilla.components.feature.contextmenu.facts.ContextMenuFacts
 import mozilla.components.feature.downloads.facts.ShareResourceFacts
 import mozilla.components.feature.media.facts.MediaFacts
-import mozilla.components.feature.pictureinpicture.PictureInPictureFacts
 import mozilla.components.feature.prompts.dialog.GeneratedPasswordFacts
 import mozilla.components.feature.prompts.dialog.LoginDialogFacts
 import mozilla.components.feature.prompts.facts.CreditCardAutofillDialogFacts
@@ -60,12 +57,9 @@ import org.mozilla.fenix.GleanMetrics.CreditCards
 import org.mozilla.fenix.GleanMetrics.GeneratedPasswordDialog
 import org.mozilla.fenix.GleanMetrics.LoginDialog
 import org.mozilla.fenix.GleanMetrics.MediaNotification
-import org.mozilla.fenix.GleanMetrics.MediaState
 import org.mozilla.fenix.GleanMetrics.NativeShareSheet
 import org.mozilla.fenix.GleanMetrics.PerfAwesomebar
-import org.mozilla.fenix.GleanMetrics.Pip
 import org.mozilla.fenix.GleanMetrics.ProgressiveWebApp
-import org.mozilla.fenix.GleanMetrics.SessionStorage
 import org.mozilla.fenix.GleanMetrics.ShareSheet
 import org.mozilla.fenix.GleanMetrics.SitePermissions
 import org.mozilla.fenix.GleanMetrics.SyncedTabs
@@ -841,12 +835,17 @@ class MetricControllerTest {
         val itemsToEvents =
             listOf(
                 CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_FORM_DETECTED to CreditCards.formDetected,
+                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SUCCESS to CreditCards.autofilled,
                 CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_PROMPT_SHOWN to
                     CreditCards.autofillPromptShown,
                 CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_PROMPT_EXPANDED to
                     CreditCards.autofillPromptExpanded,
                 CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_PROMPT_DISMISSED to
                     CreditCards.autofillPromptDismissed,
+                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CREATED to CreditCards.savePromptCreate,
+                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_UPDATED to CreditCards.savePromptUpdate,
+                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SAVE_PROMPT_SHOWN to
+                    CreditCards.savePromptShown,
             )
 
         itemsToEvents.forEach { (item, event) ->
@@ -858,156 +857,6 @@ class MetricControllerTest {
             assertEquals(1, event.testGetValue()!!.size)
             assertEquals(null, event.testGetValue()!!.single().extra)
         }
-    }
-
-    @Test
-    fun `WHEN processing a CreditCardAutofillDialog success fact THEN autofill is recorded with the CVV extra`() {
-        val controller = createReleaseMetricController()
-        listOf(true, false).forEach { cardHasCvv ->
-            val fact =
-                Fact(
-                    Component.FEATURE_PROMPTS,
-                    Action.INTERACTION,
-                    CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SUCCESS,
-                    metadata = mapOf(CreditCardAutofillDialogFacts.MetadataKeys.CARD_HAS_CVV to cardHasCvv),
-                )
-            controller.run {
-                fact.process()
-            }
-        }
-
-        val events = CreditCards.autofilled.testGetValue()!!
-        assertEquals(2, events.size)
-        assertEquals("true", events[0].extra?.get("card_has_cvv"))
-        assertEquals("false", events[1].extra?.get("card_has_cvv"))
-    }
-
-    @Test
-    fun `WHEN processing a CreditCardAutofillDialog save prompt shown fact THEN savePromptShown is recorded with the card status`() {
-        val controller = createReleaseMetricController()
-        val fact =
-            Fact(
-                Component.FEATURE_PROMPTS,
-                Action.DISPLAY,
-                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SAVE_PROMPT_SHOWN,
-                metadata =
-                    mapOf(
-                        CreditCardAutofillDialogFacts.MetadataKeys.CARD_STATUS to
-                            CreditCardAutofillDialogFacts.CardStatus.EXISTING_CARD_WITHOUT_CVV.value
-                    ),
-            )
-
-        controller.run {
-            fact.process()
-        }
-
-        val event = CreditCards.savePromptShown.testGetValue()!!.single()
-        assertEquals("existing_card_without_cvv", event.extra?.get("card_status"))
-    }
-
-    @Test
-    fun `WHEN processing a CreditCardAutofillDialog save prompt dismissed fact THEN savePromptDismissed is recorded with its extras`() {
-        val controller = createReleaseMetricController()
-        val fact =
-            Fact(
-                Component.FEATURE_PROMPTS,
-                Action.CANCEL,
-                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SAVE_PROMPT_DISMISSED,
-                metadata =
-                    mapOf(
-                        CreditCardAutofillDialogFacts.MetadataKeys.DISMISS_METHOD to
-                            CreditCardAutofillDialogFacts.DismissMethod.OUTSIDE_SHEET.value,
-                        CreditCardAutofillDialogFacts.MetadataKeys.CARD_STATUS to
-                            CreditCardAutofillDialogFacts.CardStatus.NEW_CARD.value,
-                    ),
-            )
-
-        controller.run {
-            fact.process()
-        }
-
-        val event = CreditCards.savePromptDismissed.testGetValue()!!.single()
-        assertEquals("outside_sheet", event.extra?.get("method"))
-        assertEquals("new_card", event.extra?.get("card_status"))
-    }
-
-    @Test
-    fun `WHEN processing a CreditCardAutofillDialog save prompt edited fact THEN savePromptEdited is recorded with the edited fields and card status`() {
-        val controller = createReleaseMetricController()
-        val fact =
-            Fact(
-                Component.FEATURE_PROMPTS,
-                Action.CONFIRM,
-                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_SAVE_PROMPT_EDITED,
-                metadata =
-                    mapOf(
-                        CreditCardAutofillDialogFacts.EditedField.CARD_NUMBER.value to false,
-                        CreditCardAutofillDialogFacts.EditedField.NAME_ON_CARD.value to false,
-                        CreditCardAutofillDialogFacts.EditedField.EXPIRY_MONTH.value to false,
-                        CreditCardAutofillDialogFacts.EditedField.EXPIRY_YEAR.value to true,
-                        CreditCardAutofillDialogFacts.EditedField.SECURITY_CODE.value to true,
-                        CreditCardAutofillDialogFacts.MetadataKeys.CARD_STATUS to
-                            CreditCardAutofillDialogFacts.CardStatus.EXISTING_CARD_WITH_CVV.value,
-                    ),
-            )
-
-        controller.run {
-            fact.process()
-        }
-
-        assertEquals(
-            mapOf(
-                "card_number" to "false",
-                "name_on_card" to "false",
-                "expiry_month" to "false",
-                "expiry_year" to "true",
-                "security_code" to "true",
-                "card_status" to "existing_card_with_cvv",
-            ),
-            CreditCards.savePromptEdited.testGetValue()!!.single().extra,
-        )
-    }
-
-    @Test
-    fun `WHEN processing CreditCardAutofillDialog create and update facts THEN they are recorded with the toggle state`() {
-        val controller = createReleaseMetricController()
-        listOf(
-                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CREATED to true,
-                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_UPDATED to false,
-            )
-            .forEach { (item, saveSecurityCode) ->
-                val fact =
-                    Fact(
-                        Component.FEATURE_PROMPTS,
-                        Action.CONFIRM,
-                        item,
-                        metadata =
-                            mapOf(CreditCardAutofillDialogFacts.MetadataKeys.SAVE_SECURITY_CODE to saveSecurityCode),
-                    )
-                controller.run {
-                    fact.process()
-                }
-            }
-
-        assertEquals("true", CreditCards.savePromptCreate.testGetValue()!!.single().extra?.get("save_security_code"))
-        assertEquals("false", CreditCards.savePromptUpdate.testGetValue()!!.single().extra?.get("save_security_code"))
-    }
-
-    @Test
-    fun `WHEN processing CreditCardAutofillDialog create and update facts without a toggle state THEN they have no extras`() {
-        val controller = createReleaseMetricController()
-        listOf(
-                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_CREATED,
-                CreditCardAutofillDialogFacts.Items.AUTOFILL_CREDIT_CARD_UPDATED,
-            )
-            .forEach { item ->
-                controller.run {
-                    Fact(Component.FEATURE_PROMPTS, Action.CONFIRM, item).process()
-                }
-            }
-
-        assertNull(CreditCards.savePromptCreate.testGetValue()!!.single().extra)
-        assertNull(CreditCards.savePromptUpdate.testGetValue()!!.single().extra)
     }
 
     @Test
@@ -1044,42 +893,6 @@ class MetricControllerTest {
         }
 
         assertNotNull(ProgressiveWebApp.installTap.testGetValue())
-    }
-
-    @Test
-    fun `WHEN processing a picture-in-picture window shown fact THEN record it with the address bar source`() {
-        val controller = createReleaseMetricController()
-
-        controller.run {
-            Fact(Component.FEATURE_PICTUREINPICTURE, Action.DISPLAY, PictureInPictureFacts.Items.WINDOW).process()
-        }
-
-        assertEquals("address_bar", MediaState.pictureInPicture.testGetValue()?.single()?.extra?.get("source"))
-    }
-
-    @Test
-    fun `WHEN processing picture-in-picture window expanded and dismissed facts THEN record whether the app is in the foreground`() {
-        val controller = createReleaseMetricController()
-
-        controller.run {
-            Fact(
-                    Component.FEATURE_PICTUREINPICTURE,
-                    Action.CLICK,
-                    PictureInPictureFacts.Items.WINDOW,
-                    metadata = mapOf(PictureInPictureFacts.MetadataKeys.APP_FOREGROUND to true),
-                )
-                .process()
-            Fact(
-                    Component.FEATURE_PICTUREINPICTURE,
-                    Action.CANCEL,
-                    PictureInPictureFacts.Items.WINDOW,
-                    metadata = mapOf(PictureInPictureFacts.MetadataKeys.APP_FOREGROUND to false),
-                )
-                .process()
-        }
-
-        assertEquals("true", Pip.windowExpanded.testGetValue()?.single()?.extra?.get("app_foreground"))
-        assertEquals("false", Pip.windowDismissed.testGetValue()?.single()?.extra?.get("app_foreground"))
     }
 
     @Test
@@ -1324,7 +1137,7 @@ class MetricControllerTest {
             addClickedInSearchFact.process()
         }
         assertNotNull(BrowserSearch.adClicks["provider"].testGetValue())
-        assertEquals(1u, BrowserSearch.adClicks["provider"].testGetValue())
+        assertEquals(1, BrowserSearch.adClicks["provider"].testGetValue())
 
         // the user opened a Search Engine Result Page of one of our search providers which contains ads
         val searchWithAdsOpenedFact =
@@ -1342,7 +1155,7 @@ class MetricControllerTest {
         }
 
         assertNotNull(BrowserSearch.withAds["provider"].testGetValue())
-        assertEquals(1u, BrowserSearch.withAds["provider"].testGetValue())
+        assertEquals(1, BrowserSearch.withAds["provider"].testGetValue())
 
         // the user performed a search
         val inContentSearchFact =
@@ -1360,14 +1173,14 @@ class MetricControllerTest {
         }
 
         assertNotNull(BrowserSearch.inContent["provider"].testGetValue())
-        assertEquals(1u, BrowserSearch.inContent["provider"].testGetValue())
+        assertEquals(1, BrowserSearch.inContent["provider"].testGetValue())
 
         // the user performed another search
         controller.run {
             inContentSearchFact.process()
         }
 
-        assertEquals(2u, BrowserSearch.inContent["provider"].testGetValue())
+        assertEquals(2, BrowserSearch.inContent["provider"].testGetValue())
     }
 
     @Test
@@ -1459,7 +1272,7 @@ class MetricControllerTest {
                         .process()
                 }
 
-                assertEquals(1u, BrowserThumbnails.captureAttempted[trigger].testGetValue())
+                assertEquals(1, BrowserThumbnails.captureAttempted[trigger].testGetValue())
             }
     }
 
@@ -1510,7 +1323,7 @@ class MetricControllerTest {
                         .process()
                 }
 
-                assertEquals(1u, BrowserThumbnails.captureResult[result].testGetValue())
+                assertEquals(1, BrowserThumbnails.captureResult[result].testGetValue())
             }
     }
 
@@ -1556,7 +1369,7 @@ class MetricControllerTest {
 
         val distribution = BrowserThumbnails.captureDuration.testGetValue()
         assertNotNull(distribution)
-        assertEquals(1uL, distribution.count)
+        assertEquals(1L, distribution.count)
     }
 
     @Test
@@ -1577,115 +1390,6 @@ class MetricControllerTest {
     }
 
     @Test
-    fun `WHEN session storage restore fact is processed THEN the restore event is recorded`() {
-        val controller = createReleaseMetricController()
-
-        controller.run {
-            Fact(
-                    component = Component.BROWSER_SESSION_STORAGE,
-                    action = Action.IMPLEMENTATION_DETAIL,
-                    item = SessionStorageFacts.Items.RESTORE,
-                    metadata =
-                        mapOf(
-                            SessionStorageFacts.Metadata.DURATION_MS to 42L,
-                            SessionStorageFacts.Metadata.FILE_BYTES to 1000L,
-                            SessionStorageFacts.Metadata.TABS_IN_FILE to 4,
-                            SessionStorageFacts.Metadata.TABS_RESTORED to 3,
-                        ),
-                )
-                .process()
-        }
-
-        assertEquals(
-            mapOf("duration_ms" to "42", "file_bytes" to "1000", "tabs_in_file" to "4", "tabs_restored" to "3"),
-            SessionStorage.restoreCompleted.testGetValue()?.single()?.extra,
-        )
-    }
-
-    @Test
-    fun `WHEN session storage restore fact has missing metadata THEN no restore event is recorded`() {
-        val controller = createReleaseMetricController()
-
-        controller.run {
-            Fact(
-                    component = Component.BROWSER_SESSION_STORAGE,
-                    action = Action.IMPLEMENTATION_DETAIL,
-                    item = SessionStorageFacts.Items.RESTORE,
-                    metadata = null,
-                )
-                .process()
-        }
-
-        assertNull(SessionStorage.restoreCompleted.testGetValue())
-    }
-
-    @Test
-    fun `WHEN session storage save fact is processed THEN duration, file size and bytes per tab are recorded`() {
-        val controller = createReleaseMetricController()
-
-        controller.run {
-            Fact(
-                    component = Component.BROWSER_SESSION_STORAGE,
-                    action = Action.IMPLEMENTATION_DETAIL,
-                    item = SessionStorageFacts.Items.SAVE,
-                    metadata =
-                        mapOf(
-                            SessionStorageFacts.Metadata.DURATION_MS to 5L,
-                            SessionStorageFacts.Metadata.FILE_BYTES to 900L,
-                            SessionStorageFacts.Metadata.TABS_IN_FILE to 3,
-                        ),
-                )
-                .process()
-        }
-
-        assertEquals(1uL, SessionStorage.saveDuration.testGetValue()?.count)
-        assertEquals(900uL, SessionStorage.saveFileSize.testGetValue()?.sum)
-        assertEquals(300uL, SessionStorage.saveBytesPerTab.testGetValue()?.sum)
-    }
-
-    @Test
-    fun `WHEN session storage save fact has missing metadata THEN nothing is recorded`() {
-        val controller = createReleaseMetricController()
-
-        controller.run {
-            Fact(
-                    component = Component.BROWSER_SESSION_STORAGE,
-                    action = Action.IMPLEMENTATION_DETAIL,
-                    item = SessionStorageFacts.Items.SAVE,
-                    metadata = mapOf(SessionStorageFacts.Metadata.DURATION_MS to 5L),
-                )
-                .process()
-        }
-
-        assertNull(SessionStorage.saveDuration.testGetValue())
-        assertNull(SessionStorage.saveFileSize.testGetValue())
-        assertNull(SessionStorage.saveBytesPerTab.testGetValue())
-    }
-
-    @Test
-    fun `WHEN engine state restored fact is processed THEN engine state length and history entries are recorded`() {
-        val controller = createReleaseMetricController()
-
-        controller.run {
-            Fact(
-                    component = Component.BROWSER_ENGINE_GECKO,
-                    action = Action.IMPLEMENTATION_DETAIL,
-                    item = GeckoEngineSessionStateFacts.Items.STATE_RESTORED,
-                    metadata =
-                        mapOf(
-                            GeckoEngineSessionStateFacts.Metadata.ENGINE_STATE_LENGTH to 2048,
-                            GeckoEngineSessionStateFacts.Metadata.HISTORY_ENTRIES to 12,
-                        ),
-                )
-                .process()
-        }
-
-        assertEquals(2048uL, SessionStorage.engineStateLength.testGetValue()?.sum)
-        assertEquals(1uL, SessionStorage.historyEntries.testGetValue()?.count)
-        assertEquals(12uL, SessionStorage.historyEntries.testGetValue()?.sum)
-    }
-
-    @Test
     fun `WHEN disk_write_duration fact is processed THEN diskWriteDuration timing distribution accumulates the sample`() {
         val controller = createReleaseMetricController()
 
@@ -1703,7 +1407,7 @@ class MetricControllerTest {
 
         val distribution = BrowserThumbnails.diskWriteDuration.testGetValue()
         assertNotNull(distribution)
-        assertEquals(1uL, distribution.count)
+        assertEquals(1L, distribution.count)
     }
 
     @Test

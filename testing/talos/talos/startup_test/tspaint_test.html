@@ -3,7 +3,8 @@
    - You can obtain one at http://mozilla.org/MPL/2.0/.  -->
 <html>
 <meta charset="utf-8">
-<!-- Reports startup time as firstPaint2 - process from TalosPowersContent.getStartupInfo(). -->
+<!-- Pick off begin time as a cgi argument and print it out -->
+<!-- call this with an arg, e.g. file://foo/startup-test.html?begin=12345678 -->
 <!-- In-line this to avoid compilation. -->
 <script>
 window.onerror = (message, source, lineno) => {

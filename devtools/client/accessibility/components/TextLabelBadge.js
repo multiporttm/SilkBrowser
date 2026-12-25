@@ -46,13 +46,10 @@ class TextLabelBadge extends PureComponent {
       return null;
     }
 
-    const { value, attributes } = L10N.getMessage(
-      "accessibility-badge-text-label"
-    );
     return Badge({
       score,
-      label: value,
-      tooltip: attributes.title,
+      label: L10N.getStr("accessibility.badge.textLabel"),
+      tooltip: L10N.getStr("accessibility.badge.textLabel.tooltip"),
     });
   }
 }

@@ -250,7 +250,7 @@ if CONFIG["OS_ARCH"] == "WINNT":
         "CredentialManagerSecret.h",
     ]
 
-if not CONFIG["MOZ_NO_SMART_CARDS"]:
+if CONFIG["NIGHTLY_BUILD"] and not CONFIG["MOZ_NO_SMART_CARDS"]:
     EXPORTS.mozilla.psm += [
         "PKCS11ModuleChild.h",
         "PKCS11ModuleParent.h",
@@ -282,13 +282,6 @@ GeneratedFile(
     "nsSTSPreloadListGenerated.inc",
     script="../../../xpcom/ds/tools/make_dafsa.py",
     inputs=["nsSTSPreloadList.inc"],
-)
-
-GeneratedFile(
-    "NSSErrorsFluentIds.inc",
-    script="/toolkit/content/neterror/gen_aboutneterror_codes.py",
-    entry_point="cpp_main",
-    inputs=["/toolkit/locales/en-US/toolkit/neterror/nsserrors.ftl"],
 )
 
 DEFINES["SSL_DISABLE_DEPRECATED_CIPHER_SUITE_NAMES"] = "True"

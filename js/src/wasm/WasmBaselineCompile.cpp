@@ -349,12 +349,14 @@ void BaseCompiler::checkDivideSignedOverflow(RegI64 rhs, RegI64 srcDest,
 }
 
 void BaseCompiler::jumpTable(const LabelVector& labels, Label* theTable) {
+  // Flush constant pools to ensure that the table is never interrupted by
+  // constant pool entries.
+  masm.flush();
+
 #if defined(JS_CODEGEN_ARM) || defined(JS_CODEGEN_ARM64) || \
     defined(JS_CODEGEN_RISCV64)
-  // Prevent constant pools and nop sequences from appearing in the jump table,
-  // which is empty if br_table only has a default target.
-  size_t tableInsts = labels.length() * (sizeof(void*) / sizeof(uint32_t));
-  AutoForbidPoolsAndNops afp(&masm, std::max<size_t>(tableInsts, 1));
+  // Prevent nop sequences to appear in the jump table.
+  AutoForbidNops afn(&masm);
 #endif
   masm.bind(theTable);
 
@@ -792,7 +794,8 @@ bool BaseCompiler::endFunction() {
   masm.crash();
 
   // Patch the add in the prologue so that it checks against the correct
-  // frame size.
+  // frame size. Flush the constant pool in case it needs to be patched.
+  masm.flush();
 
   // Precondition for patching.
   if (masm.oom()) {
@@ -831,8 +834,6 @@ bool BaseCompiler::endFunction() {
 
     restoreRegisterReturnValues(resultType);
   }
-
-  masm.bind(&returnCallFallbackLabel_);
 
 #ifndef RABALDR_PIN_INSTANCE
   // To satisy instance extent invariant we need to reload InstanceReg because
@@ -2045,7 +2046,7 @@ bool BaseCompiler::pushStackResultsForWasmCall(const ResultType& type,
 
   *loc = StackResultsLoc(bytes, count, height);
 
-  return checkStackHeight();
+  return true;
 }
 
 // After a call, some results may be written to the stack result locations that
@@ -2209,10 +2210,8 @@ bool BaseCompiler::callIndirect(uint32_t funcTypeIndex, uint32_t tableIndex,
   } else {
     ReturnCallAdjustmentInfo retCallInfo = BuildReturnCallAdjustmentInfo(
         this->funcType(), (*codeMeta_.types)[funcTypeIndex].funcType());
-    ReturnCallFallback retCallFallback(&returnCallFallbackLabel_,
-                                       fr.fixedAllocSize());
-    fcr = masm.wasmReturnCallIndirect(desc, callee, nullCheckFailed,
-                                      retCallInfo, retCallFallback);
+    fcr =
+        masm.wasmReturnCallIndirect(desc, callee, nullCheckFailed, retCallInfo);
   }
   if (compilerEnv_.debugEnabled() && fcr.isValid() &&
       !createStackMap(Some(Trap::IndirectCallToNull), fcr,
@@ -2361,10 +2360,7 @@ bool BaseCompiler::returnCallRef(const Stk& calleeRef, const FunctionCall& call,
   }
   BaselineStackMapRegistry stackMapRegistry(stackMaps_);
 
-  ReturnCallFallback retCallFallback(&returnCallFallbackLabel_,
-                                     fr.fixedAllocSize());
-  masm.wasmReturnCallRef(desc, callee, retCallInfo, retCallFallback,
-                         debugStackMap,
+  masm.wasmReturnCallRef(desc, callee, retCallInfo, debugStackMap,
                          debugStackMap ? &stackMapRegistry : nullptr);
   return true;
 }
@@ -2605,7 +2601,7 @@ static void QuotientI64(MacroAssembler& masm, RegI64 rhs, RegI64 srcDest,
     masm.cqo();
     masm.idivq(rhs.reg);
   }
-#  elif !defined(JS_CODEGEN_NONE)
+#  elif !defined(JS_CODEGEN_NONE) && !defined(JS_CODEGEN_WASM32)
   masm.quotient64(srcDest.reg, rhs.reg, srcDest.reg, isUnsigned);
 #  else
   MOZ_CRASH("BaseCompiler platform hook: quotientI64");
@@ -2627,7 +2623,7 @@ static void RemainderI64(MacroAssembler& masm, RegI64 rhs, RegI64 srcDest,
     masm.idivq(rhs.reg);
   }
   masm.movq(rdx, rax);
-#  elif !defined(JS_CODEGEN_NONE)
+#  elif !defined(JS_CODEGEN_NONE) && !defined(JS_CODEGEN_WASM32)
   masm.remainder64(srcDest.reg, rhs.reg, srcDest.reg, isUnsigned);
 #  else
   MOZ_CRASH("BaseCompiler platform hook: remainderI64");
@@ -4206,9 +4202,7 @@ bool BaseCompiler::endBlock(ResultType type) {
 
   if (deadCode_) {
     // Block does not fall through; reset stack.
-    if (!resetStackHeight(block.stackHeight, type)) {
-      return false;
-    }
+    fr.resetStackHeight(block.stackHeight, type);
     popValueStackTo(block.stackSize);
   } else {
     // If the block label is used, we have a control join, so we need to shuffle
@@ -4343,9 +4337,7 @@ bool BaseCompiler::endIfThen(ResultType type) {
 
   if (deadCode_) {
     // "then" arm does not fall through; reset stack.
-    if (!resetStackHeight(ifThen.stackHeight, type)) {
-      return false;
-    }
+    fr.resetStackHeight(ifThen.stackHeight, type);
     popValueStackTo(ifThen.stackSize);
     if (!ifThen.deadOnArrival) {
       captureResultRegisters(type);
@@ -4399,9 +4391,7 @@ bool BaseCompiler::emitElse() {
   ifThenElse.deadThenBranch = deadCode_;
 
   if (deadCode_) {
-    if (!resetStackHeight(ifThenElse.stackHeight, results)) {
-      return false;
-    }
+    fr.resetStackHeight(ifThenElse.stackHeight, results);
     popValueStackTo(ifThenElse.stackSize);
   } else {
     MOZ_ASSERT(stk_.length() == ifThenElse.stackSize + results.length());
@@ -4427,9 +4417,7 @@ bool BaseCompiler::emitElse() {
   deadCode_ = ifThenElse.deadOnArrival;
   bceSafe_ = ifThenElse.bceSafeOnEntry;
 
-  if (!resetStackHeight(ifThenElse.stackHeight, params)) {
-    return false;
-  }
+  fr.resetStackHeight(ifThenElse.stackHeight, params);
 
   if (!deadCode_) {
     captureResultRegisters(params);
@@ -4452,9 +4440,7 @@ bool BaseCompiler::endIfThenElse(ResultType type) {
 
   if (deadCode_) {
     // "then" arm does not fall through; reset stack.
-    if (!resetStackHeight(ifThenElse.stackHeight, type)) {
-      return false;
-    }
+    fr.resetStackHeight(ifThenElse.stackHeight, type);
     popValueStackTo(ifThenElse.stackSize);
   } else {
     MOZ_ASSERT(stk_.length() == ifThenElse.stackSize + type.length());
@@ -4776,7 +4762,7 @@ bool BaseCompiler::emitBrTable() {
 
   for (uint32_t depth : depths) {
     stubs.infallibleEmplaceBack(NonAssertingLabel());
-    masm.bindIndirectTarget(&stubs.back(), TargetKind::Jump);
+    masm.bind(&stubs.back());
     shuffleStackResultsBeforeBranch(resultsBase, controlItem(depth).stackHeight,
                                     branchParams);
     controlItem(depth).bceSafeOnExit &= bceSafe_;
@@ -4868,11 +4854,11 @@ bool BaseCompiler::emitTryTable() {
   MOZ_ASSERT(stk_.length() == controlItem().stackSize);
 
   // Emit a landing pad that exceptions will jump into. Jump over it for now.
-  NonAssertingLabel skipLandingPad;
+  Label skipLandingPad;
   masm.jump(&skipLandingPad);
 
   StackHeight prePadHeight = fr.stackHeight();
-  uint32_t padOffset = masm.indirectTarget(TargetKind::Jump).offset();
+  uint32_t padOffset = masm.currentOffset();
   uint32_t padStackHeight = masm.framePushed();
 
   // InstanceReg is live and contains this function's instance by the exception
@@ -4931,7 +4917,7 @@ bool BaseCompiler::emitTryTable() {
 
     // Load the tag for this catch and compare it against the exception's tag.
     // If they don't match, skip to the next catch handler.
-    NonAssertingLabel skipCatch;
+    Label skipCatch;
     loadTag(instance, tryTableCatch.tagIndex, catchTag);
     masm.branchPtr(Assembler::NotEqual, exnTag, catchTag, &skipCatch);
 
@@ -5005,10 +4991,6 @@ bool BaseCompiler::emitTryTable() {
     // The exception data pointer is no longer live after unpacking the
     // exception
     freePtr(data);
-
-    if (!checkStackHeight()) {
-      return false;
-    }
 
     // Capture the exnref if it has been requested, or else free it.
     if (tryTableCatch.captureExnRef) {
@@ -5085,13 +5067,11 @@ bool BaseCompiler::emitTryTable() {
   return true;
 }
 
-bool BaseCompiler::emitCatchSetup(LabelKind kind, Control& tryCatch,
+void BaseCompiler::emitCatchSetup(LabelKind kind, Control& tryCatch,
                                   const ResultType& resultType) {
   // Catch ends the try or last catch, so we finish this like endIfThen.
   if (deadCode_) {
-    if (!resetStackHeight(tryCatch.stackHeight, resultType)) {
-      return false;
-    }
+    fr.resetStackHeight(tryCatch.stackHeight, resultType);
     popValueStackTo(tryCatch.stackSize);
   } else {
     // If the previous block is a catch, we need to handle the extra exception
@@ -5114,12 +5094,10 @@ bool BaseCompiler::emitCatchSetup(LabelKind kind, Control& tryCatch,
 
   // We use the empty result type here because catch does *not* take the
   // try-catch block parameters.
-  if (!resetStackHeight(tryCatch.stackHeight, ResultType::Empty())) {
-    return false;
-  }
+  fr.resetStackHeight(tryCatch.stackHeight, ResultType::Empty());
 
   if (deadCode_) {
-    return true;
+    return;
   }
 
   bceSafe_ = 0;
@@ -5132,8 +5110,6 @@ bool BaseCompiler::emitCatchSetup(LabelKind kind, Control& tryCatch,
   if (kind == LabelKind::Try) {
     finishTryNote(controlItem().tryNoteIndex);
   }
-
-  return true;
 }
 
 bool BaseCompiler::emitCatch() {
@@ -5149,9 +5125,7 @@ bool BaseCompiler::emitCatch() {
 
   Control& tryCatch = controlItem();
 
-  if (!emitCatchSetup(kind, tryCatch, resultType)) {
-    return false;
-  }
+  emitCatchSetup(kind, tryCatch, resultType);
 
   if (deadCode_) {
     return true;
@@ -5242,7 +5216,7 @@ bool BaseCompiler::emitCatch() {
   }
   freePtr(data);
 
-  return checkStackHeight();
+  return true;
 }
 
 bool BaseCompiler::emitCatchAll() {
@@ -5256,9 +5230,7 @@ bool BaseCompiler::emitCatchAll() {
 
   Control& tryCatch = controlItem();
 
-  if (!emitCatchSetup(kind, tryCatch, resultType)) {
-    return false;
-  }
+  emitCatchSetup(kind, tryCatch, resultType);
 
   if (deadCode_) {
     return true;
@@ -5334,9 +5306,7 @@ bool BaseCompiler::endTryCatch(ResultType type) {
   LabelKind tryKind = controlKind(0);
 
   if (deadCode_) {
-    if (!resetStackHeight(tryCatch.stackHeight, type)) {
-      return false;
-    }
+    fr.resetStackHeight(tryCatch.stackHeight, type);
     popValueStackTo(tryCatch.stackSize);
   } else {
     // If the previous block is a catch, we must handle the extra exception
@@ -5384,8 +5354,7 @@ bool BaseCompiler::endTryCatch(ResultType type) {
   // The landing pad begins at this point
   TryNoteVector& tryNotes = masm.tryNotes();
   TryNote& tryNote = tryNotes[controlItem().tryNoteIndex];
-  tryNote.setLandingPad(masm.indirectTarget(TargetKind::Jump).offset(),
-                        masm.framePushed());
+  tryNote.setLandingPad(masm.currentOffset(), masm.framePushed());
 
   // Store the Instance that was left in InstanceReg by the exception
   // handling mechanism, that is this frame's Instance but with the exception
@@ -5764,9 +5733,7 @@ bool BaseCompiler::emitReturnCall() {
     CallSiteDesc desc(bytecodeOffset(), CallSiteKind::Import);
     CalleeDesc callee =
         CalleeDesc::import(codeMeta_.offsetOfFuncImportInstanceData(funcIndex));
-    ReturnCallFallback retCallFallback(&returnCallFallbackLabel_,
-                                       fr.fixedAllocSize());
-    masm.wasmReturnCallImport(desc, callee, retCallInfo, retCallFallback);
+    masm.wasmReturnCallImport(desc, callee, retCallInfo);
   } else {
     CallSiteDesc desc(bytecodeOffset(), CallSiteKind::ReturnFunc);
     masm.wasmReturnCall(desc, funcIndex, retCallInfo);
@@ -6867,9 +6834,6 @@ bool BaseCompiler::emitInstanceCall(const SymbolicAddressSignature& builtin) {
       case MIRType::Float32:
         t = ValType::F32;
         break;
-      case MIRType::Double:
-        t = ValType::F64;
-        break;
       case MIRType::WasmAnyRef:
         t = RefType::extern_();
         break;
@@ -7163,7 +7127,8 @@ bool BaseCompiler::emitMemCopy() {
     int32_t signedLength;
     if (peekConst(&signedLength) && signedLength != 0 &&
         uint32_t(signedLength) <= MaxInlineMemoryCopyLength) {
-      return memCopyInlineM32();
+      memCopyInlineM32();
+      return true;
     }
   }
 
@@ -12961,8 +12926,6 @@ void BaseCompiler::performRegisterLeakCheck() {
 }
 
 void BaseCompiler::assertStackInvariants() const {
-  MOZ_ASSERT(fr.maxFramePushed() <= MaxUncheckedFramePushed);
-
   if (deadCode_) {
     // Nonlocal control flow can pass values in stack locations in a way that
     // isn't accounted for by the value stack.  In dead code, which occurs
@@ -13111,6 +13074,8 @@ FuncOffsets BaseCompiler::finish() {
   MOZ_ASSERT(iter_.done());
   MOZ_ASSERT(stk_.empty());
   MOZ_ASSERT(stackMapGenerator_.memRefsOnStk == 0);
+
+  masm.flushBuffer();
 
   return offsets_;
 }

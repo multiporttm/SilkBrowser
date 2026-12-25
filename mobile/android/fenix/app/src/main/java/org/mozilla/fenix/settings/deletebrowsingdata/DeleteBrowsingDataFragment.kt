@@ -11,6 +11,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.cancel
@@ -113,7 +114,7 @@ class DeleteBrowsingDataFragment : Fragment(R.layout.fragment_delete_browsing_da
         super.onStart()
 
         scope =
-            requireComponents.core.store.flowScoped(viewLifecycleOwner, Main) { flow ->
+            requireComponents.core.store.flowScoped(viewLifecycleOwner, Dispatchers.Main) { flow ->
                 flow
                     .map { state -> state.tabs.size }
                     .distinctUntilChanged()
@@ -155,11 +156,11 @@ class DeleteBrowsingDataFragment : Fragment(R.layout.fragment_delete_browsing_da
             MaterialAlertDialogBuilder(requireContext())
                 .apply {
                     setMessage(
-                        if (requireComponents.settings.syncPerDeviceEnabled) {
-                            getString(R.string.delete_browsing_data_prompt_message_4)
-                        } else {
-                            getString(R.string.delete_browsing_data_prompt_message_3, getString(R.string.app_name))
-                        }
+                        requireContext()
+                            .getString(
+                                R.string.delete_browsing_data_prompt_message_3,
+                                requireContext().getString(R.string.app_name),
+                            )
                     )
 
                     setNegativeButton(R.string.delete_browsing_data_prompt_cancel) { it: DialogInterface, _ ->

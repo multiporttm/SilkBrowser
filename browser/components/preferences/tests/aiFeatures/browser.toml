@@ -5,7 +5,6 @@ prefs = [
 support-files = [
   "head.js",
   "../head-common.js",
-  "head_generated_widgets.js",
   "head_smart_window.js",
 ]
 tags = "os_integration"
@@ -17,12 +16,6 @@ tags = "os_integration"
 ["browser_aiFeatures_chatbot.js"]
 
 ["browser_aiFeatures_generated_widgets.js"]
-
-["browser_aiFeatures_generated_widgets_global_toggle.js"]
-
-["browser_aiFeatures_generated_widgets_row.js"]
-
-["browser_aiFeatures_generated_widgets_row_blocked.js"]
 
 ["browser_aiFeatures_smart_window.js"]
 

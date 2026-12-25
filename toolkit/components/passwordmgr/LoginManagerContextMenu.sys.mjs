@@ -41,15 +41,13 @@ export const LoginManagerContextMenu = {
       // If login is empty or duplicated we want to append a modification date to it.
       if (!username || duplicateUsernames.has(username)) {
         if (!username) {
-          username = this._l10n.formatValueSync(
-            "password-manager-no-username-placeholder"
-          );
+          username = this._getLocalizedString("noUsername");
         }
         let meta = login.QueryInterface(Ci.nsILoginMetaInfo);
-        username = this._l10n.formatValueSync(
-          "password-manager-login-with-date",
-          { username, date: meta.timePasswordChanged }
+        let time = this.dateAndTimeFormatter.format(
+          new Date(meta.timePasswordChanged)
         );
+        username = this._getLocalizedString("loginHostAge", [username, time]);
       }
       item.setAttribute("label", username);
       item.setAttribute("class", "context-login-item");
@@ -201,10 +199,40 @@ export const LoginManagerContextMenu = {
       })
       .catch(console.error);
   },
+
+  /**
+   * @param {string} key
+   *        The localized string key
+   * @param {string[]} formatArgs
+   *        An array of formatting argument string
+   *
+   * @returns {string} the localized string for the specified key,
+   *          formatted with arguments if required.
+   */
+  _getLocalizedString(key, formatArgs) {
+    if (formatArgs) {
+      return this._stringBundle.formatStringFromName(key, formatArgs);
+    }
+    return this._stringBundle.GetStringFromName(key);
+  },
 };
 
 ChromeUtils.defineLazyGetter(
   LoginManagerContextMenu,
-  "_l10n",
-  () => new Localization(["toolkit/passwordmgr/passwordmgr.ftl"], true)
+  "_stringBundle",
+  function () {
+    return Services.strings.createBundle(
+      "chrome://passwordmgr/locale/passwordmgr.properties"
+    );
+  }
+);
+
+ChromeUtils.defineLazyGetter(
+  LoginManagerContextMenu,
+  "dateAndTimeFormatter",
+  function () {
+    return new Services.intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+    });
+  }
 );

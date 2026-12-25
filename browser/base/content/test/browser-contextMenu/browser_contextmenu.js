@@ -3,9 +3,6 @@
 const { SearchService } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/search/SearchService.sys.mjs"
 );
-const { TranslationsFeature } = ChromeUtils.importESModule(
-  "chrome://global/content/translations/TranslationsFeature.sys.mjs"
-);
 
 let contextMenu;
 let LOGIN_FILL_ITEMS = ["---", null, "manage-saved-logins", true];
@@ -40,12 +37,6 @@ let NAVIGATION_ITEMS =
         "---",
         null,
       ];
-
-const LOOK_UP_ITEMS =
-  AppConstants.platform == "macosx" &&
-  Services.prefs.getBoolPref("browser.menu.lookUp.enabled", false)
-    ? ["context-look-up", true, "---", null]
-    : [];
 
 const askChatMenu = [
   "context-ask-chat",
@@ -114,47 +105,52 @@ add_task(async function test_xul_text_link_label() {
     waitForStateStop: true,
   });
 
-  await test_contextmenu("#test-xul-text-link-label", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#test-xul-text-link-label",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 
   // Clean up so won't affect HTML element test cases.
   lastElementSelector = null;
@@ -200,7 +196,6 @@ add_task(async function test_setup_html() {
 });
 
 let plainTextItems;
-
 add_task(async function test_plaintext() {
   await test_contextmenu("#test-text", [
     ...NAVIGATION_ITEMS,
@@ -216,7 +211,6 @@ add_task(async function test_plaintext() {
     true,
     "---",
     null,
-    ...(TranslationsFeature.isEnabled ? ["context-translate-page", true] : []),
     ...askChatMenu,
     "---",
     null,
@@ -235,28 +229,28 @@ add_task(async function test_plaintext() {
 const kLinkItems = [
   "context-openlinkintab",
   true,
+  ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
   ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
   // We need a blank entry here because the containers submenu is
   // dynamically generated with no ids.
   ...(hasContainers ? ["", null] : []),
   "context-openlink",
   true,
-  "context-openlinkminiwindow",
-  true,
   "context-openlinkprivate",
+  true,
+  "context-previewlink",
   true,
   "---",
   null,
-  ...(hasSplitViews ? ["context-openlinkinsplitview", true, "---", null] : []),
+  "context-bookmarklink",
+  true,
+  "context-savelink",
+  true,
   "context-copylink",
   true,
   ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
   "---",
   null,
-  "context-savelink",
-  true,
-  "context-bookmarklink",
-  true,
   "context-sendlinktodevice",
   true,
   // This entry will be blank because the submenu is dynamically generated.
@@ -271,12 +265,19 @@ const kLinkItems = [
 ];
 
 add_task(async function test_link() {
-  await test_contextmenu("#test-link", [
-    ...kLinkItems,
-    ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#test-link",
+    [
+      ...kLinkItems,
+      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 });
 
 add_task(async function test_link_in_shadow_dom() {
@@ -285,12 +286,14 @@ add_task(async function test_link_in_shadow_dom() {
     [
       ...kLinkItems,
       ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-      "context-previewlink",
-      true,
+      ...askChatMenu,
     ],
     {
       offsetX: 6,
       offsetY: 6,
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
     }
   );
 });
@@ -302,48 +305,53 @@ add_task(async function test_linkpreviewcommand() {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.ml.linkPreview.enabled", true]],
   });
-  await test_contextmenu("#test-link", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#test-link",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 
   await SpecialPowers.popPrefEnv();
 });
@@ -352,47 +360,52 @@ add_task(async function test_linkpreviewcommand_disabled() {
   await SpecialPowers.pushPrefEnv({
     set: [["browser.ml.linkPreview.enabled", false]],
   });
-  await test_contextmenu("#test-link", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-    // missing context-previewlink is expected
-  ]);
+  await test_contextmenu(
+    "#test-link",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      //missing context-previewlink is expected
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
   await SpecialPowers.popPrefEnv();
 });
 
@@ -421,9 +434,6 @@ add_task(async function test_linkpreviewcommand_not_on_text() {
       true,
       "---",
       null,
-      ...(TranslationsFeature.isEnabled
-        ? ["context-translate-page", true]
-        : []),
       ...askChatMenu,
       "---",
       null,
@@ -450,40 +460,61 @@ add_task(async function test_linkpreviewcommand_not_on_text() {
 add_task(async function test_link_over_shadow_dom() {
   await test_contextmenu(
     "#shadow-host-in-link",
-    [...kLinkItems, "context-previewlink", true],
+    [...kLinkItems, ...askChatMenu],
     {
       offsetX: 6,
       offsetY: 6,
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
     }
   );
 });
 
 add_task(async function test_mailto() {
-  await test_contextmenu("#test-mailto", [
-    "context-copyemail",
-    true,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-  ]);
+  await test_contextmenu(
+    "#test-mailto",
+    [
+      "context-copyemail",
+      true,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 });
 
 add_task(async function test_tel() {
-  await test_contextmenu("#test-tel", [
-    "context-copyphone",
-    true,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-  ]);
+  await test_contextmenu(
+    "#test-tel",
+    [
+      "context-copyphone",
+      true,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 });
 
 add_task(async function test_image() {
@@ -1118,9 +1149,6 @@ add_task(async function test_iframe() {
       true,
       "---",
       null,
-      ...(TranslationsFeature.isEnabled
-        ? ["context-translate-page", true]
-        : []),
       ...askChatMenu,
       "frame",
       null,
@@ -1528,9 +1556,6 @@ add_task(async function test_pdf_viewer_in_iframe() {
       true,
       "---",
       null,
-      ...(TranslationsFeature.isEnabled
-        ? ["context-translate-page", true]
-        : []),
       ...askChatMenu,
       "frame",
       null,
@@ -1772,7 +1797,6 @@ add_task(async function test_dom_full_screen() {
     true,
     "---",
     null,
-    ...(TranslationsFeature.isEnabled ? ["context-translate-page", true] : []),
     ...askChatMenu,
     "---",
     null,
@@ -1882,9 +1906,6 @@ add_task(async function test_pagemenu2() {
       true,
       "---",
       null,
-      ...(TranslationsFeature.isEnabled
-        ? ["context-translate-page", true]
-        : []),
       ...askChatMenu,
       "---",
       null,
@@ -1911,13 +1932,18 @@ add_task(async function test_select_text() {
   await test_contextmenu(
     "#test-select-text",
     [
-      ...LOOK_UP_ITEMS,
       "context-copy",
       true,
       "context-selectall",
       true,
       "context-print-selection",
       true,
+      "---",
+      null,
+      "context-copy-link-to-highlight",
+      null,
+      "context-copy-clean-link-to-highlight",
+      null,
       "---",
       null,
       "context-take-screenshot",
@@ -1932,12 +1958,6 @@ add_task(async function test_select_text() {
       true,
       ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
       ...askChatMenu,
-      "---",
-      null,
-      "context-copy-link-to-highlight",
-      null,
-      "context-copy-clean-link-to-highlight",
-      null,
       "---",
       null,
       "context-viewpartialsource-selection",
@@ -1963,13 +1983,18 @@ add_task(async function test_select_text_search_service_not_initialized() {
     await test_contextmenu(
       "#test-select-text",
       [
-        ...LOOK_UP_ITEMS,
         "context-copy",
         true,
         "context-selectall",
         true,
         "context-print-selection",
         true,
+        "---",
+        null,
+        "context-copy-link-to-highlight",
+        null,
+        "context-copy-clean-link-to-highlight",
+        null,
         "---",
         null,
         "context-take-screenshot",
@@ -1980,12 +2005,6 @@ add_task(async function test_select_text_search_service_not_initialized() {
           ? ["---", null, "context-translate-selection", true]
           : []),
         ...askChatMenu,
-        "---",
-        null,
-        "context-copy-link-to-highlight",
-        null,
-        "context-copy-clean-link-to-highlight",
-        null,
         "---",
         null,
         "context-viewpartialsource-selection",
@@ -2015,30 +2034,26 @@ add_task(async function test_select_text_link() {
       true,
       "context-openlinkintab",
       true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
       ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
       // We need a blank entry here because the containers submenu is
       // dynamically generated with no ids.
       ...(hasContainers ? ["", null] : []),
       "context-openlink",
       true,
-      "context-openlinkminiwindow",
-      true,
       "context-openlinkprivate",
       true,
-      "---",
-      null,
-      ...(hasSplitViews
-        ? ["context-openlinkinsplitview", true, "---", null]
-        : []),
-      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-      "context-copy",
+      "context-previewlink",
       true,
       "---",
       null,
-      "context-savelink",
-      true,
       "context-bookmarklink",
       true,
+      "context-savelink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
       "context-sendlinktodevice",
       true,
       // This entry will be blank because the submenu is dynamically generated.
@@ -2046,18 +2061,11 @@ add_task(async function test_select_text_link() {
       null,
       "---",
       null,
+      "context-copy",
+      true,
       "context-selectall",
       true,
       "context-print-selection",
-      true,
-      "---",
-      null,
-      "context-searchselect",
-      true,
-      "context-searchselect-private",
-      true,
-      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-      "context-previewlink",
       true,
       "---",
       null,
@@ -2065,6 +2073,14 @@ add_task(async function test_select_text_link() {
       null,
       "context-copy-clean-link-to-highlight",
       null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+      ...askChatMenu,
       "---",
       null,
       "context-viewpartialsource-selection",
@@ -2086,105 +2102,79 @@ add_task(async function test_select_text_link() {
           }
         );
       },
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
     }
   );
 });
 
-add_task(async function test_link_with_separate_selection() {
-  await test_contextmenu("#test-link", null, {
-    skipFocusChange: true,
-    async preCheckContextMenuFn() {
-      await selectText("#test-select-text");
-    },
-    async onContextMenuShown() {
-      for (let id of [
-        "context-openlinkintab",
-        "context-copylink",
-        "context-savelink",
-      ]) {
-        ok(!document.getElementById(id).hidden, `${id} is shown on a link`);
-      }
-      for (let id of [
-        "context-copy",
-        "context-print-selection",
-        "context-copy-link-to-highlight",
-        "context-copy-clean-link-to-highlight",
-      ]) {
-        ok(
-          document.getElementById(id).hidden,
-          `${id} is hidden on a link with a selection elsewhere`
-        );
-      }
-    },
-    async postCheckContextMenuFn() {
-      await SpecialPowers.spawn(gBrowser.selectedBrowser, [], async () => {
-        content.getSelection().removeAllRanges();
-      });
-    },
-  });
-});
-
 add_task(async function test_imagelink() {
-  await test_contextmenu("#test-image-link", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-viewimage",
-    true,
-    "context-saveimage",
-    true,
-    "context-copyimage-contents",
-    true,
-    "context-copyimage",
-    true,
-    "context-sendimage",
-    true,
-    ...getTextRecognitionItems(),
-    ...(Services.prefs.getBoolPref("browser.menu.showViewImageInfo", false)
-      ? ["context-viewimageinfo", true]
-      : []),
-    ...(Services.prefs.getBoolPref("browser.search.visualSearch.featureGate")
-      ? ["context-visual-search", true]
-      : []),
-    "---",
-    null,
-    "context-setDesktopBackground",
-    true,
-    "---",
-    null,
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#test-image-link",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-viewimage",
+      true,
+      "context-saveimage",
+      true,
+      "context-copyimage-contents",
+      true,
+      "context-copyimage",
+      true,
+      "context-sendimage",
+      true,
+      ...getTextRecognitionItems(),
+      ...(Services.prefs.getBoolPref("browser.menu.showViewImageInfo", false)
+        ? ["context-viewimageinfo", true]
+        : []),
+      ...(Services.prefs.getBoolPref("browser.search.visualSearch.featureGate")
+        ? ["context-visual-search", true]
+        : []),
+      "---",
+      null,
+      "context-setDesktopBackground",
+      true,
+      "---",
+      null,
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 });
 
 add_task(async function test_select_input_text() {
@@ -2331,9 +2321,6 @@ add_task(async function test_srcdoc() {
       true,
       "---",
       null,
-      ...(TranslationsFeature.isEnabled
-        ? ["context-translate-page", true]
-        : []),
       ...askChatMenu,
       "frame",
       null,
@@ -2395,279 +2382,323 @@ add_task(async function test_input_spell_false() {
 });
 
 add_task(async function test_svg_link() {
-  await test_contextmenu("#svg-with-link > a", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#svg-with-link > a",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 
-  await test_contextmenu("#svg-with-link2 > a", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#svg-with-link2 > a",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 
-  await test_contextmenu("#svg-with-link3 > a", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#svg-with-link3 > a",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 });
 
 add_task(async function test_svg_relative_link() {
-  await test_contextmenu("#svg-with-relative-link > a", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#svg-with-relative-link > a",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 
-  await test_contextmenu("#svg-with-relative-link2 > a", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#svg-with-relative-link2 > a",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 
-  await test_contextmenu("#svg-with-relative-link3 > a", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#svg-with-relative-link3 > a",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 });
 
 add_task(async function test_mathml_link() {
-  await test_contextmenu("#mathml-with-link > a", [
-    ...kLinkItems,
-    ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#mathml-with-link > a",
+    [
+      ...kLinkItems,
+      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
   if (
     !Services.prefs.getBoolPref(
       "mathml.href_link_on_non_anchor_element.disabled"
     )
   ) {
-    await test_contextmenu("#deprecated-mathml-with-link > mrow", [
-      ...kLinkItems,
-      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-      "context-previewlink",
-      true,
-    ]);
+    await test_contextmenu(
+      "#deprecated-mathml-with-link > mrow",
+      [
+        ...kLinkItems,
+        ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+        ...askChatMenu,
+      ],
+      {
+        awaitOnMenuBuilt: {
+          id: "context-ask-chat",
+        },
+      }
+    );
   }
 });
 
@@ -2693,7 +2724,6 @@ add_task(async function test_background_image() {
     true,
     "---",
     null,
-    ...(TranslationsFeature.isEnabled ? ["context-translate-page", true] : []),
     ...askChatMenu,
     "---",
     null,
@@ -2727,56 +2757,64 @@ add_task(async function test_background_image() {
   });
 
   // Don't show image related context menu commands for links with background images.
-  await test_contextmenu("#test-background-image-link", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#test-background-image-link",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      ...(hasStripOnShare ? ["context-stripOnShareLink", false] : []),
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 
   // Don't show image related context menu commands when there is a selection
   // with background images.
   await test_contextmenu(
     "#test-background-image",
     [
-      ...LOOK_UP_ITEMS,
       "context-copy",
       true,
       "context-selectall",
       true,
       "context-print-selection",
       true,
+      "---",
+      null,
+      "context-copy-link-to-highlight",
+      null,
+      "context-copy-clean-link-to-highlight",
+      null,
       "---",
       null,
       "context-take-screenshot",
@@ -2791,12 +2829,6 @@ add_task(async function test_background_image() {
       true,
       ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
       ...askChatMenu,
-      "---",
-      null,
-      "context-copy-link-to-highlight",
-      null,
-      "context-copy-clean-link-to-highlight",
-      null,
       "---",
       null,
       "context-viewpartialsource-selection",
@@ -2822,7 +2854,6 @@ add_task(async function test_cleanup_html() {
  *   Testing that Copy without Site Tracking option does not
  *   appear on internal about: pages.
  */
-
 add_task(async function test_strip_on_share_on_secure_about_page() {
   let url = about_preferences_base;
 
@@ -2843,47 +2874,52 @@ add_task(async function test_strip_on_share_on_secure_about_page() {
 
   // the Copy without Site Tracking option should not
   // show up within internal about: pages
-  await test_contextmenu("#link-test-strip", [
-    "context-openlinkintab",
-    true,
-    ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
-    // We need a blank entry here because the containers submenu is
-    // dynamically generated with no ids.
-    ...(hasContainers ? ["", null] : []),
-    "context-openlink",
-    true,
-    "context-openlinkminiwindow",
-    true,
-    "context-openlinkprivate",
-    true,
-    "---",
-    null,
-    ...(hasSplitViews
-      ? ["context-openlinkinsplitview", true, "---", null]
-      : []),
-    "context-copylink",
-    true,
-    "---",
-    null,
-    "context-savelink",
-    true,
-    "context-bookmarklink",
-    true,
-    "context-sendlinktodevice",
-    true,
-    // This entry will be blank because the submenu is dynamically generated.
-    [],
-    null,
-    "---",
-    null,
-    "context-searchselect",
-    true,
-    "context-searchselect-private",
-    true,
-    ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
-    "context-previewlink",
-    true,
-  ]);
+  await test_contextmenu(
+    "#link-test-strip",
+    [
+      "context-openlinkintab",
+      true,
+      ...(hasSplitViews ? ["context-openlinkinsplitview", true] : []),
+      ...(hasContainers ? ["context-openlinkinusercontext-menu", true] : []),
+      // We need a blank entry here because the containers submenu is
+      // dynamically generated with no ids.
+      ...(hasContainers ? ["", null] : []),
+      "context-openlink",
+      true,
+      "context-openlinkprivate",
+      true,
+      "context-previewlink",
+      true,
+      "---",
+      null,
+      "context-bookmarklink",
+      true,
+      "context-savelink",
+      true,
+      "context-copylink",
+      true,
+      "---",
+      null,
+      "context-sendlinktodevice",
+      true,
+      // This entry will be blank because the submenu is dynamically generated.
+      [],
+      null,
+      "---",
+      null,
+      "context-searchselect",
+      true,
+      "context-searchselect-private",
+      true,
+      ...(hasSelectTranslations ? ["context-translate-selection", true] : []),
+      ...askChatMenu,
+    ],
+    {
+      awaitOnMenuBuilt: {
+        id: "context-ask-chat",
+      },
+    }
+  );
 
   // Clean up
   lastElementSelector = null;

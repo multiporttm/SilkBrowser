@@ -4,6 +4,7 @@
 
 package org.mozilla.fenix.tabstray.controller
 
+import android.content.Context
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDirections
@@ -40,8 +41,6 @@ import mozilla.components.concept.storage.BookmarkNodeType
 import mozilla.components.feature.accounts.push.CloseTabsUseCases
 import mozilla.components.feature.search.SearchUseCases
 import mozilla.components.feature.session.SessionUseCases
-import mozilla.components.feature.tab.settings.data.TabSettings
-import mozilla.components.feature.tabdata.coordinator.fakes.FakeTabDataCoordinator
 import mozilla.components.feature.tabs.TabsUseCases
 import mozilla.components.service.fxa.manager.FxaAccountManager
 import mozilla.components.support.test.middleware.CaptureActionsMiddleware
@@ -63,6 +62,7 @@ import org.mozilla.fenix.R
 import org.mozilla.fenix.browser.browsingmode.BrowsingMode
 import org.mozilla.fenix.browser.browsingmode.BrowsingModeManager
 import org.mozilla.fenix.components.AppStore
+import org.mozilla.fenix.components.TabCollectionStorage
 import org.mozilla.fenix.components.accounts.FenixFxAEntryPoint
 import org.mozilla.fenix.components.appstate.AppState
 import org.mozilla.fenix.components.bookmarks.BookmarksUseCase
@@ -82,7 +82,6 @@ import org.mozilla.fenix.tabstray.redux.action.TabsTrayAction
 import org.mozilla.fenix.tabstray.redux.state.Page
 import org.mozilla.fenix.tabstray.redux.state.TabsTrayState
 import org.mozilla.fenix.tabstray.redux.store.TabsTrayStore
-import org.mozilla.fenix.tabstray.telemetry.TabCloseType
 import org.mozilla.fenix.tabstray.ui.TabManagementFragmentDirections
 import org.mozilla.fenix.utils.Settings
 import org.robolectric.RobolectricTestRunner
@@ -108,15 +107,15 @@ class DefaultTabManagerControllerTest {
     private lateinit var loadUrlUseCase: SessionUseCases.DefaultLoadUrlUseCase
     private lateinit var searchUseCases: SearchUseCases
     private lateinit var homepageTitle: String
+    private lateinit var context: Context
 
     private val appStore: AppStore = mockk(relaxed = true)
     private val settings: Settings = mockk(relaxed = true)
-    private val tabDataCoordinator =
-        FakeTabDataCoordinator(initialTabSettings = TabSettings(tabGroupsEnabled = true, inactiveTabsEnabled = true))
     private val shareUseCases: ShareUseCases = mockk(relaxed = true)
 
     private val addBookmarkUseCase: BookmarksUseCase.AddBookmarksUseCase = mockk(relaxed = true)
     private val closeSyncedTabsUseCases: CloseTabsUseCases = mockk(relaxed = true)
+    private val collectionStorage: TabCollectionStorage = mockk(relaxed = true)
     private val testDispatcher = StandardTestDispatcher()
 
     private val testNormalTab =
@@ -136,6 +135,7 @@ class DefaultTabManagerControllerTest {
     @Before
     fun setup() {
         MockKAnnotations.init(this)
+        context = spyk(testContext)
         loadUrlUseCase = mockk(relaxed = true)
         searchUseCases = mockk(relaxed = true)
         homepageTitle = testContext.getString(R.string.tab_tray_homepage_tab)
@@ -144,6 +144,7 @@ class DefaultTabManagerControllerTest {
                 every { getProfilerTime() } returns PROFILER_START_TIME
                 every { isProfilerActive() } returns true
             }
+        every { settings.inactiveTabsAreEnabled } returns true
     }
 
     @Test
@@ -309,39 +310,8 @@ class DefaultTabManagerControllerTest {
     @Test
     fun `WHEN handleTabDeletion is called THEN Event#ClosedExistingTab is added to telemetry`() {
         val tab = createTab(id = "testTabId", url = "https://mozilla.org", private = true)
-        setUpSingleUnselectedPrivateTabState(tab)
 
         assertNull(TabsTray.closedExistingTab.testGetValue())
-
-        createController().handleTabDeletion(TabsTrayItem.Tab(tab = tab), "unknown", TabCloseType.TAP)
-        assertNotNull(TabsTray.closedExistingTab.testGetValue())
-    }
-
-    @Test
-    fun `WHEN handleTabDeletion is called with the tap close type THEN Event#ClosedExistingTab is recorded with the tap type`() {
-        val tab = createTab(id = "testTabId", url = "https://mozilla.org", private = true)
-        setUpSingleUnselectedPrivateTabState(tab)
-
-        createController().handleTabDeletion(TabsTrayItem.Tab(tab = tab), "test_source", TabCloseType.TAP)
-
-        val event = TabsTray.closedExistingTab.testGetValue()!!.single()
-        assertEquals("test_source", event.extra?.get("source"))
-        assertEquals(TabCloseType.TAP.telemetryId, event.extra?.get("type"))
-    }
-
-    @Test
-    fun `WHEN handleTabDeletion is called with the swipe close type THEN Event#ClosedExistingTab is recorded with the swipe type`() {
-        val tab = createTab(id = "testTabId", url = "https://mozilla.org", private = true)
-        setUpSingleUnselectedPrivateTabState(tab)
-
-        createController().handleTabDeletion(TabsTrayItem.Tab(tab = tab), "test_source", TabCloseType.SWIPE)
-
-        val event = TabsTray.closedExistingTab.testGetValue()!!.single()
-        assertEquals("test_source", event.extra?.get("source"))
-        assertEquals(TabCloseType.SWIPE.telemetryId, event.extra?.get("type"))
-    }
-
-    private fun setUpSingleUnselectedPrivateTabState(tab: TabSessionState) {
 
         browserStore = BrowserStore(BrowserState(tabs = listOf(tab)))
 
@@ -357,6 +327,9 @@ class DefaultTabManagerControllerTest {
                         every { tabs } returns emptyList()
                     }
             }
+
+        createController().handleTabDeletion(TabsTrayItem.Tab(tab = tab), "unknown")
+        assertNotNull(TabsTray.closedExistingTab.testGetValue())
     }
 
     @Test
@@ -402,7 +375,7 @@ class DefaultTabManagerControllerTest {
                 }
             )
 
-        controller.handleTabDeletion(TabsTrayItem.Tab(tab = tab), "unknown", TabCloseType.TAP)
+        controller.handleTabDeletion(TabsTrayItem.Tab(tab = tab), "unknown")
 
         assertTrue(showCancelledDownloadWarningInvoked)
     }
@@ -511,7 +484,7 @@ class DefaultTabManagerControllerTest {
                     showUndoSnackbarForTabInvoked = true
                 }
             )
-            .handleTabDeletion(TabsTrayItem.Tab(tab = tab), tabCloseType = TabCloseType.TAP)
+            .handleTabDeletion(TabsTrayItem.Tab(tab = tab))
 
         verify { tabsUseCases.removeTab("22", emptySet()) }
         assertTrue(showUndoSnackbarForTabInvoked)
@@ -540,7 +513,7 @@ class DefaultTabManagerControllerTest {
                     }
             }
 
-        controller.handleTabDeletion(TabsTrayItem.Tab(tab = tab), tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(TabsTrayItem.Tab(tab = tab))
 
         verify { controller.dismissTabManagerAndNavigateHome(testTabId) }
 
@@ -573,7 +546,7 @@ class DefaultTabManagerControllerTest {
                     }
             }
 
-        controller.handleTabDeletion(TabsTrayItem.Tab(tab = tab), tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(TabsTrayItem.Tab(tab = tab))
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(testTabId) }
 
@@ -900,7 +873,7 @@ class DefaultTabManagerControllerTest {
 
         val controller = spyk(createController())
 
-        controller.handleTabDeletion(TabsTrayItem.Tab(tab = activeTab), tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(TabsTrayItem.Tab(tab = activeTab))
 
         verify { controller.dismissTabManagerAndNavigateHome("activeId") }
 
@@ -937,7 +910,7 @@ class DefaultTabManagerControllerTest {
         var showUndoSnackbarForTabInvoked = false
         val controller = spyk(createController(showUndoSnackbarForTab = { showUndoSnackbarForTabInvoked = true }))
 
-        controller.handleTabDeletion(TabsTrayItem.Tab(tab = activeTab), tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(TabsTrayItem.Tab(tab = activeTab))
 
         assertTrue(showUndoSnackbarForTabInvoked)
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
@@ -1077,7 +1050,7 @@ class DefaultTabManagerControllerTest {
                 )
             )
 
-        controller.handleTabDeletion(TabsTrayItem.Tab(tab = active1), tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(TabsTrayItem.Tab(tab = active1))
 
         verify { tabsUseCases.removeTab(tabId = "active1", excludedFallbackTabIds = setOf("inactive1")) }
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(sessionId = any()) }
@@ -1225,7 +1198,7 @@ class DefaultTabManagerControllerTest {
                 )
             )
 
-        controller.handleTabDeletion(TabsTrayItem.Tab(tab = focusedPrivateTab), tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(TabsTrayItem.Tab(tab = focusedPrivateTab))
 
         verify { tabsUseCases.removeTab(tabId = "focusedPrivate", excludedFallbackTabIds = any()) }
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
@@ -1272,7 +1245,7 @@ class DefaultTabManagerControllerTest {
                 )
             )
 
-        controller.handleTabDeletion(TabsTrayItem.Tab(tab = focusedNormalTab), tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(TabsTrayItem.Tab(tab = focusedNormalTab))
 
         verify { tabsUseCases.removeTab(tabId = "focusedNormal", excludedFallbackTabIds = emptySet()) }
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(any()) }
@@ -1308,7 +1281,7 @@ class DefaultTabManagerControllerTest {
                 )
             )
 
-        controller.handleTabDeletion(displayTab, tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(displayTab)
 
         verify { controller.dismissTabManagerAndNavigateHome(displayTab.id) }
         verify(exactly = 0) { tabsUseCases.removeTab(tabId = displayTab.id, excludedFallbackTabIds = any()) }
@@ -1345,7 +1318,7 @@ class DefaultTabManagerControllerTest {
                 )
             )
 
-        controller.handleTabDeletion(displayTab, tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(displayTab)
 
         verify(exactly = 0) { controller.dismissTabManagerAndNavigateHome(displayTab.id) }
         verify { tabsUseCases.removeTab(tabId = displayTab.id, excludedFallbackTabIds = any()) }
@@ -2044,35 +2017,6 @@ class DefaultTabManagerControllerTest {
     }
 
     @Test
-    fun `WHEN handleDeletePrivateTabWarningAccepted is called THEN Event#ClosedExistingTab is recorded with the unknown type`() {
-        val tabToDelete = createTab(id = "private_last", url = "https://mozilla.org", private = true)
-
-        browserStore =
-            BrowserStore(
-                BrowserState(
-                    tabs = listOf(tabToDelete),
-                    selectedTabId = "private_last",
-                    downloads = emptyMap(),
-                )
-            )
-
-        every { trayStore.state } returns
-            TabsTrayState(
-                selectedTabId = "private_last",
-                privateBrowsing = TabsTrayState.PrivateBrowsingState(tabs = listOf(TabsTrayItem.Tab(tabToDelete))),
-                normalTabsState = TabsTrayState.NormalTabsState(items = emptyList()),
-                inactiveTabs = TabsTrayState.InactiveTabsState(tabs = emptyList()),
-                tabGroupState = TabsTrayState.TabGroupState(groups = emptyList()),
-            )
-
-        createController().handleDeletePrivateTabWarningAccepted(tabId = "private_last", source = "test_source")
-
-        val event = TabsTray.closedExistingTab.testGetValue()!!.single()
-        assertEquals("test_source", event.extra?.get("source"))
-        assertEquals(TabCloseType.UNKNOWN.telemetryId, event.extra?.get("type"))
-    }
-
-    @Test
     fun `WHEN onCloseAllPrivateTabsWarningConfirmed is called THEN it bypasses the download warning and navigates to home where the private tabs are deleted`() {
         val controller = spyk(createController())
 
@@ -2194,7 +2138,6 @@ class DefaultTabManagerControllerTest {
         fenixBrowserUseCases =
             FenixBrowserUseCases(
                 appStore = appStore,
-                browserStore = BrowserStore(),
                 tabsUseCases = tabsUseCases,
                 loadUrlUseCase = loadUrlUseCase,
                 searchUseCases = searchUseCases,
@@ -2233,7 +2176,6 @@ class DefaultTabManagerControllerTest {
         fenixBrowserUseCases =
             FenixBrowserUseCases(
                 appStore = AppStore(initialState = AppState(mode = BrowsingMode.Normal)),
-                browserStore = BrowserStore(),
                 tabsUseCases = tabsUseCases,
                 loadUrlUseCase = loadUrlUseCase,
                 searchUseCases = searchUseCases,
@@ -2276,7 +2218,6 @@ class DefaultTabManagerControllerTest {
         fenixBrowserUseCases =
             FenixBrowserUseCases(
                 appStore = AppStore(initialState = AppState(mode = BrowsingMode.Normal)),
-                browserStore = BrowserStore(),
                 tabsUseCases = tabsUseCases,
                 loadUrlUseCase = loadUrlUseCase,
                 searchUseCases = searchUseCases,
@@ -2584,7 +2525,7 @@ class DefaultTabManagerControllerTest {
         val controller = spyk(createController())
         val tab = TabsTrayItem.Tab(tab = createTab(url = "", lastAccess = 0L, createdAt = 0L))
 
-        every { controller.handleTabDeletion(any(), any(), any()) } just runs
+        every { controller.handleTabDeletion(any(), any()) } just runs
 
         assertNull(TabsTray.closeInactiveTab.testGetValue())
 
@@ -2592,7 +2533,7 @@ class DefaultTabManagerControllerTest {
 
         assertNotNull(TabsTray.closeInactiveTab.testGetValue())
 
-        verify { controller.handleTabDeletion(tab, INACTIVE_TABS_FEATURE_NAME, TabCloseType.TAP) }
+        verify { controller.handleTabDeletion(tab, INACTIVE_TABS_FEATURE_NAME) }
     }
 
     @Test
@@ -2739,7 +2680,7 @@ class DefaultTabManagerControllerTest {
             )
 
         controller.handleTabSelected(currentTab, "source")
-        controller.handleTabDeletion(TabsTrayItem.Tab(tab = privateTabData), tabCloseType = TabCloseType.TAP)
+        controller.handleTabDeletion(TabsTrayItem.Tab(tab = privateTabData))
 
         assertTrue(showUndoSnackbarForTabInvoked)
         assertFalse(navigateToHomeAndDeleteSessionInvoked)
@@ -2808,6 +2749,22 @@ class DefaultTabManagerControllerTest {
 
         val snapshot = TabsTray.shareSelectedTabs.testGetValue()!!
         assertEquals("2", snapshot.single().extra?.getValue("tab_count"))
+    }
+
+    @Test
+    fun `GIVEN one tab is selected WHEN the add selected tabs to collection button is clicked THEN report the telemetry and show the collections dialog`() {
+        val controller = spyk(createController())
+        every { controller.showCollectionsDialog(any()) } just runs
+
+        every { trayStore.state.mode.selectedTabs } returns
+            setOf(TabsTrayItem.Tab(tab = createTab(url = "https://mozilla.org")))
+        every { controller.showCollectionsDialog(any()) } answers {}
+
+        assertNull(TabsTray.saveToCollection.testGetValue())
+
+        controller.handleAddSelectedTabsToCollectionClicked()
+
+        assertNotNull(TabsTray.saveToCollection.testGetValue())
     }
 
     @Test
@@ -3289,14 +3246,15 @@ class DefaultTabManagerControllerTest {
         showUndoSnackbarForSyncedTab: (CloseTabsUseCases.UndoableOperation) -> Unit = { _ -> },
         showUndoSnackbarForMultipleTabs: (Boolean, Int) -> Unit = { _, _ -> },
         showCancelledDownloadWarning: (Int, String?, String?) -> Unit = { _, _, _ -> },
+        showCollectionSnackbar: (Int, Boolean) -> Unit = { _, _ -> },
         showBookmarkSnackbar: (Int, String?) -> Unit = { _, _ -> },
     ): DefaultTabManagerController {
         return DefaultTabManagerController(
             accountManager = accountManager,
+            context = context,
             appStore = appStore,
             tabsTrayStore = trayStore,
             browserStore = browserStore,
-            tabDataCoordinator = tabDataCoordinator,
             settings = settings,
             browsingModeManager = browsingModeManager,
             navController = navController,
@@ -3309,12 +3267,14 @@ class DefaultTabManagerControllerTest {
             addBookmarkUseCase = addBookmarkUseCase,
             ioDispatcher = testDispatcher,
             mainDispatcher = testDispatcher,
+            collectionStorage = collectionStorage,
             showUndoSnackbarForTab = showUndoSnackbarForTab,
             showUndoSnackbarForInactiveTab = showUndoSnackbarForInactiveTab,
             showUndoSnackbarForSyncedTab = showUndoSnackbarForSyncedTab,
             showUndoSnackbarForMultipleTabs = showUndoSnackbarForMultipleTabs,
             showCancelledDownloadWarning = showCancelledDownloadWarning,
             showBookmarkSnackbar = showBookmarkSnackbar,
+            showCollectionSnackbar = showCollectionSnackbar,
         )
     }
 

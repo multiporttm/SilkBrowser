@@ -5,7 +5,6 @@
 package mozilla.components.feature.qr
 
 import android.Manifest.permission.CAMERA
-import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentTransaction
@@ -33,8 +32,6 @@ import org.mockito.Mockito.verify
 import org.mockito.MockitoAnnotations.openMocks
 
 @RunWith(AndroidJUnit4::class)
-// Lint reads the stubs and verifications on mocks below as real calls.
-@SuppressLint("CommitTransaction")
 class QrFeatureTest {
 
     @Mock lateinit var fragmentManager: FragmentManager

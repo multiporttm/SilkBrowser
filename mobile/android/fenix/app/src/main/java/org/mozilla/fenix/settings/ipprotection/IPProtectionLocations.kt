@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -38,7 +39,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import java.text.Collator
 import mozilla.components.compose.base.annotation.FlexibleWindowPreview
@@ -185,14 +185,12 @@ private fun LocationsEmptyState() {
                     text = stringResource(R.string.ip_protection_locations_unavailable_title),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = FirefoxTheme.typography.headline7,
-                    textAlign = TextAlign.Center,
                 )
 
                 Text(
                     text = stringResource(R.string.ip_protection_locations_unavailable_description),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = FirefoxTheme.typography.caption,
-                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -227,6 +225,7 @@ private fun LocationOption(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun IPProtectionLocationsTopAppBar(onNavigateBack: () -> Unit) {
     TopAppBar(

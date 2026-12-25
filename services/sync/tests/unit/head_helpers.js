@@ -158,7 +158,7 @@ async function uninstallAddon(addon, reconciler = null) {
     };
     AddonManager.addAddonListener(listener);
   });
-  await addon.uninstall();
+  addon.uninstall();
   await uninstallPromise;
   if (reconciler) {
     await reconciler.queueCaller.promiseCallsComplete();

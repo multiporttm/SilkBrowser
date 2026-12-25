@@ -81,9 +81,7 @@ function getVisibleMenuItems(aMenu) {
         item.id != "context-inspect-a11y" &&
         !item.id.includes("context-media-playbackrate") &&
         item.id != "context-copy-link-to-highlight" &&
-        item.id != "context-copy-clean-link-to-highlight" &&
-        // Look Up is only shown on macOS.
-        item.id != "context-look-up"
+        item.id != "context-copy-clean-link-to-highlight"
       ) {
         if (item.id != FRAME_OS_PID) {
           ok(key, "menuitem " + item.id + " has an access key");
@@ -99,8 +97,6 @@ function getVisibleMenuItems(aMenu) {
         const allowedAccessKeyDuplicates = [
           "context-translate-selection",
           "context-sendlinktodevice",
-          "context-openlinkinsplitview",
-          "context-openlinkminiwindow",
         ];
 
         if (
@@ -406,10 +402,6 @@ async function test_contextmenu(selector, menuItems, options = {}) {
     contextMenu,
     "popupshown"
   );
-  const translationsDecision = BrowserTestUtils.waitForEvent(
-    document,
-    "Translations:ContextMenuDecisionComplete"
-  );
   await BrowserTestUtils.synthesizeMouse(
     selector,
     options.offsetX || 0,
@@ -424,8 +416,6 @@ async function test_contextmenu(selector, menuItems, options = {}) {
   );
   await awaitPopupShown;
   info("Popup Shown");
-  await translationsDecision;
-  info("Translations decision complete");
 
   if (options.onContextMenuShown) {
     await options.onContextMenuShown();

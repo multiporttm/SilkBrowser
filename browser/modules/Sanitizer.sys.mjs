@@ -137,21 +137,6 @@ export var Sanitizer = {
   shouldSanitizeOnShutdown: false,
 
   /**
-   * Whether an item will be cleared when Firefox shuts down.
-   *
-   * @param {string} item
-   *   The name of a pref in the PREF_SHUTDOWN_BRANCH, for example
-   *   "browsingHistoryAndDownloads".
-   * @returns {boolean}
-   */
-  willClearOnShutdown(item) {
-    return (
-      Services.prefs.getBoolPref(this.PREF_SANITIZE_ON_SHUTDOWN, false) &&
-      Services.prefs.getBoolPref(this.PREF_SHUTDOWN_BRANCH + item, false)
-    );
-  },
-
-  /**
    * Whether we should sanitize the private container for about:newtab.
    */
   shouldSanitizeNewTabContainer: false,
@@ -254,7 +239,7 @@ export var Sanitizer = {
     // will be updated during sanitization and reported with the crash in case of
     // a shutdown timeout.
     // We use the `options` argument to pass the `progress` object to sanitize().
-    let progress = createShutdownProgress();
+    let progress = { isShutdown: true, clearHonoringExceptions: true };
     shutdownClient.addBlocker(
       "sanitize.js: Sanitize on shutdown",
       () => sanitizeOnShutdown(progress),
@@ -463,7 +448,10 @@ export var Sanitizer = {
     // The actually initialization will happen either via sanitize() or directly in
     // sanitizeOnShutdown.
     gPrincipalsCollector = null;
-    return sanitizeOnShutdown(createShutdownProgress());
+    return sanitizeOnShutdown({
+      isShutdown: true,
+      clearHonoringExceptions: true,
+    });
   },
 
   /**
@@ -833,8 +821,8 @@ export var Sanitizer = {
           "scroll",
           // The search mode of the address bar and what was typed in it.
           "searchMode",
-          "urlbarOverrideLoadStarted",
-          "urlbarOverrideValue",
+          "userTypedClear",
+          "userTypedValue",
           // sessionStorage.
           "storage",
         ]) {
@@ -1234,32 +1222,6 @@ async function sanitizeInternal(items, aItemsToClear, options) {
   }
 }
 
-/**
- * Creates the object tracking the sanitize-on-shutdown progress, reported as
- * AsyncShutdown blocker state.
- *
- * @returns {object}
- */
-function createShutdownProgress() {
-  let advancement;
-  return {
-    // Sanitizing at shutdown, inside the sanitize-on-shutdown blocker.
-    isShutdown: true,
-    // Clear by principal, to honor the user's site exceptions.
-    clearHonoringExceptions: true,
-    // Sub-step of the current advancement, reset when advancement changes.
-    step: undefined,
-    // Current phase of sanitizeOnShutdown.
-    get advancement() {
-      return advancement;
-    },
-    set advancement(value) {
-      advancement = value;
-      this.step = undefined;
-    },
-  };
-}
-
 async function sanitizeOnShutdown(progress) {
   log("Sanitizing on shutdown");
   // Perform a migration if this is the first time sanitizeOnShutdown is
@@ -1365,7 +1327,6 @@ async function sanitizeOnShutdown(progress) {
     progress.sanitizationPrefs.session_permission_exceptions = exceptions;
   }
 
-  progress.advancement = "cleanup-after-sanitization";
   await cleanupAfterSanitization(Ci.nsIClearDataService.CLEAR_ALL);
 
   progress.advancement = "done";

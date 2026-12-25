@@ -34,6 +34,7 @@
 #include "mozilla/SVGOuterSVGFrame.h"
 #include "mozilla/SVGTextFrame.h"
 #include "mozilla/StaticPrefs_gfx.h"
+#include "mozilla/StaticPrefs_svg.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/SVGClipPathElement.h"
 #include "mozilla/dom/SVGGeometryElement.h"
@@ -44,7 +45,6 @@
 #include "mozilla/gfx/PatternHelpers.h"
 #include "mozilla/gfx/gfxVars.h"
 #include "nsCSSFrameConstructor.h"
-#include "nsCSSRendering.h"
 #include "nsDisplayList.h"
 #include "nsFrameList.h"
 #include "nsGkAtoms.h"
@@ -61,6 +61,10 @@ using namespace mozilla::dom;
 using namespace mozilla::dom::SVGUnitTypes_Binding;
 using namespace mozilla::gfx;
 using namespace mozilla::image;
+
+bool NS_SVGNewGetBBoxEnabled() {
+  return mozilla::StaticPrefs::svg_new_getBBox_enabled();
+}
 
 namespace mozilla {
 
@@ -1024,41 +1028,41 @@ CSSPoint SVGUtils::FrameSpaceInCSSPxToUserSpaceOffset(const nsIFrame* aFrame) {
   return {};
 }
 
-static gfxRect GetBoundingBoxRelativeRect(const SVGAnimatedLengthRect& aRect,
+static gfxRect GetBoundingBoxRelativeRect(const SVGAnimatedLength* aXYWH,
                                           const SVGElement* aElement,
                                           const gfxRect& aBBox) {
   SVGElementMetrics metrics(aElement);
-  return gfxRect(aBBox.x + SVGUtils::ObjectSpace(aBBox, metrics, aRect.mX),
-                 aBBox.y + SVGUtils::ObjectSpace(aBBox, metrics, aRect.mY),
-                 SVGUtils::ObjectSpace(aBBox, metrics, aRect.mWidth),
-                 SVGUtils::ObjectSpace(aBBox, metrics, aRect.mHeight));
+  return gfxRect(aBBox.x + SVGUtils::ObjectSpace(aBBox, metrics, &aXYWH[0]),
+                 aBBox.y + SVGUtils::ObjectSpace(aBBox, metrics, &aXYWH[1]),
+                 SVGUtils::ObjectSpace(aBBox, metrics, &aXYWH[2]),
+                 SVGUtils::ObjectSpace(aBBox, metrics, &aXYWH[3]));
 }
 
 gfxRect SVGUtils::GetRelativeRect(uint16_t aUnits,
-                                  const SVGAnimatedLengthRect& aRect,
+                                  const SVGAnimatedLength* aXYWH,
                                   const gfxRect& aBBox,
                                   const SVGElement* aElement,
                                   const UserSpaceMetrics& aMetrics) {
   if (aUnits == SVG_UNIT_TYPE_OBJECTBOUNDINGBOX) {
-    return GetBoundingBoxRelativeRect(aRect, aElement, aBBox);
+    return GetBoundingBoxRelativeRect(aXYWH, aElement, aBBox);
   }
-  return gfxRect(UserSpace(aMetrics, aRect.mX), UserSpace(aMetrics, aRect.mY),
-                 UserSpace(aMetrics, aRect.mWidth),
-                 UserSpace(aMetrics, aRect.mHeight));
+  return gfxRect(UserSpace(aMetrics, &aXYWH[0]), UserSpace(aMetrics, &aXYWH[1]),
+                 UserSpace(aMetrics, &aXYWH[2]),
+                 UserSpace(aMetrics, &aXYWH[3]));
 }
 
 gfxRect SVGUtils::GetRelativeRect(uint16_t aUnits,
-                                  const SVGAnimatedLengthRect& aRect,
+                                  const SVGAnimatedLength* aXYWH,
                                   const gfxRect& aBBox, nsIFrame* aFrame) {
   auto* svgElement = SVGElement::FromNode(aFrame->GetContent());
   if (aUnits == SVG_UNIT_TYPE_OBJECTBOUNDINGBOX) {
-    return GetBoundingBoxRelativeRect(aRect, svgElement, aBBox);
+    return GetBoundingBoxRelativeRect(aXYWH, svgElement, aBBox);
   }
   if (svgElement) {
-    return GetRelativeRect(aUnits, aRect, aBBox, svgElement,
+    return GetRelativeRect(aUnits, aXYWH, aBBox, svgElement,
                            SVGElementMetrics(svgElement));
   }
-  return GetRelativeRect(aUnits, aRect, aBBox, svgElement,
+  return GetRelativeRect(aUnits, aXYWH, aBBox, svgElement,
                          NonSVGFrameUserSpaceMetrics(aFrame));
 }
 
@@ -1599,121 +1603,6 @@ gfxMatrix SVGUtils::GetTransformMatrixInUserSpace(const nsIFrame* aFrame) {
   (void)trans.CanDraw2D(&mm);
 
   return ThebesMatrix(mm);
-}
-
-// Bug 1958124: If this is inlined in
-// nsIFrame::BuildDisplayListForStackingContext on Win32, its variables enlarge
-// that function's stack frame, which is on a deeply recursive path that is
-// already up against the stack limit. Only masked frames reach this code, so
-// never inlining it on Win32 costs us nothing.
-#if defined(XP_WIN) && !defined(_WIN64)
-MOZ_NEVER_INLINE
-#endif
-Maybe<nsRect> SVGUtils::ComputeClipForMaskItem(
-    nsIFrame* aMaskedFrame, const nsPoint& aToReferenceFrame,
-    const MaskUsage& aMaskUsage, const nsPoint& aFirstFrameToReferenceFrame) {
-  const nsStyleSVGReset* svgReset = aMaskedFrame->StyleSVGReset();
-
-  nsPoint offsetToUserSpace =
-      nsLayoutUtils::ComputeOffsetToUserSpace(aToReferenceFrame, aMaskedFrame);
-  int32_t devPixelRatio = aMaskedFrame->PresContext()->AppUnitsPerDevPixel();
-  gfxPoint devPixelOffsetToUserSpace =
-      nsLayoutUtils::PointToGfxPoint(offsetToUserSpace, devPixelRatio);
-  CSSToLayoutDeviceScale cssToDevScale =
-      aMaskedFrame->PresContext()->CSSToDevPixelScale();
-
-  Maybe<gfxRect> combinedClip;
-  if (aMaskUsage.ShouldApplyBasicShapeOrPath()) {
-    Maybe<Rect> result =
-        CSSClipPathInstance::GetBoundingRectForBasicShapeOrPathClip(
-            aMaskedFrame, svgReset->mClipPath);
-    if (result) {
-      combinedClip = Some(ThebesRect(*result));
-    }
-  } else if (aMaskUsage.ShouldApplyClipPath()) {
-    nsIFrame* firstFrame =
-        nsLayoutUtils::FirstContinuationOrIBSplitSibling(aMaskedFrame);
-    SVGClipPathFrame* clipPathFrame = nullptr;
-    SVGObserverUtils::GetAndObserveClipPath(firstFrame, &clipPathFrame);
-    MOZ_ASSERT(clipPathFrame, "ShouldApplyClipPath needs a clip path");
-    gfxRect result = clipPathFrame
-                         ->GetBBoxForClipPathFrame(
-                             clipPathFrame->GetClipPathTransform(aMaskedFrame))
-                         .ToThebesRect();
-    combinedClip = Some(
-        ThebesRect((CSSRect::FromUnknownRect(ToRect(result)) * cssToDevScale)
-                       .ToUnknownRect()));
-    // The clip path is in the user space of the first continuation, which is
-    // where SVGIntegrationUtils paints it too.
-    if (firstFrame != aMaskedFrame) {
-      devPixelOffsetToUserSpace = nsLayoutUtils::PointToGfxPoint(
-          nsLayoutUtils::ComputeOffsetToUserSpace(aFirstFrameToReferenceFrame,
-                                                  firstFrame),
-          devPixelRatio);
-    }
-  } else {
-    // The code for this case is adapted from ComputeMaskGeometry().
-
-    nsRect borderArea(aToReferenceFrame, aMaskedFrame->GetSize());
-    borderArea -= offsetToUserSpace;
-
-    // Use an infinite dirty rect to pass into nsCSSRendering::
-    // GetImageLayerClip() because we don't have an actual dirty rect to
-    // pass in. This is fine because the only time GetImageLayerClip() will
-    // not intersect the incoming dirty rect with something is in the "NoClip"
-    // case, and we handle that specially.
-    nsRect dirtyRect(nscoord_MIN / 2, nscoord_MIN / 2, nscoord_MAX,
-                     nscoord_MAX);
-
-    nsIFrame* firstFrame =
-        nsLayoutUtils::FirstContinuationOrIBSplitSibling(aMaskedFrame);
-    nsTArray<SVGMaskFrame*> maskFrames;
-    // XXX check return value?
-    SVGObserverUtils::GetAndObserveMasks(firstFrame, &maskFrames);
-
-    for (uint32_t i = 0; i < maskFrames.Length(); ++i) {
-      gfxRect clipArea;
-      if (maskFrames[i]) {
-        clipArea = maskFrames[i]->GetMaskArea(aMaskedFrame);
-        clipArea = ThebesRect(
-            (CSSRect::FromUnknownRect(ToRect(clipArea)) * cssToDevScale)
-                .ToUnknownRect());
-      } else {
-        const auto& layer = svgReset->mMask.mLayers[i];
-        if (layer.mClip == StyleBackgroundClip::NoClip) {
-          return Nothing();
-        }
-
-        nsCSSRendering::ImageLayerClipState clipState;
-        nsCSSRendering::GetImageLayerClip(
-            layer, aMaskedFrame, *aMaskedFrame->StyleBorder(), borderArea,
-            dirtyRect, false /* aWillPaintBorder */, devPixelRatio, &clipState);
-        clipArea = clipState.mDirtyRectInDevPx;
-      }
-      combinedClip = UnionMaybeRects(combinedClip, Some(clipArea));
-    }
-  }
-  if (combinedClip) {
-    // Convert to user space.
-    *combinedClip += devPixelOffsetToUserSpace;
-
-    // Round the clip out. In FrameLayerBuilder we round clips to nearest
-    // pixels, and if we have a really thin clip here, that can cause the
-    // clip to become empty if we didn't round out here.
-    // The rounding happens in coordinates that are relative to the reference
-    // frame, which matches what FrameLayerBuilder does.
-    combinedClip->RoundOut();
-
-    // Convert to app units.
-    nsRect result =
-        nsLayoutUtils::RoundGfxRectToAppRect(*combinedClip, devPixelRatio);
-
-    // The resulting clip is relative to the reference frame, but the caller
-    // expects it to be relative to the masked frame, so adjust it.
-    result -= aToReferenceFrame;
-    return Some(result);
-  }
-  return Nothing();
 }
 
 }  // namespace mozilla

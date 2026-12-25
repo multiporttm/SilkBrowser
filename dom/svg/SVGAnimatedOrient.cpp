@@ -115,9 +115,6 @@ static uint16_t GetAngleUnitTypeForString(const nsAString& aUnit) {
 
 static void GetAngleValueString(nsAString& aValueAsString, float aValue,
                                 uint16_t aUnitType) {
-  aValue = std::clamp(aValue, std::numeric_limits<float>::lowest(),
-                      std::numeric_limits<float>::max());
-
   nsTextFormatter::ssprintf(aValueAsString, u"%g", (double)aValue);
 
   nsAutoString unitString;
@@ -130,8 +127,9 @@ bool SVGAnimatedOrient::IsValidUnitType(uint16_t aUnitType) {
   return aUnitType > SVG_ANGLETYPE_UNKNOWN && aUnitType <= SVG_ANGLETYPE_GRAD;
 }
 
-static bool GetValueFromString(const nsAString& aString, float& aValue,
-                               uint16_t* aUnitType) {
+/* static */
+bool SVGAnimatedOrient::GetValueFromString(const nsAString& aString,
+                                           float& aValue, uint16_t* aUnitType) {
   bool success;
   auto token = SVGContentUtils::GetAndEnsureOneToken(aString, success);
 

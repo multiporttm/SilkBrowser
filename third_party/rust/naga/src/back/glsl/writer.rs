@@ -1,65 +1,8 @@
 use super::*;
 
-/// Writes a [`Module`](crate::Module) as GLSL.
+/// Writer responsible for all code generation.
 #[expect(missing_debug_implementations, reason = "would be way too verbose?")]
 pub struct Writer<'a, W> {
-    out: W,
-    options: &'a Options,
-    pipeline_options: &'a PipelineOptions,
-    policies: proc::BoundsCheckPolicies,
-}
-
-impl<'a, W: Write> Writer<'a, W> {
-    /// Creates a new [`Writer`] instance.
-    pub const fn new(
-        out: W,
-        options: &'a Options,
-        pipeline_options: &'a PipelineOptions,
-        policies: proc::BoundsCheckPolicies,
-    ) -> Self {
-        Self {
-            out,
-            options,
-            pipeline_options,
-            policies,
-        }
-    }
-
-    /// Writes the entry point selected by the [`PipelineOptions`] of `module` as GLSL to the output.
-    ///
-    /// # Errors
-    /// - If the version specified is invalid or supported.
-    /// - If the entry point couldn't be found in the module.
-    /// - If the version specified doesn't support some used features.
-    ///
-    /// If an error occurs while writing, the output might have been written partially.
-    ///
-    /// # Panics
-    /// Might panic if the module is invalid
-    pub fn write(
-        &mut self,
-        module: &crate::Module,
-        info: &valid::ModuleInfo,
-    ) -> Result<ReflectionInfo, Error> {
-        ModuleWriter::new(
-            &mut self.out,
-            module,
-            info,
-            self.options,
-            self.pipeline_options,
-            self.policies,
-        )?
-        .write()
-    }
-
-    /// Consumes the writer and returns the output.
-    pub fn finish(self) -> W {
-        self.out
-    }
-}
-
-/// Writer responsible for all code generation for one module and entry point.
-pub(super) struct ModuleWriter<'a, W> {
     // Inputs
     /// The module being written.
     pub(in crate::back::glsl) module: &'a crate::Module,
@@ -104,8 +47,14 @@ pub(super) struct ModuleWriter<'a, W> {
     clip_distance_count: u32,
 }
 
-impl<'a, W: Write> ModuleWriter<'a, W> {
-    fn new(
+impl<'a, W: Write> Writer<'a, W> {
+    /// Creates a new [`Writer`] instance.
+    ///
+    /// # Errors
+    /// - If the version specified is invalid or supported.
+    /// - If the entry point couldn't be found in the module.
+    /// - If the version specified doesn't support some used features.
+    pub fn new(
         out: W,
         module: &'a crate::Module,
         info: &'a valid::ModuleInfo,
@@ -173,7 +122,14 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
         Ok(this)
     }
 
-    fn write(&mut self) -> Result<ReflectionInfo, Error> {
+    /// Writes the [`Module`](crate::Module) as glsl to the output
+    ///
+    /// # Notes
+    /// If an error occurs while writing, the output might have been written partially
+    ///
+    /// # Panics
+    /// Might panic if the module is invalid
+    pub fn write(&mut self) -> Result<ReflectionInfo, Error> {
         // We use `writeln!(self.out)` throughout the write to add newlines
         // to make the output more readable
 
@@ -785,7 +741,7 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
             // A global variable in the `Function` address space is a
             // contradiction in terms.
             crate::AddressSpace::Function => unreachable!(),
-            // Textures and samplers are handled directly in `ModuleWriter::write`.
+            // Textures and samplers are handled directly in `Writer::write`.
             crate::AddressSpace::Handle => unreachable!(),
             // ray tracing pipelines unsupported
             crate::AddressSpace::RayPayload | crate::AddressSpace::IncomingRayPayload => {
@@ -991,25 +947,6 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
                     self.need_bake_expressions.insert(right);
                 }
             }
-
-            if let Expression::Select {
-                condition,
-                accept,
-                reject,
-            } = *expr
-            {
-                // Componentwise `select` below names each operand once per component.
-                if !self.options.version.supports_integer_mix()
-                    && !matches!(inner.scalar_kind(), Some(crate::ScalarKind::Float))
-                {
-                    let cond_inner = info[condition].ty.inner_with(&self.module.types);
-                    if let TypeInner::Vector { .. } = *cond_inner {
-                        self.need_bake_expressions.insert(condition);
-                        self.need_bake_expressions.insert(accept);
-                        self.need_bake_expressions.insert(reject);
-                    }
-                }
-            }
         }
 
         for statement in func.body.iter() {
@@ -1105,7 +1042,7 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
     /// shader stages are being connected, and choose the `in` or `out` storage
     /// qualifier.
     ///
-    /// [`self.entry_point`]: ModuleWriter::entry_point
+    /// [`self.entry_point`]: Writer::entry_point
     /// [`self.entry_point.stage`]: crate::EntryPoint::stage
     /// [`Location`]: crate::Binding::Location
     /// [`BuiltIn`]: crate::Binding::BuiltIn
@@ -1140,11 +1077,15 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
                 match built_in {
                     crate::BuiltIn::Position { invariant: true } => {
                         match (self.options.version, self.entry_point.stage) {
-                            (Version::Embedded { .. }, ShaderStage::Fragment) => {
-                                // `invariant gl_FragCoord` is illegal in all OpenGL ES versions:
-                                // `invariant` may only qualify writable variables, and
-                                // `gl_FragCoord` is read-only in the fragment stage
-                                // (GLSL ES 3.00 spec §4.6.1, same language through 3.20).
+                            (
+                                Version::Embedded {
+                                    version: 300,
+                                    is_webgl: true,
+                                },
+                                ShaderStage::Fragment,
+                            ) => {
+                                // `invariant gl_FragCoord` is not allowed in WebGL2 and possibly
+                                // OpenGL ES in general (waiting on confirmation).
                                 //
                                 // See https://github.com/KhronosGroup/WebGL/issues/3518
                             }
@@ -2214,7 +2155,10 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
                 self.named_expressions.insert(result, res_name);
 
                 write!(self.out, "subgroupBallot(")?;
-                self.write_expr(predicate, ctx)?;
+                match predicate {
+                    Some(predicate) => self.write_expr(predicate, ctx)?,
+                    None => write!(self.out, "true")?,
+                }
                 writeln!(self.out, ");")?;
             }
             Statement::SubgroupCollectiveOperation {
@@ -2335,29 +2279,6 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
                     }
                     crate::GatherMode::QuadSwap(_) => {}
                 }
-                writeln!(self.out, ");")?;
-            }
-            Statement::SubgroupBallotFindBit {
-                order,
-                argument,
-                result,
-            } => {
-                write!(self.out, "{level}")?;
-                let res_name = Baked(result).to_string();
-                let res_ty = ctx.info[result].ty.inner_with(&self.module.types);
-                self.write_value_type(res_ty)?;
-                write!(self.out, " {res_name} = ")?;
-                self.named_expressions.insert(result, res_name);
-
-                match order {
-                    crate::BallotFindBitOrder::Lsb => {
-                        write!(self.out, "subgroupBallotFindLSB(")?;
-                    }
-                    crate::BallotFindBitOrder::Msb => {
-                        write!(self.out, "subgroupBallotFindMSB(")?;
-                    }
-                }
-                self.write_expr(argument, ctx)?;
                 writeln!(self.out, ");")?;
             }
             Statement::CooperativeStore { .. } => unimplemented!(),
@@ -3099,46 +3020,16 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
                     false
                 };
 
+                // TODO: Boolean mix on desktop required GL_EXT_shader_integer_mix
                 if vec_select {
-                    let result_ty = ctx.resolve_type(accept, &self.module.types);
-                    let size = match *result_ty {
-                        TypeInner::Vector { size, .. } => size,
-                        _ => unreachable!(),
-                    };
-                    let is_float =
-                        matches!(result_ty.scalar_kind(), Some(crate::ScalarKind::Float));
-
-                    if is_float || self.options.version.supports_integer_mix() {
-                        // Glsl defines that for mix when the condition is a boolean the first
-                        // element is picked if condition is false and the second if condition
-                        // is true
-                        write!(self.out, "mix(")?;
-                        self.write_expr(reject, ctx)?;
-                        write!(self.out, ", ")?;
-                        self.write_expr(accept, ctx)?;
-                        write!(self.out, ", ")?;
-                        self.write_expr(condition, ctx)?;
-                        write!(self.out, ")")?;
-                    } else {
-                        // No integer `mix` before GLSL 4.50 / ES 3.10.
-                        self.write_value_type(result_ty)?;
-                        write!(self.out, "(")?;
-
-                        for i in 0..size as usize {
-                            if i != 0 {
-                                write!(self.out, ", ")?;
-                            }
-
-                            self.write_expr(condition, ctx)?;
-                            write!(self.out, ".{} ? ", back::COMPONENTS[i])?;
-                            self.write_expr(accept, ctx)?;
-                            write!(self.out, ".{} : ", back::COMPONENTS[i])?;
-                            self.write_expr(reject, ctx)?;
-                            write!(self.out, ".{}", back::COMPONENTS[i])?;
-                        }
-
-                        write!(self.out, ")")?;
-                    }
+                    // Glsl defines that for mix when the condition is a boolean the first element
+                    // is picked if condition is false and the second if condition is true
+                    write!(self.out, "mix(")?;
+                    self.write_expr(reject, ctx)?;
+                    write!(self.out, ", ")?;
+                    self.write_expr(accept, ctx)?;
+                    write!(self.out, ", ")?;
+                    self.write_expr(condition, ctx)?;
                 } else {
                     write!(self.out, "(")?;
                     self.write_expr(condition, ctx)?;
@@ -3146,8 +3037,9 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
                     self.write_expr(accept, ctx)?;
                     write!(self.out, " : ")?;
                     self.write_expr(reject, ctx)?;
-                    write!(self.out, ")")?;
                 }
+
+                write!(self.out, ")")?
             }
             // `Derivative` is a function call to a glsl provided function
             Expression::Derivative { axis, ctrl, expr } => {
@@ -3926,7 +3818,6 @@ impl<'a, W: Write> ModuleWriter<'a, W> {
             }
             // not supported yet
             Expression::RayQueryGetIntersection { .. }
-            | Expression::RayQueryGetCurrentTMax { .. }
             | Expression::RayQueryVertexPositions { .. }
             | Expression::HitObjectQuery { .. }
             | Expression::CooperativeLoad { .. }

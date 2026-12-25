@@ -1980,27 +1980,6 @@ const MESSAGES = () => [
     groups: [],
   },
   {
-    id: "TEST_ACTIVATION_WINDOW_LANDSCAPE_IMAGE",
-    template: "newtab_message",
-    content: {
-      messageType: "ActivationWindowMessage",
-      heading: "Welcome to your New Tab!",
-      message:
-        "To make changes, select the pencil icon in the bottom right corner.",
-      imageSrc:
-        "chrome://browser/content/asrouter/assets/hero-relay-email-masks.svg",
-      imageAspectRatio: "401/205",
-      primaryButton: {
-        label: "Got It",
-        action: { dismiss: true },
-      },
-    },
-    trigger: {
-      id: "newtabMessageCheck",
-    },
-    groups: [],
-  },
-  {
     id: "TEST_ASROUTER_NEWTAB_MESSAGE",
     template: "newtab_message",
     content: {
@@ -2033,30 +2012,6 @@ const MESSAGES = () => [
     },
     targeting: `!isDefaultBrowser`,
     groups: ["cfr"],
-  },
-  {
-    id: "TEST_ASROUTER_NEWTAB_MESSAGE_LANDSCAPE_IMAGE",
-    template: "newtab_message",
-    content: {
-      messageType: "ASRouterNewTabMessage",
-      imageSrc:
-        "chrome://browser/content/asrouter/assets/hero-relay-email-masks.svg",
-      imageAspectRatio: "401/205",
-      heading: "Most browsers track you. Firefox blocks that.",
-      body: "Many browsers track you. Firefox blocks a lot of that automatically, without extra work.",
-      primaryButton: {
-        label: "Label",
-        action: {
-          type: "OPEN_URL",
-          data: { args: "https://www.mozilla.org/" },
-        },
-      },
-      position: "ABOVE_TOPSITES",
-    },
-    trigger: {
-      id: "newtabMessageCheck",
-    },
-    groups: [],
   },
   {
     id: "TEST_ASROUTER_NEWTAB_MESSAGE_POLL_DEFAULT",
@@ -2699,6 +2654,7 @@ const MESSAGES = () => [
             tiles: {
               type: "confirmation-checklist",
               data: {
+                inert: true,
                 style: { width: "500px" },
                 items: [
                   {
@@ -2791,6 +2747,7 @@ const MESSAGES = () => [
             tiles: {
               type: "confirmation-checklist",
               data: {
+                inert: true,
                 style: { width: "500px" },
                 items: [
                   {
@@ -3703,82 +3660,6 @@ const MESSAGES = () => [
       lifetime: 100,
     },
     targeting: "true",
-  },
-  {
-    id: "SMARTWINDOW_INLINE_TOU_CALLOUT_TEST",
-    template: "feature_callout",
-    groups: [],
-    content: {
-      id: "SMARTWINDOW_INLINE_TOU_CALLOUT_TEST",
-      template: "multistage",
-      backdrop: "transparent",
-      transitions: false,
-      screens: [
-        {
-          id: "SMARTWINDOW_INLINE_TOU_CALLOUT_TEST",
-          anchors: [
-            {
-              selector: "#ai-window-toggle .toolbarbutton-icon",
-              panel_position: {
-                anchor_attachment: "bottomcenter",
-                callout_attachment: "topright",
-              },
-            },
-          ],
-          content: {
-            position: "callout",
-            title: { raw: "Smart Window is ready when you are" },
-            above_button_content: [
-              {
-                type: "text",
-                textAlign: "start",
-                whiteSpace: "pre-line",
-                marginBlock: "0",
-                text: [
-                  "Summarize pages, compare options, or pick up where you left off. Your tabs stay open when you switch.\nBy continuing, you agree to the ",
-                  {
-                    raw: "Terms of Use",
-                    href: "https://www.mozilla.org/about/legal/terms/smart-window/",
-                    where: "tabshifted",
-                  },
-                  " and acknowledge the ",
-                  {
-                    raw: "Privacy Notice",
-                    href: "https://www.mozilla.org/privacy/smart-window/",
-                    where: "tabshifted",
-                  },
-                  ".",
-                ],
-              },
-            ],
-            primary_button: {
-              label: { raw: "Switch to Smart Window" },
-              action: {
-                type: "FXA_AIWINDOW_SIGNIN_FLOW",
-                data: { source: "callout", touAccepted: true },
-                dismiss: true,
-              },
-            },
-            secondary_button: {
-              label: { raw: "Dismiss" },
-              action: { dismiss: true },
-            },
-            submenu_button: {
-              attached_to: "secondary_button",
-              submenu: [
-                {
-                  id: "remind_me_later",
-                  type: "action",
-                  label: { raw: "Remind me later" },
-                  action: { dismiss: true },
-                },
-              ],
-            },
-            dismiss_button: { action: { dismiss: true } },
-          },
-        },
-      ],
-    },
   },
   // For manually testing the splitViewUsed trigger. See the "trigger" field.
   {

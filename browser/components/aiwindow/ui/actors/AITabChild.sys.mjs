@@ -11,8 +11,6 @@ export class AITabChild extends JSWindowActorChild {
   handleEvent(event) {
     switch (event.type) {
       case "AITab:GetPage":
-      case "AITab:GetPageInfo":
-      case "AITab:HydratePage":
       case "AITab:GetHeadingFont":
       case "AITab:DeletePage":
         this.#query(event);
@@ -55,10 +53,8 @@ export class AITabChild extends JSWindowActorChild {
   }
 
   /**
-   * The component that contained the click, as it is rendered, in the name
-   * format that creation telemetry uses. A block that A2UI converted reports
-   * the type it renders as, not the type the model sent. A click outside
-   * those blocks is "unknown".
+   * The catalog component that contained the click, using the same name
+   * creation telemetry records. A click outside those blocks is "unknown".
    *
    * @param {Event} event
    * @returns {string}

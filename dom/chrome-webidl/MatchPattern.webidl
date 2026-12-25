@@ -187,5 +187,4 @@ dictionary ExtensionGuardSetInit {
 enum ExtensionGuardSource {
   "enterprise-global",
   "enterprise-per-extension",
-  "mozilla-fxa",
 };

@@ -28,7 +28,7 @@
 
 #include "hb.hh"
 
-#ifdef HAVE_GRAPHITE
+#ifdef HAVE_GRAPHITE2
 
 #include "hb-shaper-impl.hh"
 

@@ -32,12 +32,9 @@ import org.mozilla.fenix.R
 import org.mozilla.fenix.compose.navigation.BottomSheetSceneStrategy
 import org.mozilla.fenix.ext.requireComponents
 import org.mozilla.fenix.tabgroups.AddToTabGroup
-import org.mozilla.fenix.tabgroups.CloseLastTabAndDeleteTabGroupConfirmationDialog
-import org.mozilla.fenix.tabgroups.DeleteTabGroupConfirmationDialog
 import org.mozilla.fenix.tabgroups.EditTabGroup
 import org.mozilla.fenix.tabgroups.EnrichedTabGroupBinding
 import org.mozilla.fenix.tabgroups.ExpandedTabGroup
-import org.mozilla.fenix.tabgroups.UngroupTabGroupConfirmationDialog
 import org.mozilla.fenix.tabgroups.expandedTabGroupActions
 import org.mozilla.fenix.tabgroups.shareTabGroup
 import org.mozilla.fenix.tabstray.data.TabsTrayItem
@@ -119,6 +116,7 @@ class TabGroupFlowFragment : DialogFragment() {
                         skipPartiallyExpanded = true,
                         handleContentDescription =
                             stringResource(id = R.string.edit_tab_group_bottom_sheet_grabber_content_description),
+                        showBetaLabel = true,
                     )
             ) {
                 RenderEditTabGroup(dispatcher = store::dispatch, state = state)
@@ -128,7 +126,8 @@ class TabGroupFlowFragment : DialogFragment() {
                 metadata =
                     BottomSheetSceneStrategy.bottomSheet(
                         handleContentDescription =
-                            stringResource(id = R.string.add_to_tab_group_bottom_sheet_grabber_content_description)
+                            stringResource(id = R.string.add_to_tab_group_bottom_sheet_grabber_content_description),
+                        showBetaLabel = true,
                     )
             ) { destination ->
                 RenderAddToTabGroup(state = state, dispatcher = store::dispatch, destination = destination)
@@ -138,7 +137,8 @@ class TabGroupFlowFragment : DialogFragment() {
                 metadata =
                     BottomSheetSceneStrategy.bottomSheet(
                         handleContentDescription =
-                            stringResource(id = R.string.add_to_tab_group_bottom_sheet_grabber_content_description)
+                            stringResource(id = R.string.add_to_tab_group_bottom_sheet_grabber_content_description),
+                        showBetaLabel = true,
                     )
             ) {
                 RenderMoveToTabGroup(state = state, dispatcher = store::dispatch, destination = it)
@@ -148,6 +148,7 @@ class TabGroupFlowFragment : DialogFragment() {
                 metadata = { destination ->
                     BottomSheetSceneStrategy.bottomSheet(
                         handleContentDescription = resources.getString(R.string.tab_group_sheet_dismiss_description),
+                        showBetaLabel = true,
                         fullyExpandOnFirstOpen =
                             destination.group.shouldFullyExpandOnFirstOpen(windowSize = windowSize),
                     )
@@ -155,52 +156,7 @@ class TabGroupFlowFragment : DialogFragment() {
             ) { args ->
                 ExpandedTabGroupEntry(group = args.group, state = state)
             }
-
-            entry<TabGroupFlowDestination.MoveLastTabAndDeleteGroupDialog>(metadata = DialogSceneStrategy.dialog()) {
-                args ->
-                RenderMoveLastTabAndDeleteTabGroupConfirmationDialog(dispatcher = store::dispatch, args = args)
-            }
-
-            entry<TabGroupFlowDestination.DeleteTabGroupConfirmationDialog>(metadata = DialogSceneStrategy.dialog()) {
-                RenderDeleteTabGroupConfirmationDialog(group = it.group)
-            }
-
-            entry<TabGroupFlowDestination.UngroupTabGroupConfirmationDialog>(metadata = DialogSceneStrategy.dialog()) {
-                RenderUngroupTabGroupConfirmationDialog(group = it.group)
-            }
-
-            entry<TabGroupFlowDestination.CloseTabAndDeleteGroupConfirmationDialog>(
-                metadata = DialogSceneStrategy.dialog()
-            ) {
-                RenderCloseTabAndDeleteGroupConfirmationDialog(group = it.group)
-            }
         }
-    }
-
-    @Composable
-    private fun RenderDeleteTabGroupConfirmationDialog(group: TabsTrayItem.TabGroup) {
-        DeleteTabGroupConfirmationDialog(
-            onConfirmDelete = { store.dispatch(TabGroupAction.DeleteConfirmed(group)) },
-            onCancel = { store.dispatch(TabGroupAction.NavigateBackInvoked) },
-        )
-    }
-
-    @Composable
-    private fun RenderUngroupTabGroupConfirmationDialog(group: TabsTrayItem.TabGroup) {
-        UngroupTabGroupConfirmationDialog(
-            onConfirmUngroup = { dontAskAgain ->
-                store.dispatch(TabGroupAction.UngroupConfirmed(group = group, dontAskAgain = dontAskAgain))
-            },
-            onCancel = { store.dispatch(TabGroupAction.NavigateBackInvoked) },
-        )
-    }
-
-    @Composable
-    private fun RenderCloseTabAndDeleteGroupConfirmationDialog(group: TabsTrayItem.TabGroup) {
-        CloseLastTabAndDeleteTabGroupConfirmationDialog(
-            onConfirmDelete = { store.dispatch(TabGroupAction.CloseTabAndDeleteGroupConfirmed(group)) },
-            onCancel = { store.dispatch(TabGroupAction.NavigateBackInvoked) },
-        )
     }
 
     @Composable
@@ -217,6 +173,9 @@ class TabGroupFlowFragment : DialogFragment() {
                     group = expandedGroup,
                     homepageAsNewTabEnabled = state.config.homepageAsNewTabEnabled,
                     dispatch = store::dispatch,
+                    addNewHomepageTab = {
+                        requireComponents.useCases.fenixBrowserUseCases.addNewHomepageTab(private = false)
+                    },
                     onTabClick = {
                         requireComponents.useCases.tabsUseCases.selectTab(it.id)
                         store.dispatch(TabGroupAction.NavigateBackInvoked)
@@ -244,15 +203,12 @@ class TabGroupFlowFragment : DialogFragment() {
                     ) ?: createInitialState(settings = settings, args = args),
                 middlewares =
                     listOf(
-                        TabGroupFlowTelemetryMiddleware(args.entryPoint.accessPoint),
+                        TabGroupFlowTelemetryMiddleware(),
                         TabGroupFlowSnackBarMiddleware(
                             appStore = requireComponents.appStore,
                             tabGroupStripEnabled = settings.shouldShowTabGroupsStrip,
                         ),
-                        TabGroupFlowStorageMiddleware(
-                            tabDataCoordinator = requireComponents.tabDataCoordinator,
-                            uiStateRepository = requireComponents.core.tabManagerUiStateRepository,
-                        ),
+                        TabGroupFlowStorageMiddleware(requireComponents.tabDataCoordinator),
                     ),
             )
         }
@@ -294,7 +250,7 @@ class TabGroupFlowFragment : DialogFragment() {
             },
             onAddToExistingTabGroup = { group ->
                 dispatcher(
-                    TabGroupAction.ExistingGroupSelectedForMove(
+                    TabGroupAction.TabMovedToExistingTabGroup(
                         groupId = group.id,
                         tabId = destination.tabId,
                         groupTitle = group.title,
@@ -321,29 +277,6 @@ class TabGroupFlowFragment : DialogFragment() {
             },
             onConfirmSave = {
                 dispatcher(TabGroupAction.SaveClicked)
-            },
-        )
-    }
-
-    @Composable
-    private fun RenderMoveLastTabAndDeleteTabGroupConfirmationDialog(
-        dispatcher: (TabGroupAction) -> Unit,
-        args: TabGroupFlowDestination.MoveLastTabAndDeleteGroupDialog,
-    ) {
-        MoveLastTabAndDeleteTabGroupConfirmationDialog(
-            sourceTabGroupTitle = args.sourceGroupTitle,
-            destinationTabGroupTitle = args.destinationGroupTitle,
-            onConfirmDelete = {
-                dispatcher(
-                    TabGroupAction.MoveTabAndDeleteGroupConfirmed(
-                        sourceGroupId = args.sourceGroupId,
-                        destinationGroupId = args.destinationGroupId,
-                        destinationGroupTitle = args.destinationGroupTitle,
-                    )
-                )
-            },
-            onCancel = {
-                dispatcher(TabGroupAction.MoveTabAndDeleteGroupCanceled)
             },
         )
     }

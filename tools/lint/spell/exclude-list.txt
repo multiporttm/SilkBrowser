@@ -26,6 +26,3 @@ manuel
 thirdparty
 checkin
 commitish
-defineAs
-doubleClick
-ttest

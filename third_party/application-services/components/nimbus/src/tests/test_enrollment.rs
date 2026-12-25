@@ -12,8 +12,6 @@ use uuid::Uuid;
 
 use crate::defaults::Defaults;
 use crate::enrollment::*;
-#[cfg(feature = "stateful")]
-use crate::error::NimbusLocalizationError;
 use crate::error::Result;
 #[cfg(feature = "stateful")]
 use crate::stateful::gecko_prefs::{
@@ -422,161 +420,6 @@ fn enrollment_evolver<'a>(
 }
 
 #[cfg(feature = "stateful")]
-fn get_localized_experiment() -> Experiment {
-    get_single_feature_experiment(
-        "localized-experiment",
-        "feature-id",
-        json!({"text": {"$l10n": {"id": "welcome", "text": "Welcome", "comment": "c"}}}),
-    )
-    .patch(json!({"localizations": {
-            "fr": {"welcome": "Bienvenue"},
-        "es": {},
-    }}))
-}
-
-#[cfg(feature = "stateful")]
-#[test]
-fn test_opt_in_with_language() -> Result<()> {
-    let exp = get_localized_experiment();
-    let mut events = vec![];
-    let enrollment = ExperimentEnrollment::from_explicit_opt_in(
-        &exp,
-        "control",
-        EnrolledReason::OptIn,
-        Some("fr"),
-        &mut events,
-    )?;
-    assert!(matches!(
-        enrollment.status,
-        EnrollmentStatus::Enrolled { .. }
-    ));
-    assert_eq!(
-        &events,
-        &[EnrollmentChangeEvent {
-            experiment_slug: "localized-experiment".into(),
-            branch_slug: "control".into(),
-            reason: None,
-            change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["feature-id".into()],
-            language: None,
-        }]
-    );
-
-    for (language, reason) in [
-        (Some("de"), "l10n-missing-language"),
-        (Some("es"), "l10n-missing-entry"),
-        (None, "l10n-no-client-language"),
-    ] {
-        let mut events = vec![];
-        let enrollment = ExperimentEnrollment::from_explicit_opt_in(
-            &exp,
-            "control",
-            EnrolledReason::OptIn,
-            language,
-            &mut events,
-        )?;
-        assert!(matches!(enrollment.status, EnrollmentStatus::Error { .. }));
-        assert_eq!(
-            &events,
-            &[EnrollmentChangeEvent {
-                experiment_slug: "localized-experiment".into(),
-                branch_slug: "control".into(),
-                reason: Some(reason.into()),
-                change: EnrollmentChangeEventType::EnrollFailed,
-                feature_ids: vec!["feature-id".into()],
-                language: language.map(Into::into),
-            }],
-        );
-    }
-    Ok(())
-}
-
-#[cfg(feature = "stateful")]
-#[test]
-fn test_enrollment_with_language() -> Result<()> {
-    let exp = get_localized_experiment();
-    let (_, app_ctx, aru) = local_ctx();
-    let ids = no_coenrolling_features();
-
-    let mut th: NimbusTargetingHelper = AppContext {
-        locale: Some("fr-CA".into()),
-        ..app_ctx.clone()
-    }
-    .into();
-    let mut evolver = EnrollmentsEvolver::new(&aru, &mut th, &ids);
-    let mut events = vec![];
-    let enrollment = evolver
-        .evolve_enrollment(true, None, Some(&exp), None, &mut events, None)?
-        .unwrap();
-    assert!(matches!(
-        enrollment.status,
-        EnrollmentStatus::Enrolled { .. }
-    ));
-    assert_eq!(
-        &events,
-        &[EnrollmentChangeEvent {
-            experiment_slug: "localized-experiment".into(),
-            branch_slug: "control".into(),
-            reason: None,
-            change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["feature-id".into()],
-            language: None,
-        }]
-    );
-
-    let mut th: NimbusTargetingHelper = AppContext {
-        locale: Some("de-DE".into()),
-        ..app_ctx.clone()
-    }
-    .into();
-    let mut evolver = EnrollmentsEvolver::new(&aru, &mut th, &ids);
-    let mut events = vec![];
-    let not_enrolled = evolver
-        .evolve_enrollment(true, None, Some(&exp), None, &mut events, None)?
-        .unwrap();
-    assert_eq!(
-        not_enrolled.status,
-        EnrollmentStatus::NotEnrolled {
-            reason: NotEnrolledReason::L10n(NimbusLocalizationError::MissingLanguage {
-                language: "de".into()
-            })
-        }
-    );
-    assert!(events.is_empty());
-
-    let mut events = vec![];
-    let disqualified = evolver
-        .evolve_enrollment(
-            true,
-            Some(&exp),
-            Some(&exp),
-            Some(&enrollment),
-            &mut events,
-            None,
-        )?
-        .unwrap();
-    assert!(matches!(
-        disqualified.status,
-        EnrollmentStatus::Disqualified {
-            reason: DisqualifiedReason::L10n(NimbusLocalizationError::MissingLanguage { .. }),
-            ..
-        }
-    ));
-    assert_eq!(
-        &events,
-        &[EnrollmentChangeEvent {
-            experiment_slug: "localized-experiment".into(),
-            branch_slug: "control".into(),
-            reason: Some("l10n-missing-language".into()),
-            change: EnrollmentChangeEventType::Disqualification,
-            feature_ids: vec!["feature-id".into()],
-            language: Some("de".into()),
-        }]
-    );
-    Ok(())
-}
-
-#[cfg(feature = "stateful")]
 #[test]
 fn test_ios_rollout_experiment() -> Result<()> {
     let exp = &get_ios_rollout_experiment();
@@ -615,7 +458,6 @@ fn test_ios_rollout_experiment() -> Result<()> {
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
             feature_ids: vec!["coordinators-refactor-feature".into()],
-            language: None,
         }],
     );
     Ok(())
@@ -652,7 +494,6 @@ fn test_evolver_new_experiment_enrolled() -> Result<()> {
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
             feature_ids: vec!["some_control".into()],
-            language: None,
         },],
     );
     Ok(())
@@ -1119,7 +960,6 @@ fn test_evolver_experiment_update_not_enrolled_resuming_selected() -> Result<()>
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
             feature_ids: vec!["some_control".into()],
-            language: None,
         }]
     );
 
@@ -1170,7 +1010,6 @@ fn test_evolver_experiment_update_enrolled_then_opted_out() -> Result<()> {
             reason: Some("experiments-opt-out".to_owned()),
             change: EnrollmentChangeEventType::Disqualification,
             feature_ids: vec!["some_control".into()],
-            language: None,
         }]
     );
     Ok(())
@@ -1226,7 +1065,6 @@ fn test_evolve_rollout_update_enrolled_then_opted_out() -> Result<()> {
             reason: Some("rollouts-opt-out".to_owned()),
             change: EnrollmentChangeEventType::Disqualification,
             feature_ids: vec!["some_control".into()],
-            language: None,
         }]
     );
     Ok(())
@@ -1368,7 +1206,6 @@ fn test_evolver_experiment_update_enrolled_then_targeting_changed() -> Result<()
             reason: Some("targeting".to_owned()),
             change: EnrollmentChangeEventType::Disqualification,
             feature_ids: vec!["some_control".into()],
-            language: None,
         }]
     );
     Ok(())
@@ -1422,7 +1259,6 @@ fn test_evolver_labs_update_enrolled_then_targeting_changed() -> Result<()> {
             reason: Some("targeting".into()),
             change: EnrollmentChangeEventType::Disqualification,
             feature_ids: vec!["labs-feature".into()],
-            language: None,
         }]
     );
 
@@ -1475,7 +1311,6 @@ fn test_evolver_experiment_update_enrolled_then_bucketing_changed() -> Result<()
             reason: Some("bucketing".to_owned()),
             change: EnrollmentChangeEventType::Disqualification,
             feature_ids: vec!["a-feature".into()],
-            language: None,
         }]
     );
     Ok(())
@@ -1538,7 +1373,6 @@ fn test_evolver_labs_update_enrolled_then_bucketing_changed() -> Result<()> {
             reason: Some("bucketing".into()),
             change: EnrollmentChangeEventType::Disqualification,
             feature_ids: vec!["labs-feature".into()],
-            language: None,
         }]
     );
 
@@ -1672,7 +1506,6 @@ fn test_rollout_unenrolls_then_reenrolls_when_bucketing_changes() -> Result<()> 
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
             feature_ids: vec!["a-feature".into()],
-            language: None,
         }]
     );
 
@@ -1708,7 +1541,6 @@ fn test_rollout_unenrolls_then_reenrolls_when_bucketing_changes() -> Result<()> 
             reason: Some("bucketing".into()),
             change: EnrollmentChangeEventType::Disqualification,
             feature_ids: vec!["a-feature".into()],
-            language: None,
         }]
     );
 
@@ -1738,7 +1570,6 @@ fn test_rollout_unenrolls_then_reenrolls_when_bucketing_changes() -> Result<()> 
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
             feature_ids: vec!["a-feature".into()],
-            language: None,
         }]
     );
 
@@ -1894,7 +1725,6 @@ fn test_evolver_experiment_update_enrolled_then_branch_disappears() -> Result<()
             reason: Some("error".into()),
             change: EnrollmentChangeEventType::Disqualification,
             feature_ids: vec!["some_control".into()],
-            language: None,
         }]
     );
     Ok(())
@@ -1999,7 +1829,6 @@ fn test_evolver_feature_can_have_only_one_experiment() -> Result<()> {
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
                 feature_ids: vec!["about_welcome".into()],
-                language: None,
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
@@ -2007,7 +1836,6 @@ fn test_evolver_feature_can_have_only_one_experiment() -> Result<()> {
                 reason: Some("feature-conflict".into()),
                 change: EnrollmentChangeEventType::EnrollFailed,
                 feature_ids: vec!["about_welcome".into()],
-                language: None,
             },
         ]
     );
@@ -2027,7 +1855,6 @@ fn test_evolver_feature_can_have_only_one_experiment() -> Result<()> {
         &enrollments,
         &updated_experiments,
         &no_coenrolling_features(),
-        None,
     );
     assert_eq!(features.len(), 1);
     assert!(features.contains_key("about_welcome"));
@@ -2060,7 +1887,6 @@ fn test_evolver_feature_can_have_only_one_experiment() -> Result<()> {
             reason: Some("feature-conflict".into()),
             change: EnrollmentChangeEventType::EnrollFailed,
             feature_ids: vec!["about_welcome".into()],
-            language: None,
         },]
     );
 
@@ -2101,7 +1927,6 @@ fn test_evolver_feature_can_have_only_one_experiment() -> Result<()> {
             reason: Some("feature-conflict".into()),
             change: EnrollmentChangeEventType::EnrollFailed,
             feature_ids: vec!["about_welcome".into()],
-            language: None,
         }]
     );
 
@@ -2138,7 +1963,6 @@ fn test_evolver_feature_can_have_only_one_experiment() -> Result<()> {
             reason: None,
             change: EnrollmentChangeEventType::Unenrollment,
             feature_ids: vec!["about_welcome".into()],
-            language: None,
         }]
     );
 
@@ -2248,7 +2072,6 @@ fn test_evolver_experiment_not_enrolled_feature_conflict() -> Result<()> {
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
                 feature_ids: vec!["some_control".into()],
-                language: None,
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
@@ -2256,7 +2079,6 @@ fn test_evolver_experiment_not_enrolled_feature_conflict() -> Result<()> {
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
                 feature_ids: vec!["about_welcome".into()],
-                language: None,
             },
             EnrollmentChangeEvent {
                 experiment_slug: "another-monkey".into(),
@@ -2264,7 +2086,6 @@ fn test_evolver_experiment_not_enrolled_feature_conflict() -> Result<()> {
                 reason: Some("feature-conflict".into()),
                 change: EnrollmentChangeEventType::EnrollFailed,
                 feature_ids: vec!["some_control".into()],
-                language: None,
             },
         ]
     );
@@ -2309,7 +2130,6 @@ fn test_multi_feature_per_branch_conflict() -> Result<()> {
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
                 feature_ids: vec!["some_control".into()],
-                language: None,
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
@@ -2317,7 +2137,6 @@ fn test_multi_feature_per_branch_conflict() -> Result<()> {
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
                 feature_ids: vec!["about_welcome".into()],
-                language: None,
             },
             EnrollmentChangeEvent {
                 experiment_slug: "multi-feature-experiment".into(),
@@ -2325,7 +2144,6 @@ fn test_multi_feature_per_branch_conflict() -> Result<()> {
                 reason: Some("feature-conflict".into()),
                 change: EnrollmentChangeEventType::EnrollFailed,
                 feature_ids: vec!["about_welcome".into(), "newtab".into(), "onboarding".into()],
-                language: None,
             },
         ]
     );
@@ -2369,7 +2187,6 @@ fn test_evolver_feature_id_reuse() -> Result<()> {
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
                 feature_ids: vec!["some_control".into()],
-                language: None,
             },
             EnrollmentChangeEvent {
                 experiment_slug: "secure-silver".into(),
@@ -2377,7 +2194,6 @@ fn test_evolver_feature_id_reuse() -> Result<()> {
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
                 feature_ids: vec!["about_welcome".into()],
-                language: None,
             }
         ]
     );
@@ -2404,16 +2220,14 @@ fn test_evolver_feature_id_reuse() -> Result<()> {
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Unenrollment,
-                feature_ids: vec!["some_control".into()],
-                language: None,
+                feature_ids: vec!["some_control".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "another-monkey".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["some_control".into()],
-                language: None,
+                feature_ids: vec!["some_control".into()]
             }
         ]
     );
@@ -2463,26 +2277,20 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["about_welcome".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "newtab-feature-experiment".into(),
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["newtab".into()],
-                language: None,
+                feature_ids: vec!["newtab".into()]
             }
         ]
     );
 
-    let feature_map = map_features_by_feature_id(
-        &enrollments,
-        &next_experiments,
-        &no_coenrolling_features(),
-        None,
-    );
+    let feature_map =
+        map_features_by_feature_id(&enrollments, &next_experiments, &no_coenrolling_features());
     assert_eq!(feature_map.len(), 2);
     assert_eq!(
         feature_map.get("about_welcome").unwrap().slug,
@@ -2532,17 +2340,12 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
             branch_slug: "N/A".into(),
             reason: Some("feature-conflict".into()),
             change: EnrollmentChangeEventType::EnrollFailed,
-            feature_ids: vec!["about_welcome".into(), "newtab".into()],
-            language: None,
+            feature_ids: vec!["about_welcome".into(), "newtab".into()]
         }]
     );
 
-    let feature_map = map_features_by_feature_id(
-        &enrollments,
-        &next_experiments,
-        &no_coenrolling_features(),
-        None,
-    );
+    let feature_map =
+        map_features_by_feature_id(&enrollments, &next_experiments, &no_coenrolling_features());
     assert_eq!(feature_map.len(), 2);
     assert_eq!(
         feature_map.get("about_welcome").unwrap().slug,
@@ -2581,12 +2384,8 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
         None,
     )?;
 
-    let feature_map = map_features_by_feature_id(
-        &enrollments,
-        &next_experiments,
-        &no_coenrolling_features(),
-        None,
-    );
+    let feature_map =
+        map_features_by_feature_id(&enrollments, &next_experiments, &no_coenrolling_features());
     assert_eq!(feature_map.len(), 1);
     assert!(!feature_map.contains_key("about_welcome"));
     assert_eq!(
@@ -2619,12 +2418,8 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
         None,
     )?;
 
-    let feature_map = map_features_by_feature_id(
-        &enrollments,
-        &next_experiments,
-        &no_coenrolling_features(),
-        None,
-    );
+    let feature_map =
+        map_features_by_feature_id(&enrollments, &next_experiments, &no_coenrolling_features());
     assert_eq!(feature_map.len(), 2);
     assert_eq!(
         feature_map.get("about_welcome").unwrap().slug,
@@ -2655,16 +2450,14 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Unenrollment,
-                feature_ids: vec!["newtab".into()],
-                language: None,
+                feature_ids: vec!["newtab".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "mixed-feature-experiment".into(),
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["about_welcome".into(), "newtab".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into(), "newtab".into()]
             }
         ]
     );
@@ -2690,8 +2483,7 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
             branch_slug: "treatment".into(),
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["about_welcome".into(), "newtab".into()],
-            language: None,
+            feature_ids: vec!["about_welcome".into(), "newtab".into()]
         }]
     );
 
@@ -2712,12 +2504,8 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
         None,
     )?;
 
-    let feature_map = map_features_by_feature_id(
-        &enrollments,
-        &next_experiments,
-        &no_coenrolling_features(),
-        None,
-    );
+    let feature_map =
+        map_features_by_feature_id(&enrollments, &next_experiments, &no_coenrolling_features());
     assert_eq!(feature_map.len(), 2);
     assert_eq!(
         feature_map.get("about_welcome").unwrap().slug,
@@ -2748,16 +2536,14 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
                 branch_slug: "N/A".into(),
                 reason: Some("feature-conflict".into()),
                 change: EnrollmentChangeEventType::EnrollFailed,
-                feature_ids: vec!["about_welcome".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "newtab-feature-experiment".into(),
                 branch_slug: "N/A".into(),
                 reason: Some("feature-conflict".into()),
                 change: EnrollmentChangeEventType::EnrollFailed,
-                feature_ids: vec!["newtab".into()],
-                language: None,
+                feature_ids: vec!["newtab".into()]
             }
         ]
     );
@@ -2776,12 +2562,8 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
         None,
     )?;
 
-    let feature_map = map_features_by_feature_id(
-        &enrollments,
-        &next_experiments,
-        &no_coenrolling_features(),
-        None,
-    );
+    let feature_map =
+        map_features_by_feature_id(&enrollments, &next_experiments, &no_coenrolling_features());
     assert_eq!(feature_map.len(), 2);
     assert_eq!(
         feature_map.get("about_welcome").unwrap().slug,
@@ -2811,8 +2593,7 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
             branch_slug: "N/A".into(),
             reason: Some("feature-conflict".into()),
             change: EnrollmentChangeEventType::EnrollFailed,
-            feature_ids: vec!["about_welcome".into(), "newtab".into(), "onboarding".into()],
-            language: None,
+            feature_ids: vec!["about_welcome".into(), "newtab".into(), "onboarding".into()]
         }]
     );
 
@@ -2829,12 +2610,8 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
         None,
     )?;
 
-    let feature_map = map_features_by_feature_id(
-        &enrollments,
-        &next_experiments,
-        &no_coenrolling_features(),
-        None,
-    );
+    let feature_map =
+        map_features_by_feature_id(&enrollments, &next_experiments, &no_coenrolling_features());
     assert_eq!(feature_map.len(), 3);
     assert_eq!(
         feature_map.get("about_welcome").unwrap().slug,
@@ -2870,16 +2647,14 @@ fn test_evolver_multi_feature_experiments() -> Result<()> {
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Unenrollment,
-                feature_ids: vec!["about_welcome".into(), "newtab".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into(), "newtab".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "multi-feature-experiment".into(),
                 branch_slug: "treatment".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["about_welcome".into(), "newtab".into(), "onboarding".into()],
-                language: None,
+                feature_ids: vec!["about_welcome".into(), "newtab".into(), "onboarding".into()]
             }
         ]
     );
@@ -2927,7 +2702,7 @@ fn test_map_features_by_feature_id_with_coenrollment() -> Result<()> {
     let ids = HashSet::from(["coenrolling"]);
     let exps = [exp1, exp2, exp3];
 
-    let observed = map_features_by_feature_id(&[], &exps, &ids, None);
+    let observed = map_features_by_feature_id(&[], &exps, &ids);
     let expected = Default::default();
     assert_eq!(observed, expected);
 
@@ -2936,7 +2711,7 @@ fn test_map_features_by_feature_id_with_coenrollment() -> Result<()> {
     let enr3 = ExperimentEnrollment::not_enrolled("exp3");
     let enrollments = [enr1, enr2, enr3];
 
-    let observed = map_features_by_feature_id(&enrollments, &exps, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &exps, &ids);
     let expected = Default::default();
     assert_eq!(observed, expected);
 
@@ -2945,7 +2720,7 @@ fn test_map_features_by_feature_id_with_coenrollment() -> Result<()> {
     let enr3 = ExperimentEnrollment::not_enrolled("exp3");
     let enrollments = [enr1, enr2, enr3];
 
-    let observed = map_features_by_feature_id(&enrollments, &exps, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &exps, &ids);
     let expected = HashMap::from([(
         "colliding".to_string(),
         EnrolledFeatureConfig::new("colliding", json!({"x": 1 }), "exp1", Some("control")),
@@ -2957,7 +2732,7 @@ fn test_map_features_by_feature_id_with_coenrollment() -> Result<()> {
     let enr3 = ExperimentEnrollment::not_enrolled("exp3");
     let enrollments = [enr1, enr2, enr3];
 
-    let observed = map_features_by_feature_id(&enrollments, &exps, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &exps, &ids);
     let expected = HashMap::from([
         (
             "colliding".to_string(),
@@ -2980,7 +2755,7 @@ fn test_map_features_by_feature_id_with_coenrollment() -> Result<()> {
     let enr3 = ExperimentEnrollment::enrolled("exp3");
     let enrollments = [enr1, enr2, enr3];
 
-    let observed = map_features_by_feature_id(&enrollments, &exps, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &exps, &ids);
     let expected = HashMap::from([
         (
             "colliding".to_string(),
@@ -3030,7 +2805,7 @@ fn test_map_features_by_feature_id_with_coenrolling_multifeature() -> Result<()>
     let enr3 = ExperimentEnrollment::not_enrolled("exp3");
     let enrollments = [enr1, enr2, enr3];
 
-    let observed = map_features_by_feature_id(&enrollments, &exps, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &exps, &ids);
     let expected = HashMap::from([
         (
             "colliding1".to_string(),
@@ -3053,7 +2828,7 @@ fn test_map_features_by_feature_id_with_coenrolling_multifeature() -> Result<()>
     let enr3 = ExperimentEnrollment::not_enrolled("exp3");
     let enrollments = [enr1, enr2, enr3];
 
-    let observed = map_features_by_feature_id(&enrollments, &exps, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &exps, &ids);
     let expected = HashMap::from([
         (
             "colliding1".to_string(),
@@ -3080,7 +2855,7 @@ fn test_map_features_by_feature_id_with_coenrolling_multifeature() -> Result<()>
     let enr3 = ExperimentEnrollment::enrolled("exp3");
     let enrollments = [enr1, enr2, enr3];
 
-    let observed = map_features_by_feature_id(&enrollments, &exps, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &exps, &ids);
     let expected = HashMap::from([
         (
             "colliding1".to_string(),
@@ -3135,7 +2910,7 @@ fn test_evolve_enrollments_with_coenrolling_features() -> Result<()> {
         None,
     )?;
 
-    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids);
     let expected = HashMap::from([
         (
             "colliding".to_string(),
@@ -3165,32 +2940,28 @@ fn test_evolve_enrollments_with_coenrolling_features() -> Result<()> {
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["colliding".into()],
-                language: None,
+                feature_ids: vec!["colliding".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp2".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["coenrolling".into()],
-                language: None,
+                feature_ids: vec!["coenrolling".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp3".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["coenrolling".into()],
-                language: None,
+                feature_ids: vec!["coenrolling".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp4".into(),
                 branch_slug: "N/A".into(),
                 reason: Some("feature-conflict".into()),
                 change: EnrollmentChangeEventType::EnrollFailed,
-                feature_ids: vec!["colliding".into()],
-                language: None,
+                feature_ids: vec!["colliding".into()]
             }
         ]
     );
@@ -3205,7 +2976,7 @@ fn test_evolve_enrollments_with_coenrolling_features() -> Result<()> {
         None,
     )?;
 
-    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids);
     let expected = HashMap::from([
         (
             "colliding".to_string(),
@@ -3234,24 +3005,21 @@ fn test_evolve_enrollments_with_coenrolling_features() -> Result<()> {
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Unenrollment,
-                feature_ids: vec!["colliding".into()],
-                language: None,
+                feature_ids: vec!["colliding".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp2".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Unenrollment,
-                feature_ids: vec!["coenrolling".into()],
-                language: None,
+                feature_ids: vec!["coenrolling".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp4".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["colliding".into()],
-                language: None,
+                feature_ids: vec!["colliding".into()]
             }
         ]
     );
@@ -3302,7 +3070,7 @@ fn test_evolve_enrollments_with_coenrolling_multi_features() -> Result<()> {
         None,
     )?;
 
-    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids);
     let expected = HashMap::from([
         (
             "colliding".to_string(),
@@ -3338,32 +3106,28 @@ fn test_evolve_enrollments_with_coenrolling_multi_features() -> Result<()> {
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["coenrolling".into(), "colliding".into()],
-                language: None,
+                feature_ids: vec!["coenrolling".into(), "colliding".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp2".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["coenrolling".into()],
-                language: None,
+                feature_ids: vec!["coenrolling".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp3".into(),
                 branch_slug: "N/A".into(),
                 reason: Some("feature-conflict".into()),
                 change: EnrollmentChangeEventType::EnrollFailed,
-                feature_ids: vec!["coenrolling".into(), "colliding".into()],
-                language: None,
+                feature_ids: vec!["coenrolling".into(), "colliding".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp4".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["another".into(), "coenrolling".into()],
-                language: None,
+                feature_ids: vec!["another".into(), "coenrolling".into()]
             }
         ]
     );
@@ -3378,7 +3142,7 @@ fn test_evolve_enrollments_with_coenrolling_multi_features() -> Result<()> {
         None,
     )?;
 
-    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids);
     let expected = HashMap::from([
         (
             "colliding".to_string(),
@@ -3415,24 +3179,21 @@ fn test_evolve_enrollments_with_coenrolling_multi_features() -> Result<()> {
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Unenrollment,
-                feature_ids: vec!["coenrolling".into(), "colliding".into()],
-                language: None,
+                feature_ids: vec!["coenrolling".into(), "colliding".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp2".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Unenrollment,
-                feature_ids: vec!["coenrolling".into()],
-                language: None,
+                feature_ids: vec!["coenrolling".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "exp3".into(),
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["coenrolling".into(), "colliding".into()],
-                language: None,
+                feature_ids: vec!["coenrolling".into(), "colliding".into()]
             }
         ]
     );
@@ -3480,7 +3241,7 @@ fn test_map_features_by_feature_id_with_slug_replacement() -> Result<()> {
     let enr3 = ExperimentEnrollment::enrolled("exp3");
     let enrs = [enr1, enr2, enr3];
 
-    let observed = map_features_by_feature_id(&enrs, &exps, &ids, None);
+    let observed = map_features_by_feature_id(&enrs, &exps, &ids);
     let expected = HashMap::from([
         (
             "colliding".to_string(),
@@ -3582,8 +3343,7 @@ fn test_evolve_enrollments_error_handling() -> Result<()> {
             branch_slug: "control".into(),
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["about_welcome".into()],
-            language: None,
+            feature_ids: vec!["about_welcome".into()]
         }],
         "only 1 of 2 enrollment events should have been returned, since one caused evolve_enrollment to err"
     );
@@ -3626,8 +3386,7 @@ fn test_evolve_enrollments_is_already_enrolled_targeting() -> Result<()> {
             branch_slug: "control".into(),
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["some_control".into()],
-            language: None,
+            feature_ids: vec!["some_control".into()]
         }]
     );
 
@@ -3699,8 +3458,7 @@ fn test_evolver_experiment_update_error() -> Result<()> {
             branch_slug: "treatment".into(),
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["some_control".into()],
-            language: None,
+            feature_ids: vec!["some_control".into()]
         }]
     );
     Ok(())
@@ -3746,8 +3504,7 @@ fn test_evolver_experiment_ended_was_enrolled() -> Result<()> {
             branch_slug: "control".into(),
             reason: None,
             change: EnrollmentChangeEventType::Unenrollment,
-            feature_ids: vec!["some_control".into()],
-            language: None,
+            feature_ids: vec!["some_control".into()]
         }]
     );
     Ok(())
@@ -3791,8 +3548,7 @@ fn test_evolver_experiment_ended_was_disqualified() -> Result<()> {
             branch_slug: "control".into(),
             reason: None,
             change: EnrollmentChangeEventType::Unenrollment,
-            feature_ids: vec!["some_control".into()],
-            language: None,
+            feature_ids: vec!["some_control".into()]
         }]
     );
     Ok(())
@@ -3954,7 +3710,6 @@ fn test_evolver_relaunched_rollout_reenrolls_from_was_enrolled() -> Result<()> {
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
             feature_ids: vec!["a-feature".into()],
-            language: None,
         }]
     );
     Ok(())
@@ -4055,16 +3810,14 @@ fn test_evolver_rollouts_do_not_conflict_with_experiments() -> Result<()> {
                 branch_slug: "".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["alice".into(), "bob".into()],
-                language: None,
+                feature_ids: vec!["alice".into(), "bob".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "experiment1".into(),
                 branch_slug: "".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["alice".into(), "bob".into()],
-                language: None,
+                feature_ids: vec!["alice".into(), "bob".into()]
             }
         ]
     );
@@ -4142,24 +3895,21 @@ fn test_evolver_rollouts_do_not_conflict_with_rollouts() -> Result<()> {
                 branch_slug: "".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["alice".into(), "bob".into()],
-                language: None,
+                feature_ids: vec!["alice".into(), "bob".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "rollout2".into(),
                 branch_slug: "N/A".into(),
                 reason: Some("feature-conflict".into()),
                 change: EnrollmentChangeEventType::EnrollFailed,
-                feature_ids: vec!["alice".into(), "bob".into()],
-                language: None,
+                feature_ids: vec!["alice".into(), "bob".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "experiment1".into(),
                 branch_slug: "".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["alice".into(), "bob".into()],
-                language: None,
+                feature_ids: vec!["alice".into(), "bob".into()]
             }
         ]
     );
@@ -4373,8 +4123,7 @@ fn test_evolver_map_features_by_feature_id_merges_rollouts() -> Result<()> {
     };
     let enrollments = &[ro_enrollment, exp_enrollment];
     let experiments = &[experiment, rollout];
-    let features =
-        map_features_by_feature_id(enrollments, experiments, &no_coenrolling_features(), None);
+    let features = map_features_by_feature_id(enrollments, experiments, &no_coenrolling_features());
 
     assert_alice_bob_charlie(&features);
     Ok(())
@@ -4407,22 +4156,19 @@ fn test_rollouts_end_to_end() -> Result<()> {
                 branch_slug: "rollout1".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["bob".into(), "charlie".into()],
-                language: None,
+                feature_ids: vec!["bob".into(), "charlie".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "experiment1".into(),
                 branch_slug: "experiment1".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["alice".into(), "bob".into()],
-                language: None,
+                feature_ids: vec!["alice".into(), "bob".into()]
             }
         ]
     );
 
-    let features =
-        map_features_by_feature_id(&enrollments, recipes, &no_coenrolling_features(), None);
+    let features = map_features_by_feature_id(&enrollments, recipes, &no_coenrolling_features());
 
     assert_alice_bob_charlie(&features);
 
@@ -4437,7 +4183,6 @@ fn test_enrollment_explicit_opt_in() -> Result<()> {
         &exp,
         "control",
         EnrolledReason::OptIn,
-        None,
         &mut events,
     )?;
     assert!(matches!(
@@ -4456,8 +4201,7 @@ fn test_enrollment_explicit_opt_in() -> Result<()> {
             branch_slug: "control".into(),
             reason: None,
             change: EnrollmentChangeEventType::Enrollment,
-            feature_ids: vec!["some_control".into()],
-            language: None,
+            feature_ids: vec!["some_control".into()]
         }]
     );
     Ok(())
@@ -4471,7 +4215,6 @@ fn test_enrollment_explicit_opt_in_branch_unknown() {
         &exp,
         "bobo",
         EnrolledReason::OptIn,
-        None,
         &mut events,
     );
     assert!(res.is_err());
@@ -4507,8 +4250,7 @@ fn test_enrollment_enrolled_explicit_opt_out() {
             branch_slug: "control".into(),
             reason: Some("optout".into()),
             change: EnrollmentChangeEventType::Disqualification,
-            feature_ids: vec!["some_control".into()],
-            language: None,
+            feature_ids: vec!["some_control".into()]
         }]
     );
 }
@@ -4733,7 +4475,7 @@ fn test_evolve_enrollments_ordering() -> Result<()> {
         None,
     )?;
 
-    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids, None);
+    let observed = map_features_by_feature_id(&enrollments, &all_experiments, &ids);
     let expected = HashMap::from([(
         "colliding-feature".to_string(),
         EnrolledFeatureConfig::new(
@@ -4753,16 +4495,14 @@ fn test_evolve_enrollments_ordering() -> Result<()> {
                 branch_slug: "control".into(),
                 reason: None,
                 change: EnrollmentChangeEventType::Enrollment,
-                feature_ids: vec!["colliding-feature".into()],
-                language: None,
+                feature_ids: vec!["colliding-feature".into()]
             },
             EnrollmentChangeEvent {
                 experiment_slug: "slug-1".into(),
                 branch_slug: "N/A".into(),
                 reason: Some("feature-conflict".into()),
                 change: EnrollmentChangeEventType::EnrollFailed,
-                feature_ids: vec!["colliding-feature".into()],
-                language: None,
+                feature_ids: vec!["colliding-feature".into()]
             }
         ]
     );

@@ -2,19 +2,18 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import copy
-import inspect
 import os
+import sys
 from argparse import ArgumentParser, Namespace
-from pathlib import Path
 
 import mozlog
 
-here = Path(__file__).absolute().parent
+here = os.path.abspath(os.path.dirname(__file__))
 try:
     from mozbuild.base import MachCommandConditions as conditions
     from mozbuild.base import MozbuildObject
 
-    build_obj = MozbuildObject.from_environment(cwd=str(here))
+    build_obj = MozbuildObject.from_environment(cwd=here)
 except Exception:
     build_obj = None
     conditions = None
@@ -42,15 +41,14 @@ class Options:
             "choices": FLAVORS,
             "metavar": "{{{}}}".format(", ".join(FLAVORS)),
             "default": "desktop-browser",
-            "help": "Flavor of the test, used to pick the layers that run it. "
-            "Overridden by the script type for some tests.",
+            "help": "Only run tests of this flavor.",
         },
         "tests": {
             "nargs": "*",
             "metavar": "TEST",
             "default": [],
             "help": "Test to run. Can be a single test file or URL or a directory"
-            " of tests (to run recursively).",
+            " of tests (to run recursively). If omitted, the entire suite is run.",
         },
         "--test-iterations": {
             "type": int,
@@ -73,7 +71,7 @@ class Options:
             "nargs": "*",
             "type": str,
             "default": "linux",
-            "help": "Unused.",
+            "help": "Platform to use on try",
             "choices": ["linux", "mac", "win"],
         },
         "--on-try": {
@@ -84,8 +82,8 @@ class Options:
         "--test-date": {
             "type": convert_day,
             "default": "today",
-            "help": "Unused. Must follow the format `YYYY.MM.DD` or be `today` "
-            "or `yesterday`.",
+            "help": "Used in multi-commit testing, it specifies the day to get test builds from. "
+            "Must follow the format `YYYY.MM.DD` or be `today` or `yesterday`.",
         },
         "--binary": {
             "type": str,
@@ -202,11 +200,8 @@ class PerftestArgumentParser(ArgumentParser):
 
         # let's parse what the user really gave us in the CLI
         # in a new namespace
-        # The private _parse_known_args gained `intermixed` (but parse_args did
-        # not); detect it rather than gating on version, since it was backported.
-        if (
-            "intermixed"
-            in inspect.signature(ArgumentParser._parse_known_args).parameters
+        if sys.version_info.minor >= 13 or (
+            sys.version_info.minor == 12 and sys.version_info.micro > 7
         ):
             user_namespace, extras = super()._parse_known_args(
                 arg_strings, Namespace(), intermixed=intermixed
@@ -222,8 +217,12 @@ class PerftestArgumentParser(ArgumentParser):
 
         return namespace, extras
 
-    def parse_args(self, args=None, namespace=None):
+    def parse_args(self, args=None, namespace=None, intermixed=False):
         self.parse_helper(args)
+        if sys.version_info.minor >= 13 or (
+            sys.version_info.minor == 12 and sys.version_info.micro > 7
+        ):
+            return super().parse_args(args, namespace, intermixed=intermixed)
         return super().parse_args(args, namespace)
 
     def parse_known_args(self, args=None, namespace=None):
@@ -263,7 +262,7 @@ class SideBySideOptions:
             {
                 "type": str,
                 "required": True,
-                "help": "The new revision to compare to the base revision.",
+                "help": "The base revision to compare a new revision to.",
             },
         ],
         [
@@ -354,8 +353,9 @@ class SideBySideOptions:
             {
                 "type": str,
                 "default": None,
-                "help": "Directory where the results are saved. Defaults to "
-                + "artifacts/side-by-side/<test-name> in the source tree.",
+                "help": "This is where the data will be saved. Defaults to CWD. "
+                + "You can include a name for the file here, otherwise it will "
+                + "default to side-by-side.mp4.",
             },
         ],
         [
@@ -434,14 +434,14 @@ class ChangeDetectorOptions:
             {
                 "type": str,
                 "help": "The name of the test task to get data from in the "
-                "new revision e.g. browsertime-tp6m-geckoview-sina-nofis.",
+                "base revision e.g. browsertime-tp6m-geckoview-sina-nofis.",
             },
         ],
         [
             ["--new-platform"],
             {
                 "type": str,
-                "help": "Platform to analyze in the new revision e.g. "
+                "help": "Platform to analyze in base revision e.g. "
                 "test-android-hw-a51-11-0-aarch64-shippable-qr/opt.",
             },
         ],
@@ -494,7 +494,8 @@ class ChangeDetectorOptions:
             {
                 "action": "store_true",
                 "default": False,
-                "help": "Currently ignored by the change-detector.",
+                "help": "If set, we won't try to download artifacts again and we'll "
+                + "try using what already exists in the output folder.",
             },
         ],
         [
@@ -502,7 +503,8 @@ class ChangeDetectorOptions:
             {
                 "action": "store_true",
                 "default": False,
-                "help": "Currently ignored by the change-detector.",
+                "help": "If set, the downloaded task group data will be deleted before "
+                + "it gets re-downloaded.",
             },
         ],
     ]

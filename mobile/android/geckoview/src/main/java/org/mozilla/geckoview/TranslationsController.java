@@ -29,11 +29,7 @@ import org.mozilla.gecko.util.ThreadUtils;
  * the translations toolkit.
  */
 public class TranslationsController {
-  /**
-   * @deprecated Not meant to be instantiated. This constructor will become private.
-   */
-  @Deprecated
-  @DeprecationSchedule(id = "private-api-constructors", version = 167)
+  /** Public constructor for TranslationsController. */
   public TranslationsController() {}
 
   private static final boolean DEBUG = false;
@@ -47,11 +43,7 @@ public class TranslationsController {
    * setting preferences, managing downloads, and getting information on language models available.
    */
   public static class RuntimeTranslation {
-    /**
-     * @deprecated Not meant to be instantiated. This constructor will become private.
-     */
-    @Deprecated
-    @DeprecationSchedule(id = "private-api-constructors", version = 167)
+    /** Public constructor for RuntimeTranslation. */
     public RuntimeTranslation() {}
 
     // Events Dispatched to Toolkit Translations

@@ -4,7 +4,7 @@
 "use strict";
 
 const { FormAutofillML } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/FormAutofillML.sys.mjs"
+  "resource://gre/modules/shared/FormAutofillML.sys.mjs"
 );
 const { EngineProcess } = ChromeUtils.importESModule(
   "chrome://global/content/ml/EngineProcess.sys.mjs"

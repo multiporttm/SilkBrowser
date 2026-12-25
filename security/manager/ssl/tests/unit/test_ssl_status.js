@@ -5,22 +5,22 @@
 
 do_get_profile();
 
-add_task(async function run_test() {
-  Services.fog.initializeFOG();
+function run_test() {
   Services.prefs.setIntPref("security.OCSP.enabled", 1);
-  await asyncStartTLSTestServer("BadCertAndPinningServer", "bad_certs");
+  add_tls_server_setup("BadCertAndPinningServer", "bad_certs");
 
   let fakeOCSPResponder = new HttpServer();
   fakeOCSPResponder.registerPrefixHandler("/", function (request, response) {
     response.setStatusLine(request.httpVersion, 500, "Internal Server Error");
   });
-  startHttpServerOnOCSPPort(fakeOCSPResponder);
+  fakeOCSPResponder.start(8888);
 
   // Test successful connection (both handshakeCertificates and
   // succeededCertChain should be set as expected).
-  await asyncConnectTo(
+  add_connection_test(
     "good.include-subdomains.pinning.example.com",
     PRErrorCodeSuccess,
+    null,
     function withSecurityInfo(aSecInfo) {
       ok(
         areCertArraysEqual(
@@ -41,9 +41,10 @@ add_task(async function run_test() {
 
   // Test failed connection (handshakeCertificates should be set as expected,
   // succeededCertChain should be null)
-  await asyncConnectTo(
+  add_connection_test(
     "expired.example.com",
     SEC_ERROR_EXPIRED_CERTIFICATE,
+    null,
     function withSecurityInfo(aSecInfo) {
       equal(
         aSecInfo.succeededCertChain.length,
@@ -61,9 +62,10 @@ add_task(async function run_test() {
   );
 
   // Test non-overrideable error (handshakeCertificates should be non-null).
-  await asyncConnectTo(
+  add_connection_test(
     "inadequatekeyusage.example.com",
     SEC_ERROR_INADEQUATE_KEY_USAGE,
+    null,
     function withSecurityInfo(securityInfo) {
       ok(
         areCertArraysEqual(
@@ -77,11 +79,12 @@ add_task(async function run_test() {
 
   // Ensure the correct handshakeCertificates is set on cert error override.
   // First, add a certificate error override.
-  await certOverrideTest("expired.example.com", SEC_ERROR_EXPIRED_CERTIFICATE);
+  add_cert_override_test("expired.example.com", SEC_ERROR_EXPIRED_CERTIFICATE);
   // Then, connect again and validate handshakeCertificates.
-  await asyncConnectTo(
+  add_connection_test(
     "expired.example.com",
     PRErrorCodeSuccess,
+    null,
     function withSecurityInfo(aSecInfo) {
       equal(
         aSecInfo.succeededCertChain.length,
@@ -98,8 +101,5 @@ add_task(async function run_test() {
     }
   );
 
-  Assert.equal(
-    Glean.tls.signatureScheme.get("tls1.3", "RSA-PSS-SHA256").testGetValue(),
-    2
-  );
-});
+  run_next_test();
+}

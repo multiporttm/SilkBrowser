@@ -79,19 +79,11 @@ const nsCString& GetDesktopEnvironmentIdentifier();
 bool IsGnomeDesktopEnvironment();
 bool IsKdeDesktopEnvironment();
 
-bool IsGamescopeSession();
-
 // Parse text/uri-list
 nsTArray<nsCString> ParseTextURIList(const nsACString& data);
 
 using FocusRequestPromise = MozPromise<nsCString, bool, false>;
-// Ask the compositor for an xdg-activation token.
-//
-// By default the token can move focus to the activated window. With
-// aUseFocusSource = false it can't, and activating with it only requests
-// attention for that window.
-RefPtr<FocusRequestPromise> RequestWaylandFocusPromise(
-    bool aUseFocusSource = true);
+RefPtr<FocusRequestPromise> RequestWaylandFocusPromise();
 
 bool IsCancelledGError(GError* aGError);
 

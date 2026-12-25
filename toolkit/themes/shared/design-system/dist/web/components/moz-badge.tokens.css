@@ -20,7 +20,7 @@
     --badge-text-color-filled: var(--button-text-color-primary);
   }
 
-  @media (forced-colors) {
+  @media (forced-colors: active) {
     :host {
       --badge-background-color: Canvas;
       --badge-background-color-filled: AccentColor;

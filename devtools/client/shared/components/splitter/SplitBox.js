@@ -16,7 +16,10 @@ const Draggable = createFactory(
   require("resource://devtools/client/shared/components/splitter/Draggable.js")
 );
 
-const COMPONENTS_L10N = require("resource://devtools/client/shared/components-l10n.js");
+const { LocalizationHelper } = require("resource://devtools/shared/l10n.js");
+const l10n = new LocalizationHelper(
+  "devtools/client/locales/components.properties"
+);
 
 // How many pixels the splitter moves for one arrow key press. Keep in sync
 // with kKeyboardDelta in nsSplitterFrame.cpp, which does this for the XUL
@@ -552,7 +555,7 @@ class SplitBox extends Component {
                   onKeyDown: this.onKeyDown,
                   onKeyUp: this.onKeyUp,
                   tabIndex: 0,
-                  ariaLabel: COMPONENTS_L10N.getStr("splitter-label"),
+                  ariaLabel: l10n.getStr("splitter.label"),
                 }
               : null),
           })

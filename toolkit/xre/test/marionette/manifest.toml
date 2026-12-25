@@ -23,11 +23,6 @@ run-if = [
   "os == 'mac'",
 ]
 
-["test_prexul_skeleton_ui.py"]
-run-if = [
-  "os == 'win'",
-]
-
 ["test_win32k_enrollment.py"]
 run-if = [
   "os == 'win'",

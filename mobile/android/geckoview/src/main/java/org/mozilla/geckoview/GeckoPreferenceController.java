@@ -20,7 +20,6 @@ import java.util.Objects;
 import org.mozilla.gecko.EventDispatcher;
 import org.mozilla.gecko.util.GeckoBundle;
 import org.mozilla.gecko.util.ThreadUtils;
-import org.mozilla.gecko.xpidl.nsIPrefBranch;
 
 /**
  * Class is used to access and manipulate Gecko preferences through GeckoView.
@@ -30,7 +29,8 @@ import org.mozilla.gecko.xpidl.nsIPrefBranch;
  */
 @ExperimentalGeckoViewApi
 public class GeckoPreferenceController {
-  private GeckoPreferenceController() {}
+  /** Public constructor for GeckoPreferenceController. */
+  public GeckoPreferenceController() {}
 
   private static final String LOGTAG = "GeckoPreference";
   private static final boolean DEBUG = false;
@@ -286,9 +286,9 @@ public class GeckoPreferenceController {
   }
 
   /** The Observer class contains utilities for monitoring preference changes in Gecko. */
-  @ExperimentalGeckoViewApi
   public static final class Observer {
-    private Observer() {}
+    /** Public constructor for Observer. */
+    public Observer() {}
 
     private static final String REGISTER_PREF = "GeckoView:Preferences:RegisterObserver";
     private static final String UNREGISTER_PREF = "GeckoView:Preferences:UnregisterObserver";
@@ -369,7 +369,7 @@ public class GeckoPreferenceController {
   }
 
   /**
-   * Pref types as defined by Gecko in nsIPrefBranch.idl.
+   * Pref types as defined by Gecko in nsIPrefBranch.idl and should remain in sync.
    *
    * <p>Note: A Float preference will operate as a PREF_STRING due to Gecko's handling.
    */
@@ -378,19 +378,20 @@ public class GeckoPreferenceController {
   public @interface PrefType {}
 
   /** Used when the preference does not have a type (i.e. is not defined). */
-  public static final int PREF_TYPE_INVALID = nsIPrefBranch.PREF_INVALID;
+  public static final int PREF_TYPE_INVALID = 0;
 
   /** Used when the preference conforms to type string. */
-  public static final int PREF_TYPE_STRING = nsIPrefBranch.PREF_STRING;
+  public static final int PREF_TYPE_STRING = 32;
 
   /** Used when the preference conforms to type integer. */
-  public static final int PREF_TYPE_INT = nsIPrefBranch.PREF_INT;
+  public static final int PREF_TYPE_INT = 64;
 
   /** Used when the preference conforms to type boolean. */
-  public static final int PREF_TYPE_BOOL = nsIPrefBranch.PREF_BOOL;
+  public static final int PREF_TYPE_BOOL = 128;
 
   /**
-   * Convenience method for converting from {@link PrefType} to string.
+   * Convenience method for converting from {@link PrefType} to string. These values should remain
+   * in sync with nsIPrefBranch.idl.
    *
    * @param prefType The defined {@link PrefType}.
    * @return The String representation of the construct.

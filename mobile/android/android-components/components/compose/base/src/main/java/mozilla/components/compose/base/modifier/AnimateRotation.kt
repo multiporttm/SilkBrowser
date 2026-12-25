@@ -21,12 +21,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
 import kotlin.math.ceil
 import mozilla.components.compose.base.button.FilledButton
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 import mozilla.components.ui.icons.R as iconsR
 
 /**
@@ -86,9 +83,9 @@ fun Modifier.animateRotation(
 
 @Preview
 @Composable
-private fun AnimateRotationPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun AnimateRotationPreview() {
     var syncing by remember { mutableStateOf(false) }
-    AcornTheme(theme) {
+    AcornTheme {
         FilledButton(onClick = { syncing = !syncing }) {
             Icon(
                 painter = painterResource(id = iconsR.drawable.mozac_ic_sync_24),

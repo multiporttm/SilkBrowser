@@ -80,26 +80,33 @@ When it's removed there will no longer be a `shouldAlert` field in the output Pe
 
 ### High value tests
 
-We have a notion of **high-value** tests in performance testing. These are chosen based on how many alerts they can catch using [this script](https://github.com/gmierz/moz-current-tests/blob/master/high-value-tests/generate_high_value_tests.py) along with [a redash query](https://github.com/gmierz/moz-current-tests/blob/master/high-value-tests/sql_query.txt). The lists below are the minimum set of test pages we should run to catch as many alerts as we can. They are the pages run in the `browsertime-tp6-essential` and `browsertime-tp6m-essential` tasks.
+We have a notion of **high-value** tests in performance testing. These are chosen based on how many alerts they can catch using [this script](https://github.com/gmierz/moz-current-tests/blob/master/high-value-tests/generate_high_value_tests.py) along with [a redash query](https://github.com/gmierz/moz-current-tests/blob/master/high-value-tests/sql_query.txt). The lists below are the minimum set of test pages we should run to catch as many alerts as we can.
 
 **Desktop**
 
-Last updated: November 2026
+Last updated: June 2021
 
 > - amazon
-> - bing-search
+> - bing
 > - cnn
 > - fandom
-> - google-slides
+> - gslides
+> - instagram
 > - twitter
 > - wikipedia
+> - yahoo-mail
 
 **Mobile**
 
-Last updated: November 2026
+Last updated: November 2020
 
 > - allrecipes
 > - amazon-search
+> - espn
+> - facebook
+> - google-search
+> - microsoft-support
+> - youtube-watch
 
 ## WebExtension Benchmark Tests
 
@@ -400,7 +407,7 @@ We have Firefox desktop Raptor jobs with Gecko-profiling enabled running Nightly
 To tell Raptor to create Gecko profiles during a performance test, just add the '--gecko-profile' flag to the command line, i.e.:
 
 ```
-$ ./mach raptor --test speedometer3 --gecko-profile
+$ ./mach raptor --test raptor-sunspider --gecko-profile
 ```
 
 When the Raptor test is finished, you will be able to find the resulting gecko profiles (ZIP) located locally in:

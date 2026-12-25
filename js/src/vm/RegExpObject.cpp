@@ -7,7 +7,6 @@
 #include "mozilla/MemoryReporting.h"
 #include "mozilla/PodOperations.h"
 
-#include <string.h>
 #include <type_traits>
 
 #include "builtin/RegExp.h"
@@ -334,8 +333,8 @@ void ForEachRegExpFlag(JS::RegExpFlags flags, KnownF known, UnknownF unknown) {
 
 std::ostream& JS::operator<<(std::ostream& os, RegExpFlags flags) {
   ForEachRegExpFlag(
-      flags, [&](const char* name, const char* c) { os.write(c, strlen(c)); },
-      [&](uint8_t value) { os.put('?'); });
+      flags, [&](const char* name, const char* c) { os << c; },
+      [&](uint8_t value) { os << '?'; });
   return os;
 }
 
@@ -645,10 +644,7 @@ bool js::StringHasRegExpMetaChars(const JSLinearString* str) {
 /* RegExpShared */
 
 RegExpShared::RegExpShared(JSAtom* source, RegExpFlags flags)
-    : CellWithTenuredGCPointer(source),
-      pairCount_(0),
-      flags(flags),
-      ticks_(jit::JitOptions.regexpWarmUpThreshold) {}
+    : CellWithTenuredGCPointer(source), pairCount_(0), flags(flags) {}
 
 void RegExpShared::traceChildren(JSTracer* trc) {
   TraceCellHeaderEdge(trc, this, "RegExpShared source");
@@ -694,11 +690,10 @@ bool RegExpShared::compileIfNecessary(JSContext* cx,
                                       Handle<JSLinearString*> input,
                                       RegExpShared::CodeKind codeKind) {
   if (codeKind == RegExpShared::CodeKind::Any) {
-    // By default (warm-up threshold 0) we compile regexps directly to native
-    // code. With a non-zero threshold, we start by interpreting regexps and
-    // compile them once they are sufficiently hot.
+    // We start by interpreting regexps, then compile them once they are
+    // sufficiently hot. For very long input strings, we tier up eagerly.
     codeKind = RegExpShared::CodeKind::Bytecode;
-    if (re->markedForTierUp()) {
+    if (re->markedForTierUp() || input->length() > 1000) {
       codeKind = RegExpShared::CodeKind::Jitcode;
     }
   }
@@ -874,6 +869,7 @@ void RegExpShared::useRegExpMatch(size_t pairCount) {
   MOZ_ASSERT(kind() == RegExpShared::Kind::Unparsed);
   kind_ = RegExpShared::Kind::RegExp;
   pairCount_ = pairCount;
+  ticks_ = jit::JitOptions.regexpWarmUpThreshold;
 }
 
 /* static */
@@ -912,6 +908,9 @@ void RegExpShared::tierUpTick() {
 
 bool RegExpShared::markedForTierUp() const {
   if (!IsNativeRegExpEnabled()) {
+    return false;
+  }
+  if (kind() != RegExpShared::Kind::RegExp) {
     return false;
   }
   return ticks_ == 0;

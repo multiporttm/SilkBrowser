@@ -6,7 +6,7 @@ use core::mem;
 use crate::endian::{LittleEndian as LE, *};
 use crate::pe;
 use crate::write::util;
-use crate::write::{CountingBuffer, Error, Result, WritableBuffer, WritableBufferExt};
+use crate::write::{Error, Result, WritableBuffer};
 
 /// A helper for writing PE files.
 ///
@@ -21,8 +21,8 @@ pub struct Writer<'a> {
     section_alignment: u32,
     file_alignment: u32,
 
-    buffer: CountingBuffer<&'a mut dyn WritableBuffer>,
-    len: u64,
+    buffer: &'a mut dyn WritableBuffer,
+    len: u32,
     virtual_len: u32,
     headers_len: u32,
 
@@ -49,9 +49,6 @@ impl<'a> Writer<'a> {
     /// Create a new `Writer`.
     ///
     /// The alignment values must be powers of two.
-    ///
-    /// Methods that write the DOS header will call [`WritableBuffer::reserve`] with the total
-    /// file size.
     pub fn new(
         is_64: bool,
         section_alignment: u32,
@@ -63,7 +60,7 @@ impl<'a> Writer<'a> {
             section_alignment,
             file_alignment,
 
-            buffer: CountingBuffer::new(buffer),
+            buffer,
             len: 0,
             virtual_len: 0,
             headers_len: 0,
@@ -116,14 +113,14 @@ impl<'a> Writer<'a> {
     }
 
     /// Return the current file length that has been reserved.
-    pub fn reserved_len(&self) -> u64 {
+    pub fn reserved_len(&self) -> u32 {
         self.len
     }
 
     /// Return the current file length that has been written.
     #[allow(clippy::len_without_is_empty)]
-    pub fn len(&self) -> u64 {
-        self.buffer.count()
+    pub fn len(&self) -> usize {
+        self.buffer.len()
     }
 
     /// Reserve a file range with the given size and starting alignment.
@@ -131,11 +128,11 @@ impl<'a> Writer<'a> {
     /// Returns the aligned offset of the start of the range.
     pub fn reserve(&mut self, len: u32, align_start: u32) -> u32 {
         if len == 0 {
-            return self.len as u32;
+            return self.len;
         }
         self.reserve_align(align_start);
-        let offset = self.len as u32;
-        self.len += len as u64;
+        let offset = self.len;
+        self.len += len;
         offset
     }
 
@@ -153,12 +150,12 @@ impl<'a> Writer<'a> {
 
     /// Reserve alignment padding bytes.
     pub fn reserve_align(&mut self, align_start: u32) {
-        self.len = util::align(self.len, align_start as u64);
+        self.len = util::align_u32(self.len, align_start);
     }
 
     /// Write alignment padding bytes.
     pub fn write_align(&mut self, align_start: u32) {
-        self.buffer.write_align(align_start as u64);
+        util::write_align(self.buffer, align_start as usize);
     }
 
     /// Write padding up to the next multiple of file alignment.
@@ -168,14 +165,14 @@ impl<'a> Writer<'a> {
 
     /// Reserve the file range up to the given file offset.
     pub fn reserve_until(&mut self, offset: u32) {
-        debug_assert!(self.len <= offset as u64);
-        self.len = offset as u64;
+        debug_assert!(self.len <= offset);
+        self.len = offset;
     }
 
     /// Write padding up to the given file offset.
     pub fn pad_until(&mut self, offset: u32) {
-        debug_assert!(self.buffer.count() <= offset as u64);
-        self.buffer.resize(offset as u64);
+        debug_assert!(self.buffer.len() <= offset as usize);
+        self.buffer.resize(offset as usize);
     }
 
     /// Reserve the range for the DOS header.
@@ -191,17 +188,15 @@ impl<'a> Writer<'a> {
     /// Write a custom DOS header.
     ///
     /// This must be at the start of the file.
-    ///
-    /// This calls [`WritableBuffer::reserve`] with the total file size.
     pub fn write_custom_dos_header(&mut self, dos_header: &pe::ImageDosHeader) -> Result<()> {
-        debug_assert_eq!(self.buffer.count(), 0);
+        debug_assert_eq!(self.buffer.len(), 0);
 
         // Start writing.
         self.buffer
-            .reserve(self.len)
+            .reserve(self.len as usize)
             .map_err(|_| Error(String::from("Cannot allocate buffer")))?;
 
-        self.buffer.write_pod(dos_header);
+        self.buffer.write(dos_header);
         Ok(())
     }
 
@@ -210,29 +205,27 @@ impl<'a> Writer<'a> {
     /// This must be at the start of the file.
     ///
     /// Uses default values for all fields.
-    ///
-    /// This calls [`WritableBuffer::reserve`] with the total file size.
     pub fn write_empty_dos_header(&mut self) -> Result<()> {
         self.write_custom_dos_header(&pe::ImageDosHeader {
-            e_magic: pe::IMAGE_DOS_SIGNATURE.into(),
-            e_cblp: 0.into(),
-            e_cp: 0.into(),
-            e_crlc: 0.into(),
-            e_cparhdr: 0.into(),
-            e_minalloc: 0.into(),
-            e_maxalloc: 0.into(),
-            e_ss: 0.into(),
-            e_sp: 0.into(),
-            e_csum: 0.into(),
-            e_ip: 0.into(),
-            e_cs: 0.into(),
-            e_lfarlc: 0.into(),
-            e_ovno: 0.into(),
-            e_res: [0.into(); 4],
-            e_oemid: 0.into(),
-            e_oeminfo: 0.into(),
-            e_res2: [0.into(); 10],
-            e_lfanew: self.nt_headers_offset.into(),
+            e_magic: U16::new(LE, pe::IMAGE_DOS_SIGNATURE),
+            e_cblp: U16::new(LE, 0),
+            e_cp: U16::new(LE, 0),
+            e_crlc: U16::new(LE, 0),
+            e_cparhdr: U16::new(LE, 0),
+            e_minalloc: U16::new(LE, 0),
+            e_maxalloc: U16::new(LE, 0),
+            e_ss: U16::new(LE, 0),
+            e_sp: U16::new(LE, 0),
+            e_csum: U16::new(LE, 0),
+            e_ip: U16::new(LE, 0),
+            e_cs: U16::new(LE, 0),
+            e_lfarlc: U16::new(LE, 0),
+            e_ovno: U16::new(LE, 0),
+            e_res: [U16::new(LE, 0); 4],
+            e_oemid: U16::new(LE, 0),
+            e_oeminfo: U16::new(LE, 0),
+            e_res2: [U16::new(LE, 0); 10],
+            e_lfanew: U32::new(LE, self.nt_headers_offset),
         })
     }
 
@@ -247,29 +240,27 @@ impl<'a> Writer<'a> {
     /// Write a fixed DOS header and stub.
     ///
     /// Use `write_custom_dos_header` and `write` if you need a custom stub.
-    ///
-    /// This calls [`WritableBuffer::reserve`] with the total file size.
     pub fn write_dos_header_and_stub(&mut self) -> Result<()> {
         self.write_custom_dos_header(&pe::ImageDosHeader {
-            e_magic: pe::IMAGE_DOS_SIGNATURE.into(),
-            e_cblp: 0x90.into(),
-            e_cp: 3.into(),
-            e_crlc: 0.into(),
-            e_cparhdr: 4.into(),
-            e_minalloc: 0.into(),
-            e_maxalloc: 0xffff.into(),
-            e_ss: 0.into(),
-            e_sp: 0xb8.into(),
-            e_csum: 0.into(),
-            e_ip: 0.into(),
-            e_cs: 0.into(),
-            e_lfarlc: 0x40.into(),
-            e_ovno: 0.into(),
-            e_res: [0.into(); 4],
-            e_oemid: 0.into(),
-            e_oeminfo: 0.into(),
-            e_res2: [0.into(); 10],
-            e_lfanew: self.nt_headers_offset.into(),
+            e_magic: U16::new(LE, pe::IMAGE_DOS_SIGNATURE),
+            e_cblp: U16::new(LE, 0x90),
+            e_cp: U16::new(LE, 3),
+            e_crlc: U16::new(LE, 0),
+            e_cparhdr: U16::new(LE, 4),
+            e_minalloc: U16::new(LE, 0),
+            e_maxalloc: U16::new(LE, 0xffff),
+            e_ss: U16::new(LE, 0),
+            e_sp: U16::new(LE, 0xb8),
+            e_csum: U16::new(LE, 0),
+            e_ip: U16::new(LE, 0),
+            e_cs: U16::new(LE, 0),
+            e_lfarlc: U16::new(LE, 0x40),
+            e_ovno: U16::new(LE, 0),
+            e_res: [U16::new(LE, 0); 4],
+            e_oemid: U16::new(LE, 0),
+            e_oeminfo: U16::new(LE, 0),
+            e_res2: [U16::new(LE, 0); 10],
+            e_lfanew: U32::new(LE, self.nt_headers_offset),
         })?;
 
         #[rustfmt::skip]
@@ -331,30 +322,30 @@ impl<'a> Writer<'a> {
     /// Write the NT headers.
     pub fn write_nt_headers(&mut self, nt_headers: NtHeaders) {
         self.pad_until(self.nt_headers_offset);
-        self.buffer.write_u32(LE, pe::IMAGE_NT_SIGNATURE);
+        self.buffer.write(&U32::new(LE, pe::IMAGE_NT_SIGNATURE));
         let file_header = pe::ImageFileHeader {
-            machine: nt_headers.machine.into(),
-            number_of_sections: self.section_header_num.into(),
-            time_date_stamp: nt_headers.time_date_stamp.into(),
-            pointer_to_symbol_table: self.symbol_offset.into(),
-            number_of_symbols: self.symbol_num.into(),
-            size_of_optional_header: (self.optional_header_size() as u16).into(),
-            characteristics: nt_headers.characteristics.into(),
+            machine: U16::new(LE, nt_headers.machine),
+            number_of_sections: U16::new(LE, self.section_header_num),
+            time_date_stamp: U32::new(LE, nt_headers.time_date_stamp),
+            pointer_to_symbol_table: U32::new(LE, self.symbol_offset),
+            number_of_symbols: U32::new(LE, self.symbol_num),
+            size_of_optional_header: U16::new(LE, self.optional_header_size() as u16),
+            characteristics: U16::new(LE, nt_headers.characteristics),
         };
-        self.buffer.write_pod(&file_header);
+        self.buffer.write(&file_header);
         if self.is_64 {
             let optional_header = pe::ImageOptionalHeader64 {
-                magic: pe::IMAGE_NT_OPTIONAL_HDR64_MAGIC.into(),
+                magic: U16::new(LE, pe::IMAGE_NT_OPTIONAL_HDR64_MAGIC),
                 major_linker_version: nt_headers.major_linker_version,
                 minor_linker_version: nt_headers.minor_linker_version,
-                size_of_code: self.code_len.into(),
-                size_of_initialized_data: self.data_len.into(),
-                size_of_uninitialized_data: self.bss_len.into(),
-                address_of_entry_point: nt_headers.address_of_entry_point.into(),
-                base_of_code: self.code_address.into(),
-                image_base: nt_headers.image_base.into(),
-                section_alignment: self.section_alignment.into(),
-                file_alignment: self.file_alignment.into(),
+                size_of_code: U32::new(LE, self.code_len),
+                size_of_initialized_data: U32::new(LE, self.data_len),
+                size_of_uninitialized_data: U32::new(LE, self.bss_len),
+                address_of_entry_point: U32::new(LE, nt_headers.address_of_entry_point),
+                base_of_code: U32::new(LE, self.code_address),
+                image_base: U64::new(LE, nt_headers.image_base),
+                section_alignment: U32::new(LE, self.section_alignment),
+                file_alignment: U32::new(LE, self.file_alignment),
                 major_operating_system_version: U16::new(
                     LE,
                     nt_headers.major_operating_system_version,
@@ -363,38 +354,38 @@ impl<'a> Writer<'a> {
                     LE,
                     nt_headers.minor_operating_system_version,
                 ),
-                major_image_version: nt_headers.major_image_version.into(),
-                minor_image_version: nt_headers.minor_image_version.into(),
-                major_subsystem_version: nt_headers.major_subsystem_version.into(),
-                minor_subsystem_version: nt_headers.minor_subsystem_version.into(),
-                win32_version_value: 0.into(),
-                size_of_image: self.virtual_len.into(),
-                size_of_headers: self.headers_len.into(),
-                check_sum: 0.into(),
-                subsystem: nt_headers.subsystem.into(),
-                dll_characteristics: nt_headers.dll_characteristics.into(),
-                size_of_stack_reserve: nt_headers.size_of_stack_reserve.into(),
-                size_of_stack_commit: nt_headers.size_of_stack_commit.into(),
-                size_of_heap_reserve: nt_headers.size_of_heap_reserve.into(),
-                size_of_heap_commit: nt_headers.size_of_heap_commit.into(),
-                loader_flags: 0.into(),
-                number_of_rva_and_sizes: (self.data_directories.len() as u32).into(),
+                major_image_version: U16::new(LE, nt_headers.major_image_version),
+                minor_image_version: U16::new(LE, nt_headers.minor_image_version),
+                major_subsystem_version: U16::new(LE, nt_headers.major_subsystem_version),
+                minor_subsystem_version: U16::new(LE, nt_headers.minor_subsystem_version),
+                win32_version_value: U32::new(LE, 0),
+                size_of_image: U32::new(LE, self.virtual_len),
+                size_of_headers: U32::new(LE, self.headers_len),
+                check_sum: U32::new(LE, 0),
+                subsystem: U16::new(LE, nt_headers.subsystem),
+                dll_characteristics: U16::new(LE, nt_headers.dll_characteristics),
+                size_of_stack_reserve: U64::new(LE, nt_headers.size_of_stack_reserve),
+                size_of_stack_commit: U64::new(LE, nt_headers.size_of_stack_commit),
+                size_of_heap_reserve: U64::new(LE, nt_headers.size_of_heap_reserve),
+                size_of_heap_commit: U64::new(LE, nt_headers.size_of_heap_commit),
+                loader_flags: U32::new(LE, 0),
+                number_of_rva_and_sizes: U32::new(LE, self.data_directories.len() as u32),
             };
-            self.buffer.write_pod(&optional_header);
+            self.buffer.write(&optional_header);
         } else {
             let optional_header = pe::ImageOptionalHeader32 {
-                magic: pe::IMAGE_NT_OPTIONAL_HDR32_MAGIC.into(),
+                magic: U16::new(LE, pe::IMAGE_NT_OPTIONAL_HDR32_MAGIC),
                 major_linker_version: nt_headers.major_linker_version,
                 minor_linker_version: nt_headers.minor_linker_version,
-                size_of_code: self.code_len.into(),
-                size_of_initialized_data: self.data_len.into(),
-                size_of_uninitialized_data: self.bss_len.into(),
-                address_of_entry_point: nt_headers.address_of_entry_point.into(),
-                base_of_code: self.code_address.into(),
-                base_of_data: self.data_address.into(),
-                image_base: (nt_headers.image_base as u32).into(),
-                section_alignment: self.section_alignment.into(),
-                file_alignment: self.file_alignment.into(),
+                size_of_code: U32::new(LE, self.code_len),
+                size_of_initialized_data: U32::new(LE, self.data_len),
+                size_of_uninitialized_data: U32::new(LE, self.bss_len),
+                address_of_entry_point: U32::new(LE, nt_headers.address_of_entry_point),
+                base_of_code: U32::new(LE, self.code_address),
+                base_of_data: U32::new(LE, self.data_address),
+                image_base: U32::new(LE, nt_headers.image_base as u32),
+                section_alignment: U32::new(LE, self.section_alignment),
+                file_alignment: U32::new(LE, self.file_alignment),
                 major_operating_system_version: U16::new(
                     LE,
                     nt_headers.major_operating_system_version,
@@ -403,30 +394,30 @@ impl<'a> Writer<'a> {
                     LE,
                     nt_headers.minor_operating_system_version,
                 ),
-                major_image_version: nt_headers.major_image_version.into(),
-                minor_image_version: nt_headers.minor_image_version.into(),
-                major_subsystem_version: nt_headers.major_subsystem_version.into(),
-                minor_subsystem_version: nt_headers.minor_subsystem_version.into(),
-                win32_version_value: 0.into(),
-                size_of_image: self.virtual_len.into(),
-                size_of_headers: self.headers_len.into(),
-                check_sum: 0.into(),
-                subsystem: nt_headers.subsystem.into(),
-                dll_characteristics: nt_headers.dll_characteristics.into(),
-                size_of_stack_reserve: (nt_headers.size_of_stack_reserve as u32).into(),
-                size_of_stack_commit: (nt_headers.size_of_stack_commit as u32).into(),
-                size_of_heap_reserve: (nt_headers.size_of_heap_reserve as u32).into(),
-                size_of_heap_commit: (nt_headers.size_of_heap_commit as u32).into(),
-                loader_flags: 0.into(),
-                number_of_rva_and_sizes: (self.data_directories.len() as u32).into(),
+                major_image_version: U16::new(LE, nt_headers.major_image_version),
+                minor_image_version: U16::new(LE, nt_headers.minor_image_version),
+                major_subsystem_version: U16::new(LE, nt_headers.major_subsystem_version),
+                minor_subsystem_version: U16::new(LE, nt_headers.minor_subsystem_version),
+                win32_version_value: U32::new(LE, 0),
+                size_of_image: U32::new(LE, self.virtual_len),
+                size_of_headers: U32::new(LE, self.headers_len),
+                check_sum: U32::new(LE, 0),
+                subsystem: U16::new(LE, nt_headers.subsystem),
+                dll_characteristics: U16::new(LE, nt_headers.dll_characteristics),
+                size_of_stack_reserve: U32::new(LE, nt_headers.size_of_stack_reserve as u32),
+                size_of_stack_commit: U32::new(LE, nt_headers.size_of_stack_commit as u32),
+                size_of_heap_reserve: U32::new(LE, nt_headers.size_of_heap_reserve as u32),
+                size_of_heap_commit: U32::new(LE, nt_headers.size_of_heap_commit as u32),
+                loader_flags: U32::new(LE, 0),
+                number_of_rva_and_sizes: U32::new(LE, self.data_directories.len() as u32),
             };
-            self.buffer.write_pod(&optional_header);
+            self.buffer.write(&optional_header);
         }
 
         for dir in &self.data_directories {
-            self.buffer.write_pod(&pe::ImageDataDirectory {
-                virtual_address: dir.virtual_address.into(),
-                size: dir.size.into(),
+            self.buffer.write(&pe::ImageDataDirectory {
+                virtual_address: U32::new(LE, dir.virtual_address),
+                size: U32::new(LE, dir.size),
             })
         }
     }
@@ -445,8 +436,8 @@ impl<'a> Writer<'a> {
         );
         // Padding before sections must be included in headers_len.
         self.reserve_align(self.file_alignment);
-        self.headers_len = self.len as u32;
-        self.reserve_virtual(self.len as u32);
+        self.headers_len = self.len;
+        self.reserve_virtual(self.len);
     }
 
     /// Write the section headers.
@@ -457,17 +448,17 @@ impl<'a> Writer<'a> {
         for section in &self.sections {
             let section_header = pe::ImageSectionHeader {
                 name: section.name,
-                virtual_size: section.range.virtual_size.into(),
-                virtual_address: section.range.virtual_address.into(),
-                size_of_raw_data: section.range.file_size.into(),
-                pointer_to_raw_data: section.range.file_offset.into(),
-                pointer_to_relocations: 0.into(),
-                pointer_to_linenumbers: 0.into(),
-                number_of_relocations: 0.into(),
-                number_of_linenumbers: 0.into(),
-                characteristics: section.characteristics.into(),
+                virtual_size: U32::new(LE, section.range.virtual_size),
+                virtual_address: U32::new(LE, section.range.virtual_address),
+                size_of_raw_data: U32::new(LE, section.range.file_size),
+                pointer_to_raw_data: U32::new(LE, section.range.file_offset),
+                pointer_to_relocations: U32::new(LE, 0),
+                pointer_to_linenumbers: U32::new(LE, 0),
+                number_of_relocations: U16::new(LE, 0),
+                number_of_linenumbers: U16::new(LE, 0),
+                characteristics: U32::new(LE, section.characteristics),
             };
-            self.buffer.write_pod(&section_header);
+            self.buffer.write(&section_header);
         }
     }
 
@@ -478,7 +469,7 @@ impl<'a> Writer<'a> {
     pub fn reserve_section(
         &mut self,
         name: [u8; 8],
-        characteristics: pe::SectionFlags,
+        characteristics: u32,
         virtual_size: u32,
         data_size: u32,
     ) -> SectionRange {
@@ -494,17 +485,17 @@ impl<'a> Writer<'a> {
 
         // Sizes in optional header use the virtual size with the file alignment.
         let aligned_virtual_size = util::align_u32(virtual_size, self.file_alignment);
-        if characteristics.contains(pe::IMAGE_SCN_CNT_CODE) {
+        if characteristics & pe::IMAGE_SCN_CNT_CODE != 0 {
             if self.code_address == 0 {
                 self.code_address = virtual_address;
             }
             self.code_len += aligned_virtual_size;
-        } else if characteristics.contains(pe::IMAGE_SCN_CNT_INITIALIZED_DATA) {
+        } else if characteristics & pe::IMAGE_SCN_CNT_INITIALIZED_DATA != 0 {
             if self.data_address == 0 {
                 self.data_address = virtual_address;
             }
             self.data_len += aligned_virtual_size;
-        } else if characteristics.contains(pe::IMAGE_SCN_CNT_UNINITIALIZED_DATA) {
+        } else if characteristics & pe::IMAGE_SCN_CNT_UNINITIALIZED_DATA != 0 {
             if self.data_address == 0 {
                 self.data_address = virtual_address;
             }
@@ -685,8 +676,8 @@ impl<'a> Writer<'a> {
     /// Add a base relocation.
     ///
     /// `typ` must be one of the `IMAGE_REL_BASED_*` constants.
-    pub fn add_reloc(&mut self, mut virtual_address: u32, typ: pe::BaseRelocationType) {
-        let reloc = (typ.0 << 12 | (virtual_address & 0xfff) as u16).into();
+    pub fn add_reloc(&mut self, mut virtual_address: u32, typ: u16) {
+        let reloc = U16::new(LE, typ << 12 | (virtual_address & 0xfff) as u16);
         virtual_address &= !0xfff;
         if let Some(block) = self.reloc_blocks.last_mut() {
             if block.virtual_address == virtual_address {
@@ -696,7 +687,7 @@ impl<'a> Writer<'a> {
             }
             // Blocks must have an even number of relocations.
             if block.count & 1 != 0 {
-                self.relocs.push(0.into());
+                self.relocs.push(U16::new(LE, 0));
                 block.count += 1;
             }
             debug_assert!(block.virtual_address < virtual_address);
@@ -722,7 +713,7 @@ impl<'a> Writer<'a> {
         if let Some(block) = self.reloc_blocks.last_mut() {
             // Blocks must have an even number of relocations.
             if block.count & 1 != 0 {
-                self.relocs.push(0.into());
+                self.relocs.push(U16::new(LE, 0));
                 block.count += 1;
             }
         }
@@ -756,12 +747,12 @@ impl<'a> Writer<'a> {
 
         let mut total = 0;
         for block in &self.reloc_blocks {
-            self.buffer.write_pod(&pe::ImageBaseRelocation {
-                virtual_address: block.virtual_address.into(),
-                size_of_block: block.size().into(),
+            self.buffer.write(&pe::ImageBaseRelocation {
+                virtual_address: U32::new(LE, block.virtual_address),
+                size_of_block: U32::new(LE, block.size()),
             });
             self.buffer
-                .write_pod_slice(&self.relocs[total..][..block.count as usize]);
+                .write_slice(&self.relocs[total..][..block.count as usize]);
             total += block.count as usize;
         }
         debug_assert_eq!(total, self.relocs.len());
@@ -799,9 +790,9 @@ impl<'a> Writer<'a> {
 #[derive(Debug, Clone)]
 pub struct NtHeaders {
     // ImageFileHeader
-    pub machine: pe::Machine,
+    pub machine: u16,
     pub time_date_stamp: u32,
-    pub characteristics: pe::FileFlags,
+    pub characteristics: u16,
     // ImageOptionalHeader
     pub major_linker_version: u8,
     pub minor_linker_version: u8,
@@ -813,8 +804,8 @@ pub struct NtHeaders {
     pub minor_image_version: u16,
     pub major_subsystem_version: u16,
     pub minor_subsystem_version: u16,
-    pub subsystem: pe::Subsystem,
-    pub dll_characteristics: pe::DllFlags,
+    pub subsystem: u16,
+    pub dll_characteristics: u16,
     pub size_of_stack_reserve: u64,
     pub size_of_stack_commit: u64,
     pub size_of_heap_reserve: u64,
@@ -832,7 +823,7 @@ struct DataDirectory {
 #[derive(Debug, Clone)]
 pub struct Section {
     pub name: [u8; pe::IMAGE_SIZEOF_SHORT_NAME],
-    pub characteristics: pe::SectionFlags,
+    pub characteristics: u32,
     pub range: SectionRange,
 }
 

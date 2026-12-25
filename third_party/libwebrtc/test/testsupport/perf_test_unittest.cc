@@ -19,7 +19,7 @@
 #include "test/gtest.h"
 #include "test/testsupport/rtc_expect_death.h"
 
-#if defined(WEBRTC_USE_CATAPULT_HISTOGRAMS)
+#if WEBRTC_ENABLE_PROTOBUF
 #include "third_party/catapult/tracing/tracing/value/histogram.h"
 namespace proto = catapult::tracing::tracing::proto;
 #endif
@@ -63,7 +63,7 @@ TEST_F(PerfTest, TestClearPerfResults) {
   EXPECT_EQ("", GetPerfResults());
 }
 
-#if defined(WEBRTC_USE_CATAPULT_HISTOGRAMS)
+#if WEBRTC_ENABLE_PROTOBUF
 
 TEST_F(PerfTest, TestGetPerfResultsHistograms) {
   ClearPerfResults();
@@ -180,7 +180,7 @@ TEST_F(PerfTest, TestGetPerfResultsHistogramsWithStatsCounter) {
   EXPECT_EQ(expected, ::testing::internal::GetCapturedStdout());
 }
 
-#endif  // defined(WEBRTC_USE_CATAPULT_HISTOGRAMS)
+#endif  // WEBRTC_ENABLE_PROTOBUF
 
 #if GTEST_HAS_DEATH_TEST
 using PerfDeathTest = PerfTest;

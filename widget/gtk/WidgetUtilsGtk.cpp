@@ -19,7 +19,6 @@
 #include "mozilla/StaticPrefs_widget.h"
 #include "mozilla/UniquePtr.h"
 #include "nsCOMPtr.h"
-#include "nsCharSeparatedTokenizer.h"
 #include "nsDirectoryServiceDefs.h"
 #include "nsGtkKeyUtils.h"
 #include "nsGtkUtils.h"
@@ -429,7 +428,7 @@ static const struct xdg_activation_token_v1_listener token_listener = {
 };
 #endif
 
-RefPtr<FocusRequestPromise> RequestWaylandFocusPromise(bool aUseFocusSource) {
+RefPtr<FocusRequestPromise> RequestWaylandFocusPromise() {
 #ifdef MOZ_WAYLAND
   if (!GdkIsWaylandDisplay() || !WaylandDisplayGet()->GetSeat()) {
     LOGW("RequestWaylandFocusPromise() failed.");
@@ -455,10 +454,7 @@ RefPtr<FocusRequestPromise> RequestWaylandFocusPromise(bool aUseFocusSource) {
   // no focused source window; we still commit a bare token (no serial/surface)
   // so Mutter places the new window on the current workspace rather than a
   // stale or phantom output.
-  // aUseFocusSource = false always gives a bare token, so activation only
-  // flags the window as demanding attention.
-  RefPtr<nsWindow> sourceWindow =
-      aUseFocusSource ? nsWindow::GetFocusedWindow() : nullptr;
+  RefPtr<nsWindow> sourceWindow = nsWindow::GetFocusedWindow();
   if (sourceWindow && !sourceWindow->IsDestroyed()) {
     GdkWindow* gdkWindow = sourceWindow->GetToplevelGdkWindow();
     wl_surface* surface =
@@ -621,20 +617,6 @@ bool IsGnomeDesktopEnvironment() {
 bool IsKdeDesktopEnvironment() {
   static bool sIsKde = GetDesktopEnvironmentIdentifier().EqualsLiteral("kde");
   return sIsKde;
-}
-
-bool IsGamescopeSession() {
-  static bool sIsGamescope = [] {
-    const char* env = getenv("XDG_CURRENT_DESKTOP");
-    nsDependentCString currentDesktop(env ? env : "");
-    for (const auto& token : currentDesktop.Split(':')) {
-      if (token.EqualsLiteral("gamescope")) {
-        return true;
-      }
-    }
-    return false;
-  }();
-  return sIsGamescope;
 }
 
 bool IsCancelledGError(GError* aGError) {

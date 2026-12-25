@@ -4,7 +4,6 @@
 
 package org.mozilla.geckoview;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
@@ -32,7 +31,6 @@ import java.util.HashMap;
 import java.util.zip.GZIPOutputStream;
 import org.json.JSONException;
 import org.json.JSONObject;
-import org.mozilla.gecko.CrashReport;
 import org.mozilla.gecko.util.ProxySelector;
 
 /**
@@ -40,11 +38,7 @@ import org.mozilla.gecko.util.ProxySelector;
  * report server.
  */
 public class CrashReporter {
-  /**
-   * @deprecated Not meant to be instantiated. This constructor will become private.
-   */
-  @Deprecated
-  @DeprecationSchedule(id = "private-api-constructors", version = 167)
+  /** Public constructor for CrashReporter. */
   public CrashReporter() {}
 
   private static final String LOGTAG = "GeckoCrashReporter";
@@ -158,15 +152,13 @@ public class CrashReporter {
    * @see GeckoRuntimeSettings.Builder#crashHandler(Class)
    * @see GeckoRuntime#ACTION_CRASHED
    */
-  // Logs in release builds on purpose, to help read users' logs.
-  @SuppressLint("LogConditional")
   @AnyThread
   private static @NonNull GeckoResult<String> sendCrashReport(
       @NonNull final String serverURL,
       @NonNull final File minidumpFile,
       @NonNull final CrashAnnotations extras)
       throws IOException, URISyntaxException {
-    Log.i(LOGTAG, "Sending crash report: " + minidumpFile.getPath());
+    Log.d(LOGTAG, "Sending crash report: " + minidumpFile.getPath());
 
     extras.sanitizeForReport();
 
@@ -348,14 +340,14 @@ public class CrashReporter {
       annotations.put(CrashReport.Annotation.Android_Device, Build.DEVICE);
       annotations.put(CrashReport.Annotation.Android_Display, Build.DISPLAY);
       annotations.put(CrashReport.Annotation.Android_Fingerprint, Build.FINGERPRINT);
-      if (Build.SUPPORTED_ABIS.length > 0) {
-        annotations.put(CrashReport.Annotation.Android_CPU_ABI, Build.SUPPORTED_ABIS[0]);
-      }
-      if (Build.SUPPORTED_ABIS.length > 1) {
-        annotations.put(CrashReport.Annotation.Android_CPU_ABI2, Build.SUPPORTED_ABIS[1]);
-      }
+      annotations.put(CrashReport.Annotation.Android_CPU_ABI, Build.CPU_ABI);
       annotations.put(CrashReport.Annotation.Android_PackageName, context.getPackageName());
-      annotations.put(CrashReport.Annotation.Android_Hardware, Build.HARDWARE);
+      try {
+        annotations.put(CrashReport.Annotation.Android_CPU_ABI2, Build.CPU_ABI2);
+        annotations.put(CrashReport.Annotation.Android_Hardware, Build.HARDWARE);
+      } catch (final Exception ex) {
+        Log.e(LOGTAG, "Exception while sending SDK version 8 keys", ex);
+      }
       annotations.put(
           CrashReport.Annotation.Android_Version,
           Build.VERSION.SDK_INT + " (" + Build.VERSION.CODENAME + ")");

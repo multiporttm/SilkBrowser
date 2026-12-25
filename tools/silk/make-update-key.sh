@@ -16,7 +16,7 @@ fi
 
 pbcopy < "$key"
 echo "1. The PRIVATE key is copied. Add it on GitHub as a secret named SILK_UPDATE_KEY:"
-echo "   https://github.com/multiporttm/firefox/settings/secrets/actions/new"
+echo "   https://github.com/multiporttm/SilkBrowser/settings/secrets/actions/new"
 echo "   Paste it only there. Never send it in a chat or email."
 read -r -p "   Press Return once the secret is saved. "
 pbcopy < "$cert"

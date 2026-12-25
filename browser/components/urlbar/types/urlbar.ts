@@ -25,24 +25,10 @@ type UrlbarResult = import("../content/UrlbarResult.mjs").UrlbarResult;
  * values are a superset of UrlbarSapName, see `KNOWN_SEARCH_SOURCES`.
  *
  * In urlbar telemetry, it is related to the `sap` extra key whose possible
- * values are a different superset of UrlbarSapName, @see UrlbarTelemetrySapName.
+ * values are a different superset of UrlbarSapName, see return value of
+ * `#searchSourceToSap`.
  */
-type UrlbarSapName =
-  | "newtab_searchbar"
-  | "private_newtab_searchbar"
-  | "searchbar"
-  | "smartbar"
-  | "urlbar";
-
-/**
- * Extension of UrlbarSapName to be used for urlbar.* telemetry.
- * For search telemetry, see BrowserSearchTelemetry.KNOWN_SEARCH_SOURCES.
- */
-type UrlbarTelemetrySapName =
-  | UrlbarSapName
-  | "handoff"
-  | "urlbar_newtab"
-  | "urlbar_addonpage";
+type UrlbarSapName = "newtab_searchbar" | "searchbar" | "smartbar" | "urlbar";
 
 /**
  * A structure that holds the details of commands for results.

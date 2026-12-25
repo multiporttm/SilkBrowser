@@ -9,14 +9,12 @@
 
 promise_test(async t => {
     const ml_context_options = {};
-    const context = await navigator.ml.createContext(ml_context_options);
-    t.add_cleanup(() => context.destroy());
+    await navigator.ml.createContext(ml_context_options);
 }, 'Create context with default MLContextOptions.');
 
 promise_test(async t => {
     const ml_context_options = { deviceType: 'cpu' };
-    const context = await navigator.ml.createContext(ml_context_options);
-    t.add_cleanup(() => context.destroy());
+    await navigator.ml.createContext(ml_context_options);
 }, 'Create context with device type: cpu.');
 
 promise_test(async t => {
@@ -27,20 +25,17 @@ promise_test(async t => {
 
 promise_test(async t => {
     const ml_context_options = { powerPreference: 'default' };
-    const context = await navigator.ml.createContext(ml_context_options);
-    t.add_cleanup(() => context.destroy());
+    await navigator.ml.createContext(ml_context_options);
 }, 'Create context with power preference: default.');
 
 promise_test(async t => {
     const ml_context_options = { powerPreference: 'high-performance' };
-    const context = await navigator.ml.createContext(ml_context_options);
-    t.add_cleanup(() => context.destroy());
+    await navigator.ml.createContext(ml_context_options);
 }, 'Create context with power preference: high-performance.');
 
 promise_test(async t => {
     const ml_context_options = { powerPreference: 'low-power' };
-    const context = await navigator.ml.createContext(ml_context_options);
-    t.add_cleanup(() => context.destroy());
+    await navigator.ml.createContext(ml_context_options);
 }, 'Create context with power preference: low-power.');
 
 promise_test(async t => {
@@ -51,8 +46,7 @@ promise_test(async t => {
 
 promise_test(async t => {
     const ml_context_options = { deviceType: 'cpu', powerPreference: 'high-performance' };
-    const context = await navigator.ml.createContext(ml_context_options);
-    t.add_cleanup(() => context.destroy());
+    await navigator.ml.createContext(ml_context_options);
 }, '[createContext] Test creating context with deviceType=cpu, powerPreference=high-performance.');
 
 promise_test(async t => {
@@ -69,6 +63,5 @@ promise_test(async t => {
         return;
     }
 
-    const context = await navigator.ml.createContext(device);
-    t.add_cleanup(() => context.destroy());
+    await navigator.ml.createContext(device);
 }, 'Create context with GPUDevice.');

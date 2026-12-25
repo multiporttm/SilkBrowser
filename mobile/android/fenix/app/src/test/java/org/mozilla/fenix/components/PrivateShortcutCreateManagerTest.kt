@@ -4,7 +4,6 @@
 
 package org.mozilla.fenix.components
 
-import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.IntentSender
@@ -141,9 +140,7 @@ class PrivateShortcutCreateManagerTest {
             testContext.getString(R.string.app_name_private_5, testContext.getString(R.string.app_name)),
             shortcutInfoCompat.longLabel,
         )
-        // No public API exposes a ShortcutInfoCompat's icon.
-        @SuppressLint("RestrictedApi") val icon = shortcutInfoCompat.icon
-        assertEquals(R.mipmap.ic_launcher_private_round, icon.resId)
+        assertEquals(R.mipmap.ic_launcher_private_round, shortcutInfoCompat.icon.resId)
         `assert homeActivity intent is built correctly`(shortcutInfoCompat.intent)
     }
 

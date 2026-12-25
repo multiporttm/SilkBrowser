@@ -168,9 +168,11 @@ TEST_F(PeerConnectionCongestionControlTest,
 
 TEST_F(PeerConnectionCongestionControlTest, ReNegotiationBothSupportCcfb) {
   SetFieldTrials(kCallerName,
-                 "WebRTC-RFC8888CongestionControlFeedback/Enabled,offer:true/");
+                 "WebRTC-RFC8888CongestionControlFeedback/Enabled,offer:true/"
+                 "WebRTC-HeaderExtensionNegotiateMemory/Enabled/");
   SetFieldTrials(kCalleeName,
-                 "WebRTC-RFC8888CongestionControlFeedback/Enabled,offer:true/");
+                 "WebRTC-RFC8888CongestionControlFeedback/Enabled,offer:true/"
+                 "WebRTC-HeaderExtensionNegotiateMemory/Enabled/");
   ASSERT_TRUE(CreatePeerConnectionWrappers());
   ConnectFakeSignalingForSdpOnly();
   caller()->AddAudioVideoTracks();

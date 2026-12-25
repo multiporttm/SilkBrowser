@@ -34,9 +34,6 @@ support-files = ["readerModeArticle.html"]
 ["browser_readerMode_cached.js"]
 support-files = ["readerModeRandom.sjs"]
 
-["browser_readerMode_closed_details.js"]
-support-files = ["readerModeArticleClosedDetails.html"]
-
 ["browser_readerMode_colorSchemePref.js"]
 support-files = ["readerModeArticle.html"]
 

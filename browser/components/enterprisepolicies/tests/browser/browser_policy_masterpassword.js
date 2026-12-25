@@ -12,7 +12,7 @@ let { sinon } = ChromeUtils.importESModule(
 );
 
 let { FormAutofillUtils } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/formautofill/shared/FormAutofillUtils.sys.mjs"
+  "resource://gre/modules/shared/FormAutofillUtils.sys.mjs"
 );
 
 add_setup(async function () {

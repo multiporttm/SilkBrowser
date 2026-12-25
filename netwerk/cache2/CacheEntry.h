@@ -103,8 +103,6 @@ class CacheEntry final : public nsIRunnable,
   nsresult GetAltDataType(nsACString& aAltDataType);
   nsresult OpenAlternativeOutputStream(const nsACString& type,
                                        int64_t predictedSize,
-                                       const nsACString& remoteType,
-                                       const nsACString& origin,
                                        nsIAsyncOutputStream** _retval);
   nsresult OpenAlternativeInputStream(const nsACString& type,
                                       nsIInputStream** _retval);
@@ -566,10 +564,8 @@ class CacheEntryHandle final : public nsICacheEntry {
   }
   NS_IMETHOD OpenAlternativeOutputStream(
       const nsACString& type, int64_t predictedSize,
-      const nsACString& remoteType, const nsACString& origin,
       nsIAsyncOutputStream** _retval) override {
-    return mEntry->OpenAlternativeOutputStream(type, predictedSize, remoteType,
-                                               origin, _retval);
+    return mEntry->OpenAlternativeOutputStream(type, predictedSize, _retval);
   }
   NS_IMETHOD OpenAlternativeInputStream(const nsACString& type,
                                         nsIInputStream** _retval) override {

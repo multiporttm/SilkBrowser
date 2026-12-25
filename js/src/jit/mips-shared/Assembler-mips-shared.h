@@ -1247,10 +1247,10 @@ class AssemblerMIPSShared : public AssemblerShared {
     return false;
 #endif
   }
+  static bool SupportsUnalignedAccesses() { return true; }
   static bool SupportsFastUnalignedFPAccesses() { return false; }
   static bool SupportsFloat64To16() { return false; }
   static bool SupportsFloat32To16() { return false; }
-  static bool SupportsAndNot() { return false; }
 
   static bool HasRoundInstruction(RoundingMode mode) { return false; }
 
@@ -1273,7 +1273,6 @@ class AssemblerMIPSShared : public AssemblerShared {
 
  public:
   void flushBuffer() {}
-  void flushBufferIfDue() {}
 
   void comment(const char* msg) { spew("; %s", msg); }
 

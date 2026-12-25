@@ -120,6 +120,8 @@ pub enum LengthUnit {
     Cqb,
     Cqmin,
     Cqmax,
+    /// HTML5 "character width", as defined in HTML5 § 14.5.4. Internal-only.
+    ServoCharacterWidth,
 }
 
 impl LengthUnit {
@@ -249,6 +251,7 @@ impl LengthUnit {
             Self::Cqb => "cqb",
             Self::Cqmin => "cqmin",
             Self::Cqmax => "cqmax",
+            Self::ServoCharacterWidth => "",
         }
     }
 
@@ -322,7 +325,8 @@ impl LengthUnit {
         )
     }
 
-    /// Returns the sort key for this unit.
+    /// Returns the sort key for this unit. Must not be called for the internal
+    /// `ServoCharacterWidth` unit.
     fn sort_key(self) -> crate::values::generics::calc::SortKey {
         use crate::values::generics::calc::SortKey;
         match self {
@@ -371,6 +375,7 @@ impl LengthUnit {
             Self::Cqb => SortKey::Cqb,
             Self::Cqmin => SortKey::Cqmin,
             Self::Cqmax => SortKey::Cqmax,
+            Self::ServoCharacterWidth => unreachable!(),
         }
     }
 }
@@ -548,10 +553,11 @@ impl NoCalcLength {
     /// Generally, font-dependent/relative units don't get text-only-zoomed,
     /// because the font they're relative to should be zoomed already.
     pub fn should_zoom_text(&self) -> bool {
-        !self.unit.is_font_relative()
+        !self.unit.is_font_relative() && self.unit != LengthUnit::ServoCharacterWidth
     }
 
-    /// Returns the SortKey for this length.
+    /// Returns the SortKey for this length. Must not be called on the internal
+    /// `ServoCharacterWidth` unit.
     pub(crate) fn sort_key(&self) -> crate::values::generics::calc::SortKey {
         self.unit.sort_key()
     }
@@ -661,6 +667,12 @@ impl NoCalcLength {
     #[inline]
     pub fn from_em(value: CSSFloat) -> Self {
         Self::new(LengthUnit::Em, value)
+    }
+
+    /// Construct an internal ServoCharacterWidth length from an i32 column count.
+    #[inline]
+    pub fn from_servo_character_width(value: i32) -> Self {
+        Self::new(LengthUnit::ServoCharacterWidth, value as CSSFloat)
     }
 
     /// Compute a font-relative length against the given base sizes. Must only
@@ -972,6 +984,20 @@ impl NoCalcLength {
         CSSPixelLength::new((container_length.to_f64_px() * factor as f64 / 100.0) as f32).finite()
     }
 
+    /// Computes a ServoCharacterWidth length against a reference font size.
+    fn servo_character_width_to_computed_value(
+        &self,
+        reference_font_size: computed::Length,
+    ) -> computed::Length {
+        debug_assert_eq!(self.unit, LengthUnit::ServoCharacterWidth);
+        let cols = self.value as i32 as CSSFloat;
+        // This applies the *converting a character width to pixels* algorithm
+        // as specified in HTML5 § 14.5.4.
+        let average_advance = reference_font_size * 0.5;
+        let max_advance = reference_font_size;
+        (average_advance * (cols - 1.0) + max_advance).finite()
+    }
+
     /// Computes a length with a given font-relative base size.
     pub fn to_computed_value_with_base_size(
         &self,
@@ -991,8 +1017,17 @@ impl NoCalcLength {
         if unit.is_viewport_percentage() {
             return self.viewport_percentage_to_computed_value(context);
         }
-        debug_assert!(unit.is_container_relative());
-        self.container_relative_to_computed_value(context)
+        if unit.is_container_relative() {
+            return self.container_relative_to_computed_value(context);
+        }
+        debug_assert_eq!(unit, LengthUnit::ServoCharacterWidth);
+        self.servo_character_width_to_computed_value(
+            context
+                .style()
+                .get_font()
+                .slow_clone_font_size()
+                .computed_size(),
+        )
     }
 }
 
@@ -1936,7 +1971,7 @@ impl MaxSize {
         {
             Ok(length) => return Ok(GenericMaxSize::LengthPercentage(length)),
             Err(e) if !crate::pref!("layout.css.anchor-positioning.enabled", gecko = true) => {
-                return Err(e.into());
+                return Err(e.into())
             },
             Err(_) => (),
         };
@@ -1977,7 +2012,7 @@ impl Margin {
         match input.try_parse(|i| i.expect_ident_matching("auto")) {
             Ok(_) => return Ok(Self::Auto),
             Err(e) if !crate::pref!("layout.css.anchor-positioning.enabled", gecko = true) => {
-                return Err(e.into());
+                return Err(e.into())
             },
             Err(_) => (),
         };

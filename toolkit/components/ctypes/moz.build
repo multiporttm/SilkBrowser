@@ -12,7 +12,7 @@ LOCAL_INCLUDES += [
     "/js/xpconnect/loader",
 ]
 
-MOZ_SRC_FILES += [
+EXTRA_JS_MODULES += [
     "ctypes.sys.mjs",
 ]
 

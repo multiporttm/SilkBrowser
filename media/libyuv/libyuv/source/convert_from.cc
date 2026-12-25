@@ -390,50 +390,11 @@ int I422ToYUY2(const uint8_t* src_y,
     }
   }
 #endif
-#if defined(HAS_I422TOYUY2ROW_AVX512BW)
-  if (TestCpuFlag(kCpuHasAVX512BW)) {
-    I422ToYUY2Row = I422ToYUY2Row_AVX512BW;
-  }
-#endif
 #if defined(HAS_I422TOYUY2ROW_NEON)
   if (TestCpuFlag(kCpuHasNEON)) {
     I422ToYUY2Row = I422ToYUY2Row_Any_NEON;
     if (IS_ALIGNED(width, 16)) {
       I422ToYUY2Row = I422ToYUY2Row_NEON;
-    }
-  }
-#endif
-#if defined(HAS_I422TOYUY2ROW_LSX)
-  if (TestCpuFlag(kCpuHasLSX)) {
-    I422ToYUY2Row = I422ToYUY2Row_Any_LSX;
-    if (IS_ALIGNED(width, 16)) {
-      I422ToYUY2Row = I422ToYUY2Row_LSX;
-    }
-  }
-#endif
-#if defined(HAS_I422TOYUY2ROW_LASX)
-  if (TestCpuFlag(kCpuHasLASX)) {
-    I422ToYUY2Row = I422ToYUY2Row_Any_LASX;
-    if (IS_ALIGNED(width, 32)) {
-      I422ToYUY2Row = I422ToYUY2Row_LASX;
-    }
-  }
-#endif
-#if defined(HAS_I422TOYUY2ROW_HVX)
-  if (TestCpuFlag(kCpuHasHVX)) {
-    I422ToYUY2Row = I422ToYUY2Row_HVX;
-  }
-#endif
-#if defined(HAS_I422TOYUY2ROW_RVV)
-  if (TestCpuFlag(kCpuHasRVV)) {
-    I422ToYUY2Row = I422ToYUY2Row_RVV;
-  }
-#endif
-#if defined(HAS_I422TOYUY2ROW_WASMSIMD)
-  if (TestCpuFlag(kCpuHasWASMSIMD)) {
-    I422ToYUY2Row = I422ToYUY2Row_Any_WASMSIMD;
-    if (IS_ALIGNED(width, 16)) {
-      I422ToYUY2Row = I422ToYUY2Row_WASMSIMD;
     }
   }
 #endif
@@ -489,11 +450,6 @@ int I420ToYUY2(const uint8_t* src_y,
     }
   }
 #endif
-#if defined(HAS_I422TOYUY2ROW_AVX512BW)
-  if (TestCpuFlag(kCpuHasAVX512BW)) {
-    I422ToYUY2Row = I422ToYUY2Row_AVX512BW;
-  }
-#endif
 #if defined(HAS_I422TOYUY2ROW_NEON)
   if (TestCpuFlag(kCpuHasNEON)) {
     I422ToYUY2Row = I422ToYUY2Row_Any_NEON;
@@ -515,24 +471,6 @@ int I420ToYUY2(const uint8_t* src_y,
     I422ToYUY2Row = I422ToYUY2Row_Any_LASX;
     if (IS_ALIGNED(width, 32)) {
       I422ToYUY2Row = I422ToYUY2Row_LASX;
-    }
-  }
-#endif
-#if defined(HAS_I422TOYUY2ROW_HVX)
-  if (TestCpuFlag(kCpuHasHVX)) {
-    I422ToYUY2Row = I422ToYUY2Row_HVX;
-  }
-#endif
-#if defined(HAS_I422TOYUY2ROW_RVV)
-  if (TestCpuFlag(kCpuHasRVV)) {
-    I422ToYUY2Row = I422ToYUY2Row_RVV;
-  }
-#endif
-#if defined(HAS_I422TOYUY2ROW_WASMSIMD)
-  if (TestCpuFlag(kCpuHasWASMSIMD)) {
-    I422ToYUY2Row = I422ToYUY2Row_Any_WASMSIMD;
-    if (IS_ALIGNED(width, 16)) {
-      I422ToYUY2Row = I422ToYUY2Row_WASMSIMD;
     }
   }
 #endif
@@ -601,11 +539,6 @@ int I422ToUYVY(const uint8_t* src_y,
     }
   }
 #endif
-#if defined(HAS_I422TOUYVYROW_AVX512BW)
-  if (TestCpuFlag(kCpuHasAVX512BW)) {
-    I422ToUYVYRow = I422ToUYVYRow_AVX512BW;
-  }
-#endif
 #if defined(HAS_I422TOUYVYROW_NEON)
   if (TestCpuFlag(kCpuHasNEON)) {
     I422ToUYVYRow = I422ToUYVYRow_Any_NEON;
@@ -627,24 +560,6 @@ int I422ToUYVY(const uint8_t* src_y,
     I422ToUYVYRow = I422ToUYVYRow_Any_LASX;
     if (IS_ALIGNED(width, 32)) {
       I422ToUYVYRow = I422ToUYVYRow_LASX;
-    }
-  }
-#endif
-#if defined(HAS_I422TOUYVYROW_HVX)
-  if (TestCpuFlag(kCpuHasHVX)) {
-    I422ToUYVYRow = I422ToUYVYRow_HVX;
-  }
-#endif
-#if defined(HAS_I422TOUYVYROW_RVV)
-  if (TestCpuFlag(kCpuHasRVV)) {
-    I422ToUYVYRow = I422ToUYVYRow_RVV;
-  }
-#endif
-#if defined(HAS_I422TOUYVYROW_WASMSIMD)
-  if (TestCpuFlag(kCpuHasWASMSIMD)) {
-    I422ToUYVYRow = I422ToUYVYRow_Any_WASMSIMD;
-    if (IS_ALIGNED(width, 16)) {
-      I422ToUYVYRow = I422ToUYVYRow_WASMSIMD;
     }
   }
 #endif
@@ -700,11 +615,6 @@ int I420ToUYVY(const uint8_t* src_y,
     }
   }
 #endif
-#if defined(HAS_I422TOUYVYROW_AVX512BW)
-  if (TestCpuFlag(kCpuHasAVX512BW)) {
-    I422ToUYVYRow = I422ToUYVYRow_AVX512BW;
-  }
-#endif
 #if defined(HAS_I422TOUYVYROW_NEON)
   if (TestCpuFlag(kCpuHasNEON)) {
     I422ToUYVYRow = I422ToUYVYRow_Any_NEON;
@@ -726,24 +636,6 @@ int I420ToUYVY(const uint8_t* src_y,
     I422ToUYVYRow = I422ToUYVYRow_Any_LASX;
     if (IS_ALIGNED(width, 32)) {
       I422ToUYVYRow = I422ToUYVYRow_LASX;
-    }
-  }
-#endif
-#if defined(HAS_I422TOUYVYROW_HVX)
-  if (TestCpuFlag(kCpuHasHVX)) {
-    I422ToUYVYRow = I422ToUYVYRow_HVX;
-  }
-#endif
-#if defined(HAS_I422TOUYVYROW_RVV)
-  if (TestCpuFlag(kCpuHasRVV)) {
-    I422ToUYVYRow = I422ToUYVYRow_RVV;
-  }
-#endif
-#if defined(HAS_I422TOUYVYROW_WASMSIMD)
-  if (TestCpuFlag(kCpuHasWASMSIMD)) {
-    I422ToUYVYRow = I422ToUYVYRow_Any_WASMSIMD;
-    if (IS_ALIGNED(width, 16)) {
-      I422ToUYVYRow = I422ToUYVYRow_WASMSIMD;
     }
   }
 #endif
@@ -786,12 +678,10 @@ int I420ToNV12(const uint8_t* src_y,
   if (height < 0) {
     height = -height;
     halfheight = (height + 1) >> 1;
-    if (src_y) {
-      src_y = src_y + (ptrdiff_t)(height - 1) * src_stride_y;
-      src_stride_y = -src_stride_y;
-    }
+    src_y = src_y + (ptrdiff_t)(height - 1) * src_stride_y;
     src_u = src_u + (ptrdiff_t)(halfheight - 1) * src_stride_u;
     src_v = src_v + (ptrdiff_t)(halfheight - 1) * src_stride_v;
+    src_stride_y = -src_stride_y;
     src_stride_u = -src_stride_u;
     src_stride_v = -src_stride_v;
   }
@@ -885,7 +775,10 @@ static int I4xxToPxxx(const uint8_t* src_y,
 #endif
 #if defined(HAS_CONVERT8TO16ROW_AVX512BW)
   if (TestCpuFlag(kCpuHasAVX512BW)) {
-    Convert8To16Row = Convert8To16Row_AVX512BW;
+    Convert8To16Row = Convert8To16Row_Any_AVX512BW;
+    if (IS_ALIGNED(uv_width, 64)) {
+      Convert8To16Row = Convert8To16Row_AVX512BW;
+    }
   }
 #endif
 #if defined(HAS_CONVERT8TO16ROW_NEON)
@@ -906,32 +799,11 @@ static int I4xxToPxxx(const uint8_t* src_y,
     Convert8To16Row = Convert8To16Row_RVV;
   }
 #endif
-#if defined(HAS_CONVERT8TO16ROW_HVX)
-  if (TestCpuFlag(kCpuHasHVX)) {
-    Convert8To16Row = Convert8To16Row_HVX;
-  }
-#endif
 #if defined(HAS_CONVERT8TO16ROW_WASMSIMD)
   if (TestCpuFlag(kCpuHasWASMSIMD)) {
     Convert8To16Row = Convert8To16Row_Any_WASMSIMD;
     if (IS_ALIGNED(uv_width, 16)) {
       Convert8To16Row = Convert8To16Row_WASMSIMD;
-    }
-  }
-#endif
-#if defined(HAS_CONVERT8TO16ROW_LSX)
-  if (TestCpuFlag(kCpuHasLSX)) {
-    Convert8To16Row = Convert8To16Row_Any_LSX;
-    if (IS_ALIGNED(uv_width, 16)) {
-      Convert8To16Row = Convert8To16Row_LSX;
-    }
-  }
-#endif
-#if defined(HAS_CONVERT8TO16ROW_LASX)
-  if (TestCpuFlag(kCpuHasLASX)) {
-    Convert8To16Row = Convert8To16Row_Any_LASX;
-    if (IS_ALIGNED(uv_width, 32)) {
-      Convert8To16Row = Convert8To16Row_LASX;
     }
   }
 #endif
@@ -943,11 +815,6 @@ static int I4xxToPxxx(const uint8_t* src_y,
     }
   }
 #endif
-#if defined(HAS_MERGEUVROW_16_AVX512BW)
-  if (TestCpuFlag(kCpuHasAVX512BW)) {
-    MergeUVRow_16 = MergeUVRow_16_AVX512BW;
-  }
-#endif
 #if defined(HAS_MERGEUVROW_16_NEON)
   if (TestCpuFlag(kCpuHasNEON)) {
     MergeUVRow_16 = MergeUVRow_16_Any_NEON;
@@ -956,43 +823,9 @@ static int I4xxToPxxx(const uint8_t* src_y,
     }
   }
 #endif
-#if defined(HAS_MERGEUVROW_16_RVV)
-  if (TestCpuFlag(kCpuHasRVV)) {
-    MergeUVRow_16 = MergeUVRow_16_RVV;
-  }
-#endif
 #if defined(HAS_MERGEUVROW_16_SME)
   if (TestCpuFlag(kCpuHasSME)) {
     MergeUVRow_16 = MergeUVRow_16_SME;
-  }
-#endif
-#if defined(HAS_MERGEUVROW_16_HVX)
-  if (TestCpuFlag(kCpuHasHVX)) {
-    MergeUVRow_16 = MergeUVRow_16_HVX;
-  }
-#endif
-#if defined(HAS_MERGEUVROW_16_LSX)
-  if (TestCpuFlag(kCpuHasLSX)) {
-    MergeUVRow_16 = MergeUVRow_16_Any_LSX;
-    if (IS_ALIGNED(uv_width, 8)) {
-      MergeUVRow_16 = MergeUVRow_16_LSX;
-    }
-  }
-#endif
-#if defined(HAS_MERGEUVROW_16_LASX)
-  if (TestCpuFlag(kCpuHasLASX)) {
-    MergeUVRow_16 = MergeUVRow_16_Any_LASX;
-    if (IS_ALIGNED(uv_width, 16)) {
-      MergeUVRow_16 = MergeUVRow_16_LASX;
-    }
-  }
-#endif
-#if defined(HAS_MERGEUVROW_16_WASMSIMD)
-  if (TestCpuFlag(kCpuHasWASMSIMD)) {
-    MergeUVRow_16 = MergeUVRow_16_Any_WASMSIMD;
-    if (IS_ALIGNED(uv_width, 8)) {
-      MergeUVRow_16 = MergeUVRow_16_WASMSIMD;
-    }
   }
 #endif
 
@@ -1195,20 +1028,17 @@ int ConvertFromI420(const uint8_t* y,
       height == INT_MIN) {
     return -1;
   }
-  const int abs_height = Abs(height);
   switch (format) {
     // Single plane formats
     case FOURCC_YUY2:
       r = I420ToYUY2(y, y_stride, u, u_stride, v, v_stride, dst_sample,
-                     dst_sample_stride ? dst_sample_stride
-                                       : ((width + 1) & ~1) * 2,
-                     width, height);
+                     dst_sample_stride ? dst_sample_stride : width * 2, width,
+                     height);
       break;
     case FOURCC_UYVY:
       r = I420ToUYVY(y, y_stride, u, u_stride, v, v_stride, dst_sample,
-                     dst_sample_stride ? dst_sample_stride
-                                       : ((width + 1) & ~1) * 2,
-                     width, height);
+                     dst_sample_stride ? dst_sample_stride : width * 2, width,
+                     height);
       break;
     case FOURCC_RGBP:
       r = I420ToRGB565(y, y_stride, u, u_stride, v, v_stride, dst_sample,
@@ -1267,33 +1097,32 @@ int ConvertFromI420(const uint8_t* y,
       break;
     case FOURCC_NV12: {
       int dst_y_stride = dst_sample_stride ? dst_sample_stride : width;
-      int dst_uv_stride =
-          dst_sample_stride ? dst_sample_stride : ((width + 1) / 2) * 2;
-      uint8_t* dst_uv = dst_sample + (ptrdiff_t)dst_y_stride * abs_height;
+      uint8_t* dst_uv = dst_sample + (ptrdiff_t)dst_y_stride * height;
       r = I420ToNV12(y, y_stride, u, u_stride, v, v_stride, dst_sample,
-                     dst_y_stride, dst_uv, dst_uv_stride, width, height);
+                     dst_sample_stride ? dst_sample_stride : width, dst_uv,
+                     dst_sample_stride ? dst_sample_stride : width, width,
+                     height);
       break;
     }
     case FOURCC_NV21: {
       int dst_y_stride = dst_sample_stride ? dst_sample_stride : width;
-      int dst_vu_stride =
-          dst_sample_stride ? dst_sample_stride : ((width + 1) / 2) * 2;
-      uint8_t* dst_vu = dst_sample + (ptrdiff_t)dst_y_stride * abs_height;
+      uint8_t* dst_vu = dst_sample + (ptrdiff_t)dst_y_stride * height;
       r = I420ToNV21(y, y_stride, u, u_stride, v, v_stride, dst_sample,
-                     dst_y_stride, dst_vu, dst_vu_stride, width, height);
+                     dst_sample_stride ? dst_sample_stride : width, dst_vu,
+                     dst_sample_stride ? dst_sample_stride : width, width,
+                     height);
       break;
     }
     case FOURCC_NV16: {
       int dst_y_stride = dst_sample_stride ? dst_sample_stride : width;
-      int dst_uv_stride =
-          dst_sample_stride ? dst_sample_stride : ((width + 1) / 2) * 2;
-      uint8_t* dst_uv = dst_sample + (ptrdiff_t)dst_y_stride * abs_height;
+      int dst_uv_stride = dst_sample_stride ? dst_sample_stride : width;
+      uint8_t* dst_uv = dst_sample + (ptrdiff_t)dst_y_stride * height;
       int halfwidth = (width + 1) / 2;
-      int halfheight = SUBSAMPLE(height, 1, 1);
+      int halfheight = (height + 1) / 2;
       CopyPlane(y, y_stride, dst_sample, dst_y_stride, width, height);
       MergeUVPlane(u, u_stride, v, v_stride, dst_uv, dst_uv_stride * 2,
                    halfwidth, halfheight);
-      if (abs_height > 1) {
+      if (height > 1) {
         MergeUVPlane(u, u_stride, v, v_stride, dst_uv + dst_uv_stride,
                      dst_uv_stride * 2, halfwidth, height / 2);
       }
@@ -1303,9 +1132,9 @@ int ConvertFromI420(const uint8_t* y,
     case FOURCC_NV24: {
       int dst_y_stride = dst_sample_stride ? dst_sample_stride : width;
       int dst_uv_stride = dst_sample_stride ? dst_sample_stride * 2 : width * 2;
-      uint8_t* dst_uv = dst_sample + (ptrdiff_t)dst_y_stride * abs_height;
-      align_buffer_64(temp_u, (size_t)width * abs_height);
-      align_buffer_64(temp_v, (size_t)width * abs_height);
+      uint8_t* dst_uv = dst_sample + (ptrdiff_t)dst_y_stride * height;
+      align_buffer_64(temp_u, (size_t)width * height);
+      align_buffer_64(temp_v, (size_t)width * height);
       if (!temp_u || !temp_v) {
         free_aligned_buffer_64(temp_u);
         free_aligned_buffer_64(temp_v);
@@ -1315,7 +1144,7 @@ int ConvertFromI420(const uint8_t* y,
                      dst_y_stride, temp_u, width, temp_v, width, width, height);
       if (r == 0) {
         MergeUVPlane(temp_u, width, temp_v, width, dst_uv, dst_uv_stride, width,
-                     abs_height);
+                     height);
       }
       free_aligned_buffer_64(temp_u);
       free_aligned_buffer_64(temp_v);
@@ -1323,6 +1152,7 @@ int ConvertFromI420(const uint8_t* y,
     }
     case FOURCC_P010:
     case FOURCC_P210: {
+      const int abs_height = Abs(height);
       const int uv_min = ((width + 1) / 2) * 2;
       int dst_stride_y;
       int dst_stride_uv;
@@ -1353,6 +1183,7 @@ int ConvertFromI420(const uint8_t* y,
       break;
     }
     case FOURCC_P410: {
+      const int abs_height = Abs(height);
       const int uv_min = width * 2;
       int dst_stride_y;
       int dst_stride_uv;
@@ -1382,14 +1213,14 @@ int ConvertFromI420(const uint8_t* y,
     case FOURCC_YV12: {
       dst_sample_stride = dst_sample_stride ? dst_sample_stride : width;
       int halfstride = (dst_sample_stride + 1) / 2;
-      int halfheight = (abs_height + 1) / 2;
+      int halfheight = (height + 1) / 2;
       uint8_t* dst_u;
       uint8_t* dst_v;
       if (format == FOURCC_YV12) {
-        dst_v = dst_sample + (ptrdiff_t)dst_sample_stride * abs_height;
+        dst_v = dst_sample + (ptrdiff_t)dst_sample_stride * height;
         dst_u = dst_v + (ptrdiff_t)halfstride * halfheight;
       } else {
-        dst_u = dst_sample + (ptrdiff_t)dst_sample_stride * abs_height;
+        dst_u = dst_sample + (ptrdiff_t)dst_sample_stride * height;
         dst_v = dst_u + (ptrdiff_t)halfstride * halfheight;
       }
       r = I420Copy(y, y_stride, u, u_stride, v, v_stride, dst_sample,
@@ -1404,11 +1235,11 @@ int ConvertFromI420(const uint8_t* y,
       uint8_t* dst_u;
       uint8_t* dst_v;
       if (format == FOURCC_YV16) {
-        dst_v = dst_sample + (ptrdiff_t)dst_sample_stride * abs_height;
-        dst_u = dst_v + (ptrdiff_t)halfstride * abs_height;
+        dst_v = dst_sample + (ptrdiff_t)dst_sample_stride * height;
+        dst_u = dst_v + (ptrdiff_t)halfstride * height;
       } else {
-        dst_u = dst_sample + (ptrdiff_t)dst_sample_stride * abs_height;
-        dst_v = dst_u + (ptrdiff_t)halfstride * abs_height;
+        dst_u = dst_sample + (ptrdiff_t)dst_sample_stride * height;
+        dst_v = dst_u + (ptrdiff_t)halfstride * height;
       }
       r = I420ToI422(y, y_stride, u, u_stride, v, v_stride, dst_sample,
                      dst_sample_stride, dst_u, halfstride, dst_v, halfstride,
@@ -1421,11 +1252,11 @@ int ConvertFromI420(const uint8_t* y,
       uint8_t* dst_u;
       uint8_t* dst_v;
       if (format == FOURCC_YV24) {
-        dst_v = dst_sample + (ptrdiff_t)dst_sample_stride * abs_height;
-        dst_u = dst_v + (ptrdiff_t)dst_sample_stride * abs_height;
+        dst_v = dst_sample + (ptrdiff_t)dst_sample_stride * height;
+        dst_u = dst_v + (ptrdiff_t)dst_sample_stride * height;
       } else {
-        dst_u = dst_sample + (ptrdiff_t)dst_sample_stride * abs_height;
-        dst_v = dst_u + (ptrdiff_t)dst_sample_stride * abs_height;
+        dst_u = dst_sample + (ptrdiff_t)dst_sample_stride * height;
+        dst_v = dst_u + (ptrdiff_t)dst_sample_stride * height;
       }
       r = I420ToI444(y, y_stride, u, u_stride, v, v_stride, dst_sample,
                      dst_sample_stride, dst_u, dst_sample_stride, dst_v,

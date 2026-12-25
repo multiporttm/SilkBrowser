@@ -8,14 +8,14 @@
 #ifndef GrVkBackendSurface_DEFINED
 #define GrVkBackendSurface_DEFINED
 
-#include "include/private/SkAPI.h"
+#include "include/private/base/SkAPI.h"
 #include "include/private/gpu/vk/SkiaVulkan.h"
 
 #include <string_view>
 
 class GrBackendFormat;
-class GrBackendRenderTarget;
 class GrBackendTexture;
+class GrBackendRenderTarget;
 struct GrVkImageInfo;
 
 namespace skgpu {

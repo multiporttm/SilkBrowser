@@ -8,7 +8,8 @@
 
 #include <glib.h>
 
-#include "mozilla/gfx/2D.h"
+#include "gfxImageSurface.h"
+#include "mozilla/gfx/Types.h"
 #include "mozilla/widget/WindowSurface.h"
 
 class nsWindow;
@@ -27,11 +28,11 @@ class WindowSurfaceCairo : public WindowSurface {
   bool IsFallback() const override { return true; }
 
  private:
-  RefPtr<gfx::DataSourceSurface> mImageSurface;
+  RefPtr<gfxImageSurface> mImageSurface;
   RefPtr<nsWindow> mWidget;
 };
 
 }  // namespace widget
 }  // namespace mozilla
 
-#endif  // MOZILLA_WIDGET_GTK_WINDOW_SURFACE_CAIRO_H
+#endif  // MOZILLA_WIDGET_GTK_WINDOW_SURFACE_X11_IMAGE_H

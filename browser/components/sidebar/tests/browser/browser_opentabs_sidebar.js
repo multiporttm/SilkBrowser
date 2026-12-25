@@ -3,6 +3,12 @@
 
 "use strict";
 
+add_setup(async () => {
+  await SpecialPowers.pushPrefEnv({
+    set: [["sidebar.openTabsPanel.enabled", true]],
+  });
+});
+
 async function showOpenTabsPanel() {
   await SidebarTestUtils.showPanel(window, "viewOpenTabsSidebar");
   const { contentDocument } = SidebarController.browser;
@@ -333,7 +339,11 @@ add_task(async function test_multiple_windows_render_separate_cards() {
   SidebarTestUtils.closePanel(window);
 });
 
-add_task(async function test_current_tab_marker() {
+add_task(async function test_nova_current_tab_marker() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.nova.enabled", true]],
+  });
+
   const tabA = await BrowserTestUtils.openNewForegroundTab(
     gBrowser,
     "about:blank"
@@ -378,6 +388,7 @@ add_task(async function test_current_tab_marker() {
   BrowserTestUtils.removeTab(tabA);
   BrowserTestUtils.removeTab(tabB);
   SidebarTestUtils.closePanel(window);
+  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function test_window_card_collapse_state_persists() {
@@ -638,7 +649,7 @@ add_task(async function test_medium_view_shows_domain_and_time() {
     "Time is hidden when the panel is narrow."
   );
 
-  tabList.style.width = "420px";
+  tabList.style.width = "370px";
   await TestUtils.waitForCondition(
     () => BrowserTestUtils.isVisible(domain),
     "Domain becomes visible past the first breakpoint."
@@ -665,6 +676,10 @@ add_task(async function test_medium_view_shows_domain_and_time() {
 });
 
 add_task(async function test_pinned_tab_selected_marker() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.nova.enabled", true]],
+  });
+
   const nonPinnedTab = gBrowser.selectedTab;
   const tabA = await BrowserTestUtils.openNewForegroundTab(
     gBrowser,
@@ -726,9 +741,14 @@ add_task(async function test_pinned_tab_selected_marker() {
   BrowserTestUtils.removeTab(tabA);
   BrowserTestUtils.removeTab(tabB);
   SidebarTestUtils.closePanel(window);
+  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function test_inactive_window_deemphasizes_selected_border() {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.nova.enabled", true]],
+  });
+
   const component = await showOpenTabsPanel();
   await BrowserTestUtils.waitForMutationCondition(
     component.shadowRoot,
@@ -786,6 +806,7 @@ add_task(async function test_inactive_window_deemphasizes_selected_border() {
 
   await BrowserTestUtils.closeWindow(secondWindow);
   SidebarTestUtils.closePanel(window);
+  await SpecialPowers.popPrefEnv();
 });
 
 add_task(async function test_context_menu_close_tab() {
@@ -861,7 +882,7 @@ add_task(async function test_opentabs_sort_menu() {
   const tabList = getTabList(component);
   await waitForRowCount(tabList, getVisibleTabCount());
 
-  const rowUrls = () => [...getTabList(component).rowEls].map(row => row.url);
+  const rowUrls = () => [...tabList.rowEls].map(row => row.url);
   const orderedByUrl = (first, second) => {
     const urls = rowUrls();
     const a = urls.indexOf(first);
@@ -895,9 +916,10 @@ add_task(async function test_opentabs_sort_menu() {
     !component._menuSortByOrder.hasAttribute("checked"),
     "The Tab order menu item is not checked."
   );
-  await TestUtils.waitForCondition(
-    () => orderedByUrl(urlA, urlB),
-    "Waiting for urlA to be listed before urlB"
+  await BrowserTestUtils.waitForMutationCondition(
+    tabList.shadowRoot,
+    { childList: true, subtree: true },
+    () => orderedByUrl(urlA, urlB)
   );
 
   info("Sort by tab order.");
@@ -916,9 +938,10 @@ add_task(async function test_opentabs_sort_menu() {
     component._menuSortByOrder.hasAttribute("checked"),
     "The Tab order menu item is checked."
   );
-  await TestUtils.waitForCondition(
-    () => orderedByUrl(urlB, urlA),
-    "Waiting for urlB to be listed before urlA"
+  await BrowserTestUtils.waitForMutationCondition(
+    tabList.shadowRoot,
+    { childList: true, subtree: true },
+    () => orderedByUrl(urlB, urlA)
   );
 
   BrowserTestUtils.removeTab(tabA);
@@ -951,68 +974,4 @@ add_task(async function test_opentabs_sort_persists() {
 
   SidebarController.hide();
   Services.prefs.clearUserPref("sidebar.openTabsPanel.sortOption");
-});
-
-function getFaviconUrl(row) {
-  const faviconEl = row.shadowRoot.querySelector(".fxview-tab-row-favicon");
-  return /url\("([^"]+)"\)/.exec(faviconEl.style.backgroundImage)?.[1];
-}
-
-add_task(async function test_svg_favicon_loads() {
-  const tab = await BrowserTestUtils.openNewForegroundTab({
-    gBrowser,
-    url: "http://mochi.test:8888/browser/browser/base/content/test/browser-favicons/file_favicon_svg.html",
-    waitForLoad: false,
-  });
-  await BrowserTestUtils.waitForMutationCondition(
-    tab,
-    { attributes: true, attributeFilter: ["image"] },
-    () => tab.getAttribute("image")?.startsWith("moz-remote-image:")
-  );
-
-  const component = await showOpenTabsPanel();
-  const tabList = getTabList(component);
-  await waitForRowCount(tabList, getVisibleTabCount());
-
-  const row = [...tabList.rowEls].find(rowEl => rowEl.tabElement === tab);
-  Assert.ok(row, "Found the row for the SVG favicon tab.");
-  const faviconUrl = getFaviconUrl(row);
-  Assert.equal(
-    faviconUrl,
-    tab.getAttribute("image"),
-    "Row uses the tab's moz-remote-image: favicon."
-  );
-
-  const img = new component.documentGlobal.Image();
-  img.src = faviconUrl;
-  await img.decode().then(
-    () => Assert.ok(true, "The favicon loads in the Open Tabs panel."),
-    () => Assert.ok(false, "The favicon is blocked in the Open Tabs panel.")
-  );
-
-  BrowserTestUtils.removeTab(tab);
-  SidebarController.hide();
-});
-
-add_task(async function test_default_favicon_fallback() {
-  const tab = await BrowserTestUtils.openNewForegroundTab(
-    gBrowser,
-    "data:text/html,<title>No Favicon</title>"
-  );
-  Assert.ok(!tab.getAttribute("image"), "Tab has no favicon.");
-
-  const component = await showOpenTabsPanel();
-  const tabList = getTabList(component);
-  await waitForRowCount(tabList, getVisibleTabCount());
-
-  const row = [...tabList.rowEls].find(rowEl => rowEl.tabElement === tab);
-  Assert.ok(row, "Found the row for the tab without a favicon.");
-  Assert.equal(
-    getFaviconUrl(row),
-    "chrome://global/skin/icons/defaultFavicon.svg",
-    "Row falls back to the default favicon."
-  );
-
-  BrowserTestUtils.removeTab(tab);
-  SidebarController.hide();
 });

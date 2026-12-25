@@ -672,8 +672,7 @@ fn adjust_expr(new_pos: &HandleVec<Expression, Handle<Expression>>, expr: &mut E
         Expression::RayQueryGetIntersection {
             ref mut query,
             committed: _,
-        }
-        | Expression::RayQueryGetCurrentTMax { ref mut query } => {
+        } => {
             adjust(query);
         }
         Expression::Literal(_)
@@ -865,7 +864,9 @@ fn adjust_stmt(new_pos: &HandleVec<Expression, Handle<Expression>>, stmt: &mut S
             ref mut result,
             ref mut predicate,
         } => {
-            adjust(predicate);
+            if let Some(ref mut predicate) = *predicate {
+                adjust(predicate);
+            }
             adjust(result);
         }
         Statement::SubgroupCollectiveOperation {
@@ -895,14 +896,6 @@ fn adjust_stmt(new_pos: &HandleVec<Expression, Handle<Expression>>, stmt: &mut S
             }
             adjust(argument);
             adjust(result)
-        }
-        Statement::SubgroupBallotFindBit {
-            order: _,
-            ref mut argument,
-            ref mut result,
-        } => {
-            adjust(argument);
-            adjust(result);
         }
         Statement::Call {
             ref mut arguments,

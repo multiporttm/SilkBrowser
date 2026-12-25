@@ -101,7 +101,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
   menu.append(
     new MenuItem({
       id: "console-menu-copy-url",
-      ...l10n.getAttributes("webconsole-menu-copy-url"),
+      label: l10n.getStr("webconsole.menu.copyURL.label"),
+      accesskey: l10n.getStr("webconsole.menu.copyURL.accesskey"),
       visible: source === MESSAGE_SOURCE.NETWORK || linkEl !== null,
       click: () => {
         if (!request && linkEl == null) {
@@ -117,7 +118,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
   menu.append(
     new MenuItem({
       id: "console-menu-open-url",
-      ...l10n.getAttributes("webconsole-menu-open-url"),
+      label: l10n.getStr("webconsole.menu.openURL.label"),
+      accesskey: l10n.getStr("webconsole.menu.openURL.accesskey"),
       visible: source === MESSAGE_SOURCE.NETWORK || linkEl !== null,
       click: () => {
         if (!request && linkEl == null) {
@@ -136,7 +138,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
     menu.append(
       new MenuItem({
         id: "console-menu-open-in-network-panel",
-        ...l10n.getAttributes("webconsole-menu-open-in-network-panel"),
+        label: l10n.getStr("webconsole.menu.openInNetworkPanel.label"),
+        accesskey: l10n.getStr("webconsole.menu.openInNetworkPanel.accesskey"),
         visible: source === MESSAGE_SOURCE.NETWORK,
         click: () => dispatch(actions.openNetworkPanel(message.messageId)),
       })
@@ -145,7 +148,10 @@ function createContextMenu(event, message, webConsoleWrapper) {
     menu.append(
       new MenuItem({
         id: "console-menu-resend-network-request",
-        ...l10n.getAttributes("webconsole-menu-resend-network-request"),
+        label: l10n.getStr("webconsole.menu.resendNetworkRequest.label"),
+        accesskey: l10n.getStr(
+          "webconsole.menu.resendNetworkRequest.accesskey"
+        ),
         visible: source === MESSAGE_SOURCE.NETWORK,
         click: () => dispatch(actions.resendNetworkRequest(messageId)),
       })
@@ -164,7 +170,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
     menu.append(
       new MenuItem({
         id: "console-menu-open-node",
-        ...l10n.getAttributes("webconsole-menu-open-node-in-inspector"),
+        label: l10n.getStr("webconsole.menu.openNodeInInspector.label"),
+        accesskey: l10n.getStr("webconsole.menu.openNodeInInspector.accesskey"),
         disabled: false,
         click: () =>
           dispatch(
@@ -178,7 +185,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
   menu.append(
     new MenuItem({
       id: "console-menu-store",
-      ...l10n.getAttributes("webconsole-menu-store-as-global-var"),
+      label: l10n.getStr("webconsole.menu.storeAsGlobalVar.label"),
+      accesskey: l10n.getStr("webconsole.menu.storeAsGlobalVar.accesskey"),
       disabled: !actor,
       click: () => dispatch(actions.storeAsGlobal(actor)),
     })
@@ -188,7 +196,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
   menu.append(
     new MenuItem({
       id: "console-menu-copy",
-      ...l10n.getAttributes("webconsole-menu-copy-message"),
+      label: l10n.getStr("webconsole.menu.copyMessage.label"),
+      accesskey: l10n.getStr("webconsole.menu.copyMessage.accesskey"),
       // Disabled if there is no selection and no message element available to copy.
       disabled: selection.isCollapsed && !clipboardText,
       click: () => {
@@ -207,7 +216,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
   menu.append(
     new MenuItem({
       id: "console-menu-copy-object",
-      ...l10n.getAttributes("webconsole-menu-copy-object"),
+      label: l10n.getStr("webconsole.menu.copyObject.label"),
+      accesskey: l10n.getStr("webconsole.menu.copyObject.accesskey"),
       // Disabled if there is no actor and no variable text associated.
       disabled: !actor && !variableText,
       click: () => dispatch(actions.copyMessageObject(actor, variableText)),
@@ -218,7 +228,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
   menu.append(
     new MenuItem({
       id: "console-menu-export-clipboard",
-      ...l10n.getAttributes("webconsole-menu-copy-all-messages"),
+      label: l10n.getStr("webconsole.menu.copyAllMessages.label"),
+      accesskey: l10n.getStr("webconsole.menu.copyAllMessages.accesskey"),
       disabled: false,
       async click() {
         const outputText =
@@ -232,7 +243,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
   menu.append(
     new MenuItem({
       id: "console-menu-export-file",
-      ...l10n.getAttributes("webconsole-menu-save-all-messages-file"),
+      label: l10n.getStr("webconsole.menu.saveAllMessagesFile.label"),
+      accesskey: l10n.getStr("webconsole.menu.saveAllMessagesFile.accesskey"),
       disabled: false,
       // Note: not async, but returns a promise for the actual save.
       click: async () => {
@@ -255,7 +267,8 @@ function createContextMenu(event, message, webConsoleWrapper) {
     menu.append(
       new MenuItem({
         id: "console-menu-open-sidebar",
-        ...l10n.getAttributes("webconsole-menu-open-in-sidebar"),
+        label: l10n.getStr("webconsole.menu.openInSidebar.label1"),
+        accesskey: l10n.getStr("webconsole.menu.openInSidebar.accesskey"),
         disabled: !rootActorId,
         click: () => dispatch(actions.openSidebar(messageId, rootActorId)),
       })

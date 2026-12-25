@@ -8,7 +8,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import mozilla.components.feature.tab.settings.data.TabSettings
 import mozilla.components.feature.tabdata.coordinator.data.Tab
 import mozilla.components.feature.tabdata.coordinator.data.TabGroup
 import mozilla.components.feature.tabdata.coordinator.data.TabsSnapshot
@@ -26,21 +25,6 @@ class TabsSnapshotMapperTest {
         assertEquals(expected = emptyList(), actual = update.inactiveTabs)
         assertEquals(expected = emptyList(), actual = update.privateTabs)
         assertEquals(expected = emptyList(), actual = update.tabGroups)
-        assertTrue(update.tabGroupsEnabled)
-    }
-
-    @Test
-    fun `GIVEN tab groups are enabled THEN the update reports tab groups as enabled`() {
-        val update = createSnapshot(tabGroupsEnabled = true).toTabStorageUpdate()
-
-        assertTrue(update.tabGroupsEnabled)
-    }
-
-    @Test
-    fun `GIVEN tab groups are disabled THEN the update reports tab groups as disabled`() {
-        val update = createSnapshot(tabGroupsEnabled = false).toTabStorageUpdate()
-
-        assertFalse(update.tabGroupsEnabled)
     }
 
     @Test
@@ -337,14 +321,13 @@ class TabsSnapshotMapperTest {
         privateTabs: List<Tab> = emptyList(),
         tabGroups: List<TabGroup> = emptyList(),
         inactiveTabsEnabled: Boolean = true,
-        tabGroupsEnabled: Boolean = true,
     ): TabsSnapshot =
         TabsSnapshot(
             selectedTab = selectedTab,
             normalTabs = normalTabs,
             privateTabs = privateTabs,
             tabGroups = tabGroups,
-            settings = TabSettings(tabGroupsEnabled = tabGroupsEnabled, inactiveTabsEnabled = inactiveTabsEnabled),
+            inactiveTabsEnabled = inactiveTabsEnabled,
         )
 
     private fun createTab(

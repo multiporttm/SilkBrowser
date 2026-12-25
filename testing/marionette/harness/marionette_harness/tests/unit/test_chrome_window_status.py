@@ -13,11 +13,11 @@ from test_window_status import TestNoSuchWindowContent
 
 class TestNoSuchWindowChrome(TestNoSuchWindowContent):
     def setUp(self):
-        super().setUp()
+        super(TestNoSuchWindowChrome, self).setUp()
 
         self.marionette.set_context("chrome")
 
     def tearDown(self):
         self.close_all_windows()
 
-        super().tearDown()
+        super(TestNoSuchWindowChrome, self).tearDown()

@@ -110,9 +110,13 @@ void BRFrame::Reflow(nsPresContext* aPresContext, ReflowOutput& aMetrics,
   aMetrics.SetBlockStartAscent(0);
 
   // Only when the BR is operating in a line-layout situation will it
-  // behave like a BR.
+  // behave like a BR. Additionally, we suppress breaks from BR inside
+  // of ruby frames. To determine if we're inside ruby, we have to rely
+  // on the *parent's* ShouldSuppressLineBreak() method, instead of our
+  // own, because we may have custom "display" value that makes our
+  // ShouldSuppressLineBreak() return false.
   nsLineLayout* ll = aReflowInput.mLineLayout;
-  if (ll) {
+  if (ll && !GetParent()->Style()->ShouldSuppressLineBreak()) {
     // Note that the compatibility mode check excludes AlmostStandards
     // mode, since this is the inline box model.  See bug 161691.
     if (ll->LineIsEmpty() ||
@@ -163,13 +167,17 @@ void BRFrame::Reflow(nsPresContext* aPresContext, ReflowOutput& aMetrics,
 /* virtual */
 void BRFrame::AddInlineMinISize(const IntrinsicSizeInput& aInput,
                                 InlineMinISizeData* aData) {
-  aData->ForceBreak();
+  if (!GetParent()->Style()->ShouldSuppressLineBreak()) {
+    aData->ForceBreak();
+  }
 }
 
 /* virtual */
 void BRFrame::AddInlinePrefISize(const IntrinsicSizeInput& aInput,
                                  InlinePrefISizeData* aData) {
-  aData->ForceBreak();
+  if (!GetParent()->Style()->ShouldSuppressLineBreak()) {
+    aData->ForceBreak();
+  }
 }
 
 Maybe<nscoord> BRFrame::GetNaturalBaselineBOffset(

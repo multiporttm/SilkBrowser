@@ -21,13 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
+import mozilla.components.compose.base.theme.acornPrivateColorScheme
+import mozilla.components.compose.base.theme.privateColorPalette
 import mozilla.components.ui.icons.R as iconsR
 
 /**
@@ -39,7 +37,6 @@ import mozilla.components.ui.icons.R as iconsR
  * @param enabled Controls the enabled state of the button. When `false`, this button will not be clickable.
  * @param colors The [ButtonColors] used to color the [TextButton].
  * @param border Optional [BorderStroke] to apply to the [TextButton].
- * @param maxLines An optional maximum number of lines for the text to span, wrapping if necessary.
  */
 @Composable
 fun TextButton(
@@ -49,7 +46,6 @@ fun TextButton(
     enabled: Boolean = true,
     colors: ButtonColors = ButtonDefaults.textButtonColors(),
     border: BorderStroke? = null,
-    maxLines: Int = 1,
 ) {
     M3TextButton(
         onClick = onClick,
@@ -61,8 +57,7 @@ fun TextButton(
         Text(
             text = text,
             style = AcornTheme.typography.button,
-            textAlign = TextAlign.Center,
-            maxLines = maxLines,
+            maxLines = 1,
         )
     }
 }
@@ -102,9 +97,9 @@ fun TextButton(
 }
 
 @Composable
-@Preview
-private fun TextButtonPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+@PreviewLightDark
+private fun TextButtonPreview() {
+    AcornTheme {
         Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
             TextButton(
                 text = "label",
@@ -116,21 +111,14 @@ private fun TextButtonPreview(@PreviewParameter(PreviewThemeProvider::class) the
                 onClick = {},
                 enabled = false,
             )
-
-            TextButton(
-                text = "The quick brown fox jumps over the lazy dog",
-                onClick = {},
-                modifier = Modifier.width(200.dp),
-                maxLines = Int.MAX_VALUE,
-            )
         }
     }
 }
 
 @Composable
-@Preview
-private fun TextButtonWithContentPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
-    AcornTheme(theme) {
+@PreviewLightDark
+private fun TextButtonWithContentPreview() {
+    AcornTheme {
         Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
             TextButton(onClick = {}) {
                 Icon(
@@ -146,6 +134,28 @@ private fun TextButtonWithContentPreview(@PreviewParameter(PreviewThemeProvider:
                     maxLines = 1,
                 )
             }
+        }
+    }
+}
+
+@Composable
+@Preview
+private fun PrivateTextButtonPreview() {
+    AcornTheme(
+        colors = privateColorPalette,
+        colorScheme = acornPrivateColorScheme(),
+    ) {
+        Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+            TextButton(
+                text = "label",
+                onClick = {},
+            )
+
+            TextButton(
+                text = "disabled",
+                onClick = {},
+                enabled = false,
+            )
         }
     }
 }

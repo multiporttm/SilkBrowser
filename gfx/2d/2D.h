@@ -41,6 +41,12 @@
 #  endif
 #endif
 
+struct _cairo_surface;
+typedef _cairo_surface cairo_surface_t;
+
+struct _cairo_scaled_font;
+typedef _cairo_scaled_font cairo_scaled_font_t;
+
 struct FT_LibraryRec_;
 typedef FT_LibraryRec_* FT_Library;
 
@@ -1313,13 +1319,11 @@ class UnscaledFont : public SupportsThreadSafeWeakPtr<UnscaledFont> {
 
   static uint32_t DeletionCounter() { return sDeletionCounter; }
 
-  // The output callbacks return whether they consumed the data successfully,
-  // and the getters below return false if they did not.
-  typedef bool (*FontFileDataOutput)(const uint8_t* aData, uint32_t aLength,
+  typedef void (*FontFileDataOutput)(const uint8_t* aData, uint32_t aLength,
                                      uint32_t aIndex, void* aBaton);
-  typedef bool (*FontInstanceDataOutput)(const uint8_t* aData, uint32_t aLength,
+  typedef void (*FontInstanceDataOutput)(const uint8_t* aData, uint32_t aLength,
                                          void* aBaton);
-  typedef bool (*FontDescriptorOutput)(const uint8_t* aData, uint32_t aLength,
+  typedef void (*FontDescriptorOutput)(const uint8_t* aData, uint32_t aLength,
                                        uint32_t aIndex, void* aBaton);
 
   virtual bool GetFontFileData(FontFileDataOutput, void*) { return false; }
@@ -1385,7 +1389,7 @@ class ScaledFont : public SupportsThreadSafeWeakPtr<ScaledFont> {
                                    PathBuilder* aBuilder,
                                    const Matrix* aTransformHint = nullptr) = 0;
 
-  typedef bool (*FontInstanceDataOutput)(const uint8_t* aData, uint32_t aLength,
+  typedef void (*FontInstanceDataOutput)(const uint8_t* aData, uint32_t aLength,
                                          const wr::FontVariation* aVariations,
                                          uint32_t aNumVariations, void* aBaton);
 
@@ -1416,6 +1420,8 @@ class ScaledFont : public SupportsThreadSafeWeakPtr<ScaledFont> {
   void RemoveUserData(UserDataKey* key) { mUserData.RemoveAndDestroy(key); }
 
   const RefPtr<UnscaledFont>& GetUnscaledFont() const { return mUnscaledFont; }
+
+  virtual cairo_scaled_font_t* GetCairoScaledFont() { return nullptr; }
 
   Float GetSyntheticObliqueAngle() const { return mSyntheticObliqueAngle; }
   void SetSyntheticObliqueAngle(Float aAngle) {
@@ -1982,7 +1988,9 @@ class DrawTarget : public external::AtomicRefCounted<DrawTarget> {
    */
   virtual already_AddRefed<DrawTarget> CreateSimilarDrawTargetForFilter(
       const IntSize& aSize, SurfaceFormat aFormat, FilterNode* aFilter,
-      FilterNode* aSource, const Rect& aSourceRect, const Point& aDestPoint);
+      FilterNode* aSource, const Rect& aSourceRect, const Point& aDestPoint) {
+    return CreateSimilarDrawTarget(aSize, aFormat);
+  }
 
   /**
    * Returns false if CreateSimilarDrawTarget would return null with the same
@@ -2255,6 +2263,13 @@ class GFX2D_API Factory {
   static bool ReasonableSurfaceSize(const IntSize& aSize);
 
   static bool AllowedSurfaceSize(const IntSize& aSize);
+
+  static already_AddRefed<DrawTarget> CreateDrawTargetForCairoSurface(
+      cairo_surface_t* aSurface, const IntSize& aSize,
+      SurfaceFormat* aFormat = nullptr);
+
+  static already_AddRefed<SourceSurface> CreateSourceSurfaceForCairoSurface(
+      cairo_surface_t* aSurface, const IntSize& aSize, SurfaceFormat aFormat);
 
   static already_AddRefed<DrawTarget> CreateDrawTarget(BackendType aBackend,
                                                        const IntSize& aSize,

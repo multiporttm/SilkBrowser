@@ -37,18 +37,18 @@ NS_IMPL_ISUPPORTS_INHERITED(MathMLElement, MathMLElementBase, Link)
 
 static nsresult ReportLengthParseError(const nsString& aValue,
                                        Document* aDocument) {
-  return nsContentUtils::ReportToConsole(nsIScriptError::errorFlag, "MathML"_ns,
-                                         aDocument, FluentResourceFile::LAYOUT,
-                                         "mathml-length-parsing-error"_ns,
-                                         {{"value"_ns, aValue}});
+  AutoTArray<nsString, 1> arg = {aValue};
+  return nsContentUtils::ReportToConsole(
+      nsIScriptError::errorFlag, "MathML"_ns, aDocument,
+      PropertiesFile::MATHML_PROPERTIES, "LengthParsingError", arg);
 }
 
 static nsresult ReportParseErrorNoTag(const nsString& aValue, nsAtom* aAtom,
                                       Document& aDocument) {
+  AutoTArray<nsString, 2> argv = {aValue, nsDependentAtomString(aAtom)};
   return nsContentUtils::ReportToConsole(
       nsIScriptError::errorFlag, "MathML"_ns, &aDocument,
-      FluentResourceFile::LAYOUT, "mathml-attribute-parsing-error-no-tag"_ns,
-      {{"value"_ns, aValue}, {"attribute"_ns, nsDependentAtomString(aAtom)}});
+      PropertiesFile::MATHML_PROPERTIES, "AttributeParsingErrorNoTag", argv);
 }
 
 MathMLElement::MathMLElement(

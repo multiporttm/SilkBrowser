@@ -10,9 +10,11 @@ const { XPCOMUtils } = ChromeUtils.importESModule(
 );
 
 // This module touches the preferences window directly (window timers,
-// location.hash, document.visibilityState), so it must be imported by
-// modules loaded in the preferences window's global, such as the setting
-// configs, which share this single instance and its polling timer.
+// location.hash, document.visibilityState), so it must be imported with
+// { global: "current" } from main.js so those globals resolve to the
+// preferences window. ES module setting configs (e.g. browser-icon.mjs) are
+// already loaded in that global and import it statically, sharing this single
+// instance and its polling timer.
 
 const lazy = {};
 
@@ -27,20 +29,10 @@ if (Cc["@mozilla.org/gio-service;1"]) {
   lazy.gGIOService = null;
 }
 
-function canPoll() {
-  return (
-    (location.hash == "" ||
-      location.hash == "#home" ||
-      location.hash == "#sync" ||
-      location.hash == "#browserIcon" ||
-      location.hash == "#privacy") &&
-    document.visibilityState == "visible"
-  );
-}
-
 /**
  * A helper object containing all logic related to detecting and setting the
- * browser as the user's default, including polling for changes in Preferences.
+ * browser as the user's default, including a shared poll that notifies
+ * subscribers when the default-browser state changes.
  */
 export const DefaultBrowserHelper = {
   /**
@@ -49,16 +41,24 @@ export const DefaultBrowserHelper = {
   _backoffIndex: 0,
 
   /**
-   * The current setting's refresh function, cleared on teardown.
-   *
-   * @type {(() => Promise<void>) | null}
+   * @type {number | undefined}
    */
-  _refresh: null,
+  _pollingTimer: undefined,
 
-  /** Take a fresh sample if the default-browser setting is active. */
-  refreshDefaultBrowser() {
-    return this._refresh?.();
-  },
+  /**
+   * Keeps track of the last known browser
+   * default value set to compare while polling.
+   *
+   * @type {boolean | undefined}
+   */
+  _lastPolledIsDefault: undefined,
+
+  /**
+   * Callbacks notified when the default-browser state changes while polling.
+   *
+   * @type {Set<Function>}
+   */
+  _changeListeners: new Set(),
 
   /**
    * @type {typeof import('../shell/ShellService.sys.mjs').ShellService | undefined}
@@ -75,111 +75,91 @@ export const DefaultBrowserHelper = {
   },
 
   /**
-   * Poll while the shared default-browser setting is active. Only that setting
-   * calls this; other code depends on the setting, so a window has one session
-   * and one result.
+   * Subscribes to default-browser state changes. The polling timer starts on
+   * the first subscriber and every registered callback is invoked when the
+   * state flips; polling stops once the last subscriber unsubscribes.
    *
-   * @param {(isDefault: boolean) => void} onChange Called with the new state
-   *   when it changes, starting with the first check.
-   * @param {AbortSignal} signal Aborted when the setting is torn down.
-   * @returns {Promise<void>} Resolves after the initial check and timer setup.
+   * @param {Function} hasChanged Called when the default-browser state changes.
+   * @returns {() => void} Unsubscribe function.
    */
-  async pollForDefaultChanges(onChange, signal) {
-    if (signal.aborted) {
-      return;
-    }
-    /** @type {boolean | null} */
-    let lastIsDefault = null;
-    const read = async () => {
-      try {
-        const isDefault = this.canCheck
-          ? !!(await this.shellSvc?.isDefaultBrowserAsync(false, true))
-          : false;
-        if (!signal.aborted && isDefault !== lastIsDefault) {
-          lastIsDefault = isDefault;
-          onChange(isDefault);
+  pollForDefaultChanges(hasChanged) {
+    this._changeListeners.add(hasChanged);
+
+    if (!this._pollingTimer) {
+      this._lastPolledIsDefault = this.isBrowserDefault;
+
+      // Exponential backoff mechanism will delay the polling times if user doesn't
+      // trigger SetDefaultBrowser for a long time.
+      const backoffTimes = [
+        1000, 1000, 1000, 1000, 2000, 2000, 2000, 5000, 5000, 10000,
+      ];
+
+      const pollForDefaultBrowser = () => {
+        if (
+          (location.hash == "" ||
+            location.hash == "#general" ||
+            location.hash == "#sync" ||
+            location.hash == "#browserIcon" ||
+            location.hash == "#privacy") &&
+          document.visibilityState == "visible"
+        ) {
+          const { isBrowserDefault } = this;
+          if (isBrowserDefault !== this._lastPolledIsDefault) {
+            this._lastPolledIsDefault = isBrowserDefault;
+            for (let listener of this._changeListeners) {
+              listener();
+            }
+          }
         }
-      } catch (error) {
-        // If the OS check failed, keep the last result and retry on the next poll.
-        console.error(error);
-      }
-    };
 
-    /** @type {Promise<void> | null} */
-    let pending = null;
-    const refresh = async () => {
-      // An older read may have sampled the OS before a set-default action.
-      // Callers waiting for the same read can share the next sample.
-      if (pending) {
-        await pending;
-      }
-      if (!signal.aborted) {
-        pending ??= read().finally(() => {
-          pending = null;
-        });
-        await pending;
-      }
-    };
-    this._refresh = refresh;
+        if (!this._pollingTimer) {
+          return;
+        }
 
-    const backoffTimes = [
-      1000, 1000, 1000, 1000, 2000, 2000, 2000, 5000, 5000, 10000,
-    ];
-    /** @type {number | undefined} */
-    let timer;
-    /** @param {number} delay */
-    const schedule = delay => {
-      timer = window.setTimeout(() => {
-        window.requestIdleCallback(pollForDefaultBrowser);
-      }, delay);
-    };
-    const pollForDefaultBrowser = async () => {
-      // The timeout may already have queued this idle callback before teardown.
-      if (signal.aborted) {
-        return;
-      }
-      if (canPoll()) {
-        await refresh();
-      }
-
-      // Notifying the setting may have stopped this poll.
-      if (!signal.aborted) {
-        schedule(backoffTimes[this._backoffIndex]);
-        this._backoffIndex = Math.min(
-          this._backoffIndex + 1,
-          backoffTimes.length - 1
+        // approximately a "requestIdleInterval"
+        this._pollingTimer = window.setTimeout(
+          () => {
+            window.requestIdleCallback(pollForDefaultBrowser);
+          },
+          backoffTimes[
+            this._backoffIndex + 1 < backoffTimes.length
+              ? this._backoffIndex++
+              : backoffTimes.length - 1
+          ]
         );
-      }
-    };
-    signal.addEventListener(
-      "abort",
-      () => {
-        window.clearTimeout(timer);
-        // Leave the helper alone if a newer session has replaced this one.
-        if (this._refresh === refresh) {
-          this._refresh = null;
-        }
-      },
-      { once: true }
-    );
+      };
 
-    // Refresh once when returning to a relevant pane or revealing its tab.
-    let activePane = canPoll() ? location.hash : null;
-    const onPaneOrVisibilityChange = () => {
-      const pane = canPoll() ? location.hash : null;
-      const enteredPane = pane !== null && pane !== activePane;
-      activePane = pane;
-      if (enteredPane) {
-        refresh();
+      this._pollingTimer = window.setTimeout(() => {
+        window.requestIdleCallback(pollForDefaultBrowser);
+      }, backoffTimes[this._backoffIndex]);
+    }
+
+    return () => {
+      this._changeListeners.delete(hasChanged);
+      if (!this._changeListeners.size) {
+        this.clearPollingForDefaultChanges();
       }
     };
-    for (const type of ["paneshown", "visibilitychange"]) {
-      document.addEventListener(type, onPaneOrVisibilityChange, { signal });
+  },
+
+  /**
+   * Stops timer for polling changes.
+   */
+  clearPollingForDefaultChanges() {
+    if (this._pollingTimer) {
+      clearTimeout(this._pollingTimer);
+      this._pollingTimer = undefined;
     }
-    await refresh();
-    if (!signal.aborted) {
-      schedule(backoffTimes[this._backoffIndex]);
+  },
+
+  /**
+   *  Checks if the browser is default through the shell service.
+   */
+  get isBrowserDefault() {
+    if (!this.canCheck) {
+      return false;
     }
+    return this.shellSvc?.isDefaultBrowser(false, true);
   },
 
   /**
@@ -197,8 +177,6 @@ export const DefaultBrowserHelper = {
     } catch (e) {
       console.error(e);
     }
-    // The OS may have opened a chooser without changing the default.
-    await this.refreshDefaultBrowser();
   },
 
   /**

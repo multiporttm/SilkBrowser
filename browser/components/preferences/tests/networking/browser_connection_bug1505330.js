@@ -8,7 +8,7 @@
 add_task(async function testAutoconfigReloadButton() {
   Services.prefs.lockPref("signon.autologin.proxy");
 
-  await openPreferencesViaOpenPreferencesAPI("sync", { leaveOpen: true });
+  await openPreferencesViaOpenPreferencesAPI("general", { leaveOpen: true });
   const connectionURL =
     "chrome://browser/content/preferences/dialogs/connection.xhtml";
   const dialog = await openAndLoadSubDialog(connectionURL);

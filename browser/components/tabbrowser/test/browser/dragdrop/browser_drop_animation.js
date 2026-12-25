@@ -69,7 +69,9 @@ async function dragAfterAndDrop(
     // together.
     await TestUtils.waitForCondition(
       () =>
-        !gBrowser.tabContainer.tabDragAndDrop.isAnimatingMoveTogetherSelectedTabs(),
+        gBrowser.selectedTabs.every(
+          tab => !tab._moveTogetherSelectedTabsData?.animate
+        ),
       "Waiting for the selected tabs to move together"
     );
     result = EventUtils.sendDragEvent(

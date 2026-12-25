@@ -34,10 +34,10 @@ NSArray<mozAccessible*>* ConvertToNSArray(AccArray& aArray) {
 }
 
 /**
- * Get a localized string from dom/accessible.ftl.
+ * Get a localized string from the string bundle.
  * Return nil if not found.
  */
-NSString* LocalizedString(const nsACString& aL10nId);
+NSString* LocalizedString(const nsString& aString);
 
 /**
  * Gets an accessible atttribute from the mozAccessible's associated

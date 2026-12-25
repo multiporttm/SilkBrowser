@@ -12,10 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import mozilla.components.ExperimentalAndroidComponentsApi
 import mozilla.components.concept.base.crash.CrashReporting
-import mozilla.components.concept.engine.ipprotection.CurrentAuthProvider
-import mozilla.components.concept.engine.ipprotection.ServiceState
 import mozilla.components.feature.ipprotection.store.IPProtectionStore
 import mozilla.components.feature.ipprotection.store.state.AccountStatus
 import mozilla.components.feature.ipprotection.store.state.EligibilityStatus
@@ -39,7 +36,6 @@ import org.mozilla.fenix.nimbus.FxNimbus
  * @param mainDispatcher [CoroutineDispatcher] on which [onShowOnboarding] is invoked.
  * @param store the singleton instance of [IPProtectionStore].
  */
-@OptIn(ExperimentalAndroidComponentsApi::class) // ServiceState
 class IPProtectionOnboardingPrompt(
     private val repository: IPProtectionPromptRepository,
     private val crashReporter: CrashReporting,
@@ -52,60 +48,53 @@ class IPProtectionOnboardingPrompt(
 ) : AbstractBinding<IPProtectionState>(store, mainDispatcher) {
     override suspend fun onState(flow: Flow<IPProtectionState>) {
         flow
-            .map {
-                PromptCriteria(
-                    eligibilityStatus = it.eligibilityStatus,
-                    accountStatus = it.accountState.status,
-                    serviceStatus = it.serviceStatus,
-                    currentAuthProvider = it.currentAuthProvider,
-                )
-            }
+            .map { Pair(it.eligibilityStatus, it.accountState.status) }
             .distinctUntilChanged()
-            .collect { criteria ->
-                if (criteria.isIneligible()) {
+            .collect { (eligibilityStatus, accountStatus) ->
+                if (
+                    eligibilityStatus == EligibilityStatus.Ineligible ||
+                        eligibilityStatus == EligibilityStatus.UnsupportedRegion
+                ) {
                     onIneligible()
                     return@collect
                 }
 
-                if (!criteria.hasResolvedEligibilityAndAccount()) return@collect
-
-                if (!repository.canShowIPProtectionPrompt()) {
-                    onAlreadySatisfied()
+                val accountInitializing =
+                    accountStatus == AccountStatus.Uninitialized || accountStatus == AccountStatus.WarmingUp
+                if (eligibilityStatus != EligibilityStatus.Eligible || accountInitializing) {
                     return@collect
                 }
 
-                if (criteria.canSelectPrompt()) {
-                    onShowOnboarding(determinePromptDetails(criteria))
+                if (repository.canShowIPProtectionPrompt()) {
+                    val promptDetails = determinePromptDetails()
+                    onShowOnboarding(promptDetails)
+                } else {
+                    onAlreadySatisfied()
                 }
             }
     }
 
-    private fun determinePromptDetails(criteria: PromptCriteria): PromptDetails? {
+    private fun determinePromptDetails(): PromptDetails? {
         val feature = FxNimbus.features.ipProtection.value()
         val promoDeadline = feature.promoDeadline.takeIf { it.isNotBlank() }?.let(::parsePromoDeadline)
-        if (promoDeadline != null && !promoDeadline.isBefore(LocalDate.now(clock))) {
-            return PromptDetails.UnlimitedDataPromo(promoDeadline)
-        }
 
-        val useGpiPrompt = criteria.isSatisfiedForGpiUse()
-        val fxaDataLimit = feature.dataLimitGigabyte
-        val gpiDataLimit = feature.gpiDataLimitGigabytes
-        if (fxaDataLimit <= 0 || (useGpiPrompt && gpiDataLimit <= 0)) {
+        val prompt =
+            when {
+                promoDeadline != null && !promoDeadline.isBefore(LocalDate.now(clock)) ->
+                    PromptDetails.UnlimitedDataPromo(promoDeadline)
+                feature.dataLimitGigabyte > 0 -> PromptDetails.Regular(feature.dataLimitGigabyte)
+                else -> null
+            }
+
+        if (prompt == null) {
             crashReporter.submitCaughtException(
                 MalformedIPProtectionNimbusConfigException(
                     promoDeadline = feature.promoDeadline,
-                    fxaDataLimit = fxaDataLimit,
-                    gpiDataLimit = gpiDataLimit,
+                    dataLimit = feature.dataLimitGigabyte,
                 )
             )
-            return null
         }
-
-        return if (useGpiPrompt) {
-            PromptDetails.GpiPrompt(gpiMaxGigabytes = gpiDataLimit, fxaMaxGigabytes = fxaDataLimit)
-        } else {
-            PromptDetails.Regular(fxaDataLimit)
-        }
+        return prompt
     }
 
     private fun parsePromoDeadline(promoDeadline: String): LocalDate? =
@@ -115,73 +104,12 @@ class IPProtectionOnboardingPrompt(
             crashReporter.submitCaughtException(exception)
             null
         }
-
-    /** Criteria for determining whether to show the prompt */
-    private data class PromptCriteria(
-        val eligibilityStatus: EligibilityStatus,
-        val accountStatus: AccountStatus,
-        val serviceStatus: ServiceState,
-        val currentAuthProvider: CurrentAuthProvider,
-    ) {
-        fun hasResolvedEligibilityAndAccount(): Boolean = eligibilityStatus.isEligible && accountStatus.isResolved
-
-        fun canSelectPrompt(): Boolean = serviceStatus.isAvailableFor(currentAuthProvider)
-
-        /**
-         * Determines whether the criteria is determined to be ready for GPI use.
-         *
-         * The criteria are satisfied for GPI use when the service is ready, the current auth provider is GPI, and there
-         * is no account on-device
-         */
-        fun isSatisfiedForGpiUse(): Boolean {
-            return serviceStatus == ServiceState.Ready &&
-                currentAuthProvider == CurrentAuthProvider.Gpi &&
-                accountStatus == AccountStatus.NoAccount
-        }
-
-        /** Whether the user is ineligible to use IPP (ineligible or in an unsupported region). */
-        fun isIneligible(): Boolean {
-            return eligibilityStatus == EligibilityStatus.Ineligible ||
-                eligibilityStatus == EligibilityStatus.UnsupportedRegion ||
-                (serviceStatus == ServiceState.Unavailable && currentAuthProvider.isResolved)
-        }
-
-        val EligibilityStatus.isEligible: Boolean
-            get() = this == EligibilityStatus.Eligible
-
-        /**
-         * The service is available for the current auth provider
-         *
-         * When using Fxa, the service is considered available when it's ready or unauthenticated. When using GPI, the
-         * service is considered available when it's ready
-         */
-        private fun ServiceState.isAvailableFor(authProvider: CurrentAuthProvider): Boolean =
-            when (authProvider) {
-                CurrentAuthProvider.Unknown -> false
-                CurrentAuthProvider.Fxa -> this == ServiceState.Ready || this == ServiceState.Unauthenticated
-                CurrentAuthProvider.Gpi -> this == ServiceState.Ready
-            }
-
-        /**
-         * Whether the account status is resolved enough for us to start evaluating the prompt criteria.
-         *
-         * For us, as long as the account is not warming up, or initializing, it is enough to evaluate the prompt
-         * criteria
-         */
-        val AccountStatus.isResolved: Boolean
-            get() = this != AccountStatus.WarmingUp && this != AccountStatus.Uninitialized
-
-        /** Auth provider is resolved when it is not unknown */
-        val CurrentAuthProvider.isResolved: Boolean
-            get() = this != CurrentAuthProvider.Unknown
-    }
 }
 
 /**
  * Reported when we are unable to determine the correct prompt details due to invalid data from our nimbus configuration
  */
-internal class MalformedIPProtectionNimbusConfigException(promoDeadline: String, fxaDataLimit: Int, gpiDataLimit: Int) :
+internal class MalformedIPProtectionNimbusConfigException(promoDeadline: String, dataLimit: Int) :
     IllegalStateException(
-        "Invalid nimbus configuration for onboarding prompt: promoDeadline=$promoDeadline," +
-            " fxaDataLimit=$fxaDataLimit, gpiDataLimit=$gpiDataLimit"
+        "Invalid nimbus configuration for onboarding prompt: promoDeadline=$promoDeadline, dataLimit=$dataLimit"
     )

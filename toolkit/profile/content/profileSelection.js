@@ -16,20 +16,19 @@ const I = Ci;
 
 const ToolkitProfileService = "@mozilla.org/toolkit/profile-service;1";
 
+const fluentStrings = new Localization([
+  "branding/brand.ftl",
+  "toolkit/global/profileSelection.ftl",
+]);
+
 var gDialogParams;
+var gProfileManagerBundle;
+var gBrandBundle;
 var gProfileService;
 var gNeedsFlush = false;
-var gRenameInProgress = false;
 
-function getFluentStrings(...ids) {
-  return document.l10n.formatValues(ids.map(id => ({ id })));
-}
-
-function setProfileItemTooltip(listitem, profile, name = profile.name) {
-  document.l10n.setAttributes(listitem, "profile-selection-list-item", {
-    name,
-    path: profile.rootDir.path,
-  });
+function getFluentString(str) {
+  return fluentStrings.formatValue(str);
 }
 
 function startup() {
@@ -42,13 +41,21 @@ function startup() {
       I.nsIToolkitProfileService
     );
 
+    gProfileManagerBundle = document.getElementById("bundle_profileManager");
+    gBrandBundle = document.getElementById("bundle_brand");
+
     document.getElementById("profileWindow").centerWindowOnScreen();
 
     var profilesElement = document.getElementById("profiles");
 
     for (let profile of gProfileService.profiles.entries(I.nsIToolkitProfile)) {
       var listitem = profilesElement.appendItem(profile.name, "");
-      setProfileItemTooltip(listitem, profile);
+
+      var tooltiptext = gProfileManagerBundle.getFormattedString(
+        "profileTooltip",
+        [profile.name, profile.rootDir.path]
+      );
+      listitem.setAttribute("tooltiptext", tooltiptext);
       listitem.profile = profile;
       try {
         if (profile === gProfileService.defaultProfile) {
@@ -126,14 +133,21 @@ async function flush(cancelled) {
     try {
       await gProfileService.asyncFlush();
     } catch (e) {
-      let [title, restartButton, exitButton, message] = await getFluentStrings(
-        "profile-selection-flush-failed-title",
-        "profile-selection-flush-failed-restart-button",
-        "profile-selection-flush-failed-exit-button",
-        e.result == undefined
-          ? "profile-selection-conflict-message"
-          : "profile-selection-flush-failed-message"
+      let appName = gBrandBundle.getString("brandShortName");
+
+      let title = gProfileManagerBundle.getString("flushFailTitle");
+      let restartButton = gProfileManagerBundle.getFormattedString(
+        "flushFailRestartButton",
+        [appName]
       );
+      let exitButton = gProfileManagerBundle.getString("flushFailExitButton");
+
+      let message;
+      if (e.result == undefined) {
+        message = await getFluentString("profile-selection-conflict-message");
+      } else {
+        message = gProfileManagerBundle.getString("flushFailMessage");
+      }
 
       const PS = Ci.nsIPromptService;
       let result = Services.prompt.confirmEx(
@@ -169,14 +183,18 @@ async function flush(cancelled) {
 }
 
 async function acceptDialog() {
+  var appName = gBrandBundle.getString("brandShortName");
+
   var profilesElement = document.getElementById("profiles");
   var selectedProfile = profilesElement.selectedItem;
   if (!selectedProfile) {
-    let [title, msg] = await getFluentStrings(
-      "profile-selection-no-profile-selected-title",
-      "profile-selection-no-profile-selected-message"
+    var pleaseSelectTitle =
+      gProfileManagerBundle.getString("pleaseSelectTitle");
+    var pleaseSelect = gProfileManagerBundle.getFormattedString(
+      "pleaseSelect",
+      [appName]
     );
-    Services.prompt.alert(window, title, msg);
+    Services.prompt.alert(window, pleaseSelectTitle, pleaseSelect);
 
     return false;
   }
@@ -252,7 +270,12 @@ function CreateProfile(aProfile) {
   var profilesElement = document.getElementById("profiles");
 
   var listitem = profilesElement.appendItem(aProfile.name, "");
-  setProfileItemTooltip(listitem, aProfile);
+
+  var tooltiptext = gProfileManagerBundle.getFormattedString("profileTooltip", [
+    aProfile.name,
+    aProfile.rootDir.path,
+  ]);
+  listitem.setAttribute("tooltiptext", tooltiptext);
   listitem.profile = aProfile;
 
   profilesElement.ensureElementIsVisible(listitem);
@@ -262,19 +285,7 @@ function CreateProfile(aProfile) {
 }
 
 // rename the selected profile
-async function RenameProfile() {
-  if (gRenameInProgress) {
-    return false;
-  }
-  gRenameInProgress = true;
-  try {
-    return await renameSelectedProfile();
-  } finally {
-    gRenameInProgress = false;
-  }
-}
-
-async function renameSelectedProfile() {
+function RenameProfile() {
   var profilesElement = document.getElementById("profiles");
   var selectedItem = profilesElement.selectedItem;
   if (!selectedItem) {
@@ -286,18 +297,10 @@ async function renameSelectedProfile() {
   var oldName = selectedProfile.name;
   var newName = { value: oldName };
 
-  var [dialogTitle, msg] = await document.l10n.formatValues([
-    { id: "profile-selection-rename-title" },
-    { id: "profile-selection-rename-prompt", args: { name: oldName } },
+  var dialogTitle = gProfileManagerBundle.getString("renameProfileTitle");
+  var msg = gProfileManagerBundle.getFormattedString("renameProfilePrompt", [
+    oldName,
   ]);
-
-  // The selection or the profile may have changed while formatting strings.
-  if (
-    profilesElement.selectedItem != selectedItem ||
-    selectedProfile.name != oldName
-  ) {
-    return false;
-  }
 
   if (
     Services.prompt.prompt(window, dialogTitle, msg, newName, null, {
@@ -315,19 +318,21 @@ async function renameSelectedProfile() {
       selectedProfile.name = newName;
       gNeedsFlush = true;
     } catch (e) {
-      let [alTitle, alMsg] = await document.l10n.formatValues([
-        { id: "profile-selection-invalid-name-title" },
-        {
-          id: "profile-selection-invalid-name-message",
-          args: { name: newName },
-        },
-      ]);
+      var alTitle = gProfileManagerBundle.getString("profileNameInvalidTitle");
+      var alMsg = gProfileManagerBundle.getFormattedString(
+        "profileNameInvalid",
+        [newName]
+      );
       Services.prompt.alert(window, alTitle, alMsg);
       return false;
     }
 
     selectedItem.firstChild.setAttribute("value", newName);
-    setProfileItemTooltip(selectedItem, selectedProfile, newName);
+    var tiptext = gProfileManagerBundle.getFormattedString("profileTooltip", [
+      newName,
+      selectedProfile.rootDir.path,
+    ]);
+    selectedItem.setAttribute("tooltiptext", tiptext);
 
     return true;
   }
@@ -348,8 +353,10 @@ async function ConfirmDelete() {
 
   if (selectedProfile.rootDir.exists()) {
     if (!(await canDeleteProfile(selectedProfile))) {
-      let [title, msg] = await getFluentStrings(
-        "profile-has-selectable-profiles-title",
+      let title = await getFluentString(
+        "profile-has-selectable-profiles-title"
+      );
+      let msg = await getFluentString(
         "profile-has-selectable-profiles-message"
       );
       Services.prompt.alert(window, title, msg);
@@ -357,16 +364,11 @@ async function ConfirmDelete() {
       return false;
     }
 
-    let [dialogTitle, dialogText, dontDeleteFilesButton, deleteFilesButton] =
-      await document.l10n.formatValues([
-        { id: "profile-selection-delete-title" },
-        {
-          id: "profile-selection-delete-message",
-          args: { path: selectedProfile.rootDir.path },
-        },
-        { id: "profile-selection-dont-delete-files-button" },
-        { id: "profile-selection-delete-files-button" },
-      ]);
+    var dialogTitle = gProfileManagerBundle.getString("deleteTitle");
+    var dialogText = gProfileManagerBundle.getFormattedString(
+      "deleteProfileConfirm",
+      [selectedProfile.rootDir.path]
+    );
 
     var buttonPressed = Services.prompt.confirmEx(
       window,
@@ -375,9 +377,9 @@ async function ConfirmDelete() {
       Services.prompt.BUTTON_TITLE_IS_STRING * Services.prompt.BUTTON_POS_0 +
         Services.prompt.BUTTON_TITLE_CANCEL * Services.prompt.BUTTON_POS_1 +
         Services.prompt.BUTTON_TITLE_IS_STRING * Services.prompt.BUTTON_POS_2,
-      dontDeleteFilesButton,
+      gProfileManagerBundle.getString("dontDeleteFiles"),
       null,
-      deleteFilesButton,
+      gProfileManagerBundle.getString("deleteFiles"),
       null,
       { value: 0 }
     );
@@ -404,10 +406,8 @@ async function ConfirmDelete() {
     selectedProfile.remove(deleteFiles);
     gNeedsFlush = true;
   } catch (e) {
-    let [title, msg] = await getFluentStrings(
-      "profile-selection-deletion-failed-title",
-      "profile-selection-deletion-failed-message"
-    );
+    let title = gProfileManagerBundle.getString("profileDeletionFailedTitle");
+    let msg = gProfileManagerBundle.getString("profileDeletionFailed");
     Services.prompt.alert(window, title, msg);
 
     return true;

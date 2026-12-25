@@ -548,17 +548,6 @@ nsresult nsSHistory::CloneAndReplace(SessionHistoryEntry* aSrcEntry,
   return rv;
 }
 
-// CheckSameOriginURI never matches two distinct about: URIs, so entries that
-// share a document are checked separately.
-static bool IsSameOriginOrSameDocument(SessionHistoryEntry* aEntry,
-                                       nsIURI* aURI,
-                                       SessionHistoryEntry* aOther,
-                                       nsIURI* aOtherURI) {
-  return aEntry->Info().SharesDocumentWith(aOther->Info()) ||
-         NS_SUCCEEDED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
-             aURI, aOtherURI, false, false));
-}
-
 // static
 void nsSHistory::WalkContiguousEntries(
     SessionHistoryEntry* aEntry,
@@ -587,8 +576,8 @@ void nsSHistory::WalkContiguousEntries(
     shistory->GetEntryAtIndex(i, getter_AddRefs(entry));
     if (entry) {
       nsCOMPtr<nsIURI> uri = entry->GetURI();
-      if (!IsSameOriginOrSameDocument(aEntry, targetURI,
-                                      entry->GetAsSessionHistoryEntry(), uri)) {
+      if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
+              targetURI, uri, false, false))) {
         break;
       }
 
@@ -602,8 +591,8 @@ void nsSHistory::WalkContiguousEntries(
     shistory->GetEntryAtIndex(i, getter_AddRefs(entry));
     if (entry) {
       nsCOMPtr<nsIURI> uri = entry->GetURI();
-      if (!IsSameOriginOrSameDocument(aEntry, targetURI,
-                                      entry->GetAsSessionHistoryEntry(), uri)) {
+      if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
+              targetURI, uri, false, false))) {
         break;
       }
 
@@ -632,13 +621,13 @@ void nsSHistory::WalkContiguousEntriesInOrder(
   // Walk backward to find the entries that have the same origin as the
   // input entry.
   RefPtr<SessionHistoryEntry> current = entry;
-  int32_t rootIndex = shistory->GetRootIndexOfEntry(current);
   while (RefPtr previousEntry =
              shistory->FindLeftmostAdjacentContiguousEntryFor(
-                 current, SearchDirection::Left, &rootIndex)) {
+                 current, SearchDirection::Left)) {
     nsCOMPtr<nsIURI> uri =
         previousEntry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-    if (!IsSameOriginOrSameDocument(aEntry, targetURI, previousEntry, uri)) {
+    if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
+            targetURI, uri, false, false))) {
       break;
     }
     previousEntries.AppendElement(previousEntry);
@@ -657,11 +646,11 @@ void nsSHistory::WalkContiguousEntriesInOrder(
 
   // Walk forward to find the entries that have the same origin as the
   // input entry.
-  rootIndex = shistory->GetRootIndexOfEntry(entry);
   while ((entry = shistory->FindLeftmostAdjacentContiguousEntryFor(
-              entry, SearchDirection::Right, &rootIndex))) {
+              entry, SearchDirection::Right))) {
     nsCOMPtr<nsIURI> uri = entry->GetURIOrInheritedForAboutBlankOrSrcdoc();
-    if (!IsSameOriginOrSameDocument(aEntry, targetURI, entry, uri)) {
+    if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
+            targetURI, uri, false, false))) {
       break;
     }
     if (!aCallback(entry)) {
@@ -693,14 +682,14 @@ void nsSHistory::WalkClosestContiguousEntriesFrom(
 
   // Walk backward to find the entries that have the same origin as the
   // input entry.
-  int32_t rootIndex = shistory->GetRootIndexOfEntry(entry);
   for (nsCOMPtr<SessionHistoryEntry> current =
            shistory->FindClosestAdjacentContiguousEntryFor(
-               entry, SearchDirection::Left, &rootIndex);
+               entry, SearchDirection::Left);
        current; current = shistory->FindClosestAdjacentContiguousEntryFor(
-                    current, SearchDirection::Left, &rootIndex)) {
+                    current, SearchDirection::Left)) {
     nsCOMPtr<nsIURI> uri = current->GetURIOrInheritedForAboutBlankOrSrcdoc();
-    if (!IsSameOriginOrSameDocument(entry, targetURI, current, uri)) {
+    if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
+            targetURI, uri, false, false))) {
       break;
     }
     if (!aCallback(current)) {
@@ -710,14 +699,14 @@ void nsSHistory::WalkClosestContiguousEntriesFrom(
 
   // Walk forward to find the entries that have the same origin as the
   // input entry.
-  rootIndex = shistory->GetRootIndexOfEntry(entry);
   for (nsCOMPtr<SessionHistoryEntry> current =
            shistory->FindClosestAdjacentContiguousEntryFor(
-               entry, SearchDirection::Right, &rootIndex);
+               entry, SearchDirection::Right);
        current; current = shistory->FindClosestAdjacentContiguousEntryFor(
-                    current, SearchDirection::Right, &rootIndex)) {
+                    current, SearchDirection::Right)) {
     nsCOMPtr<nsIURI> uri = current->GetURIOrInheritedForAboutBlankOrSrcdoc();
-    if (!IsSameOriginOrSameDocument(entry, targetURI, current, uri)) {
+    if (NS_FAILED(nsContentUtils::GetSecurityManager()->CheckSameOriginURI(
+            targetURI, uri, false, false))) {
       break;
     }
     if (!aCallback(current)) {
@@ -2695,16 +2684,9 @@ class SessionHistoryEntryIDComparator {
 
 }  // namespace
 
-int32_t nsSHistory::GetRootIndexOfEntry(
-    mozilla::dom::SessionHistoryEntry* aEntry) {
-  RefPtr<SessionHistoryEntry> root = GetRootSHEntry(aEntry);
-  return GetIndexOfEntry(root);
-}
-
 mozilla::dom::SessionHistoryEntry* nsSHistory::FindAdjacentEntryFor(
-    mozilla::dom::SessionHistoryEntry* aEntry, SearchDirection aSearchDirection,
-    int32_t* aRootIndex) {
-  MOZ_DIAGNOSTIC_ASSERT(aRootIndex);
+    mozilla::dom::SessionHistoryEntry* aEntry,
+    SearchDirection aSearchDirection) {
   MOZ_ASSERT(static_cast<int8_t>(aSearchDirection) == 1 ||
              static_cast<int8_t>(aSearchDirection) == -1);
 
@@ -2722,25 +2704,34 @@ mozilla::dom::SessionHistoryEntry* nsSHistory::FindAdjacentEntryFor(
   }
   ancestors.Reverse();
 
+  nsCOMPtr<nsISHEntry> rootEntry = ancestors.IsEmpty() ? aEntry : ancestors[0];
   nsCOMPtr<nsISHEntry> nextEntry;
   SessionHistoryEntry* foundParent = nullptr;
-  int32_t i = *aRootIndex + static_cast<int8_t>(aSearchDirection);
+  int32_t i =
+      GetIndexOfEntry(rootEntry) + static_cast<int8_t>(aSearchDirection);
   if (i < 0 || i >= Length()) {
     return nullptr;
   }
 
   nextEntry = mEntries[i];
   if (ancestors.IsEmpty()) {
-    *aRootIndex = i;
-    return static_cast<SessionHistoryEntry*>(nextEntry.get());
+    // This can happen if we somehow have duplicates in mEntries. This should
+    // ideally never happen, but since it does we need to protect against it.
+    // See bug 2042897.
+    return nextEntry != aEntry
+               ? static_cast<SessionHistoryEntry*>(nextEntry.get())
+               : nullptr;
   }
 
   foundParent =
       FindParent(ancestors, static_cast<SessionHistoryEntry*>(nextEntry.get()));
   if (foundParent) {
     for (const auto& child : foundParent->Children()) {
-      if (child && child->DocshellID() == aEntry->DocshellID()) {
-        *aRootIndex = i;
+      // As in the ancestors-empty case above, if mEntries has duplicates
+      // (see bug 2042897) the adjacent entry can resolve back to aEntry itself;
+      // returning it would make callers loop forever, so skip it.
+      if (child && child != aEntry &&
+          child->DocshellID() == aEntry->DocshellID()) {
         return child;
       }
     }
@@ -2749,42 +2740,13 @@ mozilla::dom::SessionHistoryEntry* nsSHistory::FindAdjacentEntryFor(
   return nullptr;
 }
 
-void nsSHistory::ForEachReplicatedEntryOf(
-    SessionHistoryEntry* aEntry,
-    const std::function<void(SessionHistoryEntry*)>& aCallback) {
-  int32_t rootIndex = GetRootIndexOfEntry(aEntry);
-  if (rootIndex < 0) {
-    return;
-  }
-
-  AutoTArray<RefPtr<SessionHistoryEntry>, 8> copies;
-
-  const auto addEntriesNextTo = [&](SearchDirection aDir) {
-    int32_t index = rootIndex;
-    for (SessionHistoryEntry* copy = FindAdjacentEntryFor(aEntry, aDir, &index);
-         copy && copy->GetID() == aEntry->GetID();
-         copy = FindAdjacentEntryFor(copy, aDir, &index)) {
-      copies.AppendElement(copy);
-    }
-  };
-
-  addEntriesNextTo(SearchDirection::Left);
-  copies.AppendElement(aEntry);
-  addEntriesNextTo(SearchDirection::Right);
-
-  for (SessionHistoryEntry* copy : copies) {
-    aCallback(copy);
-  }
-}
-
 mozilla::dom::SessionHistoryEntry*
 nsSHistory::FindClosestAdjacentContiguousEntryFor(
-    mozilla::dom::SessionHistoryEntry* aEntry, SearchDirection aSearchDirection,
-    int32_t* aRootIndex) {
+    mozilla::dom::SessionHistoryEntry* aEntry,
+    SearchDirection aSearchDirection) {
   for (SessionHistoryEntry* current =
-           FindAdjacentEntryFor(aEntry, aSearchDirection, aRootIndex);
-       current;
-       current = FindAdjacentEntryFor(current, aSearchDirection, aRootIndex)) {
+           FindAdjacentEntryFor(aEntry, aSearchDirection);
+       current; current = FindAdjacentEntryFor(current, aSearchDirection)) {
     if (aEntry->GetID() != current->GetID()) {
       return current;
     }
@@ -2795,12 +2757,11 @@ nsSHistory::FindClosestAdjacentContiguousEntryFor(
 
 mozilla::dom::SessionHistoryEntry*
 nsSHistory::FindLeftmostAdjacentContiguousEntryFor(
-    mozilla::dom::SessionHistoryEntry* aEntry, SearchDirection aSearchDirection,
-    int32_t* aRootIndex) {
+    mozilla::dom::SessionHistoryEntry* aEntry,
+    SearchDirection aSearchDirection) {
   SessionHistoryEntry* current = nullptr;
-  for (current = FindAdjacentEntryFor(aEntry, aSearchDirection, aRootIndex);
-       current;
-       current = FindAdjacentEntryFor(current, aSearchDirection, aRootIndex)) {
+  for (current = FindAdjacentEntryFor(aEntry, aSearchDirection); current;
+       current = FindAdjacentEntryFor(current, aSearchDirection)) {
     if (aEntry->GetID() != current->GetID()) {
       break;
     }
@@ -2810,15 +2771,13 @@ nsSHistory::FindLeftmostAdjacentContiguousEntryFor(
     return current;
   }
 
-  int32_t leftIndex = *aRootIndex;
   while (SessionHistoryEntry* left =
-             FindAdjacentEntryFor(current, aSearchDirection, &leftIndex)) {
+             FindAdjacentEntryFor(current, aSearchDirection)) {
     if (left->GetID() != current->GetID()) {
       break;
     }
 
     current = left;
-    *aRootIndex = leftIndex;
   }
 
   return current;

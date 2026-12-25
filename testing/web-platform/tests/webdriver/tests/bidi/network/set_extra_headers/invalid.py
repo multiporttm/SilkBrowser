@@ -4,11 +4,14 @@ import webdriver.bidi.error as error
 from tests.bidi import get_invalid_cases
 from webdriver.bidi.undefined import UNDEFINED
 
-from .. import create_header
-
 pytestmark = pytest.mark.asyncio
 
-VALID_HEADERS = [create_header()]
+VALID_HEADERS = [{
+    "name": "some_name",
+    "value": {
+        "type": "string",
+        "value": "come_value"
+    }}]
 
 
 @pytest.mark.parametrize("value", get_invalid_cases("list"))
@@ -139,7 +142,7 @@ async def test_params_headers_header_name_invalid_type(bidi_session,
         top_context, value, set_extra_headers):
     with pytest.raises(error.InvalidArgumentException):
         await set_extra_headers(
-            headers=[create_header(overrides={"name": value})],
+            headers=[{"name": value, "value": "some_value"}],
         )
 
 
@@ -152,46 +155,16 @@ async def test_params_headers_header_name_invalid_value(bidi_session,
         top_context, value, set_extra_headers):
     with pytest.raises(error.InvalidArgumentException):
         await set_extra_headers(
-            headers=[create_header(overrides={"name": value})],
+            headers=[{"name": value, "value": "some_value"}],
         )
 
 
-@pytest.mark.parametrize("value", get_invalid_cases("dict", nullable=False))
+@pytest.mark.parametrize("value", get_invalid_cases("string", nullable=False))
 async def test_params_headers_header_value_invalid_type(bidi_session,
         top_context, value, set_extra_headers):
     with pytest.raises(error.InvalidArgumentException):
         await set_extra_headers(
-            headers=[create_header(overrides={"value": value})],
-            contexts=[top_context["context"]],
-        )
-
-
-@pytest.mark.parametrize("value", get_invalid_cases("string", nullable=False))
-async def test_params_headers_header_value_type_invalid_type(bidi_session,
-        top_context, value, set_extra_headers):
-    with pytest.raises(error.InvalidArgumentException):
-        await set_extra_headers(
-            headers=[create_header(value_overrides={"type": value})],
-            contexts=[top_context["context"]],
-        )
-
-
-@pytest.mark.parametrize("value", ["", "foo"])
-async def test_params_headers_header_value_type_invalid_value(bidi_session,
-        top_context, value, set_extra_headers):
-    with pytest.raises(error.InvalidArgumentException):
-        await set_extra_headers(
-            headers=[create_header(value_overrides={"type": value})],
-            contexts=[top_context["context"]],
-        )
-
-
-@pytest.mark.parametrize("value", get_invalid_cases("string", nullable=False))
-async def test_params_headers_header_value_value_invalid_type(bidi_session,
-        top_context, value, set_extra_headers):
-    with pytest.raises(error.InvalidArgumentException):
-        await set_extra_headers(
-            headers=[create_header(value_overrides={"value": value})],
+            headers=[{"name": "some_name", "value": value}],
             contexts=[top_context["context"]],
         )
 
@@ -209,6 +182,6 @@ async def test_params_headers_header_value_invalid_value(bidi_session,
         top_context, value, set_extra_headers):
     with pytest.raises(error.InvalidArgumentException):
         await set_extra_headers(
-            headers=[create_header(value_overrides={"value": value})],
+            headers=[{"name": "some_name", "value": value}],
             contexts=[top_context["context"]],
         )

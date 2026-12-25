@@ -9,14 +9,12 @@
 #define sktext_gpu_SubRunContainer_DEFINED
 
 #include "include/core/SkMatrix.h"
-#include "include/core/SkPoint.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkSpan.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "include/private/SkTLogic.h"
+#include "include/private/base/SkPoint_impl.h"
+#include "include/private/base/SkTLogic.h"
 #include "src/core/SkColorData.h"  // IWYU pragma: keep
-#include "src/partition_alloc/raw_ptr.h"
 #include "src/text/gpu/GlyphVector.h"
 #include "src/text/gpu/SubRunAllocator.h"
 #include "src/text/gpu/VertexFiller.h"
@@ -40,8 +38,19 @@ class GlyphRunList;
 class StrikeForGPUCacheInterface;
 }
 
+namespace skgpu {
+enum class MaskFormat : int;
+}
+
 namespace sktext::gpu {
+class GlyphVector;
 class StrikeCache;
+
+struct RendererData {
+    bool isSDF = false;
+    bool isLCD = false;
+    skgpu::MaskFormat maskFormat;
+};
 
 class AtlasSubRun;
 using AtlasDrawDelegate = std::function<void(const sktext::gpu::AtlasSubRun* subRun,
@@ -64,7 +73,6 @@ public:
 
     void flatten(SkWriteBuffer& buffer) const;
     static SubRunOwner MakeFromBuffer(SkReadBuffer& buffer,
-                                      const SkMatrix& initialPositionMatrix,
                                       sktext::gpu::SubRunAllocator* alloc,
                                       const SkStrikeClient* client);
 
@@ -75,10 +83,6 @@ public:
     // Given an already cached subRun, can this subRun handle this combination paint, matrix, and
     // position.
     virtual bool canReuse(const SkPaint& paint, const SkMatrix& positionMatrix) const = 0;
-
-    // Returns true if this SubRun draws direct masks, which are packed into the atlas without
-    // padding when atlas bilerp is unsupported.
-    virtual bool canDrawDirect() const { return false; }
 
     // Return the underlying atlas SubRun if it exists. Otherwise, return nullptr.
     // * Don't use this API. It is only to support testing.
@@ -91,7 +95,6 @@ protected:
 
 private:
     friend class SubRunList;
-    friend class TextBlobTools;
     SubRunOwner fNext;
 };
 
@@ -116,10 +119,6 @@ public:
 
     ~AtlasSubRun() override = default;
 
-    static bool IsBigEnough(const SkMatrix& matrix) {
-        return matrix.getMaxScale() >= 1.f;
-    }
-
     int glyphCount() const { return fGlyphVector.glyphCount(); }
     skgpu::MaskFormat maskFormat() const { return fVertexFiller.maskFormat(); }
     virtual int glyphSrcPadding() const = 0;
@@ -134,8 +133,6 @@ public:
         bool isAA;
     };
     virtual GlyphParams glyphParams() const = 0;
-
-    bool canDrawDirect() const override { return fVertexFiller.canDrawDirect(); }
 
     const VertexFiller& vertexFiller() const { return fVertexFiller; }
 
@@ -153,8 +150,6 @@ protected:
 class SubRunList {
 public:
     class Iterator {
-        SK_ONLY_STACK_ALLOCATABLE;
-
     public:
         using value_type = SubRun;
         using difference_type = ptrdiff_t;
@@ -186,7 +181,7 @@ public:
 
 private:
     SubRunOwner fHead{nullptr};
-    raw_ptr<SubRunOwner> fTail{&fHead};
+    SubRunOwner* fTail{&fHead};
 };
 
 // -- SubRunContainer ------------------------------------------------------------------------------
@@ -230,7 +225,6 @@ public:
 
     const SkMatrix& initialPosition() const { return fInitialPositionMatrix; }
     bool isEmpty() const { return fSubRuns.isEmpty(); }
-    bool hasDirectMaskSubRuns() const;
     bool canReuse(const SkPaint& paint, const SkMatrix& positionMatrix) const;
 
 private:
@@ -238,6 +232,9 @@ private:
     const SkMatrix fInitialPositionMatrix;
     SubRunList fSubRuns;
 };
+
+// Returns the empty span if there is a problem reading the positions.
+SkSpan<SkPoint> MakePointsFromBuffer(SkReadBuffer&, SubRunAllocator*);
 
 }  // namespace sktext::gpu
 

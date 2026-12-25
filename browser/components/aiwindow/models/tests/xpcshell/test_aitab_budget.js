@@ -3,10 +3,10 @@
 
 "use strict";
 
-const { AITabSources } = ChromeUtils.importESModule(
-  "moz-src:///browser/components/aiwindow/models/aitab/AITabSources.sys.mjs"
+const { AITab } = ChromeUtils.importESModule(
+  "moz-src:///browser/components/aiwindow/models/aitab/AITab.sys.mjs"
 );
-const { shareBudget } = AITabSources;
+const { shareBudget } = AITab;
 
 const sum = numbers => numbers.reduce((total, number) => total + number, 0);
 

@@ -61,7 +61,10 @@ export var makeFakeAppDir = function () {
         return appD.clone();
       }
 
-      return null;
+      throw Components.Exception(
+        "failed to get file: " + prop,
+        Cr.NS_ERROR_FAILURE
+      );
     },
 
     QueryInterace(iid) {

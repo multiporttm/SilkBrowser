@@ -23,7 +23,7 @@ add_task(async function test_newtab_enabled() {
     // browser.newtabpage.enabled is false, and cleanup functions run before the
     // harness' own flushPrefEnv.
     await SpecialPowers.popPrefEnv();
-    BrowserTestUtils.removePreloadedBrowser(gBrowser);
+    NewTabPagePreloading.removePreloadedBrowser(window);
     ok(!gBrowser.preloadedBrowser, "left no preloaded newtab behind");
   });
 

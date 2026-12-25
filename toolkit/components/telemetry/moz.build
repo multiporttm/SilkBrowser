@@ -19,6 +19,9 @@ LOCAL_INCLUDES += [
 
 SPHINX_TREES["/toolkit/components/telemetry"] = "docs"
 
+with Files("docs/**"):
+    SCHEDULES.exclusive = ["docs"]
+
 TEST_DIRS += ["tests/gtest", "tests"]
 
 XPCSHELL_TESTS_MANIFESTS += [

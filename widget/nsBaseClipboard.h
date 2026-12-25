@@ -252,8 +252,7 @@ class nsBaseClipboard : public nsIClipboard {
 
   // Called on the main thread when a deferred copy's verdict arrives.
   void OnCopyContentAnalysisResult(ClipboardType aWhichClipboard,
-                                   PendingCopy* aPendingCopy,
-                                   int32_t aSequenceNumber, bool aAllowed);
+                                   PendingCopy* aPendingCopy, bool aAllowed);
 
   // Replaces the clipboard contents with a localized notice that the copy was
   // not permitted.
@@ -442,7 +441,8 @@ class nsBaseClipboard : public nsIClipboard {
 
   // Return whether aRequestingPrincipal is allowed to see the web custom
   // formats currently on the clipboard, see
-  // clipboard.readCrossOriginCustomFormats.enabled.
+  // clipboard.readCrossOriginCustomFormats.enabled and
+  // clipboard.readCustomFormatsFromClipboard.enabled.
   bool CanReadWebCustomFormats(ClipboardType aClipboardType,
                                nsIPrincipal* aRequestingPrincipal);
 

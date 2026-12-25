@@ -4,13 +4,11 @@
 
 #include "LlamaBackend.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <cstddef>
 #include <cstdio>
 
 #include <functional>
-#include <limits>
 #include "mozilla/HashTable.h"
 #include "nsIFileStreams.h"
 #include "nsTArray.h"
@@ -311,27 +309,60 @@ ResultStatus LlamaBackend::Reinitialize(const LlamaModelOptions& aOptions,
   LOGV("{}: Successfully Initialized {}", __PRETTY_FUNCTION__,
        mModelGeneralName);
 
-  return CreateThreadpools();
+  return ReinitializeContext(aOptions.mContext, aOptions.mContext.mNCtx);
 }
 
-int32_t LlamaBackend::MaxGeneratedTokens() const {
-  const int32_t trained = mLib->llama_model_n_ctx_train(mModel.get());
-  return trained > 0 ? trained : std::numeric_limits<int32_t>::max();
-}
+ResultStatus LlamaBackend::ReinitializeContext(
+    const LlamaContextOptions& aOptions, int aNumContext) {
+  LOGV("Entered {}", __PRETTY_FUNCTION__);
 
-ResultStatus LlamaBackend::CreateThreadpools() {
-  const LlamaContextOptions& options = mModelOptions.mContext;
+  MOZ_ASSERT(mLib,
+             "No shared library pointer in ReinitializeContext, fix this");
+
+  llama_context_params ctxParams = mLib->llama_context_default_params();
+
+  ctxParams.n_ctx = aNumContext;
+
+  ctxParams.n_batch = aOptions.mNBatch;
+  ctxParams.n_ubatch = aOptions.mNUbatch;
+  ctxParams.n_seq_max = aOptions.mNSeqMax;
+  ctxParams.n_threads = aOptions.mNThreads;
+  ctxParams.n_threads_batch = aOptions.mNThreadsBatch;
+
+  ctxParams.type_k = GgmlTypeFromKVCacheDtype(aOptions.mKCacheDtype);
+  ctxParams.type_v = GgmlTypeFromKVCacheDtype(aOptions.mVCacheDtype);
+  // The KV cache and host-side ops follow the model onto an accelerator.
+  const bool onAccelerator = mDeviceKind != dom::HWInferenceDeviceKind::Cpu;
+  ctxParams.offload_kqv = onAccelerator;
+  ctxParams.flash_attn_type = aOptions.mFlashAttn
+                                  ? LLAMA_FLASH_ATTN_TYPE_ENABLED
+                                  : LLAMA_FLASH_ATTN_TYPE_DISABLED;
+  ctxParams.no_perf = aOptions.mNoPerf;
+  // On the CPU, op_offload would still route big matmuls to a registered GPU.
+  ctxParams.op_offload = onAccelerator;
+  ctxParams.swa_full = aOptions.mSwaFull;
+
+  // llama_init_from_model does not take ownership of the model or context
+  // parameters. We retain ownership of all objects passed in and must keep them
+  // alive for the entire lifetime of mCtx.
+  mCtx.reset(mLib->llama_init_from_model(mModel.get(), ctxParams));
+  if (!mCtx) {
+    auto msg = nsFmtCString("{}: failed to create the llama_context {}",
+                            __PRETTY_FUNCTION__, mModelGeneralName);
+    LOGE("{}", msg);
+    return mozilla::Err(Error{std::move(msg)});
+  }
 
   // ggml_threadpool_params_init/ggml_threadpool_new do not retain pointers
   // to the params structs. We own those stack-allocated structs, but they can
   // safely go out of scope after threadpool creation.
   ggml_threadpool_params tpp;
-  mLib->ggml_threadpool_params_init(&tpp, options.mNThreads);
+  mLib->ggml_threadpool_params_init(&tpp, ctxParams.n_threads);
   tpp.thread_create_callback = []() { PROFILER_REGISTER_THREAD("llama.cpp"); };
   tpp.thread_destroy_callback = []() { PROFILER_UNREGISTER_THREAD(); };
 
   ggml_threadpool_params tppBatch;
-  mLib->ggml_threadpool_params_init(&tppBatch, options.mNThreadsBatch);
+  mLib->ggml_threadpool_params_init(&tppBatch, ctxParams.n_threads_batch);
   tppBatch.thread_create_callback = []() {
     PROFILER_REGISTER_THREAD("llama.cpp");
   };
@@ -343,7 +374,7 @@ ResultStatus LlamaBackend::CreateThreadpools() {
     if (!mThreadpoolBatch) {
       auto msg = nsFmtCString(
           "{}: Failed to create decoding threadpool: n_threads: {}  {}",
-          __PRETTY_FUNCTION__, options.mNThreadsBatch, mModelGeneralName);
+          __PRETTY_FUNCTION__, ctxParams.n_threads_batch, mModelGeneralName);
       LOGE("{}", msg);
       return mozilla::Err(Error{std::move(msg)});
     }
@@ -353,70 +384,27 @@ ResultStatus LlamaBackend::CreateThreadpools() {
 
   mThreadpool.reset(mLib->ggml_threadpool_new(&tpp));
   if (!mThreadpool) {
-    auto msg =
-        nsFmtCString("{}: Failed to create threadpool: n_threads: {} {}",
-                     __PRETTY_FUNCTION__, options.mNThreads, mModelGeneralName);
-    LOGE("{}", msg);
-    return mozilla::Err(Error{std::move(msg)});
-  }
-  return mozilla::Ok();
-}
-
-LlamaBackend::ContextResult LlamaBackend::CreateContext(int aNumContext) {
-  LOGV("Entered {}", __PRETTY_FUNCTION__);
-
-  MOZ_ASSERT(mLib, "No shared library pointer in CreateContext, fix this");
-
-  const LlamaContextOptions& options = mModelOptions.mContext;
-
-  llama_context_params ctxParams = mLib->llama_context_default_params();
-
-  ctxParams.n_ctx = aNumContext;
-
-  ctxParams.n_batch = options.mNBatch;
-  ctxParams.n_ubatch = options.mNBatch;
-  ctxParams.n_seq_max = options.mNSeqMax;
-  ctxParams.n_threads = options.mNThreads;
-  ctxParams.n_threads_batch = options.mNThreadsBatch;
-
-  ctxParams.type_k = GgmlTypeFromKVCacheDtype(options.mKCacheDtype);
-  ctxParams.type_v = GgmlTypeFromKVCacheDtype(options.mVCacheDtype);
-  // The KV cache and host-side ops follow the model onto an accelerator.
-  const bool onAccelerator = mDeviceKind != dom::HWInferenceDeviceKind::Cpu;
-  ctxParams.offload_kqv = onAccelerator;
-  ctxParams.flash_attn_type = options.mFlashAttn
-                                  ? LLAMA_FLASH_ATTN_TYPE_ENABLED
-                                  : LLAMA_FLASH_ATTN_TYPE_DISABLED;
-  ctxParams.no_perf = options.mNoPerf;
-  // On the CPU, op_offload would still route big matmuls to a registered GPU.
-  ctxParams.op_offload = onAccelerator;
-  ctxParams.swa_full = options.mSwaFull;
-
-  // llama_init_from_model does not take ownership of the model or context
-  // parameters. We retain ownership of all objects passed in and must keep them
-  // alive for the entire lifetime of the context.
-  LlamaContextUPtr ctx(mLib->llama_init_from_model(mModel.get(), ctxParams));
-  if (!ctx) {
-    auto msg = nsFmtCString("{}: failed to create the llama_context {}",
-                            __PRETTY_FUNCTION__, mModelGeneralName);
+    auto msg = nsFmtCString("{}: Failed to create threadpool: n_threads: {} {}",
+                            __PRETTY_FUNCTION__, ctxParams.n_threads,
+                            mModelGeneralName);
     LOGE("{}", msg);
     return mozilla::Err(Error{std::move(msg)});
   }
 
   // llama_attach_threadpool does not take ownership of the threadpools.
   // We must keep mThreadpool and mThreadpoolBatch alive for as long as
-  // the context is used, since they are accessed internally by the context.
-  mLib->llama_attach_threadpool(ctx.get(), mThreadpool.get(),
+  // mCtx is used, since they are accessed internally by the context.
+  mLib->llama_attach_threadpool(mCtx.get(), mThreadpool.get(),
                                 mThreadpoolBatch.get());
 
   LOGV("{}: Successfully Initialized context for model {}", __PRETTY_FUNCTION__,
        mModelGeneralName);
 
-  return ctx;
+  return mozilla::Ok();
 }
 
 ChatMessageResult LlamaBackend::FormatChat(
-    const LlamaFormatChatOptions& aOptions) {
+    const mozilla::dom::LlamaFormatChatOptions& aOptions) {
   LOGV("Entered {}", __PRETTY_FUNCTION__);
 
   MOZ_ASSERT(mLib, "No shared library pointer in FormatChat, fix this");
@@ -492,7 +480,8 @@ ChatMessageResult LlamaBackend::FormatChat(
 }
 
 LlamaBackend::SamplerResult LlamaBackend::InitializeSampler(
-    const nsTArray<LlamaSamplerConfig>& aSamplers, const llama_vocab* vocab) {
+    const mozilla::dom::Sequence<LlamaSamplerConfig>& aSamplers,
+    const llama_vocab* vocab) {
   LOGV("Entered {}", __PRETTY_FUNCTION__);
 
   MOZ_ASSERT(mLib, "No shared library pointer in InitializeSampler, fix this");
@@ -523,24 +512,41 @@ LlamaBackend::SamplerResult LlamaBackend::InitializeSampler(
         samplerElement = mLib->llama_sampler_init_temp(samplerConfig.mTemp);
         break;
 
-      case LlamaSamplerType::Dist:
-        samplerElement = mLib->llama_sampler_init_dist(samplerConfig.mSeed);
+      case LlamaSamplerType::Dist: {
+        auto seed = samplerConfig.mSeed.WasPassed()
+                        ? samplerConfig.mSeed.Value()
+                        : LLAMA_DEFAULT_SEED;
+        samplerElement = mLib->llama_sampler_init_dist(seed);
         break;
+      }
 
-      case LlamaSamplerType::TopK:
+      case LlamaSamplerType::Top_k:
         samplerElement = mLib->llama_sampler_init_top_k(samplerConfig.mTopK);
         break;
 
-      case LlamaSamplerType::TopP:
+      case LlamaSamplerType::Top_p:
         samplerElement = mLib->llama_sampler_init_top_p(samplerConfig.mTopP,
                                                         samplerConfig.mMinKeep);
         break;
 
-      case LlamaSamplerType::LogitBias:
+      case LlamaSamplerType::Logit_bias: {
+        nsTArray<llama_logit_bias> logitBias;
+        logitBias.SetCapacity(samplerConfig.mLogitBias.Length());
+        for (const auto& val : samplerConfig.mLogitBias) {
+          logitBias.AppendElement(llama_logit_bias{val.mToken, val.mBias});
+        }
+
         samplerElement = mLib->llama_sampler_init_logit_bias(
-            n_vocab, samplerConfig.mLogitBias.Length(),
-            samplerConfig.mLogitBias.Elements());
+            n_vocab, samplerConfig.mLogitBias.Length(), logitBias.Elements());
         break;
+      }
+
+      default:
+
+        auto msg =
+            nsFmtCString("{}: Unimplemented sampler type", __PRETTY_FUNCTION__);
+        LOGE("{}", msg);
+        return mozilla::Err(Error{std::move(msg)});
     }
 
     if (samplerElement) {
@@ -559,6 +565,16 @@ ResultStatus LlamaBackend::Generate(
   LOGV("Entered {}", __PRETTY_FUNCTION__, mModelGeneralName);
 
   MOZ_ASSERT(mLib, "No shared library pointer in Generate, fix this");
+
+  auto cleanup = mozilla::MakeScopeExit([&ctx = mCtx, lib = mLib] {
+    // clear the memory used by this generation session to make it ready for the
+    // next session
+    bool clearDataBuffers = true;
+    if (ctx) {
+      lib->llama_memory_clear(lib->llama_get_memory(ctx.get()),
+                              clearDataBuffers);
+    }
+  });
 
   if (!mModel) {
     auto msg = nsFmtCString("{}: error: Model not loaded", __PRETTY_FUNCTION__);
@@ -585,62 +601,71 @@ ResultStatus LlamaBackend::Generate(
 
   auto sampler = samplerResult.unwrap();
 
-  auto tokenize = [&](llama_token* aTokens, int32_t aMaxTokens) {
-    return mLib->llama_tokenize(
-        vocab, aOptions.mPrompt.get(), aOptions.mPrompt.Length(), aTokens,
-        aMaxTokens, aOptions.mAddBosAndEos, aOptions.mParseSpecialTokens);
-  };
-  // An empty buffer returns minus the token count; INT32_MIN is an overflow.
-  int32_t nPromptTokens = tokenize(nullptr, 0);
+  const size_t estimatedNumPromptTokens = aOptions.mPrompt.Length() + 1;
+  LOGD("{} Estimated tokenization size is {} {}", __PRETTY_FUNCTION__,
+       estimatedNumPromptTokens, mModelGeneralName);
   nsTArray<llama_token> promptTokens;
-  if (nPromptTokens < 0 && nPromptTokens != INT32_MIN) {
-    promptTokens.SetLength(-nPromptTokens);
-    nPromptTokens = tokenize(promptTokens.Elements(), promptTokens.Length());
-  }
+  promptTokens.SetLength(estimatedNumPromptTokens);
+  // attempt to tokenize the prompt using the estimated number of prompts
+  int32_t nPromptTokens = mLib->llama_tokenize(
+      vocab, aOptions.mPrompt.get(), aOptions.mPrompt.Length(),
+      promptTokens.Elements(), promptTokens.Length(),
+      aOptions.mTokenizationOptions.mAddBosAndEos,
+      aOptions.mTokenizationOptions.mParseSpecilControlTokens);
 
   if (nPromptTokens < 0) {
-    auto msg = nsFmtCString(
-        "{}: failed to tokenize the prompt{} {}", __PRETTY_FUNCTION__,
-        nPromptTokens == INT32_MIN ? ", the token count overflows" : "",
-        mModelGeneralName);
+    auto msg = nsFmtCString("{}: failed to tokenize the prompt {}",
+                            __PRETTY_FUNCTION__, mModelGeneralName);
     LOGE("{}", msg);
     return mozilla::Err(Error{std::move(msg)});
   }
 
-  const int32_t seqLen =
-      std::min(aOptions.mMaxGeneratedTokens, MaxGeneratedTokens());
+  // If the estimate was wrong, retry with the correct number
+  if (mozilla::AssertedCast<size_t>(nPromptTokens) > estimatedNumPromptTokens) {
+    LOGD(
+        "{} Wrong estimate for tokenization. Retrying with the correct "
+        "value {} {}",
+        __PRETTY_FUNCTION__, nPromptTokens, mModelGeneralName);
+    promptTokens.SetLength(nPromptTokens);
 
-  auto contextResult = CreateContext(nPromptTokens + seqLen);
-  if (contextResult.isErr()) {
-    LOGE("{}", contextResult.inspectErr().mMessage);
-    return mozilla::Err(contextResult.unwrapErr());
+    nPromptTokens = mLib->llama_tokenize(
+        vocab, aOptions.mPrompt.get(), aOptions.mPrompt.Length(),
+        promptTokens.Elements(), promptTokens.Length(),
+        aOptions.mTokenizationOptions.mAddBosAndEos,
+        aOptions.mTokenizationOptions.mParseSpecilControlTokens);
   }
-  LlamaContextUPtr ctx = contextResult.unwrap();
 
-  // Keep the last batch for the generation loop, which samples its logits.
-  const size_t nBatch = mLib->llama_n_batch(ctx.get());
-  size_t fed = 0;
-  while (promptTokens.Length() - fed > nBatch) {
-    if (aCancelCallback()) {
-      LOGD("{} Generation successfully cancelled. {}", __PRETTY_FUNCTION__,
-           mModelGeneralName);
-      return mozilla::Ok();
+  promptTokens.SetLength(nPromptTokens);
+
+  auto seqLen = aOptions.mMaxGeneratedTokens;
+
+  int nCtx = mLib->llama_n_ctx(mCtx.get());
+
+  int estimatedCtx = nPromptTokens + seqLen;
+
+  if (estimatedCtx > nCtx) {
+    LOGW(
+        "{} We estimated that {} will be needed but the model context was "
+        "initialized "
+        "with {}. Re-initializing the model context {}",
+        __PRETTY_FUNCTION__, estimatedCtx, nCtx, mModelGeneralName);
+
+    auto initContextResult =
+        ReinitializeContext(mModelOptions.mContext, estimatedCtx);
+    if (initContextResult.isErr()) {
+      LOGE("{}", initContextResult.inspectErr().mMessage);
+      return initContextResult;
     }
-    llama_batch chunk =
-        mLib->llama_batch_get_one(promptTokens.Elements() + fed, nBatch);
-    if (mLib->llama_decode(ctx.get(), chunk) != 0) {
-      auto msg = nsFmtCString("{}: failed to decode the prompt {}",
-                              __PRETTY_FUNCTION__, mModelGeneralName);
-      LOGE("{}", msg);
-      return mozilla::Err(Error{std::move(msg)});
-    }
-    fed += nBatch;
+
+    nCtx = mLib->llama_n_ctx(mCtx.get());
+
+    mModelOptions.mContext.mNCtx = estimatedCtx;
   }
 
   LOGD("{} Creating llama.cpp batch from prompt tokens for {}",
        __PRETTY_FUNCTION__, mModelGeneralName);
-  llama_batch batch = mLib->llama_batch_get_one(promptTokens.Elements() + fed,
-                                                promptTokens.Length() - fed);
+  llama_batch batch =
+      mLib->llama_batch_get_one(promptTokens.Elements(), promptTokens.Length());
   // To keep track of the id of the currently generated token
   llama_token token;
 
@@ -666,9 +691,8 @@ ResultStatus LlamaBackend::Generate(
     };
   }
 
-  auto onToken = [aTokenCallback = std::move(aTokenCallback)](
-                     nsCString piece, nsTArray<int32_t> tokens,
-                     LlamaChatPhase phase, bool completed) {
+  auto onToken = [aTokenCallback](nsCString piece, nsTArray<int32_t> tokens,
+                                  LlamaChatPhase phase, bool completed) {
     LlamaChatResponse result;
     result.mPiece = std::move(piece);
     result.mTokens = std::move(tokens);
@@ -685,10 +709,22 @@ ResultStatus LlamaBackend::Generate(
       return mozilla::Ok();
     }
 
+    // check if we have enough space in the context to evaluate this batch
+    int nCtxUsed =
+        mLib->llama_memory_seq_pos_max(mLib->llama_get_memory(mCtx.get()), 0);
+    if (nCtxUsed + batch.n_tokens > nCtx) {
+      auto msg =
+          nsFmtCString("{}: context size exceeded. Size is: {} Needed: {} {}",
+                       __PRETTY_FUNCTION__, nCtx, nCtxUsed + batch.n_tokens,
+                       mModelGeneralName);
+      LOGE("{}", msg);
+      return mozilla::Err(Error{std::move(msg)});
+    }
+
     LOGV("{}: Decoding to generate next token probabilities {}",
          __PRETTY_FUNCTION__, mModelGeneralName);
 
-    if (mLib->llama_decode(ctx.get(), batch) != 0) {
+    if (mLib->llama_decode(mCtx.get(), batch) != 0) {
       auto msg = nsFmtCString("{}: failed to decode {}", __PRETTY_FUNCTION__,
                               mModelGeneralName);
       LOGE("{}", msg);
@@ -697,7 +733,7 @@ ResultStatus LlamaBackend::Generate(
 
     LOGV("{}: Sampling the generated probabilities to generate next token {}",
          __PRETTY_FUNCTION__, mModelGeneralName);
-    token = mLib->llama_sampler_sample(sampler.get(), ctx.get(),
+    token = mLib->llama_sampler_sample(sampler.get(), mCtx.get(),
                                        lastTokenLogitIndex);
 
     // Sending the end of prompt once we get the first token to ensure
@@ -735,12 +771,12 @@ ResultStatus LlamaBackend::Generate(
     LOGV("{}: Converting the generated token to a string {}",
          __PRETTY_FUNCTION__, mModelGeneralName);
     nsCString buffer;
-    buffer.SetLength(aOptions.mMaxCharsPerToken);
+    buffer.SetLength(aOptions.mDeTokenizationOptions.mMaxCharsPerToken);
     // write in the buffer from index 0
     int32_t lstrip = 0;
-    auto n = mLib->llama_token_to_piece(vocab, token, buffer.BeginWriting(),
-                                        buffer.Length(), lstrip,
-                                        aOptions.mRenderSpecialTokens);
+    auto n = mLib->llama_token_to_piece(
+        vocab, token, buffer.BeginWriting(), buffer.Length(), lstrip,
+        aOptions.mDeTokenizationOptions.mRenderSpecialTokens);
 
     if (n < 0) {
       auto msg = nsFmtCString("{}: failed to convert token to string piece {}",
@@ -762,7 +798,7 @@ ResultStatus LlamaBackend::Generate(
     LOGV("{}: Checking if desired number of tokens reached {}",
          __PRETTY_FUNCTION__, mModelGeneralName);
     numGeneratedTokens++;
-    if (numGeneratedTokens >= seqLen) {
+    if (numGeneratedTokens >= aOptions.mMaxGeneratedTokens) {
       LOGD(
           "{} Maximum number of generation tokens reached. Stopping the "
           "generation",

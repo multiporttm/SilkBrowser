@@ -23,7 +23,7 @@ policy-AppUpdatePin = Prevent { -brand-short-name } from being updated beyond th
 
 policy-AppUpdateURL = Set custom app update URL.
 
-policy-Authentication2 = Configure integrated authentication for websites that support it, and which HTTP authentication schemes are disabled.
+policy-Authentication = Configure integrated authentication for websites that support it.
 
 policy-AutofillAddressEnabled = Enable autofill for addresses.
 
@@ -55,8 +55,6 @@ policy-ClearOnShutdown = Clear browsing data when { -brand-short-name } closes.
 # Security Algorithm Suite 2.0. ML-KEM-1024 is a post-quantum key agreement
 # algorithm. Neither should be translated.
 policy-CNSA2KeyAgreementEnabled = Enable the CNSA 2.0 ML-KEM-1024 key agreement for TLS.
-
-policy-CompressionDictionaryTransportEnabled = Enable or disable HTTP compression dictionaries.
 
 policy-ContentAnalysis = Enable or disable connection to data-loss-prevention agent.
 
@@ -146,12 +144,6 @@ policy-EnableTrackingProtection = Enable or disable Content Blocking and optiona
 policy-EncryptedMediaExtensions = Enable or disable Encrypted Media Extensions and optionally lock it.
 
 policy-ExemptDomainFileTypePairsFromFileTypeDownloadWarnings = Disable warnings based on file extension for specific file types on domains.
-
-policy-ExtensionInstallAllowlist = Extension IDs that are exempt from blocking all extensions with “*” in the extension install blocklist.
-
-policy-ExtensionInstallBlocklist = Extension IDs that can’t be installed. Use “*” to block all extensions.
-
-policy-ExtensionInstallForcelist = Extension IDs that are installed automatically and can’t be disabled or removed.
 
 # A “locked” extension can’t be disabled or removed by the user. This policy
 # takes 3 keys (“Install”, ”Uninstall”, ”Locked”), you can either keep them in

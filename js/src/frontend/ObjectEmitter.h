@@ -404,28 +404,12 @@ class MOZ_STACK_CLASS PropertyEmitter {
 //     oe.emitMutateProto();
 //     oe.emitEnd();
 //
-//   `{ ...obj, prop: 10 }`
+//   `{ ...obj }`
 //     ObjectEmitter oe(this);
-//     oe.emitObjectClone(node_of_the_object_literal);
-//
-//     oe.prepareForPropValue(offset_of_prop);
-//     emit(10);
-//     oe.emitInitProp(atom_of_prop);
-//
-//     oe.emitEnd();
-//
-//   `{ prop: 10, ...obj }`
-//     ObjectEmitter oe(this);
-//     oe.emitObject(2);
-//
-//     oe.prepareForPropValue(offset_of_prop);
-//     emit(10);
-//     oe.emitInitProp(atom_of_prop);
-//
+//     oe.emitObject(1);
 //     oe.prepareForSpreadOperand(offset_of_triple_dots);
 //     emit(obj);
 //     oe.emitSpread();
-//
 //     oe.emitEnd();
 //
 class MOZ_STACK_CLASS ObjectEmitter : public PropertyEmitter {
@@ -433,11 +417,11 @@ class MOZ_STACK_CLASS ObjectEmitter : public PropertyEmitter {
 #ifdef DEBUG
   // The state of this emitter.
   //
-  // +-------+ emitObject      +--------+
-  // | Start |---------------->| Object |-+
-  // +-------+ emitObjectClone +--------+ |
-  //                                      |
-  //   +----------------------------------+
+  // +-------+ emitObject +--------+
+  // | Start |----------->| Object |-+
+  // +-------+            +--------+ |
+  //                                 |
+  //   +-----------------------------+
   //   |
   //   | (do PropertyEmitter operation)  emitEnd  +-----+
   //   +-------------------------------+--------->| End |
@@ -446,7 +430,7 @@ class MOZ_STACK_CLASS ObjectEmitter : public PropertyEmitter {
     // The initial state.
     Start,
 
-    // After calling emitObject or emitObjectClone.
+    // After calling emitObject.
     Object,
 
     // After calling emitEnd.
@@ -459,9 +443,6 @@ class MOZ_STACK_CLASS ObjectEmitter : public PropertyEmitter {
   explicit ObjectEmitter(BytecodeEmitter* bce);
 
   [[nodiscard]] bool emitObject(size_t propertyCount);
-  // Same as `emitObject()`, but start with a clone of the operand of the
-  // literal's first spread. |objNode|'s first property must be that spread.
-  [[nodiscard]] bool emitObjectClone(ListNode* objNode);
   // Same as `emitObject()`, but start with an empty template object already on
   // the stack.
   [[nodiscard]] bool emitObjectWithTemplateOnStack();

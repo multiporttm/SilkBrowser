@@ -12,7 +12,7 @@
 
 /**
  * This file is intended for declaring classes which store DOM content data for
- * widget classes.  Those data should be retrieved by `WidgetQueryContentEvent`,
+ * widget classes.  Those data should be retrived by `WidgetQueryContentEvent`,
  * notified with `IMENotification`, or set assumed data as result of dispatching
  * widget events such as `WidgetKeyboardEvent`, `WidgetCompositionEvent`,
  * `WidgetSelectionEvent` etc.
@@ -21,18 +21,19 @@
 namespace mozilla {
 
 /**
- * ContentSelection stores DOM selection in flattened text by
+ * ContentSelection stores DOM selection in flattend text by
  * ContentEventHandler.  It should be retrieved with `eQuerySelectedText` event,
- * notified with `NOTIFY_IME_OF_CONTENT_CHANGE` or set by widget itself.
+ * notified with `NOTIFY_IME_OF_SELECTION_CHANGE` or set by widget itself.
  */
 class ContentSelection {
  public:
-  using SelectionChangeData = widget::IMENotification::SelectionChangeData;
+  using SelectionChangeDataBase =
+      widget::IMENotification::SelectionChangeDataBase;
   ContentSelection() = default;
-  explicit ContentSelection(const SelectionChangeData& aSelectionChangeData)
+  explicit ContentSelection(const SelectionChangeDataBase& aSelectionChangeData)
       : mOffsetAndData(Some(aSelectionChangeData.ToUint32OffsetAndData())),
         mWritingMode(aSelectionChangeData.GetWritingMode()) {}
-  explicit ContentSelection(const QueryContentResult&);
+  explicit ContentSelection(const WidgetQueryContentEvent& aSelectedTextEvent);
   ContentSelection(uint32_t aOffset, const WritingMode& aWritingMode)
       : mOffsetAndData(Some(OffsetAndData<uint32_t>(
             aOffset, EmptyString(), OffsetAndDataFor::SelectedString))),
@@ -58,10 +59,14 @@ class ContentSelection {
   bool HasRange() const { return mOffsetAndData.isSome(); }
   const WritingMode& WritingModeRef() const { return mWritingMode; }
 
-  friend std::string format_as(const ContentSelection&);
   friend std::ostream& operator<<(std::ostream& aStream,
                                   const ContentSelection& aContentSelection) {
-    return aStream << format_as(aContentSelection);
+    if (aContentSelection.HasRange()) {
+      return aStream << "{ HasRange()=false }";
+    }
+    aStream << "{ mOffsetAndData=" << aContentSelection.mOffsetAndData
+            << ", mWritingMode=" << aContentSelection.mWritingMode << " }";
+    return aStream;
   }
 
  private:

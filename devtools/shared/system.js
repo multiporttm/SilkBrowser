@@ -117,7 +117,7 @@ function getSystemInfo() {
     geckoversion: geckoVersion,
 
     // Locale used in this build
-    locale: Services.locale.appLocale,
+    locale: Services.locale.appLocaleAsBCP47,
 
     /**
      * Information regarding the operating system.

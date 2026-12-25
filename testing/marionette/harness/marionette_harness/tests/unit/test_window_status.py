@@ -19,9 +19,12 @@ from chrome_handler_mixin import ChromeHandlerMixin
 class TestNoSuchWindowContent(
     ChromeHandlerMixin, WindowManagerMixin, MarionetteTestCase
 ):
+    def setUp(self):
+        super(TestNoSuchWindowContent, self).setUp()
+
     def tearDown(self):
         self.close_all_windows()
-        super().tearDown()
+        super(TestNoSuchWindowContent, self).tearDown()
 
     def test_closed_chrome_window(self):
         with self.marionette.using_context("chrome"):

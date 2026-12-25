@@ -3,8 +3,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-const lazy = XPCOMUtils.declareLazy({
-  AITask: "moz-src:///toolkit/components/ai/AITask.sys.mjs",
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
   DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
   CONFIRMATION_UI_TYPES:
     "moz-src:///browser/components/aiwindow/ui/modules/ToolUI.sys.mjs",
@@ -52,7 +53,6 @@ import {
   UPSERT_LLM_TELEMETRY,
   MARK_LLM_TELEMETRY_UNPROCESSED,
   MARK_LLM_TELEMETRY_PROCESSED,
-  ADD_LLM_TELEMETRY_PROMPTS_COMPLETED,
   GET_CONVERSATIONS_FOR_TELEMETRY,
 } from "./ChatSql.sys.mjs";
 
@@ -68,7 +68,6 @@ export {
 } from "./AIWindowConstants.sys.mjs";
 
 import {
-  AIWINDOW_TOPIC,
   CURRENT_SCHEMA_VERSION,
   DB_FILE_NAME,
   PREF_BRANCH,
@@ -85,7 +84,6 @@ import {
 } from "./ChatUtils.sys.mjs";
 
 import { migrations } from "./ChatMigrations.sys.mjs";
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 const SORTS = ["ASC", "DESC"];
 const MAX_TELEMETRY_CONVERSATIONS = 50;
@@ -101,10 +99,6 @@ const DELETE_CHUNK_SIZE = 250;
 // written. Chunks arrive at roughly 70/s, so persisting each one rewrites the
 // whole conversation dozens of times a second; see persistStreamingMessage.
 const STREAM_PERSIST_INTERVAL_MS = 1000;
-
-function getConvIds(rows) {
-  return rows.map(row => row.getResultByName("conv_id"));
-}
 
 /**
  * Simple interface to store and retrieve chat conversations and messages.
@@ -224,7 +218,6 @@ class ChatStore extends SQLiteStoreBase {
       });
 
     this.#queueDatabaseSizeRecord();
-    this.notifySaved(conversation.id);
   }
 
   #toMessageRow(convId, m) {
@@ -752,18 +745,15 @@ class ChatStore extends SQLiteStoreBase {
    * @param {Array<string>} ids - The conv_ids of the conversations to delete
    */
   async deletePrunableRecords(ids) {
-    const deleted = [];
     for (let i = 0; i < ids.length; i += DELETE_CHUNK_SIZE) {
       const chunk = ids.slice(i, i + DELETE_CHUNK_SIZE);
       await this.connection.executeTransaction(async () => {
-        const rows = await this.connection.execute(
+        await this.connection.execute(
           getDeleteConversationsByIdsSql(chunk.length),
           chunk
         );
-        deleted.push(...getConvIds(rows));
       });
     }
-    await lazy.AITask.deleteAllByIds(deleted);
   }
 
   async pruneDatabase(...args) {
@@ -793,7 +783,6 @@ class ChatStore extends SQLiteStoreBase {
       chunks.push(messages.slice(i, i + DELETE_CHUNK_SIZE));
     }
 
-    const deleted = [];
     for (const chunk of chunks) {
       const conversations = Array.from(
         chunk.reduce((convs, message) => {
@@ -813,14 +802,9 @@ class ChatStore extends SQLiteStoreBase {
         const deleteConvsSql = getDeleteEmptyConversationsSql(
           conversations.length
         );
-        const rows = await this.connection.execute(
-          deleteConvsSql,
-          conversations
-        );
-        deleted.push(...getConvIds(rows));
+        await this.connection.execute(deleteConvsSql, conversations);
       });
     }
-    await lazy.AITask.deleteAllByIds(deleted);
 
     this.#queueDatabaseSizeRecord();
   }
@@ -835,10 +819,9 @@ class ChatStore extends SQLiteStoreBase {
 
     await this.ensureDatabase();
 
-    const rows = await this.connection.execute(DELETE_CONVERSATION_BY_ID, {
+    await this.connection.execute(DELETE_CONVERSATION_BY_ID, {
       conv_id: id,
     });
-    await lazy.AITask.deleteAllByIds(getConvIds(rows));
 
     this.#queueDatabaseSizeRecord();
   }
@@ -855,11 +838,10 @@ class ChatStore extends SQLiteStoreBase {
 
     await this.ensureDatabase();
 
-    const rows = await this.connection.execute(DELETE_CONVERSATIONS_BY_DATE, {
+    await this.connection.execute(DELETE_CONVERSATIONS_BY_DATE, {
       start_date: startDate.getTime(),
       end_date: endDate.getTime(),
     });
-    await lazy.AITask.deleteAllByIds(getConvIds(rows));
   }
 
   /**
@@ -870,8 +852,7 @@ class ChatStore extends SQLiteStoreBase {
 
     await this.ensureDatabase();
 
-    const rows = await this.connection.execute(DELETE_ALL_CONVERSATIONS);
-    await lazy.AITask.deleteAllByIds(getConvIds(rows));
+    await this.connection.execute(DELETE_ALL_CONVERSATIONS);
   }
 
   /**
@@ -1056,8 +1037,10 @@ class ChatStore extends SQLiteStoreBase {
   }
 
   /**
-   * Marks a conversation's LLM telemetry as unprocessed and clears the
-   * prompts recorded as completed, since a new turn restarts the conversation.
+   * Marks a conversation's LLM telemetry as unprocessed.
+   *
+   * If the record does not exist, it will be created with an empty prompts object.
+   * If it exists, only the processed flag is updated to 0.
    *
    * @param {string} conversationId - The ID of the conversation
    */
@@ -1163,17 +1146,12 @@ class ChatStore extends SQLiteStoreBase {
       processedTime: rows[0].getResultByName("processed_time"),
       processed: rows[0].getResultByName("processed"),
       triggers: JSON.parse(rows[0].getResultByName("triggers") || "[]"),
-      promptsCompleted: JSON.parse(
-        rows[0].getResultByName("prompts_completed") || "{}"
-      ),
     };
   }
 
   /**
    * This method updates the llm_telemetry table to track the latest
-   * turn in which each prompt in telemetryPrompts was run. Nothing is updated
-   * if a prompt has been triggered for a newer turn than telemetryPrompts
-   * holds, since that turn hasn't been processed.
+   * turn in which each prompt in telemetryPrompts was run
    *
    * @param {string} convId
    * @param {{[key: string]: number}} telemetryPrompts
@@ -1191,7 +1169,6 @@ class ChatStore extends SQLiteStoreBase {
         conv_id: convId,
         processed_time: Date.now(),
         telemetry_prompts: JSON.stringify(newPrompts),
-        latest_turn_index: Math.max(-1, ...Object.values(telemetryPrompts)),
       })
       .catch(e => {
         this.log.error(
@@ -1204,36 +1181,8 @@ class ChatStore extends SQLiteStoreBase {
   }
 
   /**
-   * Records that the given telemetry prompts were sent for a conversation, so
-   * they aren't sent again if the rest of the conversation's prompts are
-   * retried.
-   *
-   * @param {string} convId
-   * @param {{[key: string]: number}} promptTurns - The turn each sent prompt
-   *   was sent for, keyed by prompt name
-   */
-  async addLLMTelemetryPromptsCompleted(convId, promptTurns) {
-    await this.ensureDatabase();
-
-    await this.connection
-      .executeCached(ADD_LLM_TELEMETRY_PROMPTS_COMPLETED, {
-        conv_id: convId,
-        prompts_completed: JSON.stringify(promptTurns),
-      })
-      .catch(e => {
-        this.log.error(
-          `Could not record completed prompts for ${convId}.`,
-          e.message,
-          e.stack
-        );
-        throw e;
-      });
-  }
-
-  /**
    * Fetches unprocessed conversations awaiting end-of-conversation telemetry,
-   * oldest first. Each record carries the telemetry `type` and `event` it
-   * was selected for.
+   * oldest first.
    *
    * @param {number} [limit] - Maximum number of conversations to return
    */
@@ -1251,8 +1200,6 @@ class ChatStore extends SQLiteStoreBase {
       });
 
     return rows.map(row => ({
-      type: "chat",
-      event: "endOfConversation",
       convId: row.getResultByName("conv_id"),
       telemetryJobs: JSON.parse(row.getResultByName("telemetryJobs") ?? "{}"),
       telemetryProbs: JSON.parse(row.getResultByName("telemetryProbs") ?? "{}"),
@@ -1260,9 +1207,6 @@ class ChatStore extends SQLiteStoreBase {
         "uniform_sampling_probability"
       ),
       triggers: JSON.parse(row.getResultByName("triggers") ?? "[]"),
-      promptsCompleted: JSON.parse(
-        row.getResultByName("promptsCompleted") ?? "{}"
-      ),
       modelId: row.getResultByName("model_id"),
       turnIndex: row.getResultByName("turn_index"),
     }));
@@ -1276,11 +1220,8 @@ class ChatStore extends SQLiteStoreBase {
     return "ChatStore";
   }
 
-  createLog() {
-    return console.createInstance({
-      logModule: "ChatStore",
-      maxLogLevelPref: "browser.smartwindow.chatStore.logLevel",
-    });
+  get logLevelPref() {
+    return "browser.smartwindow.chatStore.logLevel";
   }
 
   get shutdownBlockerName() {
@@ -1297,10 +1238,6 @@ class ChatStore extends SQLiteStoreBase {
 
   get prefBranch() {
     return PREF_BRANCH;
-  }
-
-  get savedTopic() {
-    return AIWINDOW_TOPIC.CONVERSATION_SAVED;
   }
 
   get createEntityStatements() {

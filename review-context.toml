@@ -1,19 +1,19 @@
 # Code review context rules for the Firefox repository.
 #
 # Authoring guide:
-#   https://source.firefox.dev/docs/ai-agent-tools/code-review-context.html
+#   https://firefox-source-docs.mozilla.org/ai-agent-tools/code-review-context.html
 #
 # Validate locally before landing changes:
 #   ./mach lint review-context.toml
 
 version = 1
 
-# Front-end conventions: HTML, JS, SVG for desktop browser chrome,
+# Front-end conventions: HTML, JS, CSS, SVG for desktop browser chrome,
 # toolkit UI, and devtools. Loaded whenever a patch touches desktop front-end
 # source, excluding test-only changes.
 [[rules]]
 name = "Firefox desktop frontend"
-description = "Front-end conventions for browser chrome, toolkit UI, and devtools (HTML, JS, SVG)."
+description = "Front-end conventions for browser chrome, toolkit UI, and devtools (HTML, JS, CSS, SVG)."
 when = { any_file = { include = [
   "browser/**",
   "toolkit/**",
@@ -26,10 +26,11 @@ when = { any_file = { include = [
   ".mjs",
   ".html",
   ".xhtml",
+  ".css",
   ".svg",
 ] } }
 load = [
-  { type = "file", path = ".agents/skills/desktop-frontend/SKILL.md" },
+  { type = "file", path = ".claude/skills/firefox-desktop-frontend/SKILL.md" },
 ]
 
 [[rules]]
@@ -42,81 +43,35 @@ when = { any_file = { include = [
   "toolkit/themes/shared/design-system/**",
 ] } }
 load = [
-  { type = "file", path = ".agents/skills/recomp-frontend-review/SKILL.md" },
-  { type = "file", path = ".agents/skills/recomp-frontend-review/references/runsheet.md" },
+  { type = "file", path = ".claude/skills/recomp-frontend-review/SKILL.md" },
+  { type = "file", path = ".claude/skills/recomp-frontend-review/references/runsheet.md" },
 ]
 
-# CSS guidelines for devtools stylesheets, which the desktop-theme rule
-# doesn't cover. Excludes test-only changes.
-[[rules]]
-name = "DevTools CSS"
-description = "General CSS conventions for devtools stylesheets."
-when = { any_file = { include = [
-  "devtools/**/*.css",
-], exclude = [
-  "**/test/**",
-  "**/tests/**",
-] } }
-load = [
-  { type = "file", path = "docs/code-quality/coding-style/css_guidelines.md" },
-]
-
-# Desktop theme: stylesheets under browser/ and toolkit/, built-in theme
-# manifests and design-token files, excluding test-only changes and webcompat
-# site interventions. On design-system files it fires alongside the
-# design-system rule.
+# Desktop theme: theme stylesheets and design-token files, excluding test-only
+# changes. On design-system files it fires alongside the design-system rule.
 [[rules]]
 name = "Desktop theme colors, layout and design tokens"
-description = "Color, high-contrast, dark-mode, layout and design-token checks for front-end stylesheets, theme manifests and token files."
+description = "Color, high-contrast, dark-mode, layout and design-token checks for theme stylesheets and token files."
 when = { any_file = { include = [
-  "browser/**/*.css",
-  "browser/**/*.scss",
-  "toolkit/**/*.css",
-  "browser/themes/addons/**/manifest*.json",
+  "browser/themes/**",
+  "toolkit/themes/**",
   "**/*.tokens.json",
+  "**/*.tokens.css",
 ], exclude = [
   "**/test/**",
   "**/tests/**",
-  "browser/extensions/webcompat/**",
+  "toolkit/themes/shared/design-system/package.json",
+  "toolkit/themes/shared/design-system/package-lock.json",
+  "browser/themes/triage.json",
+], ext = [
+  ".css",
+  ".json",
 ] } }
 load = [
-  { type = "file", path = "docs/code-quality/coding-style/css_guidelines.md" },
-  { type = "file", path = ".agents/skills/desktop-theme/SKILL.md" },
-  { type = "file", path = ".agents/skills/desktop-theme-colors/SKILL.md" },
-  { type = "file", path = ".agents/skills/desktop-theme-colors/references/system-color-pairs.md" },
-  { type = "file", path = ".agents/skills/desktop-theme-layout/SKILL.md" },
-  { type = "file", path = ".agents/skills/desktop-theme-tokens/SKILL.md" },
-]
-
-# Address bar and search bars: the urlbar code, including its tests, since the
-# checklists cover test placement and message-path coverage.
-[[rules]]
-name = "Address bar and search bars"
-description = "Process boundary, provider, result, telemetry and test checklists for the address bar, toolbar search bar and New Tab search bar."
-when = { any_file = { include = [
-  "browser/components/urlbar/**",
-] } }
-load = [
-  { type = "file", path = ".agents/skills/urlbar-review/references/index.md" },
-  { type = "file", path = ".agents/skills/urlbar-review/references/boundary.md" },
-  { type = "file", path = ".agents/skills/urlbar-review/references/results.md" },
-  { type = "file", path = ".agents/skills/urlbar-review/references/telemetry-and-tests.md" },
-]
-
-# Tabbed Browser: the tabbrowser code, its tests and its stylesheets. On a
-# stylesheet it fires alongside the desktop theme rule.
-[[rules]]
-name = "Tabbed Browser"
-description = "Tab lifecycle, events and progress, and tab strip and test checklists for the Tabbed Browser."
-when = { any_file = { include = [
-  "browser/components/tabbrowser/**",
-  "browser/themes/shared/tabbrowser/**/*.css",
-] } }
-load = [
-  { type = "file", path = ".agents/skills/tabbrowser-review/references/index.md" },
-  { type = "file", path = ".agents/skills/tabbrowser-review/references/tab-lifecycle.md" },
-  { type = "file", path = ".agents/skills/tabbrowser-review/references/events-and-progress.md" },
-  { type = "file", path = ".agents/skills/tabbrowser-review/references/tabstrip-and-tests.md" },
+  { type = "file", path = ".claude/skills/desktop-theme/SKILL.md" },
+  { type = "file", path = ".claude/skills/desktop-theme-colors/SKILL.md" },
+  { type = "file", path = ".claude/skills/desktop-theme-layout/SKILL.md" },
+  { type = "file", path = ".claude/skills/desktop-theme-tokens/SKILL.md" },
 ]
 
 # Web-standard implementation: native code behind WebIDL interfaces. Triggered
@@ -134,7 +89,7 @@ when = { all = [
   ] } },
 ] }
 load = [
-  { type = "file", path = ".agents/skills/gecko-web-standard-implementation/SKILL.md" },
+  { type = "file", path = ".claude/skills/gecko-web-standard-implementation/SKILL.md" },
 ]
 
 # JavaScript Engine: Triggered when doing work in the JavaScript Engine.
@@ -149,7 +104,7 @@ when = { any_file = { include = [
   ".h",
 ] } }
 load = [
-  { type = "file", path = ".agents/skills/js-review/SKILL.md" },
+  { type = "file", path = ".claude/skills/js-review/SKILL.md" },
 ]
 
 # WebRender: Triggered when a patch touches WebRender source code.
@@ -183,12 +138,12 @@ when = { any_file = { include = [
   ".toml",
 ] } }
 load = [
-  { type = "file", path = ".agents/skills/necko-review/SKILL.md" },
+  { type = "file", path = ".claude/skills/necko-review/SKILL.md" },
 ]
 
 [[rules]]
 name = "Android"
-description = "Guidance for reviewing code in Android modules"
+description = "Android conventions and principles"
 when = { any_file = { include = [
   "mobile/android/**",
 ], ext = [
@@ -198,7 +153,7 @@ when = { any_file = { include = [
   ".yaml",
 ] } }
 load = [
-  { type = "file", path = "mobile/android/docs/review/code-review.md" },
+  { type = "file", path = ".agents/skills/android/SKILL.md" },
 ]
 
 # Media: Triggered when a patch touches dom/media source code.
@@ -229,70 +184,4 @@ load = [
   { type = "file", path = "dom/media/docs/review/ipc.md" },
   { type = "file", path = "dom/media/docs/review/memory-safety.md" },
   { type = "file", path = "dom/media/docs/review/spec-correctness.md" },
-]
-
-# Performance testing: Triggered when a patch touches perftest harnesses,
-# perf task kinds, perfdocs or the mach try perf selector.
-[[rules]]
-name = "Performance testing"
-description = "Perftest review checklist and the python unit tests that cover perftest changes."
-when = { any_file = { include = [
-  "testing/raptor/**",
-  "testing/talos/**",
-  "testing/perfdocs/**",
-  "testing/performance/**",
-  "testing/condprofile/**",
-  "testing/mozbase/mozproxy/**",
-  "testing/mozharness/mozharness/mozilla/testing/raptor.py",
-  "testing/mozharness/mozharness/mozilla/testing/talos.py",
-  "python/mozperftest/**",
-  "tools/tryselect/selectors/perf.py",
-  "tools/tryselect/selectors/perfselector/**",
-  "taskcluster/kinds/browsertime/**",
-  "taskcluster/kinds/talos/**",
-  "taskcluster/kinds/perftest/**",
-  "taskcluster/gecko_taskgraph/transforms/perftest.py",
-  "taskcluster/gecko_taskgraph/transforms/test/raptor.py",
-] } }
-load = [
-  { type = "file", path = ".agents/skills/perftest-review/references/checklist.md" },
-]
-
-# Taskgraph: transforms, kinds and taskgraph config. Scripts, docker images and tests are excluded.
-[[rules]]
-name = "Taskgraph"
-description = "Review guidance for gecko_taskgraph and android_taskgraph transforms, kind YAML and taskgraph config."
-when = { any_file = { include = [
-  "taskcluster/**",
-], exclude = [
-  "taskcluster/scripts/**",
-  "taskcluster/docker/**",
-  "taskcluster/test/**",
-  "taskcluster/**/test/**",
-], ext = [
-  ".py",
-  ".yml",
-] } }
-load = [
-  { type = "file", path = ".agents/skills/taskgraph-review/SKILL.md" },
-]
-
-# TypeScript: Triggered when a patch touches a TypeScript project file or the
-# type declarations its projects read, or the linter's own configuration.
-[[rules]]
-name = "TypeScript"
-description = "Checking whether a patch type-checks, and what the typescript linter skips."
-when = { any_file = { include = [
-  "**/tsconfig.json",
-  "**/types/*.ts",
-  "tools/@types/**",
-  "tools/lint/typescript.yml",
-  "tools/lint/typescript/**",
-], exclude = [
-  "third_party/**",
-  "**/test/**",
-  "**/tests/**",
-] } }
-load = [
-  { type = "file", path = ".agents/skills/typescript-verify-patch/SKILL.md" },
 ]

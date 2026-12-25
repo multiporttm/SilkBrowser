@@ -29,23 +29,16 @@ add_task(async function clickLink() {
     [null, LINK_PAGE_URL],
     [null, "http://www.example.com/"],
   ]) {
-    for (let stickyEdit of [false, true]) {
-      await SpecialPowers.pushPrefEnv({
-        set: [["browser.urlbar.stickyEdit.featureGate", stickyEdit]],
-      });
-      await doClickLinkTest(...test, stickyEdit);
-      await SpecialPowers.popPrefEnv();
-    }
+    await doClickLinkTest(...test);
   }
 });
 
-async function doClickLinkTest(searchString, href, stickyEdit) {
+async function doClickLinkTest(searchString, href) {
   info(
     "doClickLinkTest with args: " +
       JSON.stringify({
         searchString,
         href,
-        stickyEdit,
       })
   );
 
@@ -58,8 +51,8 @@ async function doClickLinkTest(searchString, href, stickyEdit) {
         fireInputEvent: true,
       });
       Assert.ok(
-        gBrowser.selectedBrowser.urlbarOverrideValue,
-        "urlbarOverrideValue should be defined"
+        gBrowser.selectedBrowser.userTypedValue,
+        "userTypedValue should be defined"
       );
     } else {
       // Open top sites.
@@ -67,9 +60,9 @@ async function doClickLinkTest(searchString, href, stickyEdit) {
         document.getElementById("Browser:OpenLocation").doCommand();
       });
       Assert.strictEqual(
-        gBrowser.selectedBrowser.urlbarOverrideValue,
+        gBrowser.selectedBrowser.userTypedValue,
         null,
-        "urlbarOverrideValue should be null"
+        "userTypedValue should be null"
       );
     }
 
@@ -84,11 +77,7 @@ async function doClickLinkTest(searchString, href, stickyEdit) {
       entry: "oneoff",
     });
 
-    // Add a link to the page and click it. With stickyEdit, move focus out of
-    // the address bar first, as clicking the page would.
-    if (stickyEdit) {
-      gBrowser.selectedBrowser.focus();
-    }
+    // Add a link to the page and click it.
     let loadPromise = BrowserTestUtils.browserLoaded(gBrowser.selectedBrowser);
     await SpecialPowers.spawn(gBrowser.selectedBrowser, [href], async cHref => {
       let link = this.content.document.createElement("a");

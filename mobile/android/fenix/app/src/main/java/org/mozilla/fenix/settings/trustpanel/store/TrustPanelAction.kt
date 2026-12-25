@@ -70,7 +70,7 @@ sealed class TrustPanelAction : Action {
     data class UpdateIPProtectionMenuState(val state: IPProtectionMenuState) : TrustPanelAction()
 
     /** [TrustPanelAction] dispatched when QWAC status is requested. */
-    data object RequestQwac : TrustPanelAction()
+    data object RequestQWAC : TrustPanelAction()
 
     /**
      * [TrustPanelAction] dispatched when QWAC status is determined.
@@ -78,7 +78,7 @@ sealed class TrustPanelAction : Action {
      * @property qwac The QWAC ([X509Certificate]) in use, or null if none.
      * @property forCertificate The certificate of the web page when the QWAC status was requested.
      */
-    data class UpdateQwac(val qwac: X509Certificate?, val forCertificate: X509Certificate?) : TrustPanelAction()
+    data class UpdateQWAC(val qwac: X509Certificate?, val forCertificate: X509Certificate?) : TrustPanelAction()
 
     /**
      * [TrustPanelAction] dispatched when the security info of the current web page changes.
@@ -153,7 +153,7 @@ sealed class TrustPanelAction : Action {
         data object SecurityCertificate : Navigate()
 
         /** [Navigate] action dispatched when navigating to view the QWAC. */
-        data object Qwac : Navigate()
+        data object QWAC : Navigate()
 
         /** [Navigate] action dispatched when showing the protections dashboard. */
         data object TrackersProtectionDashboard : Navigate()

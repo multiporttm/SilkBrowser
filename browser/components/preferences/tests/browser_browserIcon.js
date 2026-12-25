@@ -190,50 +190,6 @@ add_task(async function test_subpane_pickers_apply_and_revert() {
   });
 });
 
-// Register the Browser Icon settings without navigating there: paneshown
-// legitimately triggers a separate pin check.
-add_task(async function test_registration_shares_initial_pin_check() {
-  const defaultCheck = sinon
-    .stub(ShellService, "isDefaultBrowserAsync")
-    .resolves(true);
-  try {
-    await withBrowserIconUI(async ({ win, sandbox }) => {
-      const pending = Promise.withResolvers();
-      const checkPin = sandbox.stub().returns(pending.promise);
-      sandbox.stub(win, "getShellService").returns({
-        isDefaultBrowserAsync: async () => true,
-        shellService: { isCurrentAppPinnedToTaskbar: checkPin },
-      });
-
-      // Settle the shared default first so its change notification cannot
-      // trigger another pin check during registration.
-      win.SettingPaneManager.importPane("home");
-      await TestUtils.waitForCondition(
-        () => win.Preferences.getSetting("isDefaultBrowser").value === true,
-        "Firefox is known to be the default"
-      );
-
-      try {
-        win.SettingPaneManager.importPane("browserIcon");
-        ok(
-          checkPin.calledOnce,
-          "Registering the icon settings starts one pin check"
-        );
-      } finally {
-        pending.resolve(true);
-      }
-      await TestUtils.waitForCondition(
-        () =>
-          win.Preferences.getSetting("customBrowserIconUnlocked").visible &&
-          !win.Preferences.getSetting("browserIconPinButton").visible,
-        "The shared pin result unlocks bonus icons and hides the pin button"
-      );
-    });
-  } finally {
-    defaultCheck.restore();
-  }
-});
-
 // The gated Bonus icons stay locked until the browser is both the default and
 // pinned to the taskbar.
 add_task(async function test_bonus_icons_unlock_on_default_and_pin() {
@@ -246,7 +202,7 @@ add_task(async function test_bonus_icons_unlock_on_default_and_pin() {
     // getShellService(); override it with a fake that reports our fake state and
     // flips it when the buttons act, so the unlock gate never touches the OS.
     sandbox.stub(win, "getShellService").returns({
-      isDefaultBrowserAsync: async () => gIsDefault,
+      isDefaultBrowser: () => gIsDefault,
       setDefaultBrowser: () => {
         gIsDefault = true;
       },
@@ -285,11 +241,6 @@ add_task(async function test_bonus_icons_unlock_on_default_and_pin() {
         win
       );
       let pinButton = await settingControlRenders("browserIconPinButton", win);
-      await BrowserTestUtils.waitForMutationCondition(
-        setDefaultButton,
-        { attributeFilter: ["hidden"] },
-        () => BrowserTestUtils.isVisible(setDefaultButton)
-      );
 
       // Locked: every Bonus option is disabled, the requirement promo shows,
       // and both action buttons are offered.

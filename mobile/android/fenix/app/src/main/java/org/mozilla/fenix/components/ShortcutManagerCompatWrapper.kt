@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.IntentSender
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
-import mozilla.components.support.base.log.logger.Logger
 
 /**
  * A wrapper for ShortcutManagerCompat to simplify testing.
@@ -64,12 +63,7 @@ class DefaultShortcutManagerCompatWrapper : ShortcutManagerCompatWrapper {
         shortcut: ShortcutInfoCompat,
         intentSender: IntentSender?,
     ): Boolean {
-        return try {
-            ShortcutManagerCompat.requestPinShortcut(context, shortcut, intentSender)
-        } catch (e: IllegalStateException) {
-            Logger.warn("Pin shortcut request rejected by system", e)
-            false
-        }
+        return ShortcutManagerCompat.requestPinShortcut(context, shortcut, intentSender)
     }
 
     override fun pushDynamicShortcut(

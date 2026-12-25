@@ -62,14 +62,12 @@
 #include "call/packet_receiver.h"
 #include "call/payload_type.h"
 #include "call/rtp_transport_controller_send_interface.h"
-#include "call/sframe_options.h"
 #include "call/test/mock_rtp_transport_controller_send.h"
 #include "call/video_receive_stream.h"
 #include "call/video_send_stream.h"
 #include "modules/rtp_rtcp/include/receive_statistics.h"
 #include "modules/rtp_rtcp/source/rtp_packet_received.h"
 #include "rtc_base/buffer.h"
-#include "rtc_base/checks.h"
 #include "rtc_base/copy_on_write_buffer.h"
 #include "rtc_base/network/sent_packet.h"
 #include "test/gmock.h"
@@ -288,14 +286,9 @@ class FakeVideoReceiveStream final : public VideoReceiveStreamInterface {
   void SetFrameDecryptor(scoped_refptr<FrameDecryptorInterface>
                          /* frame_decryptor */) override {}
 
-  void UpdateSframeOptions(const SframeReceiveOptions& options) override {
-    config_.rtp.sframe_options = options;
-  }
-
   void SetDepacketizerToDecoderFrameTransformer(
-      scoped_refptr<FrameTransformerInterface> frame_transformer) override {
-    config_.frame_transformer = std::move(frame_transformer);
-  }
+      scoped_refptr<FrameTransformerInterface> /* frame_transformer */)
+      override {}
 
   RecordingState SetAndGetRecordingState(
       RecordingState /* state */,
@@ -309,6 +302,10 @@ class FakeVideoReceiveStream final : public VideoReceiveStreamInterface {
   void SetFlexFecProtection(RtpPacketSinkInterface* sink) override {
     config_.rtp.packet_sink_ = sink;
     config_.rtp.protected_by_flexfec = (sink != nullptr);
+  }
+
+  void SetLossNotificationEnabled(bool enabled) override {
+    config_.rtp.lntf.enabled = enabled;
   }
 
   void SetNackHistory(TimeDelta history) override {
@@ -374,10 +371,7 @@ class FakeFlexfecReceiveStream final : public FlexfecReceiveStream {
 
   const FlexfecReceiveStream::Config& GetConfig() const;
 
-  uint32_t remote_ssrc() const {
-    RTC_DCHECK(config_.remote_ssrc.has_value());
-    return *config_.remote_ssrc;
-  }
+  uint32_t remote_ssrc() const { return config_.remote_ssrc; }
 
   const ReceiveStatistics* GetStats() const override { return nullptr; }
 
@@ -390,7 +384,9 @@ class FakeFlexfecReceiveStream final : public FlexfecReceiveStream {
 class FakeCall final : public Call, public PacketReceiver {
  public:
   explicit FakeCall(const Environment& env);
-  FakeCall(const Environment& env, TaskQueueBase* network_thread);
+  FakeCall(const Environment& env,
+           TaskQueueBase* worker_thread,
+           TaskQueueBase* network_thread);
   ~FakeCall() override;
 
   PayloadTypeSuggester* GetPayloadTypeSuggester() { return &pt_suggester_; }
@@ -497,6 +493,7 @@ class FakeCall final : public Call, public PacketReceiver {
   Call::Stats GetStats() const override;
 
   TaskQueueBase* network_thread() const override;
+  TaskQueueBase* worker_thread() const override;
 
   void SignalChannelNetworkState(MediaType media, NetworkState state) override;
   void OnUpdateSyncGroup(AudioReceiveStreamInterface& stream,
@@ -505,6 +502,7 @@ class FakeCall final : public Call, public PacketReceiver {
 
   const Environment env_;
   TaskQueueBase* const network_thread_;
+  TaskQueueBase* const worker_thread_;
 
   ::testing::NiceMock<MockRtpTransportControllerSend>
       transport_controller_send_;

@@ -44,9 +44,9 @@ decorate_task(
     SpecialPowers.spawn(browser, [], async () => {
       const doc = content.document;
       await ContentTaskUtils.waitForCondition(() =>
-        doc.getElementById("learn-more")
+        doc.getElementById("shield-studies-learn-more")
       );
-      doc.getElementById("learn-more").click();
+      doc.getElementById("shield-studies-learn-more").click();
     });
     await BrowserTestUtils.waitForLocationChange(gBrowser);
 
@@ -72,9 +72,11 @@ decorate_task(
       SpecialPowers.spawn(browser, [], async () => {
         const doc = content.document;
         await ContentTaskUtils.waitForCondition(() =>
-          doc.getElementById("update-preferences")
+          doc.getElementById("shield-studies-update-preferences")
         );
-        content.document.getElementById("update-preferences").click();
+        content.document
+          .getElementById("shield-studies-update-preferences")
+          .click();
       });
     });
 
@@ -222,7 +224,7 @@ add_task(async function test_nimbus_about_studies_rollout() {
     async browser => {
       const studyCount = await SpecialPowers.spawn(browser, [], async () => {
         await ContentTaskUtils.waitForCondition(
-          () => content.document.querySelector("#learn-more"),
+          () => content.document.querySelector("#shield-studies-learn-more"),
           "waiting for page/experiment to load"
         );
         return content.document.querySelectorAll(".study-name").length;

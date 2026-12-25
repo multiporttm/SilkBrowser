@@ -316,7 +316,13 @@ function onUnload() {
 }
 
 function quitApp() {
-  if (Services.startup.canQuit()) {
+  const quit = Cc["@mozilla.org/supports-PRBool;1"].createInstance(
+    Ci.nsISupportsPRBool
+  );
+  Services.obs.notifyObservers(quit, "quit-application-requested");
+
+  const shouldProceed = !quit.data;
+  if (shouldProceed) {
     Services.startup.quit(Ci.nsIAppStartup.eForceQuit);
   }
 }

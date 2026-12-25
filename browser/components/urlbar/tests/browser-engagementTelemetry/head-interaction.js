@@ -16,15 +16,13 @@ ChromeUtils.defineESModuleGetters(this, {
 
 async function doTopsitesTest({ trigger, assert }) {
   await doTest(async () => {
-    let cleanupTopSites = await addTopSites("https://example.com/");
+    await addTopSites("https://example.com/");
 
     await showResultByArrowDown();
     await selectRowByURL("https://example.com/");
 
     await trigger();
     await assert();
-
-    await cleanupTopSites();
   });
 }
 
@@ -81,7 +79,7 @@ async function doTopsitesSearchTest({ trigger, assert }) {
     };
     NewTabUtils.pinnedLinks.pin(siteToPin, 0);
 
-    let cleanupTopSites = await updateTopSites(sites => {
+    await updateTopSites(sites => {
       return sites && sites[0] && sites[0].url == "https://example.com";
     }, true);
 
@@ -116,7 +114,6 @@ async function doTopsitesSearchTest({ trigger, assert }) {
       "CUSTOM_SEARCH_SHORTCUTS values"
     );
     sandbox.restore();
-    await cleanupTopSites();
     Services.prefs.clearUserPref("browser.newtabpage.pinned");
     NewTabUtils.pinnedLinks.resetCache();
     await extension.unload();
@@ -134,15 +131,13 @@ async function doTypedTest({ trigger, assert }) {
 
 async function doTypedWithResultsPopupTest({ trigger, assert }) {
   await doTest(async () => {
-    let cleanupTopSites = await addTopSites("https://example.org/");
+    await addTopSites("https://example.org/");
     await showResultByArrowDown();
     EventUtils.synthesizeKey("x");
     await UrlbarTestUtils.promiseSearchComplete(window);
 
     await trigger();
     await assert();
-
-    await cleanupTopSites();
   });
 }
 
@@ -157,14 +152,12 @@ async function doPastedTest({ trigger, assert }) {
 
 async function doPastedWithResultsPopupTest({ trigger, assert }) {
   await doTest(async () => {
-    let cleanupTopSites = await addTopSites("https://example.org/");
+    await addTopSites("https://example.org/");
     await showResultByArrowDown();
     await doPaste("x");
 
     await trigger();
     await assert();
-
-    await cleanupTopSites();
   });
 }
 
@@ -267,7 +260,7 @@ async function doPersistedSearchTermsRestartedRefinedTest({
 
   for (const { firstInput, secondInput, expected } of testData) {
     await doTest(async () => {
-      let cleanupTopSites = await addTopSites("https://example.com/");
+      await addTopSites("https://example.com/");
       await openPopup(firstInput);
       await doEnter();
 
@@ -283,8 +276,6 @@ async function doPersistedSearchTermsRestartedRefinedTest({
 
       await trigger();
       await assert(expected);
-
-      await cleanupTopSites();
     });
   }
 }

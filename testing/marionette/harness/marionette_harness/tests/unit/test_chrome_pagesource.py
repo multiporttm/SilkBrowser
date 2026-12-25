@@ -15,7 +15,7 @@ from chrome_handler_mixin import ChromeHandlerMixin
 
 class TestPageSourceChrome(ChromeHandlerMixin, WindowManagerMixin, MarionetteTestCase):
     def setUp(self):
-        super().setUp()
+        super(TestPageSourceChrome, self).setUp()
         self.marionette.set_context("chrome")
 
         new_window = self.open_chrome_window(self.chrome_base_url + "test_xul.xhtml")
@@ -23,7 +23,7 @@ class TestPageSourceChrome(ChromeHandlerMixin, WindowManagerMixin, MarionetteTes
 
     def tearDown(self):
         self.close_all_windows()
-        super().tearDown()
+        super(TestPageSourceChrome, self).tearDown()
 
     def testShouldReturnXULDetails(self):
         source = self.marionette.page_source

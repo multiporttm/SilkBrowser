@@ -40,7 +40,6 @@ android {
 }
 
 dependencies {
-    implementation project(':components:concept-firefox-accounts')
     implementation project(':components:concept-storage')
     implementation project(':components:lib-dataprotect')
     implementation project(':components:lib-fetch-httpurlconnection')

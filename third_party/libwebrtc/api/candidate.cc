@@ -90,15 +90,15 @@ std::string BuildCandidate(const Candidate& candidate, bool include_ufrag) {
      << (candidate.address().ipaddr().IsNil()
              ? candidate.address().hostname()
              : candidate.address().ipaddr().ToString())
-     << " " << candidate.address().port() << " " << kAttributeCandidateTyp
-     << " " << type << " ";
+     << " " << candidate.address().PortAsString() << " "
+     << kAttributeCandidateTyp << " " << type << " ";
 
   // Related address
   if (!candidate.related_address().IsNil()) {
     os << kAttributeCandidateRaddr << " "
        << candidate.related_address().ipaddr().ToString() << " "
-       << kAttributeCandidateRport << " " << candidate.related_address().port()
-       << " ";
+       << kAttributeCandidateRport << " "
+       << candidate.related_address().PortAsString() << " ";
   }
 
   // Note that we allow the tcptype to be missing, for backwards
@@ -128,7 +128,7 @@ std::string BuildCandidate(const Candidate& candidate, bool include_ufrag) {
        << candidate.fingerprint()->GetRfc4572Fingerprint();
   }
 
-  return os.Release();
+  return os.str();
 }
 
 // From WebRTC draft section 4.8.1.1 candidate-attribute should be
@@ -156,8 +156,8 @@ RTCErrorOr<Candidate> ParseCandidate(absl::string_view message) {
   // Trim return char, if any.
   first_line = TrimReturnChar(first_line);
 
-  absl::string_view attribute_candidate;
-  absl::string_view candidate_value;
+  std::string attribute_candidate;
+  std::string candidate_value;
 
   // `first_line` must be in the form of "candidate:<value>".
   if (!tokenize_first(first_line, kSdpDelimiterColonChar, &attribute_candidate,

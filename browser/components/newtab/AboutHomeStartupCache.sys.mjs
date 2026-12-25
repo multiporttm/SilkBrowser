@@ -20,7 +20,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
  * performance optimization. It only works when the "privileged about
  * content process" is enabled and when ENABLED_PREF is set to true.
  *
- * See https://source.firefox.dev/docs/browser/extensions/newtab/docs/v2-system-addon/about_home_startup_cache.html
+ * See https://firefox-source-docs.mozilla.org/browser/extensions/newtab/docs/v2-system-addon/about_home_startup_cache.html
  * for further details.
  */
 export var AboutHomeStartupCache = {
@@ -37,6 +37,8 @@ export var AboutHomeStartupCache = {
   // The version is currently set to the build ID, meaning that the cache
   // is invalidated after every upgrade (like the main startup cache).
   CACHE_VERSION_META_KEY: "version",
+
+  LOG_NAME: "AboutHomeStartupCache",
 
   // These messages are used to request the "privileged about content process"
   // to create the cached document, and then to receive that document.
@@ -128,7 +130,7 @@ export var AboutHomeStartupCache = {
     }
 
     this.log = console.createInstance({
-      logModule: "AboutHomeStartupCache",
+      logModule: this.LOG_NAME,
       maxLogLevelPref: this.LOG_LEVEL_PREF,
     });
 

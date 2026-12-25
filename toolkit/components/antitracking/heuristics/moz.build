@@ -4,12 +4,16 @@
 
 EXPORTS.mozilla = [
     "AntiTrackingOpenerHeuristics.h",
+    "AntiTrackingRedirectHeuristic.h",
     "DynamicFpiNavigationHeuristic.h",
+    "DynamicFpiRedirectHeuristic.h",
 ]
 
 UNIFIED_SOURCES += [
     "AntiTrackingOpenerHeuristics.cpp",
+    "AntiTrackingRedirectHeuristic.cpp",
     "DynamicFpiNavigationHeuristic.cpp",
+    "DynamicFpiRedirectHeuristic.cpp",
 ]
 
 LOCAL_INCLUDES += [

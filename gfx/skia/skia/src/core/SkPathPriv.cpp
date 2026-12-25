@@ -6,14 +6,12 @@
  */
 
 #include "include/core/SkPathTypes.h"
-#include "include/private/SkOnlyStackAllocatable.h"
 #include "include/private/SkPathRef.h"
-#include "include/private/SkTDArray.h"
+#include "include/private/base/SkTDArray.h"
 #include "src/core/SkCubicClipper.h"
 #include "src/core/SkGeometry.h"
 #include "src/core/SkPathPriv.h"
 #include "src/core/SkPointPriv.h"
-
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -171,8 +169,7 @@ std::optional<SkPathPriv::RectContour> SkPathPriv::IsRectContour(SkSpan<const Sk
     const SkPoint* pts = ptSpan.data();
     const SkPoint* savePts = nullptr; // used to allow caller to iterate through a pair of rects
     lineStart.set(0, 0);
-    // -1 to 3; -1 is uninitialized
-    auto directions = std::to_array<signed char>({-1, -1, -1, -1, -1});
+    signed char directions[] = {-1, -1, -1, -1, -1};  // -1 to 3; -1 is uninitialized
     bool closedOrMoved = false;
     bool autoClose = false;
     bool insertClose = false;
@@ -749,8 +746,6 @@ static SkPathFirstDirection crossToDir(SkScalar cross) {
 
 class ContourIter {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     ContourIter(SkSpan<const SkPoint>, SkSpan<const SkPathVerb>, SkSpan<const float> conicWeights);
 
     bool done() const { return fDone; }
@@ -927,7 +922,7 @@ static SkScalar eval_cubic_pts(SkScalar c0, SkScalar c1, SkScalar c2, SkScalar c
     return poly_eval(A, B, C, D, t);
 }
 
-template <size_t N> static void find_minmax(SkSpan<const SkPoint, N> pts,
+template <size_t N> static void find_minmax(const SkPoint pts[],
                                             SkScalar* minPtr, SkScalar* maxPtr) {
     SkScalar min, max;
     min = max = pts[0].fX;
@@ -947,10 +942,7 @@ static bool checkOnCurve(SkScalar x, SkScalar y, const SkPoint& start, const SkP
     }
 }
 
-static int winding_mono_cubic(SkSpan<const SkPoint, 4> pts,
-                              SkScalar x,
-                              SkScalar y,
-                              int* onCurveCount) {
+static int winding_mono_cubic(const SkPoint pts[], SkScalar x, SkScalar y, int* onCurveCount) {
     SkScalar y0 = pts[0].fY;
     SkScalar y3 = pts[3].fY;
 
@@ -973,7 +965,7 @@ static int winding_mono_cubic(SkSpan<const SkPoint, 4> pts,
 
     // quickreject or quickaccept
     SkScalar min, max;
-    find_minmax(pts, &min, &max);
+    find_minmax<4>(pts, &min, &max);
     if (x < min) {
         return 0;
     }
@@ -997,12 +989,11 @@ static int winding_mono_cubic(SkSpan<const SkPoint, 4> pts,
 }
 
 static int winding_cubic(SkSpan<const SkPoint> pts, SkScalar x, SkScalar y, int* onCurveCount) {
-    std::array<SkPoint, 10> dst;
-    int n = SkChopCubicAtYExtrema(pts.data(), dst.data());
+    SkPoint dst[10];
+    int n = SkChopCubicAtYExtrema(pts.data(), dst);
     int w = 0;
     for (int i = 0; i <= n; ++i) {
-        w += winding_mono_cubic(SkSpan(dst).subspan(i * 3).first<4>(),
-                                x, y, onCurveCount);
+        w += winding_mono_cubic(&dst[i * 3], x, y, onCurveCount);
     }
     return w;
 }
@@ -1222,10 +1213,10 @@ static void tangent_cubic(SkSpan<const SkPoint> pts, SkScalar x, SkScalar y,
              && !between(pts[2].fX, x, pts[3].fX)) {
         return;
     }
-    std::array<SkPoint, 10> dst;
-    int n = SkChopCubicAtYExtrema(pts.data(), dst.data());
+    SkPoint dst[10];
+    int n = SkChopCubicAtYExtrema(pts.data(), dst);
     for (int i = 0; i <= n; ++i) {
-        SkSpan<const SkPoint, 4> c = SkSpan(dst).subspan(i * 3).first<4>();
+        SkPoint* c = &dst[i * 3];
         SkScalar t;
         if (!SkCubicClipper::ChopMonoAtY(c, y, &t)) {
             continue;
@@ -1235,7 +1226,7 @@ static void tangent_cubic(SkSpan<const SkPoint> pts, SkScalar x, SkScalar y,
             continue;
         }
         SkVector tangent;
-        SkEvalCubicAt(c.data(), t, nullptr, &tangent, nullptr);
+        SkEvalCubicAt(c, t, nullptr, &tangent, nullptr);
         tangents->push_back(tangent);
     }
 }
@@ -1248,14 +1239,14 @@ static void tangent_conic(SkSpan<const SkPoint> pts, SkScalar x, SkScalar y, SkS
     if (!between(pts[0].fX, x, pts[1].fX) && !between(pts[1].fX, x, pts[2].fX)) {
         return;
     }
-    std::array<SkScalar, 2> roots;
+    SkScalar roots[2];
     SkScalar A = pts[2].fY;
     SkScalar B = pts[1].fY * w - y * w + y;
     SkScalar C = pts[0].fY;
     A += C - 2 * B;  // A = a + c - 2*(b*w - yCept*w + yCept)
     B -= C;  // B = b*w - w * yCept + yCept - a
     C -= y;
-    int n = SkFindUnitQuadRoots(A, 2 * B, C, roots.data());
+    int n = SkFindUnitQuadRoots(A, 2 * B, C, roots);
     for (int index = 0; index < n; ++index) {
         SkScalar t = roots[index];
         SkScalar xt = conic_eval_numerator(&pts[0].fX, w, t) / conic_eval_denominator(w, t);
@@ -1275,11 +1266,11 @@ static void tangent_quad(SkSpan<const SkPoint> pts, SkScalar x, SkScalar y,
     if (!between(pts[0].fX, x, pts[1].fX) && !between(pts[1].fX, x, pts[2].fX)) {
         return;
     }
-    std::array<SkScalar, 2> roots;
+    SkScalar roots[2];
     int n = SkFindUnitQuadRoots(pts[0].fY - 2 * pts[1].fY + pts[2].fY,
                                 2 * (pts[1].fY - pts[0].fY),
                                 pts[0].fY - y,
-                                roots.data());
+                                roots);
     for (int index = 0; index < n; ++index) {
         SkScalar t = roots[index];
         SkScalar C = pts[0].fX;
@@ -1453,8 +1444,8 @@ SkPathConvexity SkPathPriv::TransformConvexity(const SkMatrix& matrix, SkSpan<co
 //////////////////////////////////////////////////////////////////////////////
 
 static int compute_quad_extremas(const SkPoint src[3], SkPoint extremas[3]) {
-    std::array<SkScalar, 2> ts;
-    int n  = SkFindQuadExtrema(src[0].fX, src[1].fX, src[2].fX, ts.data());
+    SkScalar ts[2];
+    int n  = SkFindQuadExtrema(src[0].fX, src[1].fX, src[2].fX, ts);
         n += SkFindQuadExtrema(src[0].fY, src[1].fY, src[2].fY, &ts[n]);
     SkASSERT(n >= 0 && n <= 2);
     for (int i = 0; i < n; ++i) {
@@ -1466,8 +1457,8 @@ static int compute_quad_extremas(const SkPoint src[3], SkPoint extremas[3]) {
 
 static int compute_conic_extremas(const SkPoint src[3], SkScalar w, SkPoint extremas[3]) {
     SkConic conic(src[0], src[1], src[2], w);
-    std::array<SkScalar, 2> ts;
-    int n  = conic.findXExtrema(ts.data());
+    SkScalar ts[2];
+    int n  = conic.findXExtrema(ts);
         n += conic.findYExtrema(&ts[n]);
     SkASSERT(n >= 0 && n <= 2);
     for (int i = 0; i < n; ++i) {
@@ -1478,8 +1469,8 @@ static int compute_conic_extremas(const SkPoint src[3], SkScalar w, SkPoint extr
 }
 
 static int compute_cubic_extremas(const SkPoint src[4], SkPoint extremas[5]) {
-    std::array<SkScalar, 4> ts;
-    int n  = SkFindCubicExtrema(src[0].fX, src[1].fX, src[2].fX, src[3].fX, ts.data());
+    SkScalar ts[4];
+    int n  = SkFindCubicExtrema(src[0].fX, src[1].fX, src[2].fX, src[3].fX, ts);
         n += SkFindCubicExtrema(src[0].fY, src[1].fY, src[2].fY, src[3].fY, &ts[n]);
     SkASSERT(n >= 0 && n <= 4);
     for (int i = 0; i < n; ++i) {
@@ -1560,9 +1551,6 @@ int SkPathPriv::FindLastMoveToIndex(SkSpan<const SkPathVerb> verbs, const size_t
 std::pair<SkPathDirection, unsigned>
 SkPathPriv::TransformDirAndStart(const SkMatrix& matrix, bool isRRect, SkPathDirection dir,
                                  unsigned start) {
-    if (matrix.isIdentity()) {
-        return {dir, start};
-    }
     unsigned inStart = start;
     bool isCCW = (dir == SkPathDirection::kCCW);
 
@@ -1623,12 +1611,8 @@ SkPathPriv::TransformDirAndStart(const SkMatrix& matrix, bool isRRect, SkPathDir
     };
 }
 
-SkRRect SkPathPriv::DeduceRRectFromContour(const SkRect& bounds,
-                                           SkSpan<const SkPoint> pts,
+SkRRect SkPathPriv::DeduceRRectFromContour(const SkRect& bounds, SkSpan<const SkPoint> pts,
                                            SkSpan<const SkPathVerb> vbs) {
-    if (bounds.isEmpty()) {
-        return SkRRect::MakeEmpty();
-    }
     SkASSERT(!vbs.empty());
     SkASSERT(vbs.front() == SkPathVerb::kMove);
 

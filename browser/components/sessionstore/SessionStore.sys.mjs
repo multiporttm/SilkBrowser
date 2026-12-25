@@ -411,9 +411,6 @@ class _SessionStore {
   // windows yet to be restored
   #restoreCount = -1;
 
-  // The number of windows in the current restore, for logging
-  #restoreTotalCount = 0;
-
   // For each <browser> element, records the SHistoryListener.
   #browserSHistoryListener = new WeakMap();
 
@@ -427,11 +424,6 @@ class _SessionStore {
   // The history data needed to be restored in the parent.
   /** @type {WeakMap<object, RestoreHistoryOptions>} */
   #tabStateToRestore = new WeakMap();
-
-  // The address bar value that was typed but not loaded, written to the
-  // browser once its restore load finishes.
-  /** @type {WeakMap<object, string>} */
-  #urlbarOverrideToRestore = new WeakMap();
 
   // For each <browser> element, records the current epoch.
   #browserEpochs = new WeakMap();
@@ -689,9 +681,6 @@ class _SessionStore {
 
   // Whether init() has run
   #initialized = false;
-
-  // Whether quit-application-granted has been received
-  #quitGranted = false;
 
   // A promise resolved once all windows are restored.
   #deferredAllWindowsRestored = Promise.withResolvers();
@@ -954,18 +943,14 @@ class _SessionStore {
           state?._closedWindows?.forEach(
             win => delete win._maybeDontRestoreTabs
           );
-        } catch (ex) {
-          decision.initError = ex.name;
-          this.#log.error("The session file is invalid: ", ex);
-        } finally {
-          // Saved tab groups are independent of the windows above, and the
-          // next state we write replaces sessionstore.jsonlz4, so dropping
-          // them here would be permanent. Keep them regardless of how the
-          // try/catch resolved.
+
           this.#savedGroups = state?.savedGroups ?? [];
           this.#log.debug(
             `initSession, loaded ${this.#savedGroups.length} saved groups: [${this.#savedGroups.map(g => g.id).join(", ")}]`
           );
+        } catch (ex) {
+          decision.initError = ex.name;
+          this.#log.error("The session file is invalid: ", ex);
         }
       }
 
@@ -1067,7 +1052,7 @@ class _SessionStore {
     this.#sessionOutcomeRecorded = true;
     Glean.sessionRestore.startupSessionOutcome.record({ outcome });
     this.#log.debug(
-      `Session outcome: ${outcome}, ${this.#restoreTotalCount} windows`
+      `Session outcome: ${outcome}, ${this.#restoreCount} windows`
     );
   }
 
@@ -1646,7 +1631,10 @@ class _SessionStore {
         // moved to a new window.
         if (detail.adoptedBy) {
           this.#moveCustomTabValue(tab, detail.adoptedBy);
-          this.#onMoveToNewWindow(tab.linkedBrowser);
+          this.#onMoveToNewWindow(
+            tab.linkedBrowser,
+            detail.adoptedBy.linkedBrowser
+          );
         } else if (!detail.skipSessionStore) {
           // `skipSessionStore` is set by tab close callers to indicate that we
           // shouldn't record the closed tab.
@@ -1695,9 +1683,6 @@ class _SessionStore {
         }
         this.#saveStateDelayed(win);
         break;
-      // A crash isn't an interaction with the browser, but it is still
-      // treated as one, so windows closed before it are not restored when the
-      // browser quits.
       case "oop-browser-crashed":
       case "oop-browser-buildid-mismatch":
         if (/** @type {FrameCrashedEvent} */ (aEvent).isTopFrame) {
@@ -1713,11 +1698,6 @@ class _SessionStore {
           browser.permanentKey
         ) {
           this.#resetEpoch(browser.permanentKey, browser.frameLoader);
-        }
-        // The preloaded new tab page gets a frame loader without the user
-        // interacting with the browser.
-        if (browser.getAttribute("preloadedState") == "preloaded") {
-          return;
         }
         break;
       }
@@ -1907,9 +1887,9 @@ class _SessionStore {
           Glean.sessionRestore.startupTimeline.sessionRestoreRestoring.set(
             Services.telemetry.msSinceProcessStart()
           );
-          this.#beginRestoreWindowsCount(
-            aInitialState.windows ? aInitialState.windows.length : 0
-          );
+          this.#restoreCount = aInitialState.windows
+            ? aInitialState.windows.length
+            : 0;
 
           // global data must be restored before #restoreWindow is called so that
           // it happens before observers are notified
@@ -1955,11 +1935,9 @@ class _SessionStore {
         // global data must be restored before #restoreWindow is called so that
         // it happens before observers are notified
         this.#globalState.setFromState(this.#deferredInitialState);
-        this.#beginRestoreWindowsCount(
-          this.#deferredInitialState.windows
-            ? this.#deferredInitialState.windows.length
-            : 0
-        );
+        this.#restoreCount = this.#deferredInitialState.windows
+          ? this.#deferredInitialState.windows.length
+          : 0;
         this.#restoreWindows(aWindow, this.#deferredInitialState, {
           firstWindow: true,
           restoreSource: "deferred_initial_state",
@@ -2025,7 +2003,7 @@ class _SessionStore {
 
         if (newWindowState) {
           // Ensure that the window state isn't hidden
-          this.#beginRestoreWindowsCount(1);
+          this.#restoreCount = 1;
           let state = { windows: [newWindowState] };
           let options = { overwriteTabs: this.#isCmdLineEmpty(aWindow, state) };
           this.#restoreWindow(aWindow, newWindowState, options);
@@ -2150,13 +2128,6 @@ class _SessionStore {
         if (aWindow.closed) {
           this.#log.debug(
             "When _promiseReadyForInitialization resolved, the window was closed"
-          );
-          return;
-        }
-
-        if (this.#quitGranted) {
-          this.#log.debug(
-            "When _promiseReadyForInitialization resolved, quit had been granted"
           );
           return;
         }
@@ -2627,8 +2598,6 @@ class _SessionStore {
    *        loop for an async flush.
    */
   #onQuitApplicationGranted(syncShutdown = false) {
-    this.#quitGranted = true;
-
     // Collect an initial snapshot of window data before we do the flush.
     let index = 0;
     for (let window of this.#orderedBrowserWindows) {
@@ -3209,13 +3178,23 @@ class _SessionStore {
   }
 
   /**
-   * Flush tab state when moving a tab to a new window.
+   * Flush and copy tab state when moving a tab to a new window.
    *
    * @param {MozBrowser} aFromBrowser
    *        Browser reference.
+   * @param {MozBrowser} aToBrowser
+   *        Browser reference.
    */
-  #onMoveToNewWindow(aFromBrowser) {
-    lazy.TabStateFlusher.flush(aFromBrowser);
+  #onMoveToNewWindow(aFromBrowser, aToBrowser) {
+    lazy.TabStateFlusher.flush(aFromBrowser).then(() => {
+      let tabState = lazy.TabStateCache.get(aFromBrowser.permanentKey);
+      if (!tabState) {
+        throw new Error(
+          "Unexpected undefined tabState for onMoveToNewWindow aFromBrowser"
+        );
+      }
+      lazy.TabStateCache.update(aToBrowser.permanentKey, tabState);
+    });
   }
 
   /**
@@ -3311,14 +3290,14 @@ class _SessionStore {
     this.#crashedBrowsers.delete(browser.permanentKey);
     aTab.removeAttribute("crashed");
 
-    let { urlbarOverrideValue = null } = browser;
-    let hasStartedLoad = browser.urlbarOverrideValueLoadStarted;
+    let { userTypedValue = null } = browser;
+    let hasStartedLoad = browser.didStartLoadSinceLastUserTyping();
 
     let cacheState = lazy.TabStateCache.get(browser.permanentKey);
 
-    // Cache the browser's urlbarOverrideValue either if there is no cache state
+    // Cache the browser userTypedValue either if there is no cache state
     // at all (e.g. if it was already discarded before we got to cache its state)
-    // or it may have been created but not including a urlbarOverrideValue (e.g.
+    // or it may have been created but not including a userTypedValue (e.g.
     // for a private tab we will cache `isPrivate: true` as soon as the tab
     // is opened).
     //
@@ -3332,32 +3311,24 @@ class _SessionStore {
     //   tab will not be restored with the expected url once activated again,
     //   see Bug 1724205).
     let shouldUpdateCacheState =
-      urlbarOverrideValue &&
-      (!cacheState || (hasStartedLoad && !cacheState.urlbarOverrideValue));
+      userTypedValue &&
+      (!cacheState || (hasStartedLoad && !cacheState.userTypedValue));
 
     if (shouldUpdateCacheState) {
       // Discard was likely called before state can be cached.  Update
       // the persistent tab state cache with browser information so a
       // restore will be successful.  This information is necessary for
-      // #restoreTabEntry to work properly. A tab discarded right after
-      // opening may not have started loading its value yet, so this doesn't
-      // require hasStartedLoad.
+      // #restoreTabEntry to work properly.
       lazy.TabStateCache.update(browser.permanentKey, {
-        urlbarOverrideValue,
-        urlbarOverrideLoadStarted: browser.urlbarOverride.valueLoading || null,
+        userTypedValue,
+        userTypedClear: 1,
       });
-    }
-
-    // Restoring reuses the browser element. If there is state to restore,
-    // suppress the default about:blank load that adds an extra history entry.
-    if (cacheState || shouldUpdateCacheState) {
-      browser.setAttribute("nodefaultsrc", "true");
     }
 
     TAB_LAZY_STATES.set(aTab, {
       url: browser.currentURI.spec,
       title: aTab.label,
-      urlbarOverrideValue,
+      userTypedValue,
     });
   }
 
@@ -3744,7 +3715,6 @@ class _SessionStore {
     // Initialize counter and migrate splitViewIds from persisted given state
     this.#maxSplitViewId = 0;
     this.#initSplitViewIds(state);
-    lazy.TabState.upgradeLegacyUrlbarOverrideInSession(state);
 
     this.#browserSetState = true;
 
@@ -3753,7 +3723,7 @@ class _SessionStore {
 
     var window = this.#getTopWindow();
     if (!window) {
-      this.#beginRestoreWindowsCount(1);
+      this.#restoreCount = 1;
       this.#openWindowWithState(state);
       return;
     }
@@ -3773,7 +3743,7 @@ class _SessionStore {
     }
 
     // determine how many windows are meant to be restored
-    this.#beginRestoreWindowsCount(state.windows ? state.windows.length : 0);
+    this.#restoreCount = state.windows ? state.windows.length : 0;
 
     // global data must be restored before #restoreWindow is called so that
     // it happens before observers are notified
@@ -3904,7 +3874,6 @@ class _SessionStore {
         Cr.NS_ERROR_INVALID_ARG
       );
     }
-    lazy.TabState.upgradeLegacyUrlbarOverride(tabState);
 
     let window = /** @type {BrowserWindow} */ (aTab.documentGlobal);
     if (!window || !this.#windowIds.has(window)) {
@@ -5172,11 +5141,6 @@ class _SessionStore {
    * @param {MozTabbrowserTab} aToTab
    */
   #moveCustomTabValue(aFromTab, aToTab) {
-    // Keep values on pending tabs: Tabbrowser.swapBrowsersAndCloseOther
-    // copies the saved state from the old tab.
-    if (aFromTab.hasAttribute("pending")) {
-      return;
-    }
     let state = TAB_CUSTOM_VALUES.get(aFromTab);
     if (state) {
       TAB_CUSTOM_VALUES.set(aToTab, state);
@@ -5425,7 +5389,7 @@ class _SessionStore {
 
     // We're technically doing a restore, so set things up so we send the
     // notification when we're done. We want to send "sessionstore-browser-state-restored".
-    this.#beginRestoreWindowsCount(lastSessionState.windows.length);
+    this.#restoreCount = lastSessionState.windows.length;
     this.#browserSetState = true;
 
     // We want to re-use the last opened window instead of opening a new one in
@@ -5555,22 +5519,10 @@ class _SessionStore {
     lazy.DevToolsShim.restoreDevToolsSession(lastSessionState);
 
     // When the deferred session was created, open tab groups were converted to saved groups.
-    // Only tab groups actually reopened from the last session should be removed from the saved groups list.
-    let reopenedGroupIds = new Set(
-      lastSessionState.windows
-        .flatMap(winState => winState.groups ?? [])
-        .map(group => group.id)
-    );
+    // Now that they have been restored, they need to be removed from the saved groups list.
     let groupsToRemove = this.#savedGroups.filter(
-      group => group.removeAfterRestore && reopenedGroupIds.has(group.id)
+      group => group.removeAfterRestore
     );
-
-    for (let group of this.#savedGroups) {
-      if (group.removeAfterRestore && !reopenedGroupIds.has(group.id)) {
-        delete group.removeAfterRestore;
-      }
-    }
-
     for (let group of groupsToRemove) {
       this.forgetSavedTabGroup(group.id, "deferred-session-restored");
     }
@@ -5945,11 +5897,7 @@ class _SessionStore {
         // prepend the last non-popup browser window, so that if the user loads more tabs
         // at startup we don't accidentally add them to a popup window
         do {
-          // The window object is shared with #closedWindows, so copy it
-          // rather than deleting the flag from SessionStore's own data.
-          let winData = { ...lastClosedWindowsCopy.shift() };
-          delete winData._shouldRestore;
-          total.unshift(winData);
+          total.unshift(lastClosedWindowsCopy.shift());
         } while (total[0].isPopup && lastClosedWindowsCopy.length);
       }
     }
@@ -6124,7 +6072,6 @@ class _SessionStore {
       if (!winData || !winData.tabs || !winData.tabs[0]) {
         this.#log.debug(`_openWindows, skipping window with no tabs data`);
         this.#restoreCount--;
-        this.#restoreTotalCount--;
         continue;
       }
       windowsOpened.push(this.#openWindowWithState({ windows: [winData] }));
@@ -6633,7 +6580,6 @@ class _SessionStore {
       this.#sendRestoreCompletedNotifications();
       return;
     }
-    lazy.TabState.upgradeLegacyUrlbarOverrideInSession(root);
 
     // Restore closed windows if any.
     if (root._closedWindows) {
@@ -6884,14 +6830,14 @@ class _SessionStore {
     this.#crashedBrowsers.delete(browser.permanentKey);
 
     // If we're in the midst of performing a process flip, then we must
-    // have initiated a navigation. This means that these urlbarOverride*
+    // have initiated a navigation. This means that these userTyped*
     // values are now out of date.
     if (
       options.restoreContentReason ==
       RESTORE_TAB_CONTENT_REASON.NAVIGATE_AND_RESTORE
     ) {
-      delete tabData.urlbarOverrideValue;
-      delete tabData.urlbarOverrideLoadStarted;
+      delete tabData.userTypedValue;
+      delete tabData.userTypedClear;
     }
 
     // Update the persistent tab state cache with |tabData| information.
@@ -6910,8 +6856,8 @@ class _SessionStore {
       // collect it in TabState._collectBaseTabData().
       image: tabData.image || "",
       searchMode: tabData.searchMode || null,
-      urlbarOverrideValue: tabData.urlbarOverrideValue || "",
-      urlbarOverrideLoadStarted: tabData.urlbarOverrideLoadStarted || null,
+      userTypedValue: tabData.userTypedValue || "",
+      userTypedClear: tabData.userTypedClear || 0,
     });
 
     // Restore tab attributes.
@@ -6974,7 +6920,7 @@ class _SessionStore {
       TAB_LAZY_STATES.set(tab, {
         url,
         title,
-        urlbarOverrideValue: tabData.urlbarOverrideValue || "",
+        userTypedValue: tabData.userTypedValue || "",
       });
     }
 
@@ -7866,7 +7812,7 @@ class _SessionStore {
    */
   #shouldSaveTabState(aTabState) {
     // If the tab has only a transient about: history entry, no other
-    // session history, and no urlbarOverrideValue, then we don't actually want to
+    // session history, and no userTypedValue, then we don't actually want to
     // store this tab's data.
     const entryUrl = aTabState.entries[0]?.url;
     return (
@@ -7877,7 +7823,7 @@ class _SessionStore {
           (entryUrl == "about:home" && !aTabState.splitViewId) ||
           (entryUrl == "about:newtab" && !aTabState.splitViewId) ||
           entryUrl == "about:privatebrowsing") &&
-        !aTabState.urlbarOverrideValue
+        !aTabState.userTypedValue
       )
     );
   }
@@ -7919,10 +7865,10 @@ class _SessionStore {
    */
   #shouldSaveTab(aTabState) {
     // If the tab has one of the following transient about: history entry, no
-    // urlbarOverrideValue, and no customizemode attribute, then we don't actually
+    // userTypedValue, and no customizemode attribute, then we don't actually
     // want to write this tab's data to disk.
     return !!(
-      aTabState.urlbarOverrideValue ||
+      aTabState.userTypedValue ||
       (aTabState.attributes && aTabState.attributes.customizemode == "true") ||
       (aTabState.entries.length &&
         aTabState.entries[0].url != "about:privatebrowsing")
@@ -7937,6 +7883,7 @@ class _SessionStore {
    *        The given object will be modified.
    */
   keepOnlyWorthSavingTabs(aState) {
+    let closedWindowShouldRestore = null;
     for (let i = aState.windows.length - 1; i >= 0; i--) {
       let win = aState.windows[i];
       for (let j = win.tabs.length - 1; j >= 0; j--) {
@@ -7952,7 +7899,12 @@ class _SessionStore {
       // If it's the last window (and no closedWindow that will restore), keep the window state with no tabs.
       if (
         !win.tabs.length &&
-        (aState.windows.length > 1 || aState._closedWindows[0]?._shouldRestore)
+        (aState.windows.length > 1 ||
+          closedWindowShouldRestore ||
+          (closedWindowShouldRestore == null &&
+            (closedWindowShouldRestore = aState._closedWindows.some(
+              w => w._shouldRestore
+            ))))
       ) {
         aState.windows.splice(i, 1);
         if (aState.selectedWindow > i) {
@@ -8172,16 +8124,6 @@ class _SessionStore {
     return [defaultState, state];
   }
 
-  /**
-   * Starts counting a new restore of numWindows windows.
-   *
-   * @param {number} numWindows
-   */
-  #beginRestoreWindowsCount(numWindows) {
-    this.#restoreCount = numWindows;
-    this.#restoreTotalCount = numWindows;
-  }
-
   #sendRestoreCompletedNotifications() {
     // not all windows restored, yet
     if (this.#restoreCount > 1) {
@@ -8201,7 +8143,7 @@ class _SessionStore {
     if (!this.#browserSetState) {
       this.#recordSessionOutcome("restored");
       Services.obs.notifyObservers(null, NOTIFY_WINDOWS_RESTORED);
-      this.#log.debug(`All ${this.#restoreTotalCount} windows restored`);
+      this.#log.debug(`All ${this.#restoreCount} windows restored`);
       this.#maybeOpenNewTabAfterRestore();
       this.#deferredAllWindowsRestored.resolve();
     } else {
@@ -8461,21 +8403,12 @@ class _SessionStore {
    * Resize this.#closedWindows to the value of the pref, except in the case
    * where we don't have any non-popup windows on Windows and Linux. Then we must
    * resize such that we have at least one non-popup window.
-   * Windows marked _shouldRestore are part of a series of windows closing to
-   * quit, so they don't count towards the limit.
    */
   #capClosedWindows() {
-    let restoringCount = 0;
-    while (
-      restoringCount < this.#closedWindows.length &&
-      this.#closedWindows[restoringCount]._shouldRestore
-    ) {
-      restoringCount++;
-    }
-    let spliceTo = restoringCount + this.#max_windows_undo;
-    if (this.#closedWindows.length <= spliceTo) {
+    if (this.#closedWindows.length <= this.#max_windows_undo) {
       return;
     }
+    let spliceTo = this.#max_windows_undo;
     if (AppConstants.platform != "macosx") {
       let normalWindowIndex = 0;
       // try to find a non-popup window in this.#closedWindows
@@ -8485,7 +8418,7 @@ class _SessionStore {
       ) {
         normalWindowIndex++;
       }
-      if (normalWindowIndex >= spliceTo) {
+      if (normalWindowIndex >= this.#max_windows_undo) {
         spliceTo = normalWindowIndex + 1;
       }
     }
@@ -8508,8 +8441,6 @@ class _SessionStore {
     for (let i = 0; i < this.#closedWindows.length; i++) {
       delete this.#closedWindows[i]._shouldRestore;
     }
-    this.#capClosedWindows();
-    this.#notifyOfClosedObjectsChange();
   }
 
   /**
@@ -8541,7 +8472,6 @@ class _SessionStore {
     // The browser is no longer in any sort of restoring state.
     TAB_STATE_FOR_BROWSER.delete(browser);
 
-    this.#urlbarOverrideToRestore.delete(browser.permanentKey);
     this.#restoreListeners.get(browser.permanentKey)?.unregister();
     browser.browsingContext.clearRestoreState();
 
@@ -8868,10 +8798,9 @@ class _SessionStore {
    *        The tab data to restore.
    */
   #restoreTabEntry(browser, tabData) {
-    let shouldLoadUrlbarOverrideValue =
-      tabData.urlbarOverrideValue && tabData.urlbarOverrideLoadStarted;
+    let haveUserTypedValue = tabData.userTypedValue && tabData.userTypedClear;
     // First take care of the common case where we load the history entry.
-    if (!shouldLoadUrlbarOverrideValue && tabData.entries.length) {
+    if (!haveUserTypedValue && tabData.entries.length) {
       return SessionStoreUtils.initializeRestore(
         browser.browsingContext,
         lazy.SessionStoreHelper.buildRestoreData(
@@ -8885,7 +8814,7 @@ class _SessionStore {
     let triggeringPrincipal =
       Services.scriptSecurityManager.getSystemPrincipal();
     // Bypass all the fixup goop for about:blank:
-    if (!shouldLoadUrlbarOverrideValue) {
+    if (!haveUserTypedValue) {
       let blankPromise = this.#waitForStateStop(browser, "about:blank");
       browser.browsingContext.loadURI(lazy.blankURI, {
         triggeringPrincipal,
@@ -8895,35 +8824,29 @@ class _SessionStore {
     }
 
     // We have a user typed value, load that with fixup:
-    let loadPromise = this.#waitForStateStop(
-      browser,
-      tabData.urlbarOverrideValue
-    );
+    let loadPromise = this.#waitForStateStop(browser, tabData.userTypedValue);
     try {
-      browser.browsingContext.fixupAndLoadURIString(
-        tabData.urlbarOverrideValue,
-        {
-          loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_ALLOW_THIRD_PARTY_FIXUP,
-          triggeringPrincipal,
-        }
-      );
+      browser.browsingContext.fixupAndLoadURIString(tabData.userTypedValue, {
+        loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_ALLOW_THIRD_PARTY_FIXUP,
+        triggeringPrincipal,
+      });
     } catch (ex) {
-      // Bug 1986173: urlbarOverrideValue is the raw text that the user typed,
-      // not the search URL that the address bar built from it. If the text is
-      // a search term, fixup can fail if the search service, which is
+      // Bug 1986173: userTypedValue is the raw text that the user typed, not
+      // the search URL that the address bar built from it. If the text is a
+      // search term, fixup can fail if the search service, which is
       // lazy-loaded, is not ready. In this case, restore the history entry and
       // show the typed value in the address bar.
       this.#log.warn(`Could not load the typed value: ${ex}`);
       this.#restoreListeners.get(browser.permanentKey)?.unregister(false);
-      let { urlbarOverrideValue } = tabData;
+      let { userTypedValue } = tabData;
       return this.#restoreTabEntry(browser, {
         ...tabData,
-        urlbarOverrideValue: null,
+        userTypedValue: null,
       }).then(() => {
-        if (browser.urlbarOverrideValue) {
+        if (browser.userTypedValue) {
           return;
         }
-        browser.urlbarOverrideValue = urlbarOverrideValue;
+        browser.userTypedValue = userTypedValue;
         let win = browser.documentGlobal;
         if (win.gBrowser.selectedBrowser == browser) {
           win.gURLBar.setURI();
@@ -8996,8 +8919,6 @@ class _SessionStore {
       return;
     }
 
-    this.#urlbarOverrideToRestore.delete(browser.permanentKey);
-
     let initiatedBySessionStore =
       TAB_STATE_FOR_BROWSER.get(browser) != TAB_STATE_NEEDS_RESTORE;
     let isNavigateAndRestore =
@@ -9006,7 +8927,7 @@ class _SessionStore {
     // We need to be careful when restoring the urlbar's search mode because
     // we race a call to gURLBar.setURI due to the location change.  setURI
     // will exit search mode and set gURLBar.value to the restored URL,
-    // clobbering any search mode and urlbarOverrideValue we restore here.  If
+    // clobbering any search mode and userTypedValue we restore here.  If
     // this is a typical restore -- restoring on startup or restoring a
     // closed tab for example -- then we need to restore search mode after
     // that setURI call, and so we wait until restoreTabContentComplete, at
@@ -9021,7 +8942,7 @@ class _SessionStore {
       if (!initiatedBySessionStore || isNavigateAndRestore) {
         lazy.TabStateCache.update(browser.permanentKey, {
           searchMode: null,
-          urlbarOverrideValue: null,
+          userTypedValue: null,
         });
       }
       return;
@@ -9035,23 +8956,27 @@ class _SessionStore {
       // If the user was typing into the URL bar when we crashed, but hadn't hit
       // enter yet, then we just need to write that value to the URL bar without
       // loading anything. This must happen after the load, as the load will clear
-      // urlbarOverrideValue, so #restoreTabContentComplete writes it.
+      // userTypedValue.
       //
       // Note that we only want to do that if we're restoring state for reasons
       // _other_ than a navigateAndRestore remoteness-flip, as such a flip
       // implies that the user was navigating.
       let tabData = lazy.TabState.collect(tab, TAB_CUSTOM_VALUES.get(tab));
-      if (tabData.urlbarOverrideValue && !tabData.urlbarOverrideLoadStarted) {
-        this.#urlbarOverrideToRestore.set(
-          browser.permanentKey,
-          tabData.urlbarOverrideValue
-        );
+      if (
+        tabData.userTypedValue &&
+        !tabData.userTypedClear &&
+        !browser.userTypedValue
+      ) {
+        browser.userTypedValue = tabData.userTypedValue;
+        if (tab.selected) {
+          win.gURLBar.setURI();
+        }
       }
 
       // Remove state we don't need any longer.
       lazy.TabStateCache.update(browser.permanentKey, {
-        urlbarOverrideValue: null,
-        urlbarOverrideLoadStarted: null,
+        userTypedValue: null,
+        userTypedClear: null,
       });
     }
   }
@@ -9062,30 +8987,18 @@ class _SessionStore {
     if (!tab) {
       return;
     }
-
-    let urlbarOverrideValue = this.#urlbarOverrideToRestore.get(
-      browser.permanentKey
-    );
-    this.#urlbarOverrideToRestore.delete(browser.permanentKey);
-    if (urlbarOverrideValue && !browser.urlbarOverrideValue) {
-      browser.urlbarOverrideValue = urlbarOverrideValue;
-      if (tab.selected) {
-        win.gURLBar.setURI();
-      }
-    }
-
-    // Restore search mode and its search string in urlbarOverrideValue, if
+    // Restore search mode and its search string in userTypedValue, if
     // appropriate.
     let cacheState = lazy.TabStateCache.get(browser.permanentKey);
     if (cacheState.searchMode) {
       win.gURLBar.setSearchMode(cacheState.searchMode, browser);
-      browser.urlbarOverrideValue = cacheState.urlbarOverrideValue;
+      browser.userTypedValue = cacheState.userTypedValue;
       if (tab.selected) {
         win.gURLBar.setURI();
       }
       lazy.TabStateCache.update(browser.permanentKey, {
         searchMode: null,
-        urlbarOverrideValue: null,
+        userTypedValue: null,
       });
     }
 
@@ -9188,18 +9101,6 @@ class _SessionStore {
     tabGroupState.splitViews ??= [];
     tabGroupState.splitViews.push(...newSplitViewData);
 
-    let closedWinWithSavedGroup = this.#closedWindows.find(winData =>
-      winData.groups?.some(group => group.id == tabGroupId)
-    );
-    if (closedWinWithSavedGroup) {
-      this.#addTabsToGroupInClosedWindow(
-        closedWinWithSavedGroup,
-        tabGroupId,
-        newTabState,
-        newSplitViewData
-      );
-    }
-
     let isVerticalMode = win.gBrowser.tabContainer.verticalMode;
     Glean.tabgroup.addTab.record({
       source:
@@ -9213,44 +9114,6 @@ class _SessionStore {
 
     this.#notifyOfSavedTabGroupsChange();
     return tabGroupState;
-  }
-
-  /**
-   * When a saved tab group also exists in a closed window, keep
-   * the window's copy in sync.
-   *
-   * @param {WindowStateData} closedWindow
-   * @param {string} tabGroupId
-   * @param {ClosedTabStateData[]} closedTabs
-   *   Tabs added to the saved group.
-   * @param {TabSplitViewStateData[]} splitViews
-   *   Split views added to the saved group.
-   * @returns {void} modifies the data in argument `closedWindow`
-   */
-  #addTabsToGroupInClosedWindow(
-    closedWindow,
-    tabGroupId,
-    closedTabs,
-    splitViews
-  ) {
-    const tabStates = closedTabs.map(closedTab =>
-      structuredClone(closedTab.state)
-    );
-    const lastGroupTabIndex = closedWindow.tabs.findLastIndex(
-      tab => tab.groupId == tabGroupId
-    );
-    const insertAtIndex =
-      lastGroupTabIndex < 0 ? closedWindow.tabs.length : lastGroupTabIndex + 1;
-    closedWindow.tabs.splice(insertAtIndex, 0, ...tabStates);
-
-    // `selected` is a 1-based index into `tabs`.
-    if (closedWindow.selected > insertAtIndex) {
-      closedWindow.selected += tabStates.length;
-    }
-
-    closedWindow.splitViews ??= [];
-    closedWindow.splitViews.push(...structuredClone(splitViews));
-    this.#closedObjectsChanged = true;
   }
 
   /**
@@ -9410,8 +9273,6 @@ class _SessionStore {
       Glean.tabgroup.groupInteractions.open_tabmenu.add(1);
     } else if (source == TabMetrics.METRIC_SOURCE.APP_MENU_GROUP_LIST) {
       Glean.tabgroup.groupInteractions.open_appmenu_list.add(1);
-    } else if (source == TabMetrics.METRIC_SOURCE.TOOLBAR_GROUP_LIST) {
-      Glean.tabgroup.groupInteractions.open_toolbar_list.add(1);
     } else if (source == TabMetrics.METRIC_SOURCE.RECENT_TABS) {
       Glean.tabgroup.groupInteractions.open_recent.add(1);
     }

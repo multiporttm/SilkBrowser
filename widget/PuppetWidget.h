@@ -258,7 +258,7 @@ class PuppetWidget final : public nsIWidget,
       LayoutDeviceIntPoint aPoint, double aPointerPressure,
       uint32_t aPointerOrientation,
       nsISynthesizedEventCallback* aCallback) override;
-  nsresult SynthesizeNativeTouchpadPinch(TouchpadGesturePhase aEventPhase,
+  nsresult SynthesizeNativeTouchPadPinch(TouchpadGesturePhase aEventPhase,
                                          float aScale,
                                          LayoutDeviceIntPoint aPoint,
                                          int32_t aModifierFlags) override;
@@ -274,10 +274,6 @@ class PuppetWidget final : public nsIWidget,
 
   nsresult SynthesizeNativeTouchpadDoubleTap(LayoutDeviceIntPoint aPoint,
                                              uint32_t aModifierFlags) override;
-
-  nsresult SynthesizeNativeTouchpadPressureStage(
-      LayoutDeviceIntPoint aPoint, int32_t aStage,
-      nsISynthesizedEventCallback* aCallback) override;
 
   nsresult SynthesizeNativeTouchpadPan(
       TouchpadGesturePhase aEventPhase, LayoutDeviceIntPoint aPoint,
@@ -329,10 +325,12 @@ class PuppetWidget final : public nsIWidget,
 
   nsresult RequestIMEToCommitComposition(bool aCancel);
   nsresult NotifyIMEOfFocusChange(const IMENotification& aIMENotification);
-  nsresult NotifyIMEOfContentChange(const IMENotification& aIMENotification);
+  nsresult NotifyIMEOfSelectionChange(const IMENotification& aIMENotification);
   nsresult NotifyIMEOfCompositionUpdate(
       const IMENotification& aIMENotification);
+  nsresult NotifyIMEOfTextChange(const IMENotification& aIMENotification);
   nsresult NotifyIMEOfMouseButtonEvent(const IMENotification& aIMENotification);
+  nsresult NotifyIMEOfPositionChange(const IMENotification& aIMENotification);
 
   bool CacheEditorRect();
   bool CacheCompositionRects(uint32_t& aStartOffset,

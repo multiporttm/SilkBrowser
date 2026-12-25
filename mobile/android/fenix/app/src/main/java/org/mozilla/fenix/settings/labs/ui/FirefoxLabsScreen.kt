@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -48,7 +49,6 @@ import mozilla.components.compose.base.annotation.FlexibleWindowLightDarkPreview
 import mozilla.components.compose.base.button.FilledButton
 import mozilla.components.compose.base.button.IconButton
 import mozilla.components.compose.base.button.TextButton
-import mozilla.components.compose.base.list.SwitchListItem
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
@@ -58,6 +58,7 @@ import mozilla.components.compose.base.theme.layout.AcornWindowSize
 import mozilla.components.compose.base.utils.BackInvokedHandler
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
+import org.mozilla.fenix.compose.list.SwitchListItem
 import org.mozilla.fenix.settings.labs.LabsItem
 import org.mozilla.fenix.settings.labs.store.DialogState
 import org.mozilla.fenix.settings.labs.store.LabsAction
@@ -152,10 +153,7 @@ private fun FirefoxLabsScreenContent(
                             modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally),
                             predicate = { isWideScreen },
                         )
-                        .padding(
-                            horizontal = FirefoxTheme.layout.space.static200,
-                            vertical = FirefoxTheme.layout.space.static300,
-                        ),
+                        .padding(horizontal = 16.dp, vertical = 24.dp),
                 enabled = labsItems.any { it.enrolled },
                 onClick = onRestoreDefaultsButtonClick,
             )
@@ -257,6 +255,7 @@ private fun FirefoxLabsBanner() {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FirefoxLabsTopAppBar(onNavigationIconClick: () -> Unit) {
     TopAppBar(

@@ -9,8 +9,6 @@ import { AUTH_ERRORS } from "moz-src:///toolkit/components/ipprotection/IPPAuthP
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
-  IPPAutoActivation:
-    "moz-src:///toolkit/components/ipprotection/IPPAutoActivation.sys.mjs",
   IPPChannelFilter:
     "moz-src:///toolkit/components/ipprotection/IPPChannelFilter.sys.mjs",
   IPPMode:
@@ -29,7 +27,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///toolkit/components/ipprotection/IPProtectionService.sys.mjs",
   IPPStartupCache:
     "moz-src:///toolkit/components/ipprotection/IPPStartupCache.sys.mjs",
-  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
 });
 
 ChromeUtils.defineLazyGetter(
@@ -532,30 +529,7 @@ class IPPProxyManagerSingleton extends EventTarget {
    * @returns {Promise<{started: boolean, error?: string}>}
    * Started is true if successfully connected, error contains the error message if it fails.
    */
-  start(userAction = true, inPrivateBrowsing = false, country, mode) {
-    // Only the user can retry a failed connection from here, so userAction
-    // also decides canRetry. The system retries itself through #start().
-    return this.#start(
-      userAction,
-      inPrivateBrowsing,
-      country,
-      mode,
-      userAction
-    );
-  }
-
-  /**
-   * See start().
-   *
-   * @param {boolean} userAction
-   * @param {boolean} inPrivateBrowsing
-   * @param {string|Promise<string|undefined>} [country]
-   * @param {import("./IPPChannelFilter.sys.mjs").IPPProxyMode} [mode]
-   * @param {boolean} canRetry
-   * Whether a failed connection in the ERROR state may be started again.
-   * @returns {Promise<{started: boolean, error?: string}>}
-   */
-  async #start(userAction, inPrivateBrowsing, country, mode, canRetry) {
+  async start(userAction = true, inPrivateBrowsing = false, country, mode) {
     if (this.#activatingPromise) {
       return this.#activatingPromise;
     }
@@ -564,12 +538,11 @@ class IPPProxyManagerSingleton extends EventTarget {
       return { started: false, error: ERRORS.QUOTA_EXHAUSTED };
     }
 
-    const retrying = this.#state === IPPProxyStates.ERROR;
-    if (retrying) {
-      if (!canRetry) {
+    if (this.#state === IPPProxyStates.ERROR) {
+      if (!userAction) {
         return { started: false, error: this.#errorType ?? ERRORS.GENERIC };
       }
-      // A retry tears the failed connection down; the next state
+      // A user retry tears the failed connection down; the next state
       // announced is ACTIVATING, not an idle READY in between.
       this.#stopInternal();
     }
@@ -647,14 +620,13 @@ class IPPProxyManagerSingleton extends EventTarget {
           } else if (error === ERRORS.CANCELED) {
             this.#cancelChannelFilter();
             this.#setErrorState(error);
-          } else if (userAction && !retrying) {
+          } else if (userAction) {
             this.#connection?.fail();
             this.#cancelChannelFilter();
             this.#setErrorState(error);
           } else {
-            // Nobody checks a system activation's result, and a failed retry
-            // must not release the traffic ERROR held, so keep holding it in
-            // ERROR until stop() rather than retrying from READY.
+            // Nobody checks a system activation's result, so keep holding
+            // traffic in ERROR until stop() rather than retrying from READY.
             this.#setErrorState(error);
           }
           return { started: false, error };
@@ -971,11 +943,9 @@ class IPPProxyManagerSingleton extends EventTarget {
    *   When true a NETWORK_ERROR result is returned; when false (wake recovery)
    *   it is retried within the overall budget.
    * @returns {Promise<object|null>}
-   *   The last retried result, if any, once aborted.
    */
   async #attemptPassRotation(abortSignal, abortOnNetworkError) {
     let delay = lazy.retryAfter;
-    let lastRetried = null;
     while (!abortSignal.aborted) {
       let result;
       const attemptController = new AbortController();
@@ -991,7 +961,7 @@ class IPPProxyManagerSingleton extends EventTarget {
         result = await this.#getPassAndUsage(attemptSignal);
       } catch (e) {
         if (abortSignal.aborted) {
-          return lastRetried;
+          return null;
         }
         // Providers report transport failures as a NETWORK_ERROR result, so a
         // thrown error is an auth failure. Only a per-attempt timeout is retried.
@@ -1007,7 +977,6 @@ class IPPProxyManagerSingleton extends EventTarget {
       if (result && !retryable) {
         return result;
       }
-      lastRetried = result ?? lastRetried;
       await scheduleCallback(
         () => {
           delay = Math.min(delay * 2, lazy.maxRetryAfter);
@@ -1016,7 +985,7 @@ class IPPProxyManagerSingleton extends EventTarget {
         abortSignal
       );
     }
-    return lastRetried;
+    return null;
   }
 
   /**
@@ -1107,13 +1076,10 @@ class IPPProxyManagerSingleton extends EventTarget {
     }
     if (controller.signal.aborted || !result) {
       if (controller.signal.reason === ERRORS.TIMEOUT) {
-        // Wake recovery that never reconnected surfaces the last error it was
-        // retrying, or a recoverable network error if it never got an answer,
-        // rather than a generic timeout.
+        // Wake recovery that never reconnected surfaces a recoverable network
+        // error rather than a generic timeout.
         this.#setErrorState(
-          abortOnNetworkError
-            ? ERRORS.TIMEOUT
-            : (result?.error ?? AUTH_ERRORS.NETWORK_ERROR)
+          abortOnNetworkError ? ERRORS.TIMEOUT : ERRORS.NETWORK
         );
       }
       return null;
@@ -1208,29 +1174,11 @@ class IPPProxyManagerSingleton extends EventTarget {
 
   /**
    * Fails an active connection when the user switches to offline mode, so it
-   * doesn't keep appearing connected, and reconnects a connection that failed
-   * on a network error once they switch back.
+   * doesn't keep appearing connected.
    */
   #observeOfflineStatus() {
-    if (Services.io.offline) {
-      if (this.#state === IPPProxyStates.ACTIVE) {
-        this.#setErrorState(ERRORS.NETWORK);
-      }
-      return;
-    }
-    if (
-      this.#state === IPPProxyStates.ERROR &&
-      this.#errorType === ERRORS.NETWORK
-    ) {
-      this.#start(
-        false,
-        lazy.PrivateBrowsingUtils.permanentPrivateBrowsing,
-        lazy.IPProtectionServerlist.resolveEgressCountry(
-          lazy.IPPAutoActivation.isPremium
-        ),
-        this.mode,
-        true
-      );
+    if (Services.io.offline && this.#state === IPPProxyStates.ACTIVE) {
+      this.#setErrorState(ERRORS.NETWORK);
     }
   }
 

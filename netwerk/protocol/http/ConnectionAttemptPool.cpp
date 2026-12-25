@@ -15,7 +15,6 @@
 #include "ConnectionEntry.h"
 #include "DnsAndConnectSocket.h"
 #include "HappyEyeballsConnectionAttempt.h"
-#include "InnerConnectionAttempt.h"
 #include "nsHttpConnectionMgr.h"
 #include "nsHttpHandler.h"
 
@@ -53,34 +52,17 @@ nsresult ConnectionAttemptPool::StartConnectionEstablishment(
     connAttempt->SetAllow1918(allow1918);
   }
 
-  return AdoptConnectionAttempt(entry, connAttempt, pendingTransInfo);
-}
-
-nsresult ConnectionAttemptPool::AdoptConnectionAttempt(
-    ConnectionEntry* entry, ConnectionAttempt* attempt,
-    PendingTransactionInfo* pendingTransInfo) {
-  RefPtr<ConnectionAttempt> connAttempt(attempt);
-
   nsresult rv = connAttempt->Init(entry);
   if (NS_FAILED(rv)) {
     connAttempt->Abandon();
     return rv;
   }
 
-  // An attempt can finish during Init(), for instance when it refuses its only
-  // address because it is local.
-  if (connAttempt->IsDone()) {
-    LOG(
-        ("ConnectionAttemptPool::StartConnectionEstablishment %p attempt %p "
-         "done during Init",
-         this, connAttempt.get()));
-    return NS_OK;
-  }
-
   InsertIntoConnectionAttempts(connAttempt);
 
   if (pendingTransInfo) {
-    if (!connAttempt->Claim()) {
+    bool claimed = connAttempt->Claim();
+    if (!claimed) {
       // We should always be able to claim this.
       MOZ_ASSERT(false, "Failed to claim a connAttempt");
       return NS_ERROR_UNEXPECTED;
@@ -88,17 +70,6 @@ nsresult ConnectionAttemptPool::AdoptConnectionAttempt(
     pendingTransInfo->RememberConnectionAttempt(connAttempt);
   }
   return NS_OK;
-}
-
-nsresult ConnectionAttemptPool::StartInnerConnectionEstablishment(
-    ConnectionEntry* entry, nsAHttpTransaction* trans, uint32_t caps,
-    HttpConnectionBase* outerConn, PendingTransactionInfo* pendingTransInfo) {
-  MOZ_ASSERT(OnSocketThread(), "not on socket thread");
-
-  RefPtr<ConnectionAttempt> connAttempt = new InnerConnectionAttempt(
-      trans->ConnectionInfo(), trans, caps, outerConn);
-
-  return AdoptConnectionAttempt(entry, connAttempt, pendingTransInfo);
 }
 
 void ConnectionAttemptPool::InsertIntoConnectionAttempts(
@@ -152,26 +123,14 @@ void ConnectionAttemptPool::OnConnectionAttemptConnected() {
   --mUnconnectedCount;
 }
 
-void ConnectionAttemptPool::CloseAllConnectionAttempts(
-    HttpConnectionBase* aExcept) {
-  nsTArray<RefPtr<ConnectionAttempt>> kept;
+void ConnectionAttemptPool::CloseAllConnectionAttempts() {
   for (const auto& sock : mAttempts) {
-    if (aExcept && sock->OwnsConnection(aExcept)) {
-      // Cancelling this one would tear aExcept down with it.
-      kept.AppendElement(sock);
-      continue;
-    }
     sock->Abandon();
     gHttpHandler->ConnMgr()->DecreaseNumDnsAndConnectSockets();
   }
 
-  mAttempts = std::move(kept);
+  mAttempts.Clear();
   mUnconnectedCount = 0;
-  for (const auto& sock : mAttempts) {
-    if (!sock->HasConnected()) {
-      ++mUnconnectedCount;
-    }
-  }
 
   RefPtr<ConnectionEntry> entry(mEntry);
   if (entry) {

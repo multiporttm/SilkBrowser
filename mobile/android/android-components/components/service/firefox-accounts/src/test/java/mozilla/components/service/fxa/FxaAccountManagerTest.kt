@@ -8,17 +8,14 @@ import android.content.Context
 import androidx.lifecycle.LifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.coroutines.CoroutineContext
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlinx.coroutines.test.runTest
-import mozilla.appservices.fxaclient.DeviceCapability as RustDeviceCapability
 import mozilla.appservices.fxaclient.FxaConfig
 import mozilla.appservices.fxaclient.FxaEvent
 import mozilla.appservices.fxaclient.FxaServer
 import mozilla.appservices.fxaclient.FxaState
 import mozilla.components.concept.base.crash.CrashReporting
-import mozilla.components.concept.fxa.FxaService
 import mozilla.components.concept.sync.AccountEventsObserver
 import mozilla.components.concept.sync.AccountObserver
 import mozilla.components.concept.sync.AuthFlowError
@@ -34,7 +31,6 @@ import mozilla.components.concept.sync.SyncEngine
 import mozilla.components.service.fxa.manager.FxaAccountManager
 import mozilla.components.service.fxa.manager.SCOPE_SYNC
 import mozilla.components.service.fxa.manager.SyncEnginesStorage
-import mozilla.components.service.fxa.sync.ConnectResult
 import mozilla.components.service.fxa.sync.SyncManager
 import mozilla.components.service.fxa.sync.SyncReason
 import mozilla.components.service.fxa.sync.SyncStatusObserver
@@ -122,12 +118,6 @@ class FxaAccountManagerTest {
         mock<FxAEntryPoint>().apply {
             whenever(entryName).thenReturn("home-menu")
         }
-
-    /** `concept` layer variant of the "device capabilities" */
-    private val testDeviceCapabilities = setOf(DeviceCapability.SEND_TAB)
-
-    /** rust/application services variant of the "device capabilities" */
-    private val testRustDeviceCapabilities = setOf(RustDeviceCapability.SEND_TAB)
 
     @Test
     fun `account state persistence`() = runTest {
@@ -251,36 +241,6 @@ class FxaAccountManagerTest {
     }
 
     @Test
-    fun `start without sync scope initializes device without any capabilities`() = runTest {
-        val fxaManager = createFxaManager(coroutineContext = coroutineContext, capabilities = testDeviceCapabilities)
-        val account = fxaManager.testableStorageWrapper.account
-        val eventCaptor = argumentCaptor<FxaEvent>()
-        whenever(account.hasScope(SCOPE_SYNC)).thenReturn(false)
-        whenever(account.processEvent(eventCaptor.capture())).thenReturn(FxaState.Disconnected)
-
-        fxaManager.start()
-
-        val fxaEvent = eventCaptor.value
-        assertIs<FxaEvent.Initialize>(fxaEvent)
-        assertEquals(emptyList(), fxaEvent.deviceConfig.capabilities)
-    }
-
-    @Test
-    fun `start with sync scope initializes device capabilities`() = runTest {
-        val fxaManager = createFxaManager(coroutineContext = coroutineContext, capabilities = testDeviceCapabilities)
-        val account = fxaManager.testableStorageWrapper.account
-        val eventCaptor = argumentCaptor<FxaEvent>()
-        whenever(account.hasScope(SCOPE_SYNC)).thenReturn(true)
-        whenever(account.processEvent(eventCaptor.capture())).thenReturn(FxaState.Disconnected)
-
-        fxaManager.start()
-
-        val fxaEvent = eventCaptor.value
-        assertIs<FxaEvent.Initialize>(fxaEvent)
-        assertContentEquals(testRustDeviceCapabilities, fxaEvent.deviceConfig.capabilities)
-    }
-
-    @Test
     fun `OAuth email login`() = runTest {
         val fxaManager =
             TestableFxaAccountManager(
@@ -303,94 +263,9 @@ class FxaAccountManagerTest {
         fxaManager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
 
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
 
-        verify(accountObserver, times(1)).onAuthenticated(any(), eq(AuthType.Signin()))
-    }
-
-    @Test
-    fun `OAuth completion forwards the auth type and its services to observers`() = runTest {
-        val authType = AuthType.Signin(setOf(FxaService.Relay, FxaService.Sync))
-
-        val manager = createFxaManager(coroutineContext, emptySet())
-        val account = manager.testableStorageWrapper.account
-        val observer: AccountObserver = mock()
-        manager.register(observer)
-        whenever(account.processEvent(any())).thenReturn(FxaState.Disconnected)
-        manager.start()
-        whenever(account.processEvent(any()))
-            .thenReturn(FxaState.Authenticating("https://test-oauth.example.com/", FxaState.Connected))
-        manager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
-        whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-
-        manager.finishAuthentication(FxaAuthData(authType, "test-code", "test-auth-state"))
-
-        verify(observer).onAuthenticated(account, authType)
-    }
-
-    @Test
-    fun `OAuth completion errors are forwarded to observers with all associated services`() = runTest {
-        val services = setOf(FxaService.IpProtection, FxaService.Sync)
-        val authType = AuthType.Signin(services)
-
-        val manager = createFxaManager(coroutineContext, emptySet())
-        val account = manager.testableStorageWrapper.account
-        val observer: AccountObserver = mock()
-        manager.register(observer)
-        whenever(account.processEvent(any())).thenReturn(FxaState.Disconnected)
-        manager.start()
-        whenever(account.processEvent(any()))
-            .thenReturn(FxaState.Authenticating("https://test-oauth.example.com/", FxaState.Connected))
-        manager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
-        whenever(account.processEvent(any())).thenReturn(FxaState.Disconnected)
-
-        manager.finishAuthentication(FxaAuthData(authType, "test-code", "test-auth-state"))
-
-        verify(observer).onFlowError(AuthFlowError.FailedToCompleteAuth(services))
-    }
-
-    @Test
-    fun `OAuth pairing initiation errors forward the requested service`() = runTest {
-        val manager = createFxaManager(coroutineContext, emptySet())
-        val account = manager.testableStorageWrapper.account
-        val observer: AccountObserver = mock()
-        manager.register(observer)
-        whenever(account.processEvent(any())).thenReturn(FxaState.Disconnected)
-        manager.start()
-
-        manager.beginAuthentication(
-            service = FxaService.Relay.identifier,
-            entrypoint = entryPoint,
-            pairingUrl = "https://pairing-url.com",
-        )
-
-        verify(observer).onFlowError(AuthFlowError.FailedToBeginAuth(setOf(FxaService.Relay)))
-    }
-
-    @Test
-    fun `OAuth email login finalizes device without capabilities when sync scope is missing`() = runTest {
-        val fxaManager =
-            createFxaManager(coroutineContext = this.coroutineContext, capabilities = testDeviceCapabilities)
-        whenever(fxaManager.testableStorageWrapper.account.hasScope(SCOPE_SYNC)).thenReturn(false)
-
-        fxaManager.finishEmailAuthentication(AuthType.Signin())
-
-        val capabilitiesCaptor = argumentCaptor<Set<DeviceCapability>>()
-        verify(fxaManager.testableStorageWrapper.deviceConstellation).ensureCapabilities(capabilitiesCaptor.capture())
-        assertEquals(emptySet(), capabilitiesCaptor.value)
-    }
-
-    @Test
-    fun `OAuth email login finalizes device with capabilities when sync scope exists`() = runTest {
-        val fxaManager =
-            createFxaManager(coroutineContext = this.coroutineContext, capabilities = testDeviceCapabilities)
-        whenever(fxaManager.testableStorageWrapper.account.hasScope(SCOPE_SYNC)).thenReturn(true)
-
-        fxaManager.finishEmailAuthentication(AuthType.Signin())
-
-        val capabilitiesCaptor = argumentCaptor<Set<DeviceCapability>>()
-        verify(fxaManager.testableStorageWrapper.deviceConstellation).ensureCapabilities(capabilitiesCaptor.capture())
-        assertEquals(testDeviceCapabilities, capabilitiesCaptor.value)
+        verify(accountObserver, times(1)).onAuthenticated(any(), eq(AuthType.Signin))
     }
 
     @Test
@@ -501,36 +376,9 @@ class FxaAccountManagerTest {
         )
 
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
 
-        verify(accountObserver, times(1)).onAuthenticated(any(), eq(AuthType.Signin()))
-    }
-
-    @Test
-    fun `OAuth pairing login finalizes device without device capabilities when sync scope is missing`() = runTest {
-        val fxaManager =
-            createFxaManager(coroutineContext = this.coroutineContext, capabilities = testDeviceCapabilities)
-        whenever(fxaManager.testableStorageWrapper.account.hasScope(SCOPE_SYNC)).thenReturn(false)
-
-        fxaManager.finishPairingAuthentication(AuthType.Pairing())
-
-        val capabilitiesCaptor = argumentCaptor<Set<DeviceCapability>>()
-        verify(fxaManager.testableStorageWrapper.deviceConstellation).ensureCapabilities(capabilitiesCaptor.capture())
-
-        assertEquals(emptySet(), capabilitiesCaptor.value)
-    }
-
-    @Test
-    fun `OAuth pairing login finalizes device with capabilities when sync scope exists`() = runTest {
-        val fxaManager =
-            createFxaManager(coroutineContext = this.coroutineContext, capabilities = testDeviceCapabilities)
-        whenever(fxaManager.testableStorageWrapper.account.hasScope(SCOPE_SYNC)).thenReturn(true)
-
-        fxaManager.finishPairingAuthentication(AuthType.Pairing())
-
-        val capabilitiesCaptor = argumentCaptor<Set<DeviceCapability>>()
-        verify(fxaManager.testableStorageWrapper.deviceConstellation).ensureCapabilities(capabilitiesCaptor.capture())
-        assertEquals(testDeviceCapabilities, capabilitiesCaptor.value)
+        verify(accountObserver, times(1)).onAuthenticated(any(), eq(AuthType.Signin))
     }
 
     @Test
@@ -556,7 +404,7 @@ class FxaAccountManagerTest {
         whenever(account.processEvent(any())).thenReturn(FxaState.Disconnected)
         fxaManager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
 
-        verify(accountObserver, times(1)).onFlowError(AuthFlowError.FailedToBeginAuth(setOf(FxaService.Sync)))
+        verify(accountObserver, times(1)).onFlowError(AuthFlowError.FailedToBeginAuth)
     }
 
     @Test
@@ -584,9 +432,9 @@ class FxaAccountManagerTest {
         // Simulate the fxa client moving to the `Disconnected` state after `finishAuthentication()` is called.
         // This signals that the authentication failed at the end.
         whenever(account.processEvent(any())).thenReturn(FxaState.Disconnected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
 
-        verify(accountObserver, times(1)).onFlowError(AuthFlowError.FailedToCompleteAuth())
+        verify(accountObserver, times(1)).onFlowError(AuthFlowError.FailedToCompleteAuth)
     }
 
     @Test
@@ -610,19 +458,6 @@ class FxaAccountManagerTest {
         fxaManager.start()
         verify(accountObserver, times(1)).onReady(any())
         verify(accountObserver, times(1)).onAuthenticated(any(), eq(AuthType.Existing))
-    }
-
-    @Test
-    fun `restoring account does not finalize device`() = runTest {
-        val fxaManager =
-            createFxaManager(coroutineContext = this.coroutineContext, capabilities = testDeviceCapabilities)
-        val account = fxaManager.testableStorageWrapper.account
-        whenever(account.hasScope(SCOPE_SYNC)).thenReturn(false)
-        whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-
-        fxaManager.start()
-
-        verify(fxaManager.testableStorageWrapper.deviceConstellation, never()).ensureCapabilities(any())
     }
 
     @Test
@@ -671,7 +506,7 @@ class FxaAccountManagerTest {
         fxaManager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
 
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
 
         whenever(account.processEvent(any())).thenReturn(FxaState.Disconnected)
         fxaManager.logout()
@@ -701,7 +536,7 @@ class FxaAccountManagerTest {
         fxaManager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
 
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
 
         // Simulate an authentication error during operation that we don't recover from
         whenever(account.processEvent(any())).thenReturn(FxaState.AuthIssues)
@@ -730,7 +565,7 @@ class FxaAccountManagerTest {
             .thenReturn(FxaState.Authenticating("https://test-oauth.example.com/", FxaState.Connected))
         fxaManager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
         org.mockito.Mockito.reset(accountObserver)
         clearInvocations(account)
 
@@ -765,7 +600,7 @@ class FxaAccountManagerTest {
             .thenReturn(FxaState.Authenticating("https://test-oauth.example.com/", FxaState.Connected))
         fxaManager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
         // Drive into AuthIssues via a sync auth error.
         whenever(account.processEvent(any())).thenReturn(FxaState.AuthIssues)
         fxaManager.encounteredAuthError("fake operation", 1)
@@ -800,7 +635,7 @@ class FxaAccountManagerTest {
             .thenReturn(FxaState.Authenticating("https://test-oauth.example.com/", FxaState.Connected))
         fxaManager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
         org.mockito.Mockito.reset(accountObserver)
 
         whenever(account.processEvent(any())).thenReturn(FxaState.AuthIssues)
@@ -832,29 +667,12 @@ class FxaAccountManagerTest {
         fxaManager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
 
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
 
         // Simulate an authentication error during operation that we do recover from
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
         fxaManager.encounteredAuthError("fake operation", 1)
         verify(accountObserver, times(1)).onAuthenticated(any(), eq(AuthType.Recovered))
-    }
-
-    @Test
-    fun `recovery from auth issues finalizes device with device capabilities`() = runTest {
-        val fxaManager =
-            createFxaManager(coroutineContext = this.coroutineContext, capabilities = testDeviceCapabilities)
-        val account = fxaManager.testableStorageWrapper.account
-        whenever(account.hasScope(SCOPE_SYNC)).thenReturn(true)
-        fxaManager.finishEmailAuthentication(AuthType.Signin())
-        clearInvocations(fxaManager.testableStorageWrapper.deviceConstellation)
-        whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-
-        fxaManager.encounteredAuthError("fake operation", 1)
-
-        val capabilitiesCaptor = argumentCaptor<Set<DeviceCapability>>()
-        verify(fxaManager.testableStorageWrapper.deviceConstellation).ensureCapabilities(capabilitiesCaptor.capture())
-        assertEquals(testDeviceCapabilities, capabilitiesCaptor.value)
     }
 
     @Test
@@ -880,7 +698,7 @@ class FxaAccountManagerTest {
         fxaManager.beginAuthentication(service = FxaService.Sync.identifier, entrypoint = entryPoint)
 
         whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin(), "test-code", "test-auth-state"))
+        fxaManager.finishAuthentication(FxaAuthData(AuthType.Signin, "test-code", "test-auth-state"))
 
         // Simulate an authentication error during operation that we don't recover from
         whenever(account.processEvent(any())).thenReturn(FxaState.AuthIssues)
@@ -917,67 +735,18 @@ class FxaAccountManagerTest {
     }
 
     @Test
-    fun `connectSync and disconnectSync delegate to the sync manager`() = runTest {
-        val syncManager: SyncManager = mock()
-        whenever(syncManager.connect()).thenReturn(ConnectResult.Failure.NeedsAuthentication)
-        val fxaManager =
-            object :
-                TestableFxaAccountManager(
-                    context = testContext,
-                    config = FxaConfig(FxaServer.Release, "dummyId", "http://auth-url/redirect"),
-                    storage = mock(),
-                    syncConfig = SyncConfig(setOf(SyncEngine.Tabs), periodicSyncConfig = null),
-                    coroutineContext = this.coroutineContext,
-                ) {
-                override fun createSyncManager(config: SyncConfig): SyncManager = syncManager
-            }
-
-        assertEquals(ConnectResult.Failure.NeedsAuthentication, fxaManager.connectSync())
-        fxaManager.disconnectSync()
-
-        verify(syncManager).connect()
-        verify(syncManager).disconnect()
-    }
-
-    @Test(expected = IllegalStateException::class)
-    fun `connectSync throws when sync is not configured`() = runTest {
-        val fxaManager =
-            TestableFxaAccountManager(
-                context = testContext,
-                config = FxaConfig(FxaServer.Release, "dummyId", "http://auth-url/redirect"),
-                storage = mock(),
-                coroutineContext = this.coroutineContext,
-            )
-
-        fxaManager.connectSync()
-    }
-
-    @Test(expected = IllegalStateException::class)
-    fun `disconnectSync throws when sync is not configured`() = runTest {
-        val fxaManager =
-            TestableFxaAccountManager(
-                context = testContext,
-                config = FxaConfig(FxaServer.Release, "dummyId", "http://auth-url/redirect"),
-                storage = mock(),
-                coroutineContext = this.coroutineContext,
-            )
-
-        fxaManager.disconnectSync()
-    }
-
-    @Test
     fun `accounts to sync integration`() {
         val syncManager: SyncManager = mock()
         val integration = FxaAccountManager.AccountsToSyncIntegration(syncManager)
 
         // onAuthenticated - mapping of AuthType to SyncReason
-        integration.onAuthenticated(mock(), AuthType.Signin())
+        integration.onAuthenticated(mock(), AuthType.Signin)
         verify(syncManager, times(1)).start()
         verify(syncManager, times(1)).now(eq(SyncReason.FirstSync), anyBoolean(), eq(listOf()))
-        integration.onAuthenticated(mock(), AuthType.Signup())
+        integration.onAuthenticated(mock(), AuthType.Signup)
         verify(syncManager, times(2)).start()
         verify(syncManager, times(2)).now(eq(SyncReason.FirstSync), anyBoolean(), eq(listOf()))
-        integration.onAuthenticated(mock(), AuthType.Pairing())
+        integration.onAuthenticated(mock(), AuthType.Pairing)
         verify(syncManager, times(3)).start()
         verify(syncManager, times(3)).now(eq(SyncReason.FirstSync), anyBoolean(), eq(listOf()))
         integration.onAuthenticated(mock(), AuthType.MigratedReuse)
@@ -1048,48 +817,5 @@ class FxaAccountManagerTest {
 
         verify(fxaManager.syncStatusObserverRegistry).unregister(observer)
         verifyNoMoreInteractions(fxaManager.syncStatusObserverRegistry)
-    }
-
-    private fun createFxaManager(
-        coroutineContext: CoroutineContext,
-        capabilities: Set<DeviceCapability>,
-    ): TestableFxaAccountManager {
-        return TestableFxaAccountManager(
-            context = testContext,
-            config = FxaConfig(FxaServer.Release, "dummyId", "http://auth-url/redirect"),
-            storage = mock(),
-            capabilities = capabilities,
-            syncConfig = null,
-            coroutineContext = coroutineContext,
-        )
-    }
-
-    private suspend fun TestableFxaAccountManager.finishEmailAuthentication(authType: AuthType) {
-        val account = testableStorageWrapper.account
-        whenever(account.processEvent(any())).thenReturn(FxaState.Disconnected)
-        start()
-        whenever(account.processEvent(any()))
-            .thenReturn(FxaState.Authenticating("https://test-oauth.example.com/", FxaState.Connected))
-        beginAuthentication(
-            service = FxaService.Sync.identifier,
-            entrypoint = entryPoint,
-        )
-        whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        finishAuthentication(FxaAuthData(authType, "test-code", "test-auth-state"))
-    }
-
-    private suspend fun TestableFxaAccountManager.finishPairingAuthentication(authType: AuthType) {
-        val account = testableStorageWrapper.account
-        whenever(account.processEvent(any())).thenReturn(FxaState.Disconnected)
-        start()
-        whenever(account.processEvent(any()))
-            .thenReturn(FxaState.Authenticating("https://test-oauth.example.com/", FxaState.Connected))
-        beginAuthentication(
-            service = FxaService.Sync.identifier,
-            pairingUrl = "http://test-oauth/example.com/pairing",
-            entrypoint = entryPoint,
-        )
-        whenever(account.processEvent(any())).thenReturn(FxaState.Connected)
-        finishAuthentication(FxaAuthData(authType, "test-code", "test-auth-state"))
     }
 }

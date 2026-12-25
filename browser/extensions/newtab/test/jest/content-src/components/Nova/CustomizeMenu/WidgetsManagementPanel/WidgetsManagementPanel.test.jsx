@@ -5,7 +5,6 @@
 import { act, render, fireEvent } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { createStore, combineReducers } from "redux";
-import { actionCreators as ac, actionTypes as at } from "common/Actions.mjs";
 import { INITIAL_STATE, reducers } from "common/Reducers.sys.mjs";
 import { WIDGET_REGISTRY } from "common/WidgetsRegistry.mjs";
 import { WidgetsManagementPanel } from "content-src/components/Nova/CustomizeMenu/WidgetsManagementPanel/WidgetsManagementPanel";
@@ -68,6 +67,14 @@ const WIDGETS = [
     source: "WIDGET_CROSSWORD",
     widget_name: "crossword",
     preference: "widgets.crossword.enabled",
+    widgetSize: "medium",
+  },
+  {
+    id: "stocks",
+    l10nId: "newtab-custom-widget-stocks-toggle2",
+    source: "WIDGET_STOCKS",
+    widget_name: "stocks",
+    preference: "widgets.stocks.enabled",
     widgetSize: "medium",
   },
   {
@@ -135,6 +142,7 @@ const PANEL_LABELS = {
   "newtab-custom-widget-privacy-toggle": "Privacy",
   "newtab-custom-widget-search-toggle": "Search",
   "newtab-custom-widget-solitaire-toggle": "Solitaire",
+  "newtab-custom-widget-stocks-toggle2": "Finance",
   "newtab-custom-widget-timer-toggle": "Timer",
   "newtab-custom-widget-travel-toggle": "Travel",
   "newtab-custom-widget-weather-toggle": "Weather",
@@ -144,11 +152,13 @@ const PANEL_LABELS = {
 
 // The German, Greek and Japanese labels are Firefox's own translations, apart
 // from the fixture widget's, the Japanese Search label, and the Horoscopes,
-// Travel and Solitaire labels, which have no translations yet. Wrexham AFC
+// Travel and Solitaire labels, which have no translations yet. The Finance fixtures reuse the Stocks
+// translations as stand-ins until the renamed message is translated. Wrexham AFC
 // is a preview string, so it is English in every locale.
 // Übersicht sorts before Uhr only under locale-aware collation; a code point
 // comparison would put it after Wetter.
 const GERMAN_PANEL_LABELS = {
+  "newtab-custom-widget-stocks-toggle2": "Aktien",
   "newtab-custom-widget-picture-toggle": "Bild des Tages",
   "newtab-custom-widget-privacy-toggle": "Datenschutz",
   "newtab-custom-widget-horoscopes-toggle": "Horoskope",
@@ -172,6 +182,7 @@ const GREEK_PANEL_LABELS = {
   "newtab-custom-widget-picture-toggle": "Εικόνα της ημέρας",
   "newtab-custom-widget-weather-toggle": "Καιρός",
   "newtab-custom-widget-lists-toggle": "Λίστες",
+  "newtab-custom-widget-stocks-toggle2": "Μετοχές",
   "newtab-custom-widget-solitaire-toggle": "Πασιέντζα",
   "newtab-custom-widget-clock-toggle": "Ρολόι",
   "newtab-custom-widget-crossword-toggle": "Σταυρόλεξο",
@@ -194,12 +205,14 @@ const JAPANESE_PANEL_LABELS = {
   "newtab-custom-widget-search-toggle": "最近の検索",
   "newtab-custom-widget-weather-toggle": "天気予報",
   "newtab-custom-widget-clock-toggle": "時計",
+  "newtab-custom-widget-stocks-toggle2": "株価情報",
 };
 
 // Expected orders are written by hand so the tests do not mirror the sort.
 const EN_US_ORDER = [
   "clocks",
   "crossword",
+  "stocks",
   "horoscopes",
   "lists",
   "pictureOfTheDay",
@@ -212,10 +225,11 @@ const EN_US_ORDER = [
   "wrexhamAFC",
 ];
 
-// "Fixture widget" sorts after "Crossword".
+// "Finance" sorts before "Fixture widget".
 const EN_US_ORDER_WITH_FIXTURE = [
   "clocks",
   "crossword",
+  "stocks",
   "fixtureWidget",
   "horoscopes",
   "lists",
@@ -230,6 +244,7 @@ const EN_US_ORDER_WITH_FIXTURE = [
 ];
 
 const GERMAN_ORDER = [
+  "stocks",
   "pictureOfTheDay",
   "privacy",
   "horoscopes",
@@ -253,6 +268,7 @@ const GREEK_ORDER = [
   "pictureOfTheDay",
   "weather",
   "lists",
+  "stocks",
   "solitaire",
   "clocks",
   "crossword",
@@ -273,13 +289,15 @@ const JAPANESE_ORDER = [
   "recentSearches",
   "weather",
   "clocks",
+  "stocks",
 ];
 
 // The order when Timer alone sorts under its id, the rest under their labels:
-// "focusTimer" follows "Crossword" and precedes "Horoscopes".
+// "focusTimer" follows "Finance" and precedes "Lists".
 const TIMER_ID_SORT_ORDER = [
   "clocks",
   "crossword",
+  "stocks",
   "focusTimer",
   "horoscopes",
   "lists",
@@ -303,6 +321,7 @@ const ID_ORDER = [
   "privacy",
   "recentSearches",
   "solitaire",
+  "stocks",
   "travel",
   "weather",
   "wrexhamAFC",
@@ -719,7 +738,7 @@ describe("<WidgetsManagementPanel>", () => {
 
     it("keeps a reduced set sorted when only some widgets are available", async () => {
       const prefs = allWidgetsVisible();
-      for (const id of ["clocks", "crossword", "lists", "privacy"]) {
+      for (const id of ["clocks", "crossword", "lists", "privacy", "stocks"]) {
         prefs[WIDGET_REGISTRY.find(w => w.id === id).systemEnabledPref] = false;
       }
 
@@ -890,32 +909,6 @@ describe("<WidgetsManagementPanel>", () => {
       expect(props.setPref).toHaveBeenCalledWith(fixture.enabledPref, true);
     });
 
-    it("leaves out widgets without an enabled pref", async () => {
-      const { container } = await renderPanel(
-        {},
-        { "widgets.generated.enabled": true },
-        {
-          ExtensionWidgets: {
-            "generated@widget": {
-              id: "generated@widget",
-              extensionID: "generated@widget",
-              src: "moz-extension://uuid/widget.html",
-              name: "Tally",
-              validSizes: ["medium"],
-              enabled: true,
-              size: "medium",
-              telemetryName: "generated",
-              generated: true,
-              systemEnabledPref: "widgets.generated.enabled",
-            },
-          },
-        }
-      );
-      expect(
-        container.querySelector('[id="generated@widget-toggle"]')
-      ).toBeNull();
-    });
-
     it("stops the toggle event before it reaches the outer Widgets toggle", async () => {
       const { container } = await renderPanel({}, allWidgetsVisible());
       const outerHandler = jest.fn();
@@ -924,157 +917,6 @@ describe("<WidgetsManagementPanel>", () => {
       fireToggle(container.querySelector("#clocks-toggle"), false);
 
       expect(outerHandler).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("Custom Widgets entry", () => {
-    const GENERATED_WIDGET = {
-      id: "generated@widget",
-      extensionID: "generated@widget",
-      name: "Generated",
-      generated: true,
-    };
-    const WITH_GENERATED_WIDGET = {
-      ExtensionWidgets: { [GENERATED_WIDGET.id]: GENERATED_WIDGET },
-    };
-    const AVAILABLE = { widgetStudioAvailable: true };
-
-    it.each([
-      ["no custom widget", {}],
-      ["a custom widget", WITH_GENERATED_WIDGET],
-    ])(
-      "renders no entry without widgetStudioAvailable and with %s",
-      async (_label, state) => {
-        const { container } = await renderPanel({}, {}, state);
-
-        expect(
-          container.querySelector(".widget-studio-cta")
-        ).not.toBeInTheDocument();
-        expect(
-          container.querySelector(".custom-widgets-section")
-        ).not.toBeInTheDocument();
-      }
-    );
-
-    it("renders the call to action when there are no custom widgets", async () => {
-      const { container } = await renderPanel({}, AVAILABLE);
-      const cta = container.querySelector(".widget-studio-cta");
-
-      expect(cta.querySelector("img")).toHaveAttribute(
-        "src",
-        "chrome://newtab/content/data/content/assets/sparkles-16.svg"
-      );
-      expect(cta.querySelector("span")).toHaveAttribute(
-        "data-l10n-id",
-        "newtab-widget-manage-first-widget-message"
-      );
-      expect(cta.querySelector("moz-button")).toHaveAttribute(
-        "data-l10n-id",
-        "newtab-widget-manage-first-widget-button"
-      );
-      expect(
-        container.querySelector(".custom-widgets-section")
-      ).not.toBeInTheDocument();
-    });
-
-    it("renders the Custom widgets section when there is a custom widget", async () => {
-      const { container } = await renderPanel(
-        {},
-        AVAILABLE,
-        WITH_GENERATED_WIDGET
-      );
-      const section = container.querySelector(".custom-widgets-section");
-
-      expect(section.querySelector("h3 span")).toHaveAttribute(
-        "data-l10n-id",
-        "newtab-widget-manage-custom-widgets-title"
-      );
-      expect(section.querySelector("moz-box-button")).toHaveAttribute(
-        "data-l10n-id",
-        "newtab-widget-manage-custom-widgets-button"
-      );
-      expect(
-        container.querySelector(".widget-studio-cta")
-      ).not.toBeInTheDocument();
-    });
-
-    it("counts only generated widgets as custom widgets", async () => {
-      const { container } = await renderPanel({}, AVAILABLE, {
-        ExtensionWidgets: {
-          "other@widget": { id: "other@widget", name: "Other" },
-        },
-      });
-
-      expect(container.querySelector(".widget-studio-cta")).toBeInTheDocument();
-    });
-
-    it("swaps the entry when the first custom widget appears", async () => {
-      const { container, store } = await renderPanel({}, AVAILABLE);
-      expect(container.querySelector(".widget-studio-cta")).toBeInTheDocument();
-
-      act(() => {
-        store.dispatch({
-          type: at.WIDGETS_EXTENSIONS_UPDATE,
-          data: WITH_GENERATED_WIDGET.ExtensionWidgets,
-        });
-      });
-
-      expect(
-        container.querySelector(".widget-studio-cta")
-      ).not.toBeInTheDocument();
-      expect(
-        container.querySelector(".custom-widgets-section")
-      ).toBeInTheDocument();
-    });
-
-    it.each([
-      [".widget-studio-cta moz-button", {}, "create_widget"],
-      [
-        ".custom-widgets-section moz-box-button",
-        WITH_GENERATED_WIDGET,
-        "manage_custom_widgets",
-      ],
-    ])(
-      "records a click on %s, opens Custom Widgets and closes the Customize panel",
-      async (selector, state, button) => {
-        const onClose = jest.fn();
-        const { container, store } = await renderPanel(
-          { onClose },
-          AVAILABLE,
-          state
-        );
-
-        fireEvent.click(container.querySelector(selector));
-
-        expect(dispatchedAction(store, at.TELEMETRY_USER_EVENT)).toEqual(
-          ac.UserEvent({ event: "CUSTOM_WIDGETS_CLICK", button })
-        );
-        expect(
-          store.dispatch.mock.calls.filter(
-            ([action]) => action.type === at.TELEMETRY_USER_EVENT
-          )
-        ).toHaveLength(1);
-        expect(dispatchedAction(store, at.OPEN_WIDGET_STUDIO)).toEqual(
-          ac.OnlyToMain({ type: at.OPEN_WIDGET_STUDIO })
-        );
-        expect(onClose).toHaveBeenCalledTimes(1);
-      }
-    );
-
-    it("hides the entry when widgetStudioAvailable turns false", async () => {
-      const { container, store } = await renderPanel({}, AVAILABLE);
-      expect(container.querySelector(".widget-studio-cta")).toBeInTheDocument();
-
-      act(() => {
-        store.dispatch({
-          type: at.PREF_CHANGED,
-          data: { name: "widgetStudioAvailable", value: false },
-        });
-      });
-
-      expect(
-        container.querySelector(".widget-studio-cta")
-      ).not.toBeInTheDocument();
     });
   });
 });

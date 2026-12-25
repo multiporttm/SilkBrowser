@@ -204,29 +204,32 @@ already_AddRefed<Promise> Clients::OpenWindow(const nsAString& aURL,
   MOZ_DIAGNOSTIC_ASSERT(workerPrivate->IsServiceWorker());
   workerPrivate->AssertIsOnWorkerThread();
 
-  // Steps 1-3 of https://w3c.github.io/ServiceWorker/#dom-clients-openwindow
-  nsCOMPtr<nsIURI> uri = ParseAndValidateClientURL(aURL, workerPrivate, aRv);
-  if (!uri) {
-    return nullptr;
-  }
-
-  // 4. If no Window in this origin has transient activation, return a promise
-  //    rejected with an "InvalidAccessError" DOMException.
-  if (!workerPrivate->GlobalScope()->WindowInteractionAllowed()) {
-    aRv.Throw(NS_ERROR_DOM_INVALID_ACCESS_ERR);
-    return nullptr;
-  }
-
   RefPtr<Promise> outerPromise = Promise::Create(mGlobal, aRv);
   if (aRv.Failed()) {
     return outerPromise.forget();
   }
 
+  if (aURL.EqualsLiteral(u"about:blank") ||
+      StringBeginsWith(aURL, u"about:blank?"_ns) ||
+      StringBeginsWith(aURL, u"about:blank#"_ns)) {
+    CopyableErrorResult rv;
+    rv.ThrowTypeError(
+        "Passing \"about:blank\" to Clients.openWindow is not allowed");
+    outerPromise->MaybeReject(std::move(rv));
+    return outerPromise.forget();
+  }
+
+  if (!workerPrivate->GlobalScope()->WindowInteractionAllowed()) {
+    outerPromise->MaybeReject(NS_ERROR_DOM_INVALID_ACCESS_ERR);
+    return outerPromise.forget();
+  }
+
   const PrincipalInfo& principalInfo = workerPrivate->GetPrincipalInfo();
   Maybe<const CSPInfo&> cspInfo = workerPrivate->GetCSPInfo();
+  nsCString baseURL = workerPrivate->GetLocationInfo().mHref;
+
   ClientOpenWindowArgs args(principalInfo, cspInfo ? Some(*cspInfo) : Nothing(),
-                            WrapNotNull(uri.get()),
-                            WrapNotNull(workerPrivate->GetBaseURI()));
+                            NS_ConvertUTF16toUTF8(aURL), baseURL);
 
   nsCOMPtr<nsIGlobalObject> global = mGlobal;
 

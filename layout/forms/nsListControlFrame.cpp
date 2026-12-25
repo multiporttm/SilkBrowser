@@ -53,26 +53,6 @@ bool nsListControlFrame::IsFocused() const {
   return Select().State().HasState(ElementState::FOCUS);
 }
 
-Maybe<nsCSSBorderRenderer> nsListControlFrame::ListFocusRenderer(
-    gfx::DrawTarget* aDt, const nsPoint& aOffset) {
-  auto* option = GetCurrentOption();
-  if (!option) {
-    return {};
-  }
-  nsIFrame* frame = option->GetPrimaryFrame();
-  if (!frame) {
-    return {};
-  }
-  nscolor color = LookAndFeel::Color(
-      option->Selected() ? LookAndFeel::ColorID::Selecteditemtext
-                         : LookAndFeel::ColorID::Selecteditem,
-      frame);
-  auto rect =
-      frame->GetRectRelativeToSelf() + frame->GetOffsetTo(this) + aOffset;
-  return Some(
-      nsCSSRendering::GetBorderRendererForFocus(this, aDt, rect, color));
-}
-
 void nsListControlFrame::InvalidateFocus() { InvalidateFrame(); }
 
 NS_QUERYFRAME_HEAD(nsListControlFrame)
@@ -346,6 +326,13 @@ dom::HTMLOptionElement* nsListControlFrame::GetOption(uint32_t aIndex) const {
 void nsListControlFrame::ElementStateChanged(ElementState aStates) {
   if (aStates.HasState(ElementState::FOCUS)) {
     InvalidateFocus();
+  }
+}
+
+void nsListControlFrame::GetOptionText(uint32_t aIndex, nsAString& aStr) {
+  aStr.Truncate();
+  if (dom::HTMLOptionElement* optionElement = GetOption(aIndex)) {
+    optionElement->GetRenderedLabel(aStr);
   }
 }
 

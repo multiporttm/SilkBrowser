@@ -130,7 +130,7 @@ class PromptRequestTest {
             File(
                 emptyArray(),
                 true,
-                File.FacingMode.NONE,
+                PromptRequest.File.FacingMode.NONE,
                 { _, _ -> },
                 { _, _ -> },
                 {},
@@ -138,7 +138,7 @@ class PromptRequestTest {
 
         assertTrue(filePickerRequest.mimeTypes.isEmpty())
         assertTrue(filePickerRequest.isMultipleFilesSelection)
-        assertEquals(filePickerRequest.captureMode, File.FacingMode.NONE)
+        assertEquals(filePickerRequest.captureMode, PromptRequest.File.FacingMode.NONE)
 
         filePickerRequest.onSingleFileSelected(mock(), mock())
         filePickerRequest.onMultipleFilesSelected(mock(), emptyArray())
@@ -171,8 +171,8 @@ class PromptRequestTest {
                 "message",
                 "username",
                 "password",
-                Authentication.Method.HOST,
-                Authentication.Level.NONE,
+                PromptRequest.Authentication.Method.HOST,
+                PromptRequest.Authentication.Level.NONE,
                 false,
                 false,
                 false,

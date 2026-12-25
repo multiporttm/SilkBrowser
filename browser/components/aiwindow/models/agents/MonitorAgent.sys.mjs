@@ -22,7 +22,6 @@ import {
   Schedule,
   SCHEDULE_TYPES,
 } from "moz-src:///browser/components/aiwindow/models/agents/Schedule.sys.mjs";
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 export {
   Monitor,
@@ -40,28 +39,36 @@ export {
 // Notification body shown for each auto-expiry reason.
 const EXPIRY_BODY_IDS = Object.freeze({
   [MONITOR_EXPIRY_REASONS.NO_MATCH]:
-    "smartwindow-tasks-notification-expired-no-match-body",
+    "ai-tasks-monitor-expired-notification-body-no-match",
   [MONITOR_EXPIRY_REASONS.MAX_AGE]:
-    "smartwindow-tasks-notification-expired-max-age-body",
+    "ai-tasks-monitor-expired-notification-body-max-age",
 });
 
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   AIWindow:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
   BrowserWindowTracker: "resource:///modules/BrowserWindowTracker.sys.mjs",
   MonitorStore:
     "moz-src:///browser/components/aiwindow/models/agents/MonitorStore.sys.mjs",
-  log: () =>
-    console.createInstance({
-      logModule: "MonitorAgent",
-      maxLogLevelPref: "browser.smartwindow.monitorAgent.logLevel",
-    }),
-  l10n: () =>
-    new Localization(
-      ["browser/aiWindow.ftl", "toolkit/branding/brandings.ftl"],
-      true
-    ),
 });
+
+ChromeUtils.defineLazyGetter(lazy, "log", () =>
+  console.createInstance({
+    logModule: "MonitorAgent",
+    maxLogLevelPref: "browser.smartwindow.monitorAgent.logLevel",
+  })
+);
+
+ChromeUtils.defineLazyGetter(
+  lazy,
+  "l10n",
+  () =>
+    new Localization(
+      ["preview/aiWindow.ftl", "toolkit/branding/brandings.ftl"],
+      true
+    )
+);
 
 const AlertNotification = Components.Constructor(
   "@mozilla.org/alert-notification;1",
@@ -1006,7 +1013,7 @@ export const MonitorAgent = {
       actions: [
         {
           action: NOTIFICATION_ACTIONS.RESUME,
-          titleId: "smartwindow-tasks-notification-resume",
+          titleId: "ai-tasks-monitor-expired-notification-resume",
         },
       ],
       onClick: action => {
@@ -1066,7 +1073,7 @@ export const MonitorAgent = {
     const executionSeq = monitor.runCount;
     const shown = this._showMonitorAlert(monitor, {
       text: entry.resultExplanation,
-      textId: "smartwindow-tasks-notification-match-body",
+      textId: "ai-tasks-monitor-notification-body",
       textArgs: { pageCount: monitor.watchUrls.length },
       ...this._runNotificationActions(
         monitor,
@@ -1122,7 +1129,7 @@ export const MonitorAgent = {
     // localized copy rather than anything the run produced.
     const executionSeq = monitor.runCount;
     const shown = this._showMonitorAlert(monitor, {
-      textId: "smartwindow-tasks-notification-error-body",
+      textId: "ai-tasks-monitor-error-notification-body",
       ...this._runNotificationActions(
         monitor,
         NOTIFICATION_TYPES.RUN_FAILED,
@@ -1170,11 +1177,11 @@ export const MonitorAgent = {
       actions: [
         {
           action: NOTIFICATION_ACTIONS.SNOOZE,
-          titleId: "smartwindow-tasks-notification-snooze",
+          titleId: "ai-tasks-monitor-notification-snooze",
         },
         {
           action: NOTIFICATION_ACTIONS.DISMISS,
-          titleId: "smartwindow-tasks-notification-dismiss",
+          titleId: "ai-tasks-monitor-notification-dismiss",
         },
       ],
       onClick: action => {
@@ -1211,14 +1218,11 @@ export const MonitorAgent = {
    */
   _notifyMonitorCreated(monitor) {
     const executionSeq = monitor.runCount;
-    const extraCount = monitor.watchUrls.length - 1;
     const shown = this._showMonitorAlert(monitor, {
-      textId: extraCount
-        ? "smartwindow-tasks-notification-created-body"
-        : "smartwindow-tasks-notification-created-single-body",
+      textId: "ai-tasks-monitor-created-notification-body",
       textArgs: {
         site: URL.parse(monitor.watchUrls[0])?.hostname ?? "",
-        extraCount,
+        extraCount: monitor.watchUrls.length - 1,
       },
       onClick: action => {
         if (!action) {
@@ -1268,7 +1272,7 @@ export const MonitorAgent = {
     try {
       const [titleFallback, body, ...actionTitles] = lazy.l10n.formatValuesSync(
         [
-          "smartwindow-tasks-notification-match-title",
+          "ai-tasks-monitor-notification-title",
           { id: textId, args: textArgs },
           ...actions.map(({ titleId }) => titleId),
         ]
@@ -1398,12 +1402,6 @@ export const MonitorAgent = {
   async _resetForTesting() {
     this._unloadForTesting();
     Services.prefs.clearUserPref(LAST_SERVICE_ANSWER_PREF);
-    // Recreating a deleted database can stall IndexedDB for seconds, so empty
-    // the store and delete only a database the store can't open.
-    try {
-      await lazy.MonitorStore.saveMonitors([]);
-    } catch {
-      await lazy.MonitorStore.destroyDatabase();
-    }
+    await lazy.MonitorStore.destroyDatabase();
   },
 };

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -33,7 +34,6 @@ import kotlinx.coroutines.flow.map
 import mozilla.appservices.places.BookmarkRoot
 import mozilla.components.compose.base.annotation.FlexibleWindowLightDarkPreview
 import mozilla.components.compose.base.button.IconButton
-import mozilla.components.compose.base.list.IconListItem
 import mozilla.components.compose.base.textfield.TextField
 import mozilla.components.ui.icons.R as iconsR
 import org.mozilla.fenix.R
@@ -48,6 +48,7 @@ import org.mozilla.fenix.bookmarks.BookmarksStore
 import org.mozilla.fenix.bookmarks.BookmarksTestTag
 import org.mozilla.fenix.bookmarks.DeletionDialogState
 import org.mozilla.fenix.bookmarks.OpenTabsConfirmationDialog
+import org.mozilla.fenix.compose.list.IconListItem
 import org.mozilla.fenix.theme.FirefoxTheme
 
 /** Top-level composable for the "Add folder" screen */
@@ -77,9 +78,9 @@ internal fun AddFolderScreen(
                     errorText = "",
                     modifier =
                         Modifier.padding(
-                                start = FirefoxTheme.layout.space.static200,
-                                end = FirefoxTheme.layout.space.static200,
-                                top = FirefoxTheme.layout.space.static400,
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 32.dp,
                             )
                             .semantics {
                                 testTagsAsResourceId = true
@@ -88,13 +89,13 @@ internal fun AddFolderScreen(
                     label = stringResource(R.string.bookmark_name_label_normal_case),
                 )
 
-                Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static300))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
                     text = stringResource(R.string.bookmark_save_in_label),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = FirefoxTheme.typography.body2,
-                    modifier = Modifier.padding(start = FirefoxTheme.layout.space.static200),
+                    modifier = Modifier.padding(start = 16.dp),
                 )
 
                 IconListItem(
@@ -107,6 +108,7 @@ internal fun AddFolderScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class) // TopAppBar
 @Composable
 private fun AddFolderTopBar(onBackClick: () -> Unit) {
     TopAppBar(

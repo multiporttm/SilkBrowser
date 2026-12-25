@@ -4,10 +4,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
 
-/**
- * @import { PipelineOptions } from "chrome://global/content/ml/EngineProcess.sys.mjs"
- */
-
 import {
   getRemoteRecords,
   selectMainConfig,
@@ -35,12 +31,23 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  * @typedef {import("moz-src:///browser/components/aiwindow/models/Utils.sys.mjs").InferenceParams} InferenceParams
  */
 
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   getSmartPageName:
     "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs",
-  SmartWindowAvailability:
-    "moz-src:///browser/components/aiwindow/ui/modules/SmartWindowAvailability.sys.mjs",
+  MonitorUIUtils:
+    "moz-src:///browser/components/aiwindow/ui/modules/MonitorUIUtils.sys.mjs",
 });
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "aitabEnabled",
+  "browser.smartwindow.aitab.enabled"
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "agentEnabled",
+  "browser.smartwindow.agent.enabled"
+);
 
 const CUSTOM_PROMPTS_PREF = "browser.smartwindow.customPrompts";
 const MODEL_CHOICE_PREF = "browser.smartwindow.firstrun.modelChoice";
@@ -49,13 +56,19 @@ const MODEL_CHOICE_PREF = "browser.smartwindow.firstrun.modelChoice";
 // buildChatSystemPrompt throws rather than serve a partial prompt. Others are
 // optional (e.g. model-details is model-specific and has no generic record).
 const REQUIRED_CHAT_MODULES = new Set(["identity", "response-rules"]);
-// Chat modules that describe a feature behind a SmartWindowAvailability key.
-// They are assembled only while it is available, so the model is never taught
-// about something the user cannot use: a tool that the tool broker will not
-// give it, or a monitor follow-up that would do nothing when clicked.
+// Chat modules that describe a gated feature, each with the check that says
+// whether the feature is available. They are assembled only while it is, so
+// the model is never taught about something the user cannot use: a tool that
+// filterFeatureGatedTools (Chat.sys.mjs) will not give it, or a monitor
+// follow-up that would do nothing when clicked. The pages gate is the same
+// pref as AITAB_PREF in Tools.sys.mjs, kept local to avoid an import cycle.
+// The monitor gate matches AgentUI.tryHandleCommand.
 const GATED_CHAT_MODULES = new Map([
-  ["pages", "aitab"],
-  ["monitor", "agent"],
+  ["pages", () => lazy.aitabEnabled],
+  [
+    "monitor",
+    () => lazy.agentEnabled && lazy.MonitorUIUtils.isMonitorRegionSupported(),
+  ],
 ]);
 // Browser-context fragments predate its params manifest. Without one at this
 // build's major, read the legacy 1.x "tab" fragment, which builds that do not
@@ -79,7 +92,6 @@ export const FEATURE_PURPOSES = Object.freeze({
     PURPOSES.MEMORY_GENERATION,
   [MODEL_FEATURES.MEMORIES_MESSAGE_CLASSIFICATION_SYSTEM]:
     PURPOSES.MEMORY_GENERATION,
-  [MODEL_FEATURES.DIGEST_SUGGESTION_GENERATION]: PURPOSES.MEMORY_GENERATION,
   [MODEL_FEATURES.AGENT_MONITOR]: PURPOSES.MONITOR,
   [MODEL_FEATURES.AGENT_MONITOR_SETUP]: PURPOSES.MONITOR,
   [MODEL_FEATURES.SEARCH_ANSWER_GENERATION]: PURPOSES.CHAT,
@@ -260,8 +272,8 @@ export async function buildChatSystemPrompt(model) {
   // the params record. Modules are selected by the major version it names.
   const sections = [];
   for (const entry of params.modules) {
-    const feature = GATED_CHAT_MODULES.get(entry.name);
-    if (feature && !lazy.SmartWindowAvailability.isAvailable(feature)) {
+    const isAvailable = GATED_CHAT_MODULES.get(entry.name);
+    if (isAvailable && !isAvailable()) {
       continue;
     }
     const record = findModule(records, {
@@ -299,7 +311,7 @@ export async function buildChatSystemPrompt(model) {
 
   const prompt = renderTemplate(sections.join("\n\n\n"), {
     skill_list: skillList,
-    locale: Services.locale.appLocale,
+    locale: Services.locale.appLocaleAsBCP47,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     location: locationText,
     isoTimestamp,
@@ -545,11 +557,6 @@ async function resolveInferenceModel(feature, config, opts = {}) {
  *
  * @param {string} feature
  * @param {object} [opts]
- * @param {Partial<PipelineOptions>} [opts.onDeviceOptions] - Runs on device
- *   with llama.cpp instead of the cloud endpoint.
- * @param {AbortSignal} [opts.signal] - Abandons creating the engine, for
- *   example when the window that asked for it closes
- * @param {number} [opts.maxRetries] - Retries the API client makes on its own
  * @returns {Promise<{engine: openAIEngine, parameters: inferenceParams}>}
  */
 export async function buildEngineForFeature(feature, opts = {}) {
@@ -584,9 +591,6 @@ export async function buildEngineForFeature(feature, opts = {}) {
     feature,
     baseURL,
     apiKey,
-    maxRetries: opts.maxRetries,
-    onDeviceOptions: opts.onDeviceOptions,
-    signal: opts.signal,
   });
 
   return { engine, parameters };

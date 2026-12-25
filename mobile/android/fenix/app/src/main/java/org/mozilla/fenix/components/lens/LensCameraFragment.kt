@@ -386,31 +386,12 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
     @VisibleForTesting
     internal fun createCameraPreviewSession() {
         val texture = textureView?.surfaceTexture
+        val size = previewSize ?: return
+        texture?.setDefaultBufferSize(size.width, size.height)
 
-        val size =
-            previewSize
-                ?: run {
-                    closeCameraResources()
-                    return
-                }
-        val imageSurface = imageReader?.surface
-        val qrSurface = qrImageReader?.surface
-        val surfacesMissing = imageSurface == null || qrSurface == null
-        if (texture == null || texture.isReleased || surfacesMissing) {
-            closeCameraResources()
-            return
-        }
-
-        val previewSurface =
-            try {
-                // We configure the size of default buffer to be the size of camera preview we want.
-                texture.setDefaultBufferSize(size.width, size.height)
-                createPreviewSurface(texture).also { surface = it }
-            } catch (e: IllegalArgumentException) {
-                logger.error("Failed to create the preview surface", e)
-                closeCameraResources()
-                return
-            }
+        val previewSurface = Surface(texture).also { surface = it }
+        val imageSurface = imageReader?.surface ?: return
+        val qrSurface = qrImageReader?.surface ?: return
 
         handleCaptureException("Failed to create camera preview session") {
             cameraDevice?.let { camera ->
@@ -430,8 +411,6 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
             }
         }
     }
-
-    @VisibleForTesting internal fun createPreviewSurface(texture: SurfaceTexture): Surface = Surface(texture)
 
     /** Shows the camera error state. The repeating request never starts, so the preview stays black. */
     @VisibleForTesting
@@ -523,12 +502,12 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
             cameraOpenCloseLock.acquire()
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
-            closeUnusedSession(session)
+            session.close()
             return
         }
         try {
             if (cameraDevice == null) {
-                closeUnusedSession(session)
+                session.close()
                 return
             }
             captureSession = session
@@ -545,18 +524,6 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
             } catch (e: IllegalArgumentException) {
                 logger.error("Failed to request capture", e)
             }
-        }
-    }
-
-    /**
-     * Closes a session that arrived after [stopServices] began tearing down. The session itself is closed even if
-     * camera2 can no longer deliver onClosed to the shut-down executor.
-     */
-    private fun closeUnusedSession(session: CameraCaptureSession) {
-        try {
-            session.close()
-        } catch (e: RejectedExecutionException) {
-            logger.error("backgroundExecutor terminated", e)
         }
     }
 
@@ -756,42 +723,22 @@ class LensCameraFragment(private val now: () -> Long = DefaultDateTimeProvider()
     private fun closeCamera() {
         try {
             cameraOpenCloseLock.acquire()
+            captureSession?.close()
+            captureSession = null
+            cameraDevice?.close()
+            cameraDevice = null
+            imageReader?.close()
+            imageReader = null
+            qrImageReader?.close()
+            qrImageReader = null
+            surface?.release()
+            surface = null
         } catch (e: InterruptedException) {
             throw IllegalStateException("Interrupted while trying to lock camera closing.", e)
-        }
-        try {
-            closeCameraResources()
+        } catch (e: RejectedExecutionException) {
+            logger.error("backgroundExecutor terminated", e)
         } finally {
             cameraOpenCloseLock.release()
-        }
-    }
-
-    // The bail-outs close from the camera thread without cameraOpenCloseLock. Taking it there would
-    // block them behind a main-thread closeCamera().
-    private fun closeCameraResources() {
-        captureSession?.let {
-            captureSession = null
-            try {
-                it.close()
-            } catch (e: RejectedExecutionException) {
-                logger.error("backgroundExecutor terminated", e)
-            }
-        }
-        cameraDevice?.let {
-            cameraDevice = null
-            it.close()
-        }
-        imageReader?.let {
-            imageReader = null
-            it.close()
-        }
-        qrImageReader?.let {
-            qrImageReader = null
-            it.close()
-        }
-        surface?.let {
-            surface = null
-            it.release()
         }
     }
 

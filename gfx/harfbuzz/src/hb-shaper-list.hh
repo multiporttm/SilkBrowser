@@ -38,7 +38,7 @@
 HB_SHAPER_IMPLEMENT (wasm)
 #endif
 
-#ifdef HAVE_GRAPHITE
+#ifdef HAVE_GRAPHITE2
 /* Only picks up fonts that have a "Silf" table. */
 HB_SHAPER_IMPLEMENT (graphite2)
 #endif

@@ -10,7 +10,6 @@ use std::{
     convert::identity,
     mem,
     net::SocketAddr,
-    num::NonZeroUsize,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -174,9 +173,6 @@ pub fn new_server(params: ConnectionParameters) -> Connection {
 }
 pub fn default_server() -> Connection {
     new_server(ConnectionParameters::default())
-}
-fn v1_only() -> ConnectionParameters {
-    ConnectionParameters::default().versions(Version::Version1, vec![Version::Version1])
 }
 pub fn resumed_server(client: &Connection) -> Connection {
     new_server(ConnectionParameters::default().versions(client.version(), Version::all()))
@@ -642,14 +638,16 @@ fn induce_persistent_congestion(
     trace!("[{client}] induce_persistent_congestion");
     now += AT_LEAST_PTO;
 
-    assert_eq!(client.loss_recovery.pto_count(), 0);
+    let mut pto_counts = [0; Stats::MAX_PTO_COUNTS];
+    assert_eq!(client.stats.borrow().pto_counts, pto_counts);
 
     trace!("[{client}] first PTO");
     let (c_tx_dgrams, next_now) = fill_cwnd(client, stream, now);
     now = next_now;
     assert_eq!(c_tx_dgrams.len(), 2); // Two PTO packets
 
-    assert_eq!(client.loss_recovery.pto_count(), 1);
+    pto_counts[0] = 1;
+    assert_eq!(client.stats.borrow().pto_counts, pto_counts);
 
     trace!("[{client}] second PTO");
     now += AT_LEAST_PTO * 2;
@@ -657,7 +655,9 @@ fn induce_persistent_congestion(
     now = next_now;
     assert_eq!(c_tx_dgrams.len(), 2); // Two PTO packets
 
-    assert_eq!(client.loss_recovery.pto_count(), 2);
+    pto_counts[0] = 0;
+    pto_counts[1] = 1;
+    assert_eq!(client.stats.borrow().pto_counts, pto_counts);
 
     trace!("[{client}] third PTO");
     now += AT_LEAST_PTO * 4;
@@ -665,7 +665,9 @@ fn induce_persistent_congestion(
     now = next_now;
     assert_eq!(c_tx_dgrams.len(), 2); // Two PTO packets
 
-    assert_eq!(client.loss_recovery.pto_count(), 3);
+    pto_counts[1] = 0;
+    pto_counts[2] = 1;
+    assert_eq!(client.stats.borrow().pto_counts, pto_counts);
 
     // An ACK for the third PTO causes persistent congestion.
     let s_ack = ack_bytes(server, stream, c_tx_dgrams, now);
@@ -901,27 +903,4 @@ fn server_receives_new_token() {
             ..
         }
     ));
-}
-
-#[test]
-fn dropped_batch_recycles_buffer() {
-    let mut client = default_client();
-    let mut server = default_server();
-    connect_force_idle(&mut client, &mut server);
-    let stream_id = client.stream_create(StreamType::UniDi).unwrap();
-
-    // The second batch is smaller than the first, so it fits the recycled buffer.
-    client.stream_send(stream_id, &[0; 1000]).unwrap();
-    let batch = client
-        .process_multiple_output(now(), NonZeroUsize::MIN)
-        .dgram()
-        .unwrap();
-    let ptr = batch.data().as_ptr();
-    drop(batch);
-    client.stream_send(stream_id, &[0; 100]).unwrap();
-    let batch = client
-        .process_multiple_output(now(), NonZeroUsize::MIN)
-        .dgram()
-        .unwrap();
-    assert_eq!(batch.data().as_ptr(), ptr);
 }

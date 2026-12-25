@@ -87,10 +87,10 @@ private fun reduce(state: BrowserToolbarState, action: BrowserToolbarAction): Br
         is NavigationActionsUpdated ->
             state.copy(displayState = state.displayState.copy(navigationActions = action.actions))
 
-        is BrowserDisplayToolbarAction.ToolbarCfrShown ->
+        is BrowserDisplayToolbarAction.ToolbarCFRShown ->
             state.copy(displayState = state.displayState.copy(cfr = action.cfr))
 
-        is BrowserDisplayToolbarAction.ToolbarCfrDismissed ->
+        is BrowserDisplayToolbarAction.ToolbarCFRDismissed ->
             state.copy(displayState = state.displayState.copy(cfr = null))
 
         is BrowserEditToolbarAction.SearchQueryUpdated ->

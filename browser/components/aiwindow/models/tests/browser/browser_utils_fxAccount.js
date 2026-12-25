@@ -79,7 +79,7 @@ add_task(async function test_getToken_returns_null_on_error() {
   }
 });
 
-add_task(async function test_handleTokenRejection_fxa() {
+add_task(async function test_invalidateToken_removes_cached_token() {
   const fxAccounts = getFxAccountsSingleton();
 
   const removeCachedOAuthTokenStub = sinon
@@ -87,13 +87,7 @@ add_task(async function test_handleTokenRejection_fxa() {
     .resolves();
 
   try {
-    Assert.ok(
-      await AuthProvider.handleTokenRejection("stale-token", {
-        isRetry: false,
-        status: 401,
-      }),
-      "A first 401 asks for a retry"
-    );
+    await AuthProvider.invalidateToken("stale-token");
     Assert.ok(
       removeCachedOAuthTokenStub.calledOnce,
       "removeCachedOAuthToken should be called once"
@@ -104,40 +98,9 @@ add_task(async function test_handleTokenRejection_fxa() {
       "removeCachedOAuthToken should be called with the token"
     );
 
+    await AuthProvider.invalidateToken(null);
     Assert.ok(
-      !(await AuthProvider.handleTokenRejection("stale-token", {
-        isRetry: true,
-        status: 401,
-      })),
-      "A 401 on the retry does not ask for another retry"
-    );
-    Assert.ok(
-      removeCachedOAuthTokenStub.calledTwice,
-      "The token rejected on the retry is removed too"
-    );
-
-    Assert.ok(
-      !(await AuthProvider.handleTokenRejection("stale-token", {
-        isRetry: false,
-        status: 403,
-        error: 4,
-      })),
-      "A 403 does not ask for a retry"
-    );
-    Assert.ok(
-      removeCachedOAuthTokenStub.calledTwice,
-      "A 403 does not remove the token"
-    );
-
-    Assert.ok(
-      await AuthProvider.handleTokenRejection(null, {
-        isRetry: false,
-        status: 401,
-      }),
-      "A first 401 without a token asks for a retry"
-    );
-    Assert.ok(
-      removeCachedOAuthTokenStub.calledTwice,
+      removeCachedOAuthTokenStub.calledOnce,
       "removeCachedOAuthToken should not be called without a token"
     );
   } finally {
@@ -198,14 +161,14 @@ add_task(async function test_runWithAuth_retry_on_401_error() {
   const expectedResponse = { success: true, data: "response" };
 
   const runStub = sinon.stub(engine.engineInstance, "run");
-  const error = new Error("Request failed");
-  error.status = 401;
-  runStub.onFirstCall().rejects(error);
+  runStub
+    .onFirstCall()
+    .rejects(new Error("Request failed with 401 status code"));
   runStub.onSecondCall().resolves(expectedResponse);
 
-  const handleTokenRejectionStub = sinon
-    .stub(AuthProvider, "handleTokenRejection")
-    .resolves(true);
+  const invalidateTokenStub = sinon
+    .stub(AuthProvider, "invalidateToken")
+    .resolves();
   const getTokenStub = sinon.stub(AuthProvider, "getToken").resolves(newToken);
 
   try {
@@ -213,18 +176,13 @@ add_task(async function test_runWithAuth_retry_on_401_error() {
 
     Assert.ok(runStub.calledTwice, "engine.run should be called twice");
     Assert.ok(
-      handleTokenRejectionStub.calledOnce,
-      "handleTokenRejection should be called once"
+      invalidateTokenStub.calledOnce,
+      "invalidateToken should be called once"
     );
     Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args[0],
+      invalidateTokenStub.getCall(0).args[0],
       oldToken,
-      "handleTokenRejection should be called with old token"
-    );
-    Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args[1],
-      { isRetry: false, status: 401, error: undefined },
-      "The old token is rejected as a first attempt"
+      "invalidateToken should be called with old token"
     );
     Assert.ok(getTokenStub.calledOnce, "getToken should be called once");
 
@@ -241,7 +199,7 @@ add_task(async function test_runWithAuth_retry_on_401_error() {
     );
   } finally {
     runStub.restore();
-    handleTokenRejectionStub.restore();
+    invalidateTokenStub.restore();
     getTokenStub.restore();
   }
 });
@@ -262,17 +220,15 @@ add_task(async function test_runWithAuth_fails_after_retry_401() {
     token: oldToken,
   };
 
-  const firstError = new Error("Request failed");
-  firstError.status = 401;
-  const secondError = new Error("Request failed");
-  secondError.status = 401;
+  const firstError = new Error("Request failed with 401 status code");
+  const secondError = new Error("Request failed with 401 status code");
   const runStub = sinon.stub(engine.engineInstance, "run");
   runStub.onFirstCall().rejects(firstError);
   runStub.onSecondCall().rejects(secondError);
 
-  const handleTokenRejectionStub = sinon
-    .stub(AuthProvider, "handleTokenRejection")
-    .resolves(true);
+  const invalidateTokenStub = sinon
+    .stub(AuthProvider, "invalidateToken")
+    .resolves();
   const getTokenStub = sinon.stub(AuthProvider, "getToken").resolves(newToken);
 
   try {
@@ -284,77 +240,22 @@ add_task(async function test_runWithAuth_fails_after_retry_401() {
 
     Assert.ok(runStub.calledTwice, "engine.run should be called twice");
     Assert.ok(
-      handleTokenRejectionStub.calledTwice,
-      "handleTokenRejection should be called twice (for old and new tokens)"
+      invalidateTokenStub.calledTwice,
+      "invalidateToken should be called twice (for old and new tokens)"
     );
     Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args[0],
+      invalidateTokenStub.getCall(0).args[0],
       oldToken,
-      "First handleTokenRejection call should be for old token"
+      "First invalidateToken call should be for old token"
     );
     Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args[1],
-      { isRetry: false, status: 401, error: undefined },
-      "The old token is rejected as a first attempt"
-    );
-    Assert.deepEqual(
-      handleTokenRejectionStub.getCall(1).args[0],
+      invalidateTokenStub.getCall(1).args[0],
       newToken,
-      "Second handleTokenRejection call should be for new token"
-    );
-    Assert.deepEqual(
-      handleTokenRejectionStub.getCall(1).args[1],
-      { isRetry: true, status: 401, error: undefined },
-      "The new token is rejected as a retry"
+      "Second invalidateToken call should be for new token"
     );
   } finally {
     runStub.restore();
-    handleTokenRejectionStub.restore();
-    getTokenStub.restore();
-  }
-});
-
-add_task(async function test_runWithAuth_no_retry_when_rejection_handled() {
-  const engine = await openAIEngine.build({
-    model: TEST_MODEL,
-    serviceType: SERVICE_TYPES.AI,
-    purpose: PURPOSES.CHAT,
-    flowId: null,
-    feature: MODEL_FEATURES.CHAT,
-  });
-  const testContent = {
-    messages: [{ role: "user", content: "test" }],
-    token: "old-token",
-  };
-
-  const expectedError = new Error("403 12");
-  expectedError.status = 403;
-  expectedError.error = 12;
-  const runStub = sinon
-    .stub(engine.engineInstance, "run")
-    .rejects(expectedError);
-  const handleTokenRejectionStub = sinon
-    .stub(AuthProvider, "handleTokenRejection")
-    .resolves(false);
-  const getTokenStub = sinon.stub(AuthProvider, "getToken");
-
-  try {
-    await Assert.rejects(
-      engine._runWithAuth(testContent),
-      ex => ex === expectedError,
-      "_runWithAuth should throw the rejection error"
-    );
-
-    Assert.ok(runStub.calledOnce, "engine.run should be called once");
-    Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args,
-      ["old-token", { isRetry: false, status: 403, error: 12 }],
-      "The rejection is reported with its status and error code"
-    );
-    Assert.ok(getTokenStub.notCalled, "No new token is requested");
-  } finally {
-    runStub.restore();
-    handleTokenRejectionStub.restore();
+    invalidateTokenStub.restore();
     getTokenStub.restore();
   }
 });
@@ -377,15 +278,14 @@ add_task(async function test_runWithAuth_throws_401_with_custom_endpoint() {
       apiKey,
     });
     const testContent = { messages: [{ role: "user", content: "test" }] };
-    const expectedError = new Error("Request failed");
-    expectedError.status = 401;
+    const expectedError = new Error("Request failed with 401 status code");
 
     const runStub = sinon
       .stub(engine.engineInstance, "run")
       .rejects(expectedError);
-    const handleTokenRejectionStub = sinon
-      .stub(AuthProvider, "handleTokenRejection")
-      .resolves(true);
+    const invalidateTokenStub = sinon
+      .stub(AuthProvider, "invalidateToken")
+      .resolves();
 
     try {
       await Assert.rejects(
@@ -396,12 +296,12 @@ add_task(async function test_runWithAuth_throws_401_with_custom_endpoint() {
 
       Assert.ok(runStub.calledOnce, "engine.run should be called once");
       Assert.ok(
-        handleTokenRejectionStub.notCalled,
-        "handleTokenRejection should not be called when custom endpoint is set"
+        invalidateTokenStub.notCalled,
+        "invalidateToken should not be called when custom endpoint is set"
       );
     } finally {
       runStub.restore();
-      handleTokenRejectionStub.restore();
+      invalidateTokenStub.restore();
     }
   } finally {
     await SpecialPowers.popPrefEnv();
@@ -423,9 +323,9 @@ add_task(async function test_runWithAuth_throws_non_401_error() {
   const runStub = sinon
     .stub(engine.engineInstance, "run")
     .rejects(expectedError);
-  const handleTokenRejectionStub = sinon
-    .stub(AuthProvider, "handleTokenRejection")
-    .resolves(true);
+  const invalidateTokenStub = sinon
+    .stub(AuthProvider, "invalidateToken")
+    .resolves();
 
   try {
     await Assert.rejects(
@@ -436,12 +336,12 @@ add_task(async function test_runWithAuth_throws_non_401_error() {
 
     Assert.ok(runStub.calledOnce, "engine.run should be called once");
     Assert.ok(
-      handleTokenRejectionStub.notCalled,
-      "handleTokenRejection should not be called for non-401 errors"
+      invalidateTokenStub.notCalled,
+      "invalidateToken should not be called for non-401 errors"
     );
   } finally {
     runStub.restore();
-    handleTokenRejectionStub.restore();
+    invalidateTokenStub.restore();
   }
 });
 
@@ -529,9 +429,9 @@ add_task(async function test_runWithGeneratorAuth_retry_on_401_error() {
   runWithGeneratorStub.onFirstCall().returns(mockFailingGenerator());
   runWithGeneratorStub.onSecondCall().returns(mockSuccessGenerator());
 
-  const handleTokenRejectionStub = sinon
-    .stub(AuthProvider, "handleTokenRejection")
-    .resolves(true);
+  const invalidateTokenStub = sinon
+    .stub(AuthProvider, "invalidateToken")
+    .resolves();
   const getTokenStub = sinon.stub(AuthProvider, "getToken").resolves(newToken);
 
   try {
@@ -545,18 +445,13 @@ add_task(async function test_runWithGeneratorAuth_retry_on_401_error() {
       "engine.runWithGenerator should be called twice"
     );
     Assert.ok(
-      handleTokenRejectionStub.calledOnce,
-      "handleTokenRejection should be called once"
+      invalidateTokenStub.calledOnce,
+      "invalidateToken should be called once"
     );
     Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args[0],
+      invalidateTokenStub.getCall(0).args[0],
       oldToken,
-      "handleTokenRejection should be called with old token"
-    );
-    Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args[1],
-      { isRetry: false, status: 401, error: undefined },
-      "The old token is rejected as a first attempt"
+      "invalidateToken should be called with old token"
     );
     Assert.ok(getTokenStub.calledOnce, "getToken should be called once");
 
@@ -573,7 +468,7 @@ add_task(async function test_runWithGeneratorAuth_retry_on_401_error() {
     );
   } finally {
     runWithGeneratorStub.restore();
-    handleTokenRejectionStub.restore();
+    invalidateTokenStub.restore();
     getTokenStub.restore();
   }
 });
@@ -616,9 +511,9 @@ add_task(async function test_runWithGeneratorAuth_fails_after_retry_401() {
   runWithGeneratorStub.onFirstCall().returns(mockFailingGenerator1());
   runWithGeneratorStub.onSecondCall().returns(mockFailingGenerator2());
 
-  const handleTokenRejectionStub = sinon
-    .stub(AuthProvider, "handleTokenRejection")
-    .resolves(true);
+  const invalidateTokenStub = sinon
+    .stub(AuthProvider, "invalidateToken")
+    .resolves();
   const getTokenStub = sinon.stub(AuthProvider, "getToken").resolves(newToken);
 
   try {
@@ -639,93 +534,23 @@ add_task(async function test_runWithGeneratorAuth_fails_after_retry_401() {
       "engine.runWithGenerator should be called twice"
     );
     Assert.ok(
-      handleTokenRejectionStub.calledTwice,
-      "handleTokenRejection should be called twice (for old and new tokens)"
+      invalidateTokenStub.calledTwice,
+      "invalidateToken should be called twice (for old and new tokens)"
     );
     Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args[0],
+      invalidateTokenStub.getCall(0).args[0],
       oldToken,
-      "First handleTokenRejection call should be for old token"
+      "First invalidateToken call should be for old token"
     );
     Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args[1],
-      { isRetry: false, status: 401, error: undefined },
-      "The old token is rejected as a first attempt"
-    );
-    Assert.deepEqual(
-      handleTokenRejectionStub.getCall(1).args[0],
+      invalidateTokenStub.getCall(1).args[0],
       newToken,
-      "Second handleTokenRejection call should be for new token"
-    );
-    Assert.deepEqual(
-      handleTokenRejectionStub.getCall(1).args[1],
-      { isRetry: true, status: 401, error: undefined },
-      "The new token is rejected as a retry"
+      "Second invalidateToken call should be for new token"
     );
   } finally {
     runWithGeneratorStub.restore();
-    handleTokenRejectionStub.restore();
+    invalidateTokenStub.restore();
     getTokenStub.restore();
-  }
-});
-
-add_task(async function test_runWithGeneratorAuth_reports_error_code() {
-  const engine = await openAIEngine.build({
-    model: TEST_MODEL,
-    serviceType: SERVICE_TYPES.AI,
-    purpose: PURPOSES.CHAT,
-    flowId: null,
-    feature: MODEL_FEATURES.CHAT,
-  });
-  const testOptions = {
-    messages: [{ role: "user", content: "test" }],
-    token: "old-token",
-  };
-
-  // Streaming failures reject with the inference progress status, which
-  // carries the body error code as metadata.errorMessage.
-  const expectedError = {
-    ok: false,
-    status: 403,
-    metadata: { errorMessage: 12 },
-  };
-
-  // eslint-disable-next-line require-yield
-  async function* mockFailingGenerator() {
-    throw expectedError;
-  }
-
-  const runWithGeneratorStub = sinon
-    .stub(engine.engineInstance, "runWithGenerator")
-    .returns(mockFailingGenerator());
-  const handleTokenRejectionStub = sinon
-    .stub(AuthProvider, "handleTokenRejection")
-    .resolves(false);
-
-  try {
-    await Assert.rejects(
-      (async () => {
-        // eslint-disable-next-line no-unused-vars
-        for await (const _chunk of engine._runWithGeneratorAuth(testOptions)) {
-          // Should not yield any chunks
-        }
-      })(),
-      ex => ex === expectedError,
-      "_runWithGeneratorAuth should throw the rejection error"
-    );
-
-    Assert.deepEqual(
-      handleTokenRejectionStub.getCall(0).args,
-      ["old-token", { isRetry: false, status: 403, error: 12 }],
-      "The streaming rejection is reported with its error code"
-    );
-    Assert.ok(
-      runWithGeneratorStub.calledOnce,
-      "engine.runWithGenerator should be called once"
-    );
-  } finally {
-    runWithGeneratorStub.restore();
-    handleTokenRejectionStub.restore();
   }
 });
 
@@ -749,9 +574,9 @@ add_task(async function test_runWithGeneratorAuth_throws_non_401_error() {
   const runWithGeneratorStub = sinon
     .stub(engine.engineInstance, "runWithGenerator")
     .returns(mockFailingGenerator());
-  const handleTokenRejectionStub = sinon
-    .stub(AuthProvider, "handleTokenRejection")
-    .resolves(true);
+  const invalidateTokenStub = sinon
+    .stub(AuthProvider, "invalidateToken")
+    .resolves();
 
   try {
     const generator = engine._runWithGeneratorAuth(testOptions);
@@ -771,11 +596,11 @@ add_task(async function test_runWithGeneratorAuth_throws_non_401_error() {
       "engine.runWithGenerator should be called once"
     );
     Assert.ok(
-      handleTokenRejectionStub.notCalled,
-      "handleTokenRejection should not be called for non-401 errors"
+      invalidateTokenStub.notCalled,
+      "invalidateToken should not be called for non-401 errors"
     );
   } finally {
     runWithGeneratorStub.restore();
-    handleTokenRejectionStub.restore();
+    invalidateTokenStub.restore();
   }
 });

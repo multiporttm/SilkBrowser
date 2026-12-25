@@ -48,11 +48,7 @@ from gecko_taskgraph.util import docker as dockerutil
 from gecko_taskgraph.util.attributes import TRUNK_PROJECTS
 from gecko_taskgraph.util.chunking import TEST_VARIANTS
 from gecko_taskgraph.util.hash import hash_path
-from gecko_taskgraph.util.partner_releases import (
-    PARTNER_BEETMOVER_KINDS,
-    get_partner_upload_tasks,
-)
-from gecko_taskgraph.util.partners import get_partner_config_to_publish
+from gecko_taskgraph.util.partners import get_partners_to_be_published
 from gecko_taskgraph.util.scriptworker import BALROG_ACTIONS
 from gecko_taskgraph.util.workertypes import get_worker_type, worker_type_implementation
 
@@ -330,22 +326,6 @@ def get_branch_repo(config):
     ]
 
 
-def get_source_git_env(config):
-    prefix = config.graph_config["project-repo-param-prefix"]
-    if config.params["repository_type"] == "git":
-        git_repo = get_branch_repo(config)
-        git_rev = get_branch_rev(config)
-    else:
-        git_repo = config.params.get(f"{prefix}head_git_repository")
-        git_rev = config.params.get(f"{prefix}head_git_rev")
-    if not (git_repo and git_rev):
-        return {}
-    return {
-        "MOZ_SOURCE_GIT_REPO": git_repo,
-        "MOZ_SOURCE_GIT_CHANGESET": git_rev,
-    }
-
-
 def get_project_alias(config):
     if config.params["tasks_for"].startswith("github-pull-request"):
         return f"{config.params['project']}-pr"
@@ -563,7 +543,7 @@ class DockerWorkerSchema(Schema, forbid_unknown_fields=False, kw_only=True):
 
 
 @payload_builder("docker-worker", schema=DockerWorkerSchema)
-def build_docker_worker_payload(config, task, task_def):  # noqa: PLR0912
+def build_docker_worker_payload(config, task, task_def):
     worker = task["worker"]
     level = int(config.params["level"])
 
@@ -1117,24 +1097,14 @@ class BeetmoverPushToReleaseSchema(Schema, forbid_unknown_fields=False, kw_only=
 def build_beetmover_push_to_release_payload(config, task, task_def):
     worker = task["worker"]
     release_config = get_release_config(config)
+    partners = [f"{p}/{s}" for p, s, _ in get_partners_to_be_published(config)]
 
     task_def["payload"] = {
         "product": worker["product"],
         "version": release_config["version"],
         "build_number": release_config["build_number"],
+        "partners": partners,
     }
-    if worker["product"] == "firefox":
-        task_def["payload"]["partner_config"] = get_partner_config_to_publish(config)
-        uploads = get_partner_upload_tasks(
-            config.params["release_partner_config"] or {}
-        )
-        if uploads:
-            dependencies = task.get("dependencies", {})
-            for name, label in list(dependencies.items()):
-                dependency = config.kind_dependencies_tasks.get(label)
-                if dependency and dependency.kind in PARTNER_BEETMOVER_KINDS:
-                    del dependencies[name]
-            task_def.setdefault("dependencies", []).extend(uploads)
 
 
 class BeetmoverImportFromGcsSchema(Schema, forbid_unknown_fields=False, kw_only=True):
@@ -2313,7 +2283,7 @@ def set_task_and_artifact_expiry(config, jobs):
 
     These values are read from ci/config.yml
     """
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.utcnow()
     # We don't want any configuration leading to anything with an expiry longer
     # than 28 days on try.
     cap = "28 days" if config.params["level"] == "1" else None
@@ -2583,7 +2553,14 @@ def build_task(config, tasks):
                     "MOZ_SOURCE_CHANGESET": get_branch_rev(config),
                     "MOZ_SOURCE_REPO": get_branch_repo(config),
                 })
-                env.update(get_source_git_env(config))
+                prefix = config.graph_config["project-repo-param-prefix"]
+                git_repo = config.params.get(f"{prefix}head_git_repository")
+                git_rev = config.params.get(f"{prefix}head_git_rev")
+                if git_repo and git_rev:
+                    env.update({
+                        "MOZ_SOURCE_GIT_REPO": git_repo,
+                        "MOZ_SOURCE_GIT_CHANGESET": git_rev,
+                    })
 
         dependencies = task.get("dependencies", {})
         if_dependencies = task.get("if-dependencies", [])

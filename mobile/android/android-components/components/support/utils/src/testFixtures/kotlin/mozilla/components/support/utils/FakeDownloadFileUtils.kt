@@ -51,14 +51,6 @@ class FakeDownloadFileUtils(
         { directoryPath, fileName ->
             File(directoryPath, fileName ?: "").exists()
         },
-    private val pendingFileExists:
-        (
-            directoryPath: String,
-            fileName: String?,
-        ) -> Boolean =
-        { _, _ ->
-            false
-        },
     private val uniqueFileName:
         (
             directoryPath: String,
@@ -93,15 +85,6 @@ class FakeDownloadFileUtils(
         ) -> Boolean =
         { _, _, _ ->
             true
-        },
-    private val deletePendingFile:
-        (
-            contentResolver: ContentResolver,
-            fileName: String?,
-            directoryPath: String,
-        ) -> Boolean =
-        { _, _, _ ->
-            false
         },
     private val getSafeContentType:
         (
@@ -174,10 +157,8 @@ class FakeDownloadFileUtils(
     override fun fileExists(
         directoryPath: String,
         fileName: String?,
-        includePending: Boolean,
     ): Boolean {
-        return fileExists.invoke(directoryPath, fileName) ||
-            (includePending && pendingFileExists.invoke(directoryPath, fileName))
+        return fileExists.invoke(directoryPath, fileName)
     }
 
     override fun uniqueFileName(
@@ -193,14 +174,6 @@ class FakeDownloadFileUtils(
         directoryPath: String,
     ): Boolean {
         return deleteMediaFile.invoke(contentResolver, fileName, directoryPath)
-    }
-
-    override fun deletePendingFile(
-        contentResolver: ContentResolver,
-        fileName: String?,
-        directoryPath: String,
-    ): Boolean {
-        return deletePendingFile.invoke(contentResolver, fileName, directoryPath)
     }
 
     override fun renameFile(

@@ -187,7 +187,7 @@
   @autoreleasepool {
     RTC_OBJC_TYPE(RTCConfiguration) *config =
         [[RTC_OBJC_TYPE(RTCConfiguration) alloc] init];
-    config.sdpSemantics = RTCSdpSemanticsUnifiedPlan;
+    config.sdpSemantics = RTCSdpSemanticsPlanB;
     RTC_OBJC_TYPE(RTCMediaConstraints) *constraints =
         [[RTC_OBJC_TYPE(RTCMediaConstraints) alloc]
             initWithMandatoryConstraints:@{}
@@ -202,8 +202,8 @@
       peerConnection = [factory peerConnectionWithConfiguration:config
                                                     constraints:constraints
                                                        delegate:nil];
-      sender =
-          [peerConnection addTransceiverOfType:RTCRtpMediaTypeVideo].sender;
+      sender = [peerConnection senderWithKind:kRTCMediaStreamTrackKindVideo
+                                     streamId:@"stream"];
       XCTAssertNotNil(sender);
       [peerConnection close];
       peerConnection = nil;
@@ -219,7 +219,7 @@
   @autoreleasepool {
     RTC_OBJC_TYPE(RTCConfiguration) *config =
         [[RTC_OBJC_TYPE(RTCConfiguration) alloc] init];
-    config.sdpSemantics = RTCSdpSemanticsUnifiedPlan;
+    config.sdpSemantics = RTCSdpSemanticsPlanB;
     RTC_OBJC_TYPE(RTCMediaConstraints) *constraints =
         [[RTC_OBJC_TYPE(RTCMediaConstraints) alloc]
             initWithMandatoryConstraints:@{}
@@ -237,12 +237,12 @@
       pc1 = [factory peerConnectionWithConfiguration:config
                                          constraints:constraints
                                             delegate:nil];
-      [pc1 addTransceiverOfType:RTCRtpMediaTypeAudio];
+      [pc1 senderWithKind:kRTCMediaStreamTrackKindAudio streamId:@"stream"];
 
       pc2 = [factory peerConnectionWithConfiguration:config
                                          constraints:constraints
                                             delegate:nil];
-      [pc2 addTransceiverOfType:RTCRtpMediaTypeAudio];
+      [pc2 senderWithKind:kRTCMediaStreamTrackKindAudio streamId:@"stream"];
 
       NSTimeInterval negotiationTimeout = 15;
       XCTAssertTrue([self negotiatePeerConnection:pc1

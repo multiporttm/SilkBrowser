@@ -36,6 +36,6 @@ testWithTypedArrayConstructors(function(TA, makeCtorArg) {
   }, "complete descriptor");
 
   assert.sameValue(sample[0], 0, "side effect check");
-}, null, null, ["immutable"]);
+}, null, ["passthrough"]);
 
 reportCompare(0, 0);

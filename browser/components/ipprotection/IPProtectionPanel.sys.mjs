@@ -19,8 +19,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
     "moz-src:///browser/components/ipprotection/IPPOnboardingMessageHelper.sys.mjs",
   IPPMode:
     "moz-src:///toolkit/components/ipprotection/IPPChannelFilter.sys.mjs",
-  IPPNetworkUtils:
-    "moz-src:///toolkit/components/ipprotection/IPPNetworkUtils.sys.mjs",
   ERRORS: "moz-src:///toolkit/components/ipprotection/IPPProxyManager.sys.mjs",
   IPPProxyManager:
     "moz-src:///toolkit/components/ipprotection/IPPProxyManager.sys.mjs",
@@ -68,12 +66,6 @@ const USER_OPENED_SINCE_160_PREF = "browser.ipProtection.openedPanelSince160";
 const UPGRADE_NOT_AVAILABLE_PREF = "browser.ipProtection.upgradeNotAvailable";
 const SITE_INCLUSION_PROMPT_SHOWN_PREF =
   "browser.ipProtection.siteInclusionPromptShown";
-const AUTOSTART_FEATURE_PREF = "browser.ipProtection.features.autoStart";
-const AUTOSTART_PREF = "browser.ipProtection.autoStartEnabled";
-const AUTOSTART_PROMPT_ACCEPTED_PREF =
-  "browser.ipProtection.autoStartPromptAccepted";
-const AUTOSTART_PROMPT_DISMISSED_PREF =
-  "browser.ipProtection.autoStartPromptDismissed";
 
 XPCOMUtils.defineLazyPreferenceGetter(
   lazy,
@@ -140,9 +132,6 @@ export class IPProtectionPanel {
    * @typedef {object} State
    * @property {boolean} isProtectionEnabled
    *  The timestamp in milliseconds since IP Protection was enabled
-   * @property {boolean} isDefaultMode
-   *  True if the proxy connection uses the default mode (the mode a
-   *  user-started connection gets), even if it has since failed.
    * @property {string} location
    *  The location country code
    * @property {Array<{code: string, available: boolean}>} locationsList
@@ -171,8 +160,6 @@ export class IPProtectionPanel {
    *  True if the VPN service is in the process of connecting, else false.
    * @property {boolean} isActive
    *  True if the VPN proxy is active, else false.
-   * @property {boolean} isRetrying
-   *  True while a connection is being retried from the error state.
    * @property {boolean} isPremium
    * True if the current device has Firefox set as the default browser or the user has a Mozilla VPN subscription
    * Initially false; recomputed asynchronously before the panel is shown.
@@ -185,9 +172,6 @@ export class IPProtectionPanel {
    * @property {boolean} showSiteInclusionPrompt
    * True if the prompt offering to always turn on VPN for the current site
    * should be shown, else false.
-   * @property {"promo"|"success"|null} autoStartPrompt
-   * Which version of the prompt offering to turn on VPN automatically at
-   * startup should be shown, or null if it should not be shown.
    * @property {boolean} showAdditionalLocationConfirmation
    * True if the message confirming additional locations should be shown,
    * else false.
@@ -485,7 +469,6 @@ export class IPProtectionPanel {
         lazy.IPProtectionService.state ===
         lazy.IPProtectionStates.UNAUTHENTICATED,
       isProtectionEnabled: lazy.IPPProxyManager.isDefaultModeActive,
-      isDefaultMode: lazy.IPPProxyManager.mode === lazy.IPPMode.getDefault(),
       location: lazy.EGRESS_LOCATION || null,
       locationsList: lazy.IPProtectionServerlist.countries,
       error: "",
@@ -502,13 +485,11 @@ export class IPProtectionPanel {
       isActivating:
         lazy.IPPProxyManager.state === lazy.IPPProxyStates.ACTIVATING,
       isActive: lazy.IPPProxyManager.state === lazy.IPPProxyStates.ACTIVE,
-      isRetrying: false,
       isEnrolling: lazy.IPProtectionService.authProvider.isEnrolling,
       isPremium: false,
       isDefaultBrowser: false,
       canSetDefaultBrowser: false,
       showSiteInclusionPrompt: false,
-      autoStartPrompt: null,
       showAdditionalLocationConfirmation: false,
     };
 
@@ -605,11 +586,7 @@ export class IPProtectionPanel {
     element.requestUpdate();
   }
 
-  /**
-   * @param {import("moz-src:///toolkit/components/ipprotection/IPPChannelFilter.sys.mjs").IPPProxyMode} [mode]
-   *   Mode for the connection. When omitted, browser.ipProtection.mode decides.
-   */
-  async #startProxy(mode) {
+  async #startProxy() {
     const win = this.#window.get();
     const inPrivateBrowsing =
       !!win && lazy.PrivateBrowsingUtils.isWindowPrivate(win);
@@ -628,8 +605,7 @@ export class IPProtectionPanel {
     const { error } = await lazy.IPPProxyManager.start(
       true,
       inPrivateBrowsing,
-      country,
-      mode
+      country
     );
     // Cancellation, an exhausted quota and a not-ready proxy are already
     // represented elsewhere in the UI, so they must not raise an error message.
@@ -639,9 +615,7 @@ export class IPProtectionPanel {
       lazy.ERRORS.NOT_READY,
     ];
     if (error && !handledElsewhere.includes(error)) {
-      const errorMessage = this.state.error
-        ? this.state.error
-        : this.#errorMessage(error);
+      const errorMessage = this.#errorMessage(error);
       this.setState({
         error: errorMessage,
         showSiteInclusionPrompt: false,
@@ -667,50 +641,8 @@ export class IPProtectionPanel {
     }
   }
 
-  /**
-   * Retries a failed connection from the error state, in the mode it had. The
-   * error stays visible, in its trying again state, until the connection is
-   * active or paused, so a failed retry returns to the same error.
-   */
-  async #retryProxy() {
-    if (this.state.isRetrying) {
-      return;
-    }
-    const mode = lazy.IPPProxyManager.mode ?? undefined;
-    await this.#whileRetrying(() => this.#startProxy(mode));
-  }
-
-  /**
-   * Opens the panel in its trying again state for a reconnect started outside
-   * it, such as from the VPN error page. A failed reconnect returns the panel
-   * to the error.
-   *
-   * @param {() => Promise<{started: boolean, error?: string}>} reconnect
-   *   Starts the reconnect.
-   * @returns {Promise<{started: boolean, error?: string}>}
-   */
-  showReconnect(reconnect) {
-    if (this.state.isRetrying) {
-      return reconnect();
-    }
-    this.setState({ error: this.state.error || this.#getProxyErrorType() });
-    this.open();
-    return this.#whileRetrying(reconnect);
-  }
-
-  async #whileRetrying(retry) {
-    this.setState({ isRetrying: true });
-    try {
-      return await retry();
-    } finally {
-      this.setState({ isRetrying: false });
-    }
-  }
-
   #errorMessage(error) {
-    // Providers also report an unreachable service as a network error, which
-    // must not be presented as the user being offline.
-    if (error == lazy.ERRORS.NETWORK && lazy.IPPNetworkUtils.isOffline) {
+    if (error == lazy.ERRORS.NETWORK) {
       return error;
     }
     return lazy.ERRORS.GENERIC;
@@ -795,7 +727,6 @@ export class IPProtectionPanel {
       isSiteExceptionsEnabled: this.isExceptionsFeatureEnabled,
       isSiteInclusionsEnabled: this.isInclusionsFeatureEnabled,
       bandwidthWarning: this.#shouldShowBandwidthWarning(),
-      autoStartPrompt: this.#getAutoStartPrompt(),
       showAdditionalLocationConfirmation:
         shouldShowAdditionalLocationConfirmation,
     });
@@ -1107,7 +1038,6 @@ export class IPProtectionPanel {
     doc.addEventListener("IPProtection:ClickUpgrade", this.handleEvent);
     doc.addEventListener("IPProtection:Close", this.handleEvent);
     doc.addEventListener("IPProtection:UserEnable", this.handleEvent);
-    doc.addEventListener("IPProtection:UserRetry", this.handleEvent);
     doc.addEventListener("IPProtection:UserDisable", this.handleEvent);
     doc.addEventListener("IPProtection:OptIn", this.handleEvent);
     doc.addEventListener("IPProtection:UserEnableVPNForSite", this.handleEvent);
@@ -1126,11 +1056,6 @@ export class IPProtectionPanel {
       "IPProtection:DismissSiteInclusionPrompt",
       this.handleEvent
     );
-    doc.addEventListener("IPProtection:EnableAutoStart", this.handleEvent);
-    doc.addEventListener(
-      "IPProtection:DismissAutoStartPrompt",
-      this.handleEvent
-    );
     doc.addEventListener(
       "IPProtection:DismissLocationMessageBar",
       this.handleEvent
@@ -1142,7 +1067,6 @@ export class IPProtectionPanel {
     doc.removeEventListener("IPProtection:ClickUpgrade", this.handleEvent);
     doc.removeEventListener("IPProtection:Close", this.handleEvent);
     doc.removeEventListener("IPProtection:UserEnable", this.handleEvent);
-    doc.removeEventListener("IPProtection:UserRetry", this.handleEvent);
     doc.removeEventListener("IPProtection:UserDisable", this.handleEvent);
     doc.removeEventListener("IPProtection:OptIn", this.handleEvent);
     doc.removeEventListener(
@@ -1165,11 +1089,6 @@ export class IPProtectionPanel {
     doc.removeEventListener("IPProtection:SetDefaultBrowser", this.handleEvent);
     doc.removeEventListener(
       "IPProtection:DismissSiteInclusionPrompt",
-      this.handleEvent
-    );
-    doc.removeEventListener("IPProtection:EnableAutoStart", this.handleEvent);
-    doc.removeEventListener(
-      "IPProtection:DismissAutoStartPrompt",
       this.handleEvent
     );
     doc.removeEventListener(
@@ -1332,7 +1251,6 @@ export class IPProtectionPanel {
       BANDWIDTH_WARNING_DISMISSED_PREF,
       this.handlePrefChange
     );
-    Services.prefs.addObserver(AUTOSTART_PREF, this.handlePrefChange);
   }
 
   #removePrefObserver() {
@@ -1345,7 +1263,6 @@ export class IPProtectionPanel {
       BANDWIDTH_WARNING_DISMISSED_PREF,
       this.handlePrefChange
     );
-    Services.prefs.removeObserver(AUTOSTART_PREF, this.handlePrefChange);
   }
 
   #handlePrefChange(_subject, _topic, data) {
@@ -1360,9 +1277,6 @@ export class IPProtectionPanel {
         if (!this.#shouldShowBandwidthWarning()) {
           this.setState({ bandwidthWarning: false });
         }
-        return;
-      case AUTOSTART_PREF:
-        this.setState({ autoStartPrompt: this.#getAutoStartPrompt() });
         return;
       case UPGRADE_NOT_AVAILABLE_PREF:
         this.setState({
@@ -1453,37 +1367,6 @@ export class IPProtectionPanel {
     }
     const siteData = this.#getSiteData();
     return !!siteData && !siteData.isInclusion;
-  }
-
-  /**
-   * Which version of the auto-start prompt to show. The prompt keeps showing
-   * until the user dismisses it, and is never offered to users who already
-   * turned on auto-start themselves. The prompt is recorded as dismissed once
-   * auto-start is turned on outside the prompt, or turned off after the user
-   * accepted it.
-   *
-   * @returns {"promo"|"success"|null}
-   */
-  #getAutoStartPrompt() {
-    if (
-      !Services.prefs.getBoolPref(AUTOSTART_FEATURE_PREF, false) ||
-      Services.prefs.getBoolPref(AUTOSTART_PROMPT_DISMISSED_PREF, false)
-    ) {
-      return null;
-    }
-    let autoStartEnabled = Services.prefs.getBoolPref(AUTOSTART_PREF, true);
-    let accepted = Services.prefs.getBoolPref(
-      AUTOSTART_PROMPT_ACCEPTED_PREF,
-      false
-    );
-    if (accepted && autoStartEnabled) {
-      return "success";
-    }
-    if (accepted || autoStartEnabled) {
-      Services.prefs.setBoolPref(AUTOSTART_PROMPT_DISMISSED_PREF, true);
-      return null;
-    }
-    return "promo";
   }
 
   /**
@@ -1618,21 +1501,12 @@ export class IPProtectionPanel {
         Services.prefs.setBoolPref(SITE_INCLUSION_PROMPT_SHOWN_PREF, true);
         this.setState({ showSiteInclusionPrompt: true });
       }
-    } else if (event.type == "IPProtection:UserRetry") {
-      this.#retryProxy();
     } else if (event.type == "IPProtection:UserDisable") {
       this.#stopProxy();
       Services.prefs.setBoolPref("browser.ipProtection.userEnabled", false);
       this.setState({ showSiteInclusionPrompt: false });
     } else if (event.type == "IPProtection:DismissSiteInclusionPrompt") {
       this.setState({ showSiteInclusionPrompt: false });
-    } else if (event.type == "IPProtection:EnableAutoStart") {
-      Services.prefs.setBoolPref(AUTOSTART_PROMPT_ACCEPTED_PREF, true);
-      Services.prefs.setBoolPref(AUTOSTART_PREF, true);
-      this.setState({ autoStartPrompt: "success" });
-    } else if (event.type == "IPProtection:DismissAutoStartPrompt") {
-      Services.prefs.setBoolPref(AUTOSTART_PROMPT_DISMISSED_PREF, true);
-      this.setState({ autoStartPrompt: null });
     } else if (event.type == "IPProtection:DismissLocationMessageBar") {
       this.#hideLocationMessageBar();
     } else if (event.type == "IPProtection:ClickUpgrade") {
@@ -1647,13 +1521,7 @@ export class IPProtectionPanel {
       event.type == "IPProtectionService:StateChanged" ||
       event.type === "IPPAuthProvider:StateChanged"
     ) {
-      const keepErrorState =
-        this.state.isRetrying &&
-        lazy.IPPProxyManager.state !== lazy.IPPProxyStates.ACTIVE &&
-        lazy.IPPProxyManager.state !== lazy.IPPProxyStates.PAUSED;
-      const errorType = keepErrorState
-        ? this.state.error
-        : this.#getProxyErrorType();
+      const errorType = this.#getProxyErrorType();
       const paused = lazy.IPPProxyManager.state === lazy.IPPProxyStates.PAUSED;
 
       this.setState({
@@ -1661,9 +1529,6 @@ export class IPProtectionPanel {
           lazy.IPProtectionService.state ===
           lazy.IPProtectionStates.UNAUTHENTICATED,
         isProtectionEnabled: lazy.IPPProxyManager.isDefaultModeActive,
-        isDefaultMode: keepErrorState
-          ? this.state.isDefaultMode
-          : lazy.IPPProxyManager.mode === lazy.IPPMode.getDefault(),
         hasUpgraded: lazy.IPProtectionService.authProvider.hasUpgraded,
         error: errorType,
         isActivating:

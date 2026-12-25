@@ -201,25 +201,18 @@ void JSScript::releaseJitScriptOnFinalize(JS::GCContext* gcx) {
 }
 
 void JitScript::trace(JSTracer* trc) {
-  // Synchronise with mutation of the data traced here, including the ICScripts,
-  // InliningRoot, BaselineScript and IonScript.
-  gc::AutoMarkingLock lock(trc, markingLock_);
-
   TraceEdge(trc, &owningScript_, "JitScript::owningScript_");
 
-  icScript_.trace(trc, lock);
+  icScript_.trace(trc);
 
   TraceEdgeAndBuffer(trc, &baselineScript_, "JitScript::baselineScript_");
 
-  if (IonScript* ionScript = TraceBufferEdge(
-          trc, ionScript_.unbarrieredAddress(), "JitScript::ionScript_")) {
-    ionScript->trace(trc, lock);
-  }
+  TraceEdgeAndBuffer(trc, &ionScript_, "JitScript::ionScript_");
 
   TraceEdge(trc, &templateEnv_, "jitscript-template-env");
 
   if (hasInliningRoot()) {
-    inliningRoot()->trace(trc, lock);
+    inliningRoot()->trace(trc);
   }
 }
 
@@ -240,11 +233,8 @@ void JitScript::traceWeak(JSTracer* trc) {
 }
 
 void ICScript::trace(JSTracer* trc) {
-  gc::AutoMarkingLock lock(trc, markingLock());
-  trace(trc, lock);
-}
+  gc::AutoMarkingLock lock(trc, markingLock_);
 
-void ICScript::trace(JSTracer* trc, const gc::AutoMarkingLock& lock) {
   // Mark all IC stub codes hanging off the IC stub entries.
   for (size_t i = 0; i < numICEntries(); i++) {
     ICEntry& ent = icEntry(i);
@@ -272,8 +262,7 @@ bool ICScript::traceWeak(JSTracer* trc) {
 }
 
 bool ICScript::addInlinedChild(JSContext* cx, UniquePtr<ICScript> child,
-                               uint32_t pcOffset,
-                               const gc::AutoMarkingLock& lock) {
+                               uint32_t pcOffset) {
   MOZ_ASSERT(!hasInlinedChild(pcOffset));
 
   if (!inlinedChildren_) {
@@ -305,8 +294,7 @@ ICScript* ICScript::findInlinedChild(uint32_t pcOffset) {
   MOZ_CRASH("Inlined child expected at pcOffset");
 }
 
-void ICScript::removeInlinedChild(uint32_t pcOffset,
-                                  const gc::AutoMarkingLock& lock) {
+void ICScript::removeInlinedChild(uint32_t pcOffset) {
   MOZ_ASSERT(inliningRoot());
   inlinedChildren_->eraseIf([pcOffset](const CallSite& callsite) -> bool {
     return callsite.pcOffset_ == pcOffset;
@@ -513,8 +501,6 @@ void JitScript::purgeInactiveICScripts() {
     return;
   }
 
-  gc::AutoMarkingLock lock(owningScript_->zone(), markingLock_);
-
   forEachICScript([](ICScript* script) { script->purgeInactiveICScripts(); });
 
   inliningRoot()->purgeInactiveICScripts();
@@ -688,11 +674,8 @@ void JitScript::setBaselineScriptImpl(JSScript* script,
   MOZ_ASSERT(ionState_ == ScriptState::None ||
              ionState_ == ScriptState::Disabled);
 
-  {
-    gc::AutoMarkingLock lock(script->zone(), markingLock_);
-    baselineScript_.set(script->zone(), baselineScript);
-    baselineState_ = baselineState;
-  }
+  baselineScript_.set(script->zone(), baselineScript);
+  baselineState_ = baselineState;
 
   script->resetWarmUpResetCounter();
   script->updateJitCodeRaw(script->runtimeFromMainThread());
@@ -727,17 +710,13 @@ void JitScript::setIonScriptImpl(JS::GCContext* gcx, JSScript* script,
                 !baselineScript()->hasPendingIonCompileTask());
 
   Zone* zone = script->zone();
-  {
-    gc::AutoMarkingLock lock(zone, markingLock_);
-    if (hasIonScript()) {
-      ionScript_.set(zone, nullptr);
-    }
-
-    ionScript_.set(zone, ionScript);
-    ionState_ = ionState;
+  if (hasIonScript()) {
+    ionScript_.set(zone, nullptr);
   }
+
+  ionScript_.set(zone, ionScript);
+  ionState_ = ionState;
   MOZ_ASSERT_IF(hasIonScript(), hasBaselineScript());
-  MOZ_ASSERT_IF(hasIonScript(), ionScript_->jitScript() == this);
 
   script->updateJitCodeRaw(gcx->runtime());
 }
@@ -914,13 +893,11 @@ InliningRoot* JitScript::getOrCreateInliningRoot(JSContext* cx,
   MOZ_ASSERT(script->jitScript() == this);
 
   if (!inliningRoot_) {
-    UniquePtr<InliningRoot> root = js::MakeUnique<InliningRoot>(cx, script);
-    if (!root) {
+    inliningRoot_ = js::MakeUnique<InliningRoot>(cx, script);
+    if (!inliningRoot_) {
       ReportOutOfMemory(cx);
       return nullptr;
     }
-    gc::AutoMarkingLock lock(script->zone(), markingLock_);
-    inliningRoot_ = std::move(root);
     icScript_.inliningRoot_ = inliningRoot_.get();
   }
   return inliningRoot_.get();
@@ -1064,13 +1041,6 @@ JitScript* ICScript::outerJitScript() {
   MOZ_ASSERT(!isInlined());
   uint8_t* ptr = reinterpret_cast<uint8_t*>(this);
   return reinterpret_cast<JitScript*>(ptr - JitScript::offsetOfICScript());
-}
-
-gc::MarkingLock& ICScript::markingLock() {
-  JitScript* jitScript = isInlined()
-                             ? inliningRoot()->owningScript()->jitScript()
-                             : outerJitScript();
-  return jitScript->markingLock();
 }
 
 #ifdef DEBUG

@@ -10,7 +10,7 @@
 #include "TimeUnits.h"
 #include "mozIGeckoMediaPluginService.h"
 #include "mozilla/StaticString.h"
-#include "nsTHashMap.h"
+#include "nsRefPtrHashtable.h"
 
 class GMPVideoHost;
 
@@ -79,13 +79,9 @@ class GMPVideoEncoder final : public MediaDataEncoder,
   MozPromiseHolder<InitPromise> mInitPromise;
   MozPromiseHolder<EncodePromise> mDrainPromise;
 
-  struct PendingEncode {
-    RefPtr<EncodePromise::Private> mPromise;
-    // GMPs don't carry the input duration to their output.
-    media::TimeUnit mDuration;
-  };
-  using PendingEncodes = nsTHashMap<nsUint64HashKey, PendingEncode>;
-  PendingEncodes mPendingEncodes;
+  using PendingEncodePromises =
+      nsRefPtrHashtable<nsUint64HashKey, EncodePromise::Private>;
+  PendingEncodePromises mPendingEncodes;
 
   MozPromiseHolder<EncodePromise> mEncodeBatchPromise;
   MozPromiseRequestHolder<EncodePromise> mEncodeBatchRequest;

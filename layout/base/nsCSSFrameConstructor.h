@@ -187,8 +187,8 @@ class nsCSSFrameConstructor final : public nsFrameManager {
    * inserts/appends as passed from the presshell, except for the insert of the
    * root element, which is always non-lazy.
    *
-   * If we construct lazily, then we add NeedsFrame bits to the newly
-   * inserted/appended nodes and adds DescendantsNeedFrames bits to the
+   * If we construct lazily, then we add NODE_NEEDS_FRAME bits to the newly
+   * inserted/appended nodes and adds NODE_DESCENDANTS_NEED_FRAMES bits to the
    * container and up along the parent chain until it hits the root or another
    * node with that bit set. Then it posts a restyle event to ensure that a
    * flush happens to construct those frames.
@@ -335,25 +335,19 @@ class nsCSSFrameConstructor final : public nsFrameManager {
   nsContainerFrame* GetContentInsertionFrameFor(nsIContent* aContent);
 
   // This returns the outermost frame for the root element.
-  nsContainerFrame* GetRootElementFrame() const { return mRootElementFrame; }
+  nsContainerFrame* GetRootElementFrame() { return mRootElementFrame; }
   // This returns the frame for the root element that does not
   // have a pseudo-element style
-  nsIFrame* GetRootElementStyleFrame() const { return mRootElementStyleFrame; }
-  nsPageSequenceFrame* GetPageSequenceFrame() const {
-    return mPageSequenceFrame;
-  }
+  nsIFrame* GetRootElementStyleFrame() { return mRootElementStyleFrame; }
+  nsPageSequenceFrame* GetPageSequenceFrame() { return mPageSequenceFrame; }
   // Returns the outermost canvas frame. There's usually one per document, but
   // if but if we're in printing / paginated mode we might have multiple:  one
   // per page plus the background one.
-  nsCanvasFrame* GetCanvasFrame() const { return mCanvasFrame; }
+  nsCanvasFrame* GetCanvasFrame() { return mCanvasFrame; }
   // Get the frame that is the parent of the root element's frame.
-  nsCanvasFrame* GetDocElementContainingBlock() const {
+  nsCanvasFrame* GetDocElementContainingBlock() {
     return mDocElementContainingBlock;
   }
-  // Get the containing block for fixed-pos elements in the page. Note this is
-  // usually GetRootFrame(), except when printing, see also
-  // mDocElementContainingBlock.
-  nsContainerFrame* GetDocElementFixedPosContainingBlock() const;
 
   void AddSizeOfIncludingThis(nsWindowSizes& aSizes) const;
 
@@ -760,8 +754,6 @@ class nsCSSFrameConstructor final : public nsFrameManager {
         : mFunc(aCtor),
           mBits(aBits | FCDATA_FUNC_IS_FULL_CTOR),
           mAnonBoxPseudo(PseudoStyleType::NotPseudo) {}
-    // Returns an FCData that suppresses the frame.
-    static const FrameConstructionData* Suppress();
   };
 
   /* Structure representing a mapping of an atom to a FrameConstructionData.
@@ -1424,10 +1416,6 @@ class nsCSSFrameConstructor final : public nsFrameManager {
                                                          ComputedStyle&);
   static const FrameConstructionData* FindGeneratedImageData(const Element&,
                                                              ComputedStyle&);
-  static const FrameConstructionData* FindBRData(const Element&,
-                                                 ComputedStyle&);
-  static const FrameConstructionData* FindWBRData(const Element&,
-                                                  ComputedStyle&);
   static const FrameConstructionData* FindImgControlData(const Element&,
                                                          ComputedStyle&);
   static const FrameConstructionData* FindInputData(const Element&,
@@ -1890,47 +1878,30 @@ class nsCSSFrameConstructor final : public nsFrameManager {
                              bool aItemIsWithinSVGText,
                              bool aItemAllowsTextPathChild);
 
-  /**
-   * Reframes if content can't be inserted or appended under aInsertionParent
-   * incrementally, regardless of what that content is. Checks that depend on
-   * the new content belong in MaybeRecreateForInsertedChildren().
-   *
-   * @param aInsertionParent the frame that the frames for the new content
-   *     would be inserted or appended under.
-   * @return true if frames (of aInsertionParent or an ancestor) were destroyed
-   *     and their reconstruction scheduled, in which case the caller must not
-   *     construct frames for the new content.
-   */
-  bool MaybeRecreateForInsertionParent(nsContainerFrame* aInsertionParent);
+  // Determine whether we need to wipe out aFrame (the insertion parent) and
+  // rebuild the entire subtree when we insert or append new content under
+  // aFrame.
+  //
+  // This is similar to WipeContainingBlock(), but is called
+  // before constructing any frame construction items. Any container frames
+  // which need reframing regardless of the content inserted or appended can add
+  // a check in this method.
+  //
+  // @return true if we reconstructed the insertion parent frame; false
+  // otherwise
+  bool WipeInsertionParent(nsContainerFrame* aFrame);
 
-  /**
-   * Reframes if the frames for aItems can't be inserted or appended under
-   * aInsertionParent incrementally.
-   *
-   * @param aState the frame constructor state.
-   * @param aContainingBlock if non-null, the frame at which the search for the
-   *     block to reframe starts when an {ib} split is involved. If null, the
-   *     search starts at aInsertionParent.
-   * @param aInsertionParent the frame that the frames for aItems would be
-   *     inserted or appended under.
-   * @param aItems the frame construction items for the new content. Whitespace
-   *     items that can be dropped may be removed from it.
-   * @param aIsAppend true if the frames would be appended at the very end of
-   *     aInsertionParent (no next sibling and no next continuation). Passing
-   *     false when an append is happening is ok in terms of correctness, but
-   *     can lead to unnecessary reframing.
-   * @param aPrevSibling the frame that the new frames would be inserted after,
-   *     or null if they would be aInsertionParent's first children. Must be
-   *     correct even if aIsAppend is true.
-   * @return true if frames (of aInsertionParent or an ancestor) were destroyed
-   *     and their reconstruction scheduled, in which case the caller must not
-   *     construct frames for the new content.
-   */
-  bool MaybeRecreateForInsertedChildren(nsFrameConstructorState& aState,
-                                        nsIFrame* aContainingBlock,
-                                        nsIFrame* aInsertionParent,
-                                        FrameConstructionItemList& aItems,
-                                        bool aIsAppend, nsIFrame* aPrevSibling);
+  // Determine whether we need to wipe out what we just did and start over
+  // because we're doing something like adding block kids to an inline frame
+  // (and therefore need an {ib} split).  aPrevSibling must be correct, even in
+  // aIsAppend cases.  Passing aIsAppend false even when an append is happening
+  // is ok in terms of correctness, but can lead to unnecessary reframing.
+  //
+  // @return true if we reconstructed the containing block, false otherwise.
+  bool WipeContainingBlock(nsFrameConstructorState& aState,
+                           nsIFrame* aContainingBlock, nsIFrame* aFrame,
+                           FrameConstructionItemList& aItems, bool aIsAppend,
+                           nsIFrame* aPrevSibling);
 
   void ReframeContainingBlock(nsIFrame* aFrame);
 
@@ -2075,7 +2046,7 @@ class nsCSSFrameConstructor final : public nsFrameManager {
   void CountersDirty();
 
   void ConstructAnonymousContentForRoot(nsFrameConstructorState& aState,
-                                        nsCanvasFrame* aCanvasFrame,
+                                        nsContainerFrame* aCanvasFrame,
                                         nsIContent* aDocElement, nsFrameList&);
 
  public:

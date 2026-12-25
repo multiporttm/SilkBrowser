@@ -33,8 +33,6 @@ if (!window.IS_STORYBOOK) {
 
   ChromeUtils.defineESModuleGetters(lazy, {
     BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
-    ContextualIdentityService:
-      "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
   });
 }
 
@@ -110,9 +108,6 @@ export class FxviewTabListBase extends MozLitElement {
     if (this.maxTabsLength > 0) {
       this.tabItems = this.tabItems.slice(0, this.maxTabsLength);
     }
-
-    this.hasContainerTab =
-      !this.compactRows && this.tabItems.some(tabItem => tabItem.containerObj);
   }
 
   startIntervalTimer() {
@@ -295,10 +290,6 @@ export class FxviewTabListBase extends MozLitElement {
         .time=${time}
         .title=${tabItem.title}
         .url=${tabItem.url}
-        .userContextId=${tabItem.userContextId}
-        .containerObj=${tabItem.containerObj}
-        .containerName=${tabItem.containerName}
-        .hasContainerTab=${this.hasContainerTab}
         .searchQuery=${this.searchQuery}
         .timeMsPref=${this.timeMsPref}
         .hasPopup=${this.hasPopup}
@@ -322,10 +313,7 @@ export class FxviewTabListBase extends MozLitElement {
       ${this.stylesheets()}
       <div
         id="fxview-tab-list"
-        class=${classMap({
-          "fxview-tab-list": true,
-          hasContainerTab: this.hasContainerTab,
-        })}
+        class="fxview-tab-list"
         role="list"
         @keydown=${this.handleFocusElementInRow}
       >
@@ -404,8 +392,6 @@ export class FxviewTabRowBase extends MozLitElement {
     timeMsPref: { type: Number },
     url: { type: String },
     uri: { type: String },
-    userContextId: { type: Number },
-    containerName: { type: String },
     searchQuery: { type: String },
   };
 
@@ -643,38 +629,6 @@ export class FxviewTabRowBase extends MozLitElement {
     />`;
   }
 
-  /**
-   * The container badge of the row, or an empty placeholder keeping the
-   * columns aligned when the row has no container.
-   */
-  containerIndicatorTemplate() {
-    if (!this.containerObj) {
-      return html`<span
-        class="fxview-tab-row-container-indicator icon"
-      ></span>`;
-    }
-    let { icon, color } = this.containerObj;
-    let classes = [
-      "fxview-tab-row-container-indicator",
-      "icon",
-      `identity-icon-${icon}`,
-      `identity-color-${color}`,
-    ];
-    return html`<span
-      class=${classes.join(" ")}
-      role="img"
-      data-l10n-id="fxviewtabrow-container-indicator"
-      data-l10n-args=${JSON.stringify({
-        containerName:
-          this.containerName ??
-          lazy.ContextualIdentityService?.getUserContextLabel(
-            this.containerObj.userContextId
-          ) ??
-          this.containerObj.name,
-      })}
-    ></span>`;
-  }
-
   faviconTemplate() {
     return html`<span
       class="fxview-tab-row-favicon icon"
@@ -823,30 +777,9 @@ export class FxviewTabRowBase extends MozLitElement {
 }
 
 export class FxviewTabRow extends FxviewTabRowBase {
-  static properties = {
-    containerObj: { type: Object },
-    hasContainerTab: { type: Boolean },
-  };
-
-  #containerIndicatorTemplate() {
-    if (!this.hasContainerTab) {
-      return null;
-    }
-    return this.containerIndicatorTemplate();
-  }
-
   render() {
     return html`
       ${this.stylesheets()}
-      ${when(
-        this.containerObj,
-        () => html`
-          <link
-            rel="stylesheet"
-            href="chrome://browser/content/usercontext/usercontext.css"
-          />
-        `
-      )}
       <a
         href=${ifDefined(this.url)}
         class="fxview-tab-row-main"
@@ -865,8 +798,8 @@ export class FxviewTabRow extends FxviewTabRowBase {
         ${when(
           !this.compact,
           () =>
-            html`${this.#containerIndicatorTemplate()} ${this.urlTemplate()}
-            ${this.dateTemplate()} ${this.timeTemplate()}`
+            html`${this.urlTemplate()} ${this.dateTemplate()}
+            ${this.timeTemplate()}`
         )}
       </a>
       ${this.secondaryButtonTemplate()} ${this.tertiaryButtonTemplate()}
@@ -884,7 +817,6 @@ export class VirtualList extends MozLitElement {
     itemOffset: { type: Number },
     maxRenderCountEstimate: { type: Number, state: true },
     itemHeightEstimate: { type: Number, state: true },
-    rowGap: { type: Number, state: true },
     isAlwaysVisible: { type: Boolean },
     isVisible: { type: Boolean, state: true },
     isSubList: { type: Boolean },
@@ -904,7 +836,6 @@ export class VirtualList extends MozLitElement {
     this.items = [];
     this.subListItems = [];
     this.itemHeightEstimate = FXVIEW_ROW_HEIGHT_PX;
-    this.rowGap = 0;
     this.maxRenderCountEstimate =
       this.itemHeightEstimate > 0
         ? Math.max(
@@ -938,23 +869,19 @@ export class VirtualList extends MozLitElement {
       }
     });
     this.childResizeObserver = new ResizeObserver(([entry]) => {
-      // Styles are clean after layout, so this read doesn't flush. It catches
-      // a gap that changed since the root list first read it.
-      const rowGap = this.#readRowGap();
-      this.parentElement.rowGap = rowGap;
       const itemCount = this.children.length;
       if (
         entry.contentRect?.height > 0 &&
         itemCount > 0 &&
         !this.getItemHeight
       ) {
-        // Average the item height over the sub-list, leaving out the row gaps
-        // between items, which #getPlaceholderHeight adds back.
+        // Divide total sub-list height by item count so the estimate includes
+        // the grid gap between items, not just the element height.
         // Skip this when getItemHeight is set: variable-height items (e.g.
         // expanded bookmark folders) would skew the average and inflate
         // placeholder heights for off-screen sublists.
         this.parentElement.itemHeightEstimate =
-          (entry.contentRect.height - (itemCount - 1) * rowGap) / itemCount;
+          entry.contentRect.height / itemCount;
       }
     });
   }
@@ -1024,11 +951,6 @@ export class VirtualList extends MozLitElement {
   }
 
   willUpdate(changedProperties) {
-    if (!this.isSubList && !this.hasUpdated) {
-      // Read once before the first render, so sublist placeholders start out
-      // with the right gaps.
-      this.rowGap = this.#readRowGap();
-    }
     if (
       this.isSubList &&
       changedProperties.has("isVisible") &&
@@ -1094,7 +1016,6 @@ export class VirtualList extends MozLitElement {
       changedProperties.has("isAlwaysVisible") ||
       changedProperties.has("isVisible") ||
       changedProperties.has("itemHeightEstimate") ||
-      changedProperties.has("rowGap") ||
       changedProperties.has("getItemHeight") ||
       changedProperties.has("items")
     ) {
@@ -1105,20 +1026,14 @@ export class VirtualList extends MozLitElement {
     }
   }
 
-  #readRowGap() {
-    return parseFloat(getComputedStyle(this).rowGap) || 0;
-  }
-
   #getPlaceholderHeight() {
-    const gaps = Math.max(0, this.items.length - 1) * this.rowGap;
     if (this.getItemHeight) {
       return this.items.reduce(
-        (sum, item) =>
-          sum + this.getItemHeight(item, this.itemHeightEstimate, this.rowGap),
-        gaps
+        (sum, item) => sum + this.getItemHeight(item, this.itemHeightEstimate),
+        0
       );
     }
-    return this.items.length * this.itemHeightEstimate + gaps;
+    return this.items.length * this.itemHeightEstimate;
   }
 
   get renderItems() {
@@ -1130,7 +1045,6 @@ export class VirtualList extends MozLitElement {
       .template=${this.template}
       .items=${data}
       .itemHeightEstimate=${this.itemHeightEstimate}
-      .rowGap=${this.rowGap}
       .getItemHeight=${this.getItemHeight}
       .itemOffset=${i * this.maxRenderCountEstimate +
       this.pinnedTabsIndexOffset}

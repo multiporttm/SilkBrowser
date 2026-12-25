@@ -159,7 +159,6 @@ enum GPUFeatureName {
     "dual-source-blending",
     "subgroups",
     "primitive-index",
-    "texture-component-swizzle",
 };
 
 [Func="mozilla::webgpu::Instance::PrefEnabled",
@@ -261,7 +260,6 @@ namespace GPUMapMode {
 [Func="mozilla::webgpu::Instance::PrefEnabled",
  Exposed=(Window, Worker), SecureContext]
 interface GPUTexture {
-    [Throws]
     GPUTextureView createView(optional GPUTextureViewDescriptor descriptor = {});
 
     undefined destroy();
@@ -322,9 +320,6 @@ dictionary GPUTextureViewDescriptor
     GPUIntegerCoordinate mipLevelCount;
     GPUIntegerCoordinate baseArrayLayer = 0;
     GPUIntegerCoordinate arrayLayerCount;
-
-    // Requires "texture-component-swizzle" feature.
-    DOMString swizzle = "rgba";
 };
 
 enum GPUTextureViewDimension {
@@ -1072,7 +1067,7 @@ interface mixin GPUBindingCommandsMixin {
         optional sequence<GPUBufferDynamicOffset> dynamicOffsets = []);
     [Throws]
     undefined setBindGroup(GPUIndex32 index, GPUBindGroup? bindGroup,
-        [AllowShared, AllowLarge] Uint32Array dynamicOffsetsData,
+        [AllowShared] Uint32Array dynamicOffsetsData,
         GPUSize64 dynamicOffsetsDataStart,
         GPUSize32 dynamicOffsetsDataLength);
 };
@@ -1236,10 +1231,6 @@ dictionary GPUQueueDescriptor
          : GPUObjectDescriptorBase {
 };
 
-// Like AllowSharedBufferSource, but accepts buffers larger than 2GiB, which
-// WebAssembly memories can be.
-typedef ([AllowShared, AllowLarge] ArrayBuffer or [AllowShared, AllowLarge] ArrayBufferView) LargeAllowSharedBufferSource;
-
 [Func="mozilla::webgpu::Instance::PrefEnabled",
  Exposed=(Window, Worker), SecureContext]
 interface GPUQueue {
@@ -1252,14 +1243,14 @@ interface GPUQueue {
     undefined writeBuffer(
         GPUBuffer buffer,
         GPUSize64 bufferOffset,
-        LargeAllowSharedBufferSource data,
+        AllowSharedBufferSource data,
         optional GPUSize64 dataOffset = 0,
         optional GPUSize64 size);
 
     [Throws]
     undefined writeTexture(
         GPUTexelCopyTextureInfo destination,
-        LargeAllowSharedBufferSource data,
+        AllowSharedBufferSource data,
         GPUTexelCopyBufferLayout dataLayout,
         GPUExtent3D size);
 

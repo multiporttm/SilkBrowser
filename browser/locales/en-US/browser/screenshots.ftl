@@ -8,12 +8,6 @@ screenshot-toolbar-button =
   .label = Screenshot
   .tooltiptext = Take a screenshot ({ $shortcut })
 
-# Used instead of screenshot-toolbar-button while taking a screenshot has no
-# keyboard shortcut, for example after it was removed in about:keyboard.
-screenshot-toolbar-button-without-shortcut =
-  .label = Screenshot
-  .tooltiptext = Take a screenshot
-
 screenshot-shortcut =
   .key = S
 
@@ -60,9 +54,8 @@ screenshots-component-download-button-2 = Download
   .title = Download ({ $shortcut })
   .aria-label = Download
 
-## These are the letters shown in the copy and download button tooltips.
-## Changing them will not change the shortcut, which always uses the C and S
-## keys, so they should not be changed.
+## The below strings are used to capture keydown events so the strings should
+## not be changed unless the keyboard layout in the locale requires it.
 
 screenshots-component-download-key = S
 screenshots-component-copy-key = C

@@ -2522,7 +2522,7 @@ class WalkerActor extends Actor {
       return;
     }
 
-    window.document.devToolsAnonymousAndShadowEventsEnabled = true;
+    window.document.shadowRootAttachedEventEnabled = true;
 
     if (isTopLevel) {
       // If we initialize the inspector while the document is loading,

@@ -244,7 +244,7 @@ class CfrToolsPreferencesMiddlewareTest {
             CfrToolsStore(middlewares = listOf(CfrToolsPreferencesMiddleware(cfrPreferencesRepository = repository)))
 
         assertFalse(resetCalled)
-        store.dispatch(CfrToolsAction.ResetLastCfrTimestampButtonClicked)
+        store.dispatch(CfrToolsAction.ResetLastCFRTimestampButtonClicked)
         assertTrue(resetCalled)
     }
 }

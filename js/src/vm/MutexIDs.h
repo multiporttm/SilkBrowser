@@ -29,8 +29,6 @@
                                         \
   _(GlobalHelperThreadState, 400)       \
                                         \
-  _(JitcodeGlobalTable, 425)            \
-                                        \
   _(WasmCodeProtected, 450)             \
                                         \
   _(WasmInitBuiltinThunks, 451)         \
@@ -62,10 +60,9 @@
   _(StencilCache, 500)                  \
   _(SourceCompression, 500)             \
   _(GCDelayedMarkingLock, 500)          \
+  _(BufferAllocator, 500)               \
   _(GeckoProfilerScriptSources, 500)    \
   _(GCMarkingLock, 500)                 \
-                                        \
-  _(BufferAllocator, 525)               \
                                         \
   _(GCAtomRefLock, 550)                 \
                                         \

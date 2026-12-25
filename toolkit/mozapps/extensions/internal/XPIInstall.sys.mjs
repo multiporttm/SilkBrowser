@@ -1957,18 +1957,6 @@ class AddonInstall {
     const stagedAddon = stagingDir.clone();
     stagedAddon.append(`${this.addon.id}.xpi`);
 
-    let releasedFiles = false;
-    // releaseStagingDir is refcounted: release only once.
-    let releaseFiles = () => {
-      if (releasedFiles) {
-        return;
-      }
-      releasedFiles = true;
-      // These must not throw, or else the install could be left half done.
-      this.removeTemporaryFile();
-      this.location.installer.releaseStagingDir();
-    };
-
     try {
       await this.location.installer.requestStagingDir();
 
@@ -1996,7 +1984,6 @@ class AddonInstall {
           id: this.addon.id,
           source: stagedAddon,
         });
-        releaseFiles();
 
         // Update the metadata in the database
         this.addon.sourceBundle = file;
@@ -2089,7 +2076,8 @@ class AddonInstall {
       );
       this._callInstallListeners("onInstallFailed");
     } finally {
-      releaseFiles();
+      this.removeTemporaryFile();
+      this.location.installer.releaseStagingDir();
     }
   }
 
@@ -3526,13 +3514,10 @@ class DirectoryInstaller {
 
     if (this._stagingDirLock == 0) {
       this._stagingDirPromise = null;
-      try {
-        this.cleanStagingDir();
-      } catch (e) {
-        // Never expected to be reached, but don't break callers if we somehow do.
-        logger.warn("Failed to clean the staging directory", e);
-      }
+      this.cleanStagingDir();
     }
+
+    return Promise.resolve();
   }
 
   /**
@@ -5204,7 +5189,7 @@ export var XPIInstall = {
     // Notify any other providers that a new theme has been enabled
     // (when the active theme is uninstalled, the default theme is enabled).
     if (aAddon.type === "theme" && wasActive) {
-      await AddonManagerPrivate.notifyAddonChanged(null, aAddon.type);
+      AddonManagerPrivate.notifyAddonChanged(null, aAddon.type);
     }
   },
 

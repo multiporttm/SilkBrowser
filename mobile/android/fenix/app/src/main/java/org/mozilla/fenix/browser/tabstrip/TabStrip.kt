@@ -68,7 +68,6 @@ import mozilla.components.browser.state.action.TabListAction
 import mozilla.components.browser.state.state.createTab
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.compose.base.button.IconButton
-import mozilla.components.compose.base.favicon.Favicon
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
@@ -83,6 +82,7 @@ import org.mozilla.fenix.GleanMetrics.TabStrip as TabStripMetrics
 import org.mozilla.fenix.R
 import org.mozilla.fenix.components.AppStore
 import org.mozilla.fenix.components.components
+import org.mozilla.fenix.compose.Favicon
 import org.mozilla.fenix.compose.HorizontalFadingEdgeBox
 import org.mozilla.fenix.compose.ext.isItemPartiallyVisible
 import org.mozilla.fenix.tabstray.browser.compose.ReorderableDragItemContainer
@@ -95,6 +95,8 @@ private const val TAB_STRIP_VISIBILITY_ANIMATION_MS = 150
 private val minTabStripItemWidth = 130.dp
 private val maxTabStripItemWidth = 280.dp
 private val tabItemHeight = 40.dp
+private val spaceBetweenTabs = 4.dp
+private val tabStripListContentStartPadding = 8.dp
 private val titleFadeWidth = 16.dp
 
 private val tabStripIconSize
@@ -327,7 +329,7 @@ private fun TabsList(
                     )
                     .selectableGroup(),
             state = listState,
-            contentPadding = PaddingValues(start = FirefoxTheme.layout.space.static100),
+            contentPadding = PaddingValues(start = tabStripListContentStartPadding),
         ) {
             itemsIndexed(
                 items = state.tabs,
@@ -344,7 +346,7 @@ private fun TabsList(
                         onSelectedTabClick = onSelectedTabClick,
                         colors = colors,
                         modifier =
-                            Modifier.padding(end = FirefoxTheme.layout.space.static50)
+                            Modifier.padding(end = spaceBetweenTabs)
                                 .animateItem()
                                 .width(tabWidth)
                                 .thenConditional(
@@ -390,8 +392,8 @@ private fun TabsList(
  */
 @Composable
 private fun BoxWithConstraintsScope.calculateTabWidth(tabCount: Int): Dp {
-    val availableWidth = maxWidth - FirefoxTheme.layout.space.static100
-    return ((availableWidth / tabCount) - FirefoxTheme.layout.space.static50).coerceIn(
+    val availableWidth = maxWidth - tabStripListContentStartPadding
+    return ((availableWidth / tabCount) - spaceBetweenTabs).coerceIn(
         minimumValue = minTabStripItemWidth,
         maximumValue = maxTabStripItemWidth,
     )
@@ -450,14 +452,14 @@ private fun TabItem(
                         BidiFormatter.getInstance().isRtl(state.title)
                     }
 
-                Spacer(modifier = Modifier.size(FirefoxTheme.layout.space.static100))
+                Spacer(modifier = Modifier.size(8.dp))
 
                 TabStripIcon(
                     url = state.url,
                     icon = state.icon,
                 )
 
-                Spacer(modifier = Modifier.size(FirefoxTheme.layout.space.static100))
+                Spacer(modifier = Modifier.size(8.dp))
 
                 HorizontalFadingEdgeBox(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -494,7 +496,7 @@ private fun TabItem(
                     )
                 }
             } else {
-                Spacer(modifier = Modifier.size(FirefoxTheme.layout.space.static100))
+                Spacer(modifier = Modifier.size(8.dp))
             }
         }
     }

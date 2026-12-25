@@ -1,3 +1,5 @@
+// |jit-test| --ion-instruction-reordering=off
+
 function inner(o) {
   return o.x;
 }

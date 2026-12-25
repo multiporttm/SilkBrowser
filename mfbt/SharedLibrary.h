@@ -21,14 +21,14 @@ namespace mozilla {
 // @param aFlags takes PR_LD_* flags (see prlink.h)
 //
 inline PRLibrary*
-#  ifdef _WIN32
+#  ifdef XP_WIN
 LoadLibraryWithFlags(char16ptr_t aPath, PRUint32 aFlags = 0)
 #  else
 LoadLibraryWithFlags(const char* aPath, PRUint32 aFlags = 0)
 #  endif
 {
   PRLibSpec libSpec;
-#  ifdef _WIN32
+#  ifdef XP_WIN
   libSpec.type = PR_LibSpec_PathnameU;
   libSpec.value.pathname_u = aPath;
 #  else

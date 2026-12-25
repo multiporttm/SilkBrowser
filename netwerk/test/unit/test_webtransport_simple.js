@@ -21,10 +21,11 @@ registerCleanupFunction(async () => {
 });
 
 add_task(async function setup() {
-  // The server keeps only the last received datagram for
-  // /get_webtransport_datagram, so on a shared server another test sending
-  // a WebTransport datagram in parallel could overwrite or take it.
-  h3Port = await http3_setup_tests("h3", true);
+  await http3_setup_tests("h3");
+
+  h3Port = Services.env.get("MOZHTTP3_PORT");
+  Assert.notEqual(h3Port, null);
+  Assert.notEqual(h3Port, "");
   host = "foo.example.com:" + h3Port;
 });
 
@@ -64,6 +65,10 @@ add_task(async function test_wt_datagram() {
   let pSize = new Promise(resolve => {
     listener.onMaxDatagramSize = resolve;
   });
+  let pOutcome = new Promise(resolve => {
+    listener.onDatagramOutcome = resolve;
+  });
+
   webTransport.asyncConnect(
     NetUtil.newURI(`https://${host}/success`),
     true,
@@ -82,15 +87,33 @@ add_task(async function test_wt_datagram() {
   let rawData = new Uint8Array(size);
   rawData.fill(42);
 
-  // The default max age is short enough for a loaded test machine to exceed.
-  webTransport.setDatagramMaxAge(Infinity);
-  webTransport.sendDatagram(rawData, 0, 0);
+  webTransport.sendDatagram(rawData, 1, 0, 0);
+  let { id, outcome } = await pOutcome;
+  Assert.equal(id, 1);
+  Assert.equal(outcome, Ci.WebTransportSessionEventListener.SENT);
 
   let chan = makeChan(`https://${host}/get_webtransport_datagram`);
   let [req, buffer] = await channelOpenPromise(chan);
   Assert.equal(req.protocolVersion, "h3");
 
   Assert.deepEqual(bytesFromString(buffer), rawData);
+
+  webTransport.getMaxDatagramSize();
+  size = await pSize;
+  info("max size:" + size);
+
+  rawData = new Uint8Array(size + 1);
+  webTransport.sendDatagram(rawData, 2, 0, 0);
+
+  pOutcome = new Promise(resolve => {
+    listener.onDatagramOutcome = resolve;
+  });
+  ({ id, outcome } = await pOutcome);
+  Assert.equal(id, 2);
+  Assert.equal(
+    outcome,
+    Ci.WebTransportSessionEventListener.DROPPED_TOO_MUCH_DATA
+  );
 
   webTransport.closeSession(0, "");
 });

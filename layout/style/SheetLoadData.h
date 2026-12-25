@@ -98,6 +98,8 @@ class SheetLoadData final
   css::Loader& Loader() { return *mLoader; }
   const css::Loader& Loader() const { return *mLoader; }
 
+  void DidCancelLoad() { mIsCancelled = true; }
+
   // Hold a ref to the CSSLoader so we can call back to it to let it
   // know the load finished
   const RefPtr<css::Loader> mLoader;
@@ -152,7 +154,10 @@ class SheetLoadData final
   // the same resource.
   bool mIsLoading : 1;
 
-  // mIsCancelled is set to true when a sheet load is stopped by Stop().
+  // mIsCancelled is set to true when a sheet load is stopped by
+  // Stop() or StopLoadingSheet() (which was removed in Bug 556446).
+  // SheetLoadData::OnStreamComplete() checks this to avoid parsing
+  // sheets that have been cancelled and such.
   bool mIsCancelled : 1;
 
   // mMustNotify is true if the load data is being loaded async and the original
@@ -214,9 +219,6 @@ class SheetLoadData final
   // Only relevant for non-inline sheets.
   bool mFinalURISameOrigin : 1 = false;
 
-  // Whether we were loaded on an image document.
-  bool mLoadedAsImage : 1 = false;
-
   // Whether this is a preload, and which kind of preload it is.
   //
   // TODO(emilio): This can become a bitfield once we build with a GCC version
@@ -231,10 +233,6 @@ class SheetLoadData final
 
   // The principal that identifies who started loading us.
   const nsCOMPtr<nsIPrincipal> mTriggeringPrincipal;
-
-  // Loader and partition principals.
-  const nsCOMPtr<nsIPrincipal> mLoaderPrincipal;
-  const nsCOMPtr<nsIPrincipal> mPartitionPrincipal;
 
   // Referrer info of the load.
   const nsCOMPtr<nsIReferrerInfo> mReferrerInfo;
@@ -294,12 +292,7 @@ class SheetLoadData final
   void SetLoadCompleted() override;
   void OnCoalescedTo(const SheetLoadData& aExistingLoad) override;
 
-  void Cancel() override {
-    mIsCancelled = true;
-    // When canceling during unlink we might actually get dropped, and that's
-    // expected.
-    mIntentionallyDropped = true;
-  }
+  void Cancel() override { mIsCancelled = true; }
 
   void SetMinimumExpirationTime(const CacheExpirationTime& aExpirationTime) {
     mExpirationTime.SetMinimum(aExpirationTime);

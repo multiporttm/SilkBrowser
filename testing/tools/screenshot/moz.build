@@ -16,7 +16,8 @@ elif CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
         "win32-screenshot.cpp",
     ]
     USE_STATIC_MSVCRT = True
-    WIN32_WIDE_ENTRY = True
+    if CONFIG["CC_TYPE"] in ("clang", "gcc"):
+        WIN32_EXE_LDFLAGS += ["-municode"]
     OS_LIBS += [
         "advapi32",
         "gdi32",

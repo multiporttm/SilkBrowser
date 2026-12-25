@@ -10,18 +10,11 @@
   --aitab-highlights-text-item-gap: 20px;
   --aitab-highlights-item-spacing: 24px;
   --aitab-highlights-padding-block: 80px;
-  --aitab-highlights-padding-inline: 24px;
-  --aitab-hero-radius: 64px;
-
-  @media (width > 390px) {
-    --aitab-highlights-padding-inline: 64px;
-  }
+  --aitab-highlights-padding-inline: 118px;
 
   @media (width > 900px) {
     --aitab-highlights-text-item-gap: 32px;
     --aitab-highlights-item-gap: 48px;
-    --aitab-hero-radius: 80px;
-    --aitab-highlights-padding-inline: 118px;
   }
 }
 
@@ -40,9 +33,7 @@
   color: var(--text-color);
 
   @media not (forced-colors) {
-    @media not (prefers-contrast) {
-      --background-color-box: light-dark(var(--color-violet-desaturated-0, var(--color-violet-0)), color-mix(in srgb, var(--color-violet-30) 12%, transparent));
-    }
+    --background-color-box: light-dark(var(--color-violet-desaturated-0, var(--color-violet-0)), color-mix(in srgb, var(--color-violet-30) 12%, transparent));
 
     background-color: var(--background-color-box);
   }

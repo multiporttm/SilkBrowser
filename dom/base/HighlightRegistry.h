@@ -7,7 +7,6 @@
 
 #include "mozilla/Attributes.h"
 #include "mozilla/dom/BindingDeclarations.h"
-#include "mozilla/dom/Document.h"
 #include "mozilla/dom/ECMACollectionMixin.h"
 #include "nsCycleCollectionParticipant.h"
 #include "nsWrapperCache.h"
@@ -17,6 +16,7 @@ class nsFrameSelection;
 namespace mozilla::dom {
 
 class AbstractRange;
+class Document;
 class Highlight;
 struct HighlightHitResult;
 struct HighlightsFromPointOptions;

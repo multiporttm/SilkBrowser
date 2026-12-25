@@ -348,14 +348,6 @@ void Instrument::VisitSystem(const Instruction* instr) {
 }
 
 
-void Instrument::VisitReserved(const Instruction* instr) {
-  USE(instr);
-  Update();
-  static Counter* counter = GetCounter("Other");
-  counter->Increment();
-}
-
-
 void Instrument::VisitException(const Instruction* instr) {
   USE(instr);
   Update();

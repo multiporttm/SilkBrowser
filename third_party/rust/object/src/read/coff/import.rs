@@ -138,9 +138,7 @@ impl pe::ImportObjectHeader {
         let header = data
             .read::<pe::ImportObjectHeader>(offset)
             .read_error("Invalid COFF import library header size")?;
-        if header.sig1.get(LE) != pe::IMAGE_FILE_MACHINE_UNKNOWN
-            || header.sig2.get(LE) != pe::IMPORT_OBJECT_HDR_SIG2
-        {
+        if header.sig1.get(LE) != 0 || header.sig2.get(LE) != pe::IMPORT_OBJECT_HDR_SIG2 {
             Err(Error("Invalid COFF import library header"))
         } else if header.version.get(LE) != 0 {
             Err(Error("Unknown COFF import library header version"))
@@ -183,13 +181,17 @@ impl pe::ImportObjectHeader {
     }
 
     /// The type of import.
-    pub fn import_type(&self) -> pe::ImportObjectType {
-        self.name_type.get(LE).import_type()
+    ///
+    /// This is one of the `IMPORT_OBJECT_*` constants.
+    pub fn import_type(&self) -> u16 {
+        self.name_type.get(LE) & pe::IMPORT_OBJECT_TYPE_MASK
     }
 
     /// The type of import name.
-    pub fn name_type(&self) -> pe::ImportObjectNameType {
-        self.name_type.get(LE).name_type()
+    ///
+    /// This is one of the `IMPORT_OBJECT_*` constants.
+    pub fn name_type(&self) -> u16 {
+        (self.name_type.get(LE) >> pe::IMPORT_OBJECT_NAME_SHIFT) & pe::IMPORT_OBJECT_NAME_MASK
     }
 }
 

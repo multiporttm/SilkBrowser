@@ -25,7 +25,7 @@
 
 use std::fmt::Display;
 
-use crate::http_cache::{CacheOutcome, HttpCacheError};
+use crate::http_cache::{CacheOutcome, HttpCacheBuilderError};
 
 mod backend;
 
@@ -70,6 +70,8 @@ pub enum BuildCacheErrorLabel {
     StoreDatabaseError,
     #[cfg(feature = "stateful")]
     StoreEmptyDbPath,
+    #[cfg(feature = "stateful")]
+    StoreInvalidMaxSize,
 }
 
 impl BuildCacheErrorLabel {
@@ -83,6 +85,8 @@ impl BuildCacheErrorLabel {
             Self::StoreDatabaseError => "store_database_error",
             #[cfg(feature = "stateful")]
             Self::StoreEmptyDbPath => "store_empty_db_path",
+            #[cfg(feature = "stateful")]
+            Self::StoreInvalidMaxSize => "store_invalid_max_size",
         }
     }
 }
@@ -146,17 +150,17 @@ pub fn record_client_error(operation: ClientOperation, error: &impl Display) {
 // By design: a free function, so recording a metric is one call from anywhere.
 /// Records a failure to build the HTTP cache against
 /// `ads_client.build_cache_error`.
-pub fn record_build_cache_error(error: &HttpCacheError) {
+pub fn record_build_cache_error(error: &HttpCacheBuilderError) {
     let label = match error {
-        HttpCacheError::Database(_) | HttpCacheError::DatabaseMemory(_) => {
+        HttpCacheBuilderError::Database(_) | HttpCacheBuilderError::DatabaseMemory(_) => {
             BuildCacheErrorLabel::DatabaseError
         }
-        HttpCacheError::EmptyDbPath => BuildCacheErrorLabel::EmptyDbPath,
-        HttpCacheError::InvalidMaxSize { .. } => BuildCacheErrorLabel::InvalidMaxSize,
-        HttpCacheError::InvalidTtl { .. } => BuildCacheErrorLabel::InvalidTtl,
+        HttpCacheBuilderError::EmptyDbPath => BuildCacheErrorLabel::EmptyDbPath,
+        HttpCacheBuilderError::InvalidMaxSize { .. } => BuildCacheErrorLabel::InvalidMaxSize,
+        HttpCacheBuilderError::InvalidTtl { .. } => BuildCacheErrorLabel::InvalidTtl,
     };
     let value = match error {
-        HttpCacheError::Database(sql_support::open_database::Error::SqlError(
+        HttpCacheBuilderError::Database(sql_support::open_database::Error::SqlError(
             rusqlite::Error::SqliteFailure(
                 rusqlite::ffi::Error {
                     code: _,
@@ -165,11 +169,11 @@ pub fn record_build_cache_error(error: &HttpCacheError) {
                 Some(_),
             ),
         )) => format!("{error} ({extended_code})"),
-        HttpCacheError::Database(_)
-        | HttpCacheError::DatabaseMemory(_)
-        | HttpCacheError::EmptyDbPath
-        | HttpCacheError::InvalidMaxSize { .. }
-        | HttpCacheError::InvalidTtl { .. } => error.to_string(),
+        HttpCacheBuilderError::Database(_)
+        | HttpCacheBuilderError::DatabaseMemory(_)
+        | HttpCacheBuilderError::EmptyDbPath
+        | HttpCacheBuilderError::InvalidMaxSize { .. }
+        | HttpCacheBuilderError::InvalidTtl { .. } => error.to_string(),
     };
     backend::build_cache_error(label.as_str(), value);
 }
@@ -178,33 +182,17 @@ pub fn record_build_cache_error(error: &HttpCacheError) {
 /// Records a failure to build the ads store against
 /// `ads_client.build_cache_error`.
 #[cfg(feature = "stateful")]
-pub fn record_ads_store_error(error: &crate::ads_store::AdsStoreError) {
+pub fn record_ads_store_error(error: &crate::ads_store::builder::AdsStoreBuilderError) {
     // By design: telemetry owns every label, even though the ads store
     // records through it.
-    use crate::ads_store::AdsStoreError;
+    use crate::ads_store::builder::AdsStoreBuilderError;
 
     let label = match error {
-        AdsStoreError::Database(_) | AdsStoreError::DatabaseMemory(_) => {
-            BuildCacheErrorLabel::DatabaseError
-        }
-        AdsStoreError::EmptyDbPath => BuildCacheErrorLabel::StoreEmptyDbPath,
+        AdsStoreBuilderError::Database(_) => BuildCacheErrorLabel::StoreDatabaseError,
+        AdsStoreBuilderError::EmptyDbPath => BuildCacheErrorLabel::StoreEmptyDbPath,
+        AdsStoreBuilderError::InvalidMaxSize { .. } => BuildCacheErrorLabel::StoreInvalidMaxSize,
     };
-    let value = match error {
-        AdsStoreError::Database(sql_support::open_database::Error::SqlError(
-            rusqlite::Error::SqliteFailure(
-                rusqlite::ffi::Error {
-                    code: _,
-                    extended_code,
-                },
-                Some(_),
-            ),
-        )) => format!("{error} ({extended_code})"),
-        AdsStoreError::Database(_)
-        | AdsStoreError::DatabaseMemory(_)
-        | AdsStoreError::EmptyDbPath => error.to_string(),
-    };
-
-    backend::build_cache_error(label.as_str(), value);
+    backend::build_cache_error(label.as_str(), error.to_string());
 }
 
 // By design: a free function, so recording a metric is one call from anywhere.
@@ -246,10 +234,10 @@ mod test {
 
         let error_code = 4874;
         let error_without_message =
-            HttpCacheError::Database(sql_support::open_database::Error::SqlError(
+            HttpCacheBuilderError::Database(sql_support::open_database::Error::SqlError(
                 rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(error_code), None),
             ));
-        let error_with_message = HttpCacheError::Database(
+        let error_with_message = HttpCacheBuilderError::Database(
             sql_support::open_database::Error::SqlError(rusqlite::Error::SqliteFailure(
                 rusqlite::ffi::Error::new(error_code),
                 Some("Some obscure description".to_string()),

@@ -936,32 +936,6 @@ add_task(function test_extra_protocols() {
   Assert.equal(url.filePath, "/blog/vim-tips/");
 });
 
-add_task(function test_ai_scheme() {
-  let url = Services.io.newURI("ai://cookie-recipes/");
-  Assert.ok(url instanceof Ci.nsIStandardURL);
-  Assert.equal(url.host, "cookie-recipes");
-  Assert.equal(url.filePath, "/");
-
-  url = Services.io.newURI("ai://14b87955-c9a2-48b9-8efb-32fc8d029dc8/cat.jpg");
-  Assert.equal(url.host, "14b87955-c9a2-48b9-8efb-32fc8d029dc8");
-  Assert.equal(url.filePath, "/cat.jpg");
-
-  url = Services.io.newURI("../../other/x.png", null, url);
-  Assert.equal(
-    url.spec,
-    "ai://14b87955-c9a2-48b9-8efb-32fc8d029dc8/other/x.png"
-  );
-
-  url = Services.io.newURI("ai:///index.aitab");
-  Assert.equal(url.spec, "ai://index.aitab/");
-
-  const principal = Services.scriptSecurityManager.createContentPrincipal(
-    Services.io.newURI("ai://cookie-recipes/index.aitab"),
-    {}
-  );
-  Assert.equal(principal.origin, "ai://cookie-recipes");
-});
-
 // TEST MAIN FUNCTION
 // ------------------
 add_task(function mainTest() {
@@ -1039,30 +1013,9 @@ add_task(async function round_trip_invalid_ace_label() {
   let uri = Services.io.newURI("http://xn--xn--d--fg4n/");
   Assert.equal(uri.spec, "http://xn--xn--d--fg4n/");
 
-  // ASCII domains never fail IDNA, even with invalid punycode.
-  // https://url.spec.whatwg.org/#concept-domain-to-ascii
-  uri = Services.io.newURI("http://a.b.c.XN--pokxncvks");
-  Assert.equal(uri.spec, "http://a.b.c.xn--pokxncvks/");
-  Assert.equal(uri.displayHost, "a.b.c.xn--pokxncvks");
-
-  let tests = [
-    ["xn--ab-j1t", "xn--ab-j1t"],
-    ["XN--A.pt", "xn--a.pt"],
-    ["xn--", "xn--"],
-    ["xn--ASCII-", "xn--ascii-"],
-    ["xn--1ug.example", "xn--1ug.example"],
-    ["xn--ls8h=", "xn--ls8h="],
-  ];
-  for (let [input, expected] of tests) {
-    uri = Services.io.newURI(`https://${input}/x`);
-    Assert.equal(uri.asciiHost, expected, input);
-    Assert.equal(uri.host, expected, input);
-    Assert.equal(uri.spec, `https://${expected}/x`, input);
-  }
-
-  // Forbidden domain code points still fail.
+  // Entirely invalid punycode will throw a MALFORMED error.
   Assert.throws(() => {
-    Services.io.newURI("http://xn--a%5E/");
+    uri = Services.io.newURI("http://a.b.c.XN--pokxncvks");
   }, /NS_ERROR_MALFORMED_URI/);
 });
 

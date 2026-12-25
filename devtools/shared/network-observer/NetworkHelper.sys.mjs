@@ -179,8 +179,7 @@ export var NetworkHelper = {
    *            - {boolean} isDecodedAsText: if the data could be successfully read with
    *              the specified charset.
    *          Returns null if the channel does not implement nsIUploadChannel,
-   *          and therefore cannot upload a data stream, or if its upload stream
-   *          is not seekable and can't be read without consuming it.
+   *          and therefore cannot upload a data stream.
    */
   readPostDataFromRequest(request, charset) {
     if (!(request instanceof Ci.nsIUploadChannel)) {
@@ -188,14 +187,16 @@ export var NetworkHelper = {
     }
     const iStream = request.uploadStream;
 
-    // A stream that can't be rewound, such as a streaming upload body, would
-    // lose whatever is read from it before the request sends it.
-    if (!(iStream instanceof Ci.nsISeekableStream)) {
-      return null;
+    let isSeekableStream = false;
+    if (iStream instanceof Ci.nsISeekableStream) {
+      isSeekableStream = true;
     }
 
-    const prevOffset = iStream.tell();
-    iStream.seek(Ci.nsISeekableStream.NS_SEEK_SET, 0);
+    let prevOffset;
+    if (isSeekableStream) {
+      prevOffset = iStream.tell();
+      iStream.seek(Ci.nsISeekableStream.NS_SEEK_SET, 0);
+    }
 
     let data = null;
     let isDecodedAsText = true;
@@ -219,7 +220,7 @@ export var NetworkHelper = {
     // Seek locks the file, so seek to the beginning only if necko hasn't
     // read it yet, since necko doesn't seek to 0 before reading (at lest
     // not till 459384 is fixed).
-    if (prevOffset == 0) {
+    if (isSeekableStream && prevOffset == 0) {
       iStream.seek(Ci.nsISeekableStream.NS_SEEK_SET, 0);
     }
 

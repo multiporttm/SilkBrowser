@@ -12,7 +12,6 @@
 #include "mozilla/SelectionChangeEventDispatcher.h"
 #include "mozilla/UniquePtr.h"
 #include "mozilla/WeakPtr.h"
-#include "mozilla/dom/Document.h"
 #include "mozilla/dom/Highlight.h"
 #include "mozilla/dom/Range.h"
 #include "mozilla/dom/StyledRange.h"
@@ -297,8 +296,7 @@ class Selection final : public nsSupportsWeakReference,
 
   already_AddRefed<StaticRange> GetComposedRange(
       const AbstractRange* aRange,
-      const Sequence<OwningNonNull<ShadowRoot>>& aShadowRoots,
-      CallerType aCallerType) const;
+      const Sequence<OwningNonNull<ShadowRoot>>& aShadowRoots) const;
 
  public:
   nsresult RemoveCollapsedRanges();
@@ -403,7 +401,8 @@ class Selection final : public nsSupportsWeakReference,
         anchor.GetContainer()->ChromeOnlyAccess()) {
       return 0;
     }
-    const Maybe<uint32_t> offset = anchor.ValidOffset();
+    const Maybe<uint32_t> offset =
+        anchor.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
     return offset ? *offset : 0;
   }
   nsINode* GetFocusNode(CallerType aCallerType = CallerType::System) const {
@@ -422,7 +421,8 @@ class Selection final : public nsSupportsWeakReference,
         focus.GetContainer()->ChromeOnlyAccess()) {
       return 0;
     }
-    const Maybe<uint32_t> offset = focus.ValidOffset();
+    const Maybe<uint32_t> offset =
+        focus.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
     return offset ? *offset : 0;
   }
 
@@ -433,7 +433,8 @@ class Selection final : public nsSupportsWeakReference,
 
   uint32_t MayCrossShadowBoundaryAnchorOffset() const {
     const RangeBoundary& anchor = AnchorRef(AllowRangeCrossShadowBoundary::Yes);
-    const Maybe<uint32_t> offset = anchor.ValidOffset();
+    const Maybe<uint32_t> offset =
+        anchor.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
     return offset ? *offset : 0;
   }
 
@@ -444,7 +445,8 @@ class Selection final : public nsSupportsWeakReference,
 
   uint32_t MayCrossShadowBoundaryFocusOffset() const {
     const RangeBoundary& focus = FocusRef(AllowRangeCrossShadowBoundary::Yes);
-    const Maybe<uint32_t> offset = focus.ValidOffset();
+    const Maybe<uint32_t> offset =
+        focus.Offset(RangeBoundary::OffsetFilter::kValidOffsets);
     return offset ? *offset : 0;
   }
 
@@ -524,8 +526,7 @@ class Selection final : public nsSupportsWeakReference,
 
   void GetType(nsAString& aOutType) const;
 
-  already_AddRefed<Range> GetRangeAt(uint32_t aIndex, CallerType aCallerType,
-                                     mozilla::ErrorResult& aRv);
+  Range* GetRangeAt(uint32_t aIndex, mozilla::ErrorResult& aRv);
   MOZ_CAN_RUN_SCRIPT void AddRangeJS(Range& aRange, mozilla::ErrorResult& aRv);
 
   /**
@@ -541,7 +542,7 @@ class Selection final : public nsSupportsWeakReference,
       const ShadowRootOrGetComposedRangesOptions&
           aShadowRootOrGetComposedRangesOptions,
       const Sequence<OwningNonNull<ShadowRoot>>& aShadowRoots,
-      nsTArray<RefPtr<StaticRange>>& aComposedRanges, CallerType aCallerType);
+      nsTArray<RefPtr<StaticRange>>& aComposedRanges);
 
   /**
    * Whether Stringify should flush layout or not.
@@ -930,14 +931,7 @@ class Selection final : public nsSupportsWeakReference,
   MOZ_CAN_RUN_SCRIPT void NotifySelectionListeners(
       bool aCalledByJS, IsFromRangeMutationObserver aIsFromRange =
                             IsFromRangeMutationObserver::No);
-  enum class RangesAreOrdered : bool { No, Yes };
-  /**
-   * RangesAreOrdered::Yes should only be passed if the ranges are known to be
-   * ordered, so that they're not checked again unless the listeners change
-   * them.
-   */
-  MOZ_CAN_RUN_SCRIPT void NotifySelectionListeners(
-      RangesAreOrdered aRangesAreOrdered = RangesAreOrdered::No);
+  MOZ_CAN_RUN_SCRIPT void NotifySelectionListeners();
 
   bool ChangesDuringBatching() const { return mChangesDuringBatching; }
 

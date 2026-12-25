@@ -128,6 +128,12 @@ enum class BailoutKind : uint8_t {
   // mark the hadLICMInvalidation flag on the script.
   LICM,
 
+  // An instruction moved up by InstructionReordering.  If this
+  // instruction bails out, we will mark the ReorderingBailout flag on
+  // the script. If this happens too frequently, we will invalidate
+  // the script.
+  InstructionReordering,
+
   // An instruction created or hoisted by tryHoistBoundsCheck.
   // If this instruction bails out, we will invalidate the current Warp script
   // and mark the HoistBoundsCheckBailout flag on the script.
@@ -209,6 +215,8 @@ inline const char* BailoutKindString(BailoutKind kind) {
       return "TypePolicy";
     case BailoutKind::LICM:
       return "LICM";
+    case BailoutKind::InstructionReordering:
+      return "InstructionReordering";
     case BailoutKind::HoistBoundsCheck:
       return "HoistBoundsCheck";
     case BailoutKind::EagerTruncation:
@@ -791,10 +799,6 @@ enum class RoundingMode { Down, Up, NearestTiesToEven, TowardsZero };
 // stack limit up to this maximum frame size. This works because the jit stack
 // limit has a generous buffer before the real end of the native stack.
 static const uint32_t MAX_UNCHECKED_LEAF_FRAME_SIZE = 64;
-
-// We can assume that a stack frame of this size won't underflow the stack
-// pointer.
-static const uint32_t MAX_UNCHECKED_UNDERFLOW_SIZE = 4096;
 
 // Truncating conversion modifiers.
 using TruncFlags = uint32_t;

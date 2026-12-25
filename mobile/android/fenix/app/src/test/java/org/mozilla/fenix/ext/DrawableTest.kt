@@ -6,7 +6,6 @@ package org.mozilla.fenix.ext
 
 import android.graphics.Canvas
 import android.graphics.ColorFilter
-import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import org.junit.Assert.assertFalse
@@ -35,7 +34,7 @@ class DrawableTest {
 
         @Suppress("OVERRIDE_DEPRECATION")
         override fun getOpacity(): Int {
-            return PixelFormat.UNKNOWN
+            return 0
         }
 
         override fun draw(canvas: Canvas) {}

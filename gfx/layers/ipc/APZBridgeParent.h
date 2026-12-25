@@ -16,11 +16,10 @@ class APZBridgeParent final : public PAPZBridgeParent {
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(APZBridgeParent, final)
 
  public:
-  APZBridgeParent(const LayersId& aLayersId,
-                  RefPtr<IAPZCTreeManager>&& aTreeManager);
+  explicit APZBridgeParent(const LayersId& aLayersId);
 
-  // Binds aEndpoint on the main thread.
-  void Open(Endpoint<PAPZBridgeParent>&& aEndpoint);
+  static void Create(const LayersId& aLayersId,
+                     Endpoint<PAPZBridgeParent>&& aEndpoint);
 
   mozilla::ipc::IPCResult RecvReceiveMultiTouchInputEvent(
       const MultiTouchInput& aEvent, bool aWantsCallback,

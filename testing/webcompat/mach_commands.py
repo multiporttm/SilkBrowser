@@ -360,7 +360,7 @@ class InterventionTest(MozbuildObject):
 
         summary = status_handler.summarize()
         passed = (
-            not summary.unexpected_statuses
+            summary.unexpected_statuses == 0
             and summary.log_level_counts.get("ERROR", 0) == 0
             and summary.log_level_counts.get("CRITICAL", 0) == 0
         )

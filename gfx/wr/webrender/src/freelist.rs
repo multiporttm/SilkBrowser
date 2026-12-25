@@ -183,10 +183,12 @@ impl<T, M> FreeList<T, M> {
         self.active_count = 0;
     }
 
+    #[allow(dead_code)]
     pub fn get(&self, id: &FreeListHandle<M>) -> &T {
         self.slots[id.index as usize].value.as_ref().unwrap()
     }
 
+    #[allow(dead_code)]
     pub fn get_mut(&mut self, id: &FreeListHandle<M>) -> &mut T {
         self.slots[id.index as usize].value.as_mut().unwrap()
     }
@@ -255,4 +257,8 @@ impl<T, M> FreeList<T, M> {
         slot.value.take().unwrap()
     }
 
+    #[allow(dead_code)]
+    pub fn len(&self) -> usize {
+        self.active_count
+    }
 }

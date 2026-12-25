@@ -8,6 +8,7 @@ import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
 import androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
 import androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+import androidx.appcompat.app.AppCompatDelegate.NightMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import mozilla.components.browser.state.state.CustomTabSessionState
@@ -24,14 +25,14 @@ import org.mozilla.fenix.browser.store.CustomTabColors
  *
  * @param context [Context] used for various system interactions.
  * @param customTab [CustomTabSessionState] from where the a custom colors configuration will be extracted.
- * @param deviceUIMode The device's `Configuration.uiMode`.
+ * @param deviceUIMode [NightMode] of the device.
  * @param shouldFollowDeviceTheme Whether to follow the device theme instead of the application theme.
  * @param shouldUseLightTheme Whether to use the light theme or the dark theme when not following the device theme.
  */
 fun BrowserScreenStore.updateCustomTabsColors(
     context: Context,
     customTab: CustomTabSessionState?,
-    deviceUIMode: Int,
+    @NightMode deviceUIMode: Int,
     shouldFollowDeviceTheme: Boolean,
     shouldUseLightTheme: Boolean,
 ) {

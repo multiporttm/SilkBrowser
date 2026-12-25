@@ -125,8 +125,7 @@ _ContextualIdentityService.prototype = {
   async observe(aSubject, aTopic) {
     if (aTopic === "nsPref:changed") {
       const contextualIdentitiesEnabled = Services.prefs.getBoolPref(
-        CONTEXTUAL_IDENTITY_ENABLED_PREF,
-        false
+        CONTEXTUAL_IDENTITY_ENABLED_PREF
       );
       if (!contextualIdentitiesEnabled) {
         await this.closeContainerTabs();
@@ -169,15 +168,11 @@ _ContextualIdentityService.prototype = {
     }
 
     const service = this;
-    const callback = Services.startup.isInOrBeyondShutdownPhase(
-      Ci.nsIAppStartup.SHUTDOWN_PHASE_APPSHUTDOWNTEARDOWN
-    )
-      ? null
-      : new (class extends lazy.ContainersCallback {
-          persist() {
-            service.saveSoon();
-          }
-        })();
+    const callback = new (class extends lazy.ContainersCallback {
+      persist() {
+        service.saveSoon();
+      }
+    })();
 
     const policyIdentities =
       Services.policies?.getActivePolicies()?.Containers?.Default;
@@ -192,6 +187,15 @@ _ContextualIdentityService.prototype = {
 
     try {
       this._store = lazy.ContainersStore.init(bytes, seed, callback);
+      // The teardown blocker may already have run. ContainersStore does not
+      // accept a null callback yet (bug 2103825), so release it right away.
+      if (
+        Services.startup.isInOrBeyondShutdownPhase(
+          Ci.nsIAppStartup.SHUTDOWN_PHASE_APPSHUTDOWNTEARDOWN
+        )
+      ) {
+        this._store.unsetCallback();
+      }
       return;
     } catch (error) {
       if (!bytes) {
@@ -204,54 +208,11 @@ _ContextualIdentityService.prototype = {
   },
 
   resetDefault() {
-    // Built-in private containers survive a reset, so only the public and the
-    // policy ones can disappear.
-    const previous = this._store
-      ? [
-          ...this._store.publicIdentities(),
-          ...this._store.policyIdentities(),
-        ].map(container => {
-          const identity = this._toIdentity(container);
-          return { identity, output: this.getIdentityObserverOutput(identity) };
-        })
-      : null;
-
     this._store?.unsetCallback();
     this._store = null;
     this._openStore(null);
     this.deleteContainerData();
     this.saveSoon();
-
-    if (!previous) {
-      return;
-    }
-    const current = new Set([
-      ...this.getPublicUserContextIds(),
-      ...this.getPrivateUserContextIds(),
-    ]);
-    for (const { identity, output } of previous) {
-      if (!current.has(identity.userContextId)) {
-        Services.obs.notifyObservers(
-          output,
-          identity.policy
-            ? "contextual-identity-policy-deleted"
-            : "contextual-identity-deleted",
-          String(identity.userContextId)
-        );
-      }
-    }
-    const previousIds = new Set(
-      previous.map(({ identity }) => identity.userContextId)
-    );
-    for (const container of this._store.publicIdentities()) {
-      if (!previousIds.has(container.userContextId)) {
-        Services.obs.notifyObservers(
-          this.getIdentityObserverOutput(this._toIdentity(container)),
-          "contextual-identity-created",
-          String(container.userContextId)
-        );
-      }
-    }
   },
 
   saveSoon() {
@@ -293,8 +254,7 @@ _ContextualIdentityService.prototype = {
 
     Services.obs.notifyObservers(
       this.getIdentityObserverOutput(identity),
-      "contextual-identity-created",
-      String(identity.userContextId)
+      "contextual-identity-created"
     );
 
     Glean.containers.containerCreated.record({
@@ -309,11 +269,6 @@ _ContextualIdentityService.prototype = {
 
     const identity = this._toIdentity(this._store.createForPolicy(policyId));
     this.saveSoon();
-    Services.obs.notifyObservers(
-      this.getIdentityObserverOutput(identity),
-      "contextual-identity-policy-created",
-      String(identity.userContextId)
-    );
 
     return Cu.cloneInto(identity, {});
   },
@@ -326,18 +281,12 @@ _ContextualIdentityService.prototype = {
       return false;
     }
 
-    const container = this._store.removePolicyIdentity(userContextId);
-    if (!container) {
+    if (!this._store.removePolicyIdentity(userContextId)) {
       return false;
     }
 
     this.saveSoon();
     Services.clearData.deleteDataFromOriginAttributesPattern({ userContextId });
-    Services.obs.notifyObservers(
-      this.getIdentityObserverOutput(this._toIdentity(container)),
-      "contextual-identity-policy-deleted",
-      String(userContextId)
-    );
 
     return true;
   },
@@ -429,11 +378,7 @@ _ContextualIdentityService.prototype = {
       this._notifySiteAssociationChanged(association.site, null);
     }
 
-    Services.obs.notifyObservers(
-      deletedOutput,
-      "contextual-identity-deleted",
-      String(userContextId)
-    );
+    Services.obs.notifyObservers(deletedOutput, "contextual-identity-deleted");
 
     Glean.containers.containerDeleted.record({
       container_id: userContextId.toString(),
@@ -449,30 +394,14 @@ _ContextualIdentityService.prototype = {
     return lazy.normalizeSite(site);
   },
 
-  _notifySiteAssociationChanged(site, userContextId, includeSubdomains = null) {
+  _notifySiteAssociationChanged(site, userContextId) {
     Services.obs.notifyObservers(
-      { wrappedJSObject: { site, userContextId, includeSubdomains } },
+      { wrappedJSObject: { site, userContextId } },
       "contextual-identity-site-association-changed"
     );
   },
 
-  // Whether an association of `site` may also cover its subdomains: an IP
-  // address has none, and a known public suffix must not.
-  siteCanIncludeSubdomains(site) {
-    const host = this.normalizeSite(site);
-    if (!host) {
-      return false;
-    }
-    try {
-      return Services.eTLD.getKnownPublicSuffixFromHost(host) !== host;
-    } catch (e) {
-      return false;
-    }
-  },
-
-  // When `includeSubdomains` is omitted, an existing association keeps its
-  // value and a new one matches its own host only.
-  setSiteAssociation(site, userContextId, includeSubdomains) {
+  setSiteAssociation(site, userContextId) {
     this.ensureDataReady();
 
     if (!Number.isInteger(userContextId)) {
@@ -492,31 +421,13 @@ _ContextualIdentityService.prototype = {
       throw new Error("Invalid site for container association.");
     }
 
-    if (includeSubdomains != null) {
-      includeSubdomains =
-        !!includeSubdomains && this.siteCanIncludeSubdomains(host);
-    }
-
-    const existing = this._store
-      .getSiteAssociations(userContextId)
-      .find(association => association.site === host);
-    if (
-      existing &&
-      (includeSubdomains == null ||
-        existing.includeSubdomains === includeSubdomains)
-    ) {
+    if (this._store.getSiteAssociation(host) === userContextId) {
       return;
     }
 
-    this._store.setSiteAssociation(host, userContextId, includeSubdomains);
+    this._store.setSiteAssociation(host, userContextId);
     this.saveSoon();
-    // includeSubdomains may be null when only the container changes, so read
-    // the stored value to keep the flag the existing association had.
-    this._notifySiteAssociationChanged(
-      host,
-      userContextId,
-      this.getSiteAssociationDetails(host).includeSubdomains
-    );
+    this._notifySiteAssociationChanged(host, userContextId);
   },
 
   removeSiteAssociation(site) {
@@ -538,58 +449,6 @@ _ContextualIdentityService.prototype = {
     return this._store.getSiteAssociation(site);
   },
 
-  // The association `site` itself is bound to, as returned by
-  // getSiteAssociations(), or null when there is none.
-  getSiteAssociationDetails(site) {
-    const host = this.normalizeSite(site);
-    if (!host) {
-      return null;
-    }
-
-    return (
-      this.getSiteAssociations().find(
-        association => association.site === host
-      ) ?? null
-    );
-  },
-
-  // The association `site` loads with, ignoring enterprise policies: its own
-  // one, else the one of the closest parent domain that includes its
-  // subdomains. Null when there is none.
-  lookupSiteAssociation(site) {
-    const host = this.normalizeSite(site);
-    if (!host) {
-      return null;
-    }
-
-    const associations = new Map(
-      this.getSiteAssociations().map(association => [
-        association.site,
-        association,
-      ])
-    );
-
-    const exact = associations.get(host);
-    if (exact) {
-      return exact;
-    }
-
-    // For an IP address this finds nothing: every dot-suffix of one is itself
-    // an IP address, which siteCanIncludeSubdomains() refuses.
-    for (
-      let dot = host.indexOf(".");
-      dot != -1;
-      dot = host.indexOf(".", dot + 1)
-    ) {
-      const parent = associations.get(host.slice(dot + 1));
-      if (parent?.includeSubdomains) {
-        return parent;
-      }
-    }
-
-    return null;
-  },
-
   getSiteAssociations(userContextId = 0) {
     this.ensureDataReady();
 
@@ -603,10 +462,9 @@ _ContextualIdentityService.prototype = {
 
     return this._store
       .getSiteAssociations(id)
-      .map(({ site, userContextId: owner, includeSubdomains }) => ({
+      .map(({ site, userContextId: owner }) => ({
         site,
         userContextId: owner,
-        includeSubdomains,
       }));
   },
 
@@ -629,9 +487,7 @@ _ContextualIdentityService.prototype = {
       }
     } catch (e) {}
 
-    this.ensureDataReady();
-
-    return this._store.lookupSiteAssociation(host) || baselineUserContextId;
+    return this.getSiteAssociation(host) || baselineUserContextId;
   },
 
   getIdentityObserverOutput(identity) {
@@ -677,14 +533,7 @@ _ContextualIdentityService.prototype = {
       console.error(error);
     }
 
-    try {
-      this._openStore(bytes);
-    } finally {
-      Services.obs.notifyObservers(
-        null,
-        "contextual-identity-service-sync-load-finished"
-      );
-    }
+    this._openStore(bytes);
   },
 
   _requireName(name) {

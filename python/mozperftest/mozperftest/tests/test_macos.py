@@ -28,7 +28,7 @@ def mock_calls(test):
     if platform.system() == "Darwin":
         return test
 
-    # on other platforms, we're using run_proc
+    # on other platforms, we're unsing run_proc
     @mock.patch("mozperftest.system.macos.MacosDevice._run_process", new=run_proc)
     def wrapped(*args, **kw):
         return test(*args, **kw)
@@ -53,9 +53,7 @@ def run_fail(cmd):
         if cmd not in run_cmd:
             run_proc(args)
             return
-        raise subprocess.CalledProcessError(
-            returncode=2, cmd=" ".join(args), stderr=f"{cmd} error"
-        )
+        raise subprocess.CalledProcessError(returncode=2, cmd=" ".join(args))
 
     return _run_fail
 
@@ -77,13 +75,10 @@ def test_detach_fails():
     mach_cmd, metadata, env = get_running_env(browsertime_binary=str(DMG))
     device = MacosDevice(env, mach_cmd)
     # detaching will be swallowed
-    with mock.patch.object(device, "warning") as warning:
-        try:
-            device.run(metadata)
-        finally:
-            device.teardown()
-
-    warning.assert_called_once_with("Detach failed detach error")
+    try:
+        device.run(metadata)
+    finally:
+        device.teardown()
 
     target = Path(DMG.parent, "firefox", "Contents", "MacOS", "firefox")
     assert env.get_arg("browsertime-binary") == str(target)

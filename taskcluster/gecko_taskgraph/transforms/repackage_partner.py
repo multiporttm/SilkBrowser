@@ -18,10 +18,7 @@ from gecko_taskgraph.transforms.repackage import (
     PACKAGE_FORMATS as PACKAGE_FORMATS_VANILLA,
 )
 from gecko_taskgraph.transforms.task import TaskDescriptionSchema
-from gecko_taskgraph.util.partners import (
-    get_partner_config_by_kind,
-    get_partner_treeherder,
-)
+from gecko_taskgraph.util.partners import get_partner_config_by_kind
 from gecko_taskgraph.util.platforms import archive_format, executable_extension
 from gecko_taskgraph.util.workertypes import worker_type_implementation
 
@@ -135,13 +132,12 @@ def make_job_description(config, jobs):
         dependencies = {dep_job.attributes.get("kind"): dep_job.label}
         dependencies.update(dep_job.dependencies)
 
-        package_dependency = None
-        if build_platform.startswith("macosx"):
-            package_dependency = dep_job.kind
-        elif build_platform.startswith("win"):
-            for dependency in dependencies:
-                if dependency.endswith("repack"):
-                    package_dependency = dependency
+        signing_task = None
+        for dependency in dependencies.keys():
+            if build_platform.startswith("macosx") and dependency.endswith("signing"):
+                signing_task = dependency
+            elif build_platform.startswith("win") and dependency.endswith("repack"):
+                signing_task = dependency
 
         attributes["repackage_type"] = "repackage"
 
@@ -171,6 +167,7 @@ def make_job_description(config, jobs):
         run = job.get("mozharness", {})
         run.update({
             "using": "mozharness",
+            "clone-with": "hg",
             "script": "mozharness/scripts/repackage.py",
             "job-script": "taskcluster/scripts/builder/repackage.sh",
             "actions": ["setup", "repackage"],
@@ -214,7 +211,6 @@ def make_job_description(config, jobs):
             "worker-type": worker_type,
             "dependencies": dependencies,
             "attributes": attributes,
-            "treeherder": get_partner_treeherder(config, job, dep_job, "Rel", "rpk"),
             "scopes": ["queue:get-artifact:releng/partner/*"],
             "run-on-projects": dep_job.attributes.get("run_on_projects"),
             "routes": job.get("routes", []),
@@ -224,7 +220,7 @@ def make_job_description(config, jobs):
             "fetches": _generate_download_config(
                 dep_job,
                 build_platform,
-                package_dependency,
+                signing_task,
                 partner=repack_id,
                 project=config.params["project"],
                 repack_stub_installer=repack_stub_installer,
@@ -250,7 +246,7 @@ def make_job_description(config, jobs):
 def _generate_download_config(
     task,
     build_platform,
-    package_dependency,
+    signing_task,
     partner=None,
     project=None,
     repack_stub_installer=False,
@@ -259,7 +255,7 @@ def _generate_download_config(
 
     if build_platform.startswith("macosx"):
         return {
-            package_dependency: [
+            signing_task: [
                 {
                     "artifact": f"{locale_path}target.tar.gz",
                     "extract": False,
@@ -282,7 +278,7 @@ def _generate_download_config(
                 },
                 f"{locale_path}setup-stub.exe",
             ])
-        return {package_dependency: download_config}
+        return {signing_task: download_config}
 
     raise NotImplementedError(f'Unsupported build_platform: "{build_platform}"')
 

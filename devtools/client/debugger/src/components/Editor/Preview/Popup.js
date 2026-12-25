@@ -109,7 +109,7 @@ export class Popup extends Component {
 
   renderPreview() {
     const {
-      preview: { targetFront, root, exception, previewType },
+      preview: { root, exception, previewType },
     } = this.props;
 
     const usesCustomFormatter =
@@ -137,7 +137,6 @@ export class Popup extends Component {
           )
         : null,
       React.createElement(ObjectInspector, {
-        targetFront,
         roots: [root],
         autoExpandDepth: 1,
         autoReleaseObjectActors: false,

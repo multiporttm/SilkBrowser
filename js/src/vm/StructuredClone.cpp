@@ -930,9 +930,7 @@ bool SCInput::readArray(T* p, size_t nelems) {
 
   swapFromLittleEndianInPlace(p, nelems);
 
-  if (!point.advance(ComputePadding(nelems, sizeof(T)))) {
-    return reportTruncated();
-  }
+  point += ComputePadding(nelems, sizeof(T));
 
   return true;
 }
@@ -3662,10 +3660,6 @@ bool JSStructuredCloneReader::readTransferMap() {
         obj = JS::NewMappedArrayBufferWithContents(cx, nbytes, content);
       }
     } else if (tag == SCTAG_TRANSFER_MAP_STORED_ARRAY_BUFFER) {
-      if (extraData % sizeof(uint64_t) != 0) {
-        ReportDataCloneError(cx, callbacks, JS_SCERR_TRANSFERABLE, closure);
-        return false;
-      }
       auto savedPos = in.tell();
       auto guard = mozilla::MakeScopeExit([&] { in.seekTo(savedPos); });
       in.seekTo(pos);

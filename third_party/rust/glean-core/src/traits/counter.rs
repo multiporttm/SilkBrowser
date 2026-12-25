@@ -8,7 +8,7 @@ use crate::{ErrorType, TestGetValue};
 ///
 /// When changing this trait, make sure all the operations are
 /// implemented in the related type in `../metrics/`.
-pub trait Counter: TestGetValue<Output = u32> {
+pub trait Counter: TestGetValue<Output = i32> {
     /// Increases the counter by `amount`.
     ///
     /// # Arguments
@@ -18,7 +18,7 @@ pub trait Counter: TestGetValue<Output = u32> {
     /// ## Notes
     ///
     /// Logs an error if the `amount` is 0 or negative.
-    fn add(&self, amount: u32);
+    fn add(&self, amount: i32);
 
     /// **Exported for test purposes.**
     ///
@@ -31,5 +31,5 @@ pub trait Counter: TestGetValue<Output = u32> {
     /// # Returns
     ///
     /// The number of errors reported.
-    fn test_get_num_recorded_errors(&self, error: ErrorType) -> u32;
+    fn test_get_num_recorded_errors(&self, error: ErrorType) -> i32;
 }

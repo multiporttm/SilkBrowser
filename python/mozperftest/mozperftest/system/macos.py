@@ -75,8 +75,8 @@ class MacosDevice(Layer):
         finally:
             try:
                 self._run_process(f"hdiutil detach {str(mount)}".split())
-            except subprocess.CalledProcessError as e:
-                self.warning(f"Detach failed {e.stderr}")
+            except subprocess.CalledProcessError as e:  # noqa
+                self.warning("Detach failed {e.stdout}")
             finally:
                 if mount.exists():
                     shutil.rmtree(str(mount))

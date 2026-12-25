@@ -26,7 +26,7 @@ class DManipEventHandler : public IDirectManipulationViewportEventHandler,
 
   friend class DirectManipulationOwner;
 
-  NS_INLINE_DECL_THREADSAFE_REFCOUNTING(DManipEventHandler, override)
+  NS_INLINE_DECL_THREADSAFE_REFCOUNTING(DManipEventHandler)
 
   STDMETHODIMP QueryInterface(REFIID, void**) override;
 

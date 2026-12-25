@@ -26,8 +26,6 @@ class MOZ_STACK_CLASS gfxVarsCollectUpdates;
       MediaCodecsSupported())                                    \
     _(PlatformMediaCodecs10BitSupported, MediaCodecsSupported,   \
       MediaCodecsSupported())                                    \
-    _(PlatformMediaCodecsAdaptivePlayback, MediaCodecsSupported, \
-      MediaCodecsSupported())                                    \
     _(PlatformH264HwDecodeMaxSize, IntSize, IntSize())           \
     _(PlatformHEVCHwDecodeMaxSize, IntSize, IntSize())           \
     _(PlatformVP8HwDecodeMaxSize, IntSize, IntSize())            \
@@ -101,9 +99,9 @@ class MOZ_STACK_CLASS gfxVarsCollectUpdates;
   _(UseGLSwizzle, bool, true)                                      \
   _(ForceSubpixelAAWherePossible, bool, false)                     \
   _(UseAHardwareBufferSharedSurfaceWebglOop, bool, false)          \
+  _(UseEGL, bool, false)                                           \
   _(DrmRenderDevice, nsCString, nsCString())                       \
   _(UseDMABuf, bool, false)                                        \
-  _(UseDMABufYUVDirectComposition, bool, false)                    \
   _(UseDMABufWebGL, bool, true)                                    \
   _(DMABufModifiersXRGB, ArrayOfuint64_t, nsTArray<uint64_t>())    \
   _(DMABufModifiersARGB, ArrayOfuint64_t, nsTArray<uint64_t>())    \
@@ -149,8 +147,6 @@ class MOZ_STACK_CLASS gfxVarsCollectUpdates;
   _(ForceAImageReaderAndroid, bool, false)                         \
   _(AllowMetalAngleWebGL, bool, false)                             \
   _(CanUseVulkanHardwareVideoDecoding, bool, false)                \
-  _(AllowVulkanANGLE, bool, false)                                 \
-  _(WaylandWideGamutOutput, bool, false)                           \
   GFX_VARS_LIST_ANDROID(_)                                         \
 /* Add new entries above this line. */
 

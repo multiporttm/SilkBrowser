@@ -76,6 +76,7 @@
 #  include "mozilla/widget/WinWindowOcclusionTracker.h"
 #elif defined(XP_DARWIN)
 #  include "gfxPlatformMac.h"
+#  include "gfxQuartzSurface.h"
 #elif defined(MOZ_WIDGET_GTK)
 #  include "DMABufFormats.h"
 #  include "gfxPlatformGtk.h"
@@ -84,7 +85,6 @@
 #endif
 #if defined(MOZ_WIDGET_ANDROID)
 #  include "mozilla/java/HardwareCodecCapabilityUtilsWrappers.h"
-#  include "mozilla/layers/AndroidImageReader.h"
 #endif
 
 #ifdef XP_WIN
@@ -95,11 +95,13 @@
 #include "GLContext.h"
 #include "GLContextProvider.h"
 #include "MainThreadUtils.h"
+#include "cairo.h"
 #include "gfx2DGlue.h"
 #include "gfxContext.h"
 #include "gfxFontMissingGlyphs.h"
 #include "gfxGradientCache.h"
 #include "gfxGraphiteShaper.h"
+#include "gfxImageSurface.h"
 #include "gfxPlatformFontList.h"
 #include "gfxUtils.h"  // for NextPowerOfTwo
 #include "harfbuzz/hb.h"
@@ -517,6 +519,7 @@ static void WebRenderDebugPrefChangeCallback(const char* aPrefName, void*) {
   GFX_WEBRENDER_DEBUG(".gpu-sample-queries", wr::DebugFlags::GPU_SAMPLE_QUERIES)
   GFX_WEBRENDER_DEBUG(".disable-batching", wr::DebugFlags::DISABLE_BATCHING)
   GFX_WEBRENDER_DEBUG(".epochs", wr::DebugFlags::EPOCHS)
+  GFX_WEBRENDER_DEBUG(".smart-profiler", wr::DebugFlags::SMART_PROFILER)
   GFX_WEBRENDER_DEBUG(".echo-driver-messages",
                       wr::DebugFlags::ECHO_DRIVER_MESSAGES)
   GFX_WEBRENDER_DEBUG(".show-overdraw", wr::DebugFlags::SHOW_OVERDRAW)
@@ -536,6 +539,7 @@ static void WebRenderDebugPrefChangeCallback(const char* aPrefName, void*) {
   GFX_WEBRENDER_DEBUG(".disable-text-prims", wr::DebugFlags::DISABLE_TEXT_PRIMS)
   GFX_WEBRENDER_DEBUG(".disable-gradient-prims",
                       wr::DebugFlags::DISABLE_GRADIENT_PRIMS)
+  GFX_WEBRENDER_DEBUG(".obscure-images", wr::DebugFlags::OBSCURE_IMAGES)
   GFX_WEBRENDER_DEBUG(".glyph-flashing", wr::DebugFlags::GLYPH_FLASHING)
   GFX_WEBRENDER_DEBUG(".capture-profiler", wr::DebugFlags::PROFILER_CAPTURE)
   GFX_WEBRENDER_DEBUG(".window-visibility",
@@ -769,7 +773,6 @@ WebRenderMemoryReporter::CollectReports(nsIHandleReportCallback* aHandleReport,
 #undef REPORT_DL_STORE
 
 std::atomic<int8_t> gfxPlatform::sHasVariationFontSupport = -1;
-std::atomic<int8_t> gfxPlatform::sHasNativeAvar2Support = -1;
 
 bool gfxPlatform::HasVariationFontSupport() {
   // We record the status here: 0 for not supported, 1 for supported.
@@ -789,26 +792,6 @@ bool gfxPlatform::HasVariationFontSupport() {
 #endif
   }
   return sHasVariationFontSupport > 0;
-}
-
-bool gfxPlatform::HasNativeAvar2Support() {
-  if (StaticPrefs::gfx_font_rendering_avar2_force_polyfill()) {
-    return false;
-  }
-  if (sHasNativeAvar2Support < 0) {
-#if defined(XP_WIN)
-    sHasNativeAvar2Support = gfxWindowsPlatform::CheckAvar2Support();
-#elif defined(XP_DARWIN)
-    sHasNativeAvar2Support = gfxPlatformMac::CheckAvar2Support();
-#elif defined(MOZ_WIDGET_GTK)
-    sHasNativeAvar2Support = gfxPlatformGtk::CheckAvar2Support();
-#elif defined(ANDROID)
-    sHasNativeAvar2Support = gfxAndroidPlatform::CheckAvar2Support();
-#else
-#  error "No gfxPlatform implementation available"
-#endif
-  }
-  return sHasNativeAvar2Support > 0;
 }
 
 void gfxPlatform::Init() {
@@ -1165,12 +1148,6 @@ void gfxPlatform::ReportTelemetry() {
   mozilla::glean::gfx_adapter_primary::driver_date.Set(
       NS_ConvertUTF16toUTF8(adapterDriverDate));
 
-#ifdef MOZ_WIDGET_GTK
-  nsString windowProtocol;
-  gfxInfo->GetWindowProtocol(windowProtocol);
-  glean::gfx::linux_window_protocol.Set(NS_ConvertUTF16toUTF8(windowProtocol));
-#endif
-
   mozilla::glean::gfx_status::headless.Set(IsHeadless());
 }
 
@@ -1382,11 +1359,6 @@ void gfxPlatform::InitLayersIPC() {
 #endif
       RemoteTextureMap::Init();
       wr::RenderThread::Start(GPUProcessManager::Get()->AllocateNamespace());
-#ifdef MOZ_WIDGET_ANDROID
-      if (gfxVars::ForceAImageReaderAndroid()) {
-        layers::GpuProcessAndroidImageReaderMap::Init();
-      }
-#endif
       image::ImageMemoryReporter::InitForWebRender();
     }
 
@@ -1423,11 +1395,6 @@ void gfxPlatform::ShutdownLayersIPC() {
     gfx::CanvasRenderThread::Shutdown();
     // This has to happen after shutting down the child protocols.
     layers::CompositorThreadHolder::Shutdown();
-#ifdef MOZ_WIDGET_ANDROID
-    if (layers::GpuProcessAndroidImageReaderMap::Get()) {
-      layers::GpuProcessAndroidImageReaderMap::Shutdown();
-    }
-#endif
     RemoteTextureMap::Shutdown();
     image::ImageMemoryReporter::ShutdownForWebRender();
     // There is a case that RenderThread exists when UseWebRender() is
@@ -1462,15 +1429,41 @@ void gfxPlatform::WillShutdown() {
   // Destoy these first in case they depend on backend-specific resources.
   // Otherwise, the backend's destructor would be called before the
   // base gfxPlatform destructor.
+  mScreenReferenceSurface = nullptr;
   mScreenReferenceDrawTarget = nullptr;
 
   // Always clear out the Skia font cache here, in case it is referencing any
   // SharedFTFaces that would otherwise outlive destruction of the FT_Library
   // that owns them.
   SkGraphics::PurgeFontCache();
+
+  // The cairo folks think we should only clean up in debug builds,
+  // but we're generally in the habit of trying to shut down as
+  // cleanly as possible even in production code, so call this
+  // cairo_debug_* function unconditionally.
+  //
+  // because cairo can assert and thus crash on shutdown, don't do this in
+  // release builds
+#ifdef NS_FREE_PERMANENT_DATA
+  cairo_debug_reset_static_data();
+#endif
 }
 
 gfxPlatform::~gfxPlatform() = default;
+
+/* static */
+already_AddRefed<DrawTarget> gfxPlatform::CreateDrawTargetForSurface(
+    gfxASurface* aSurface, const IntSize& aSize) {
+  SurfaceFormat format = aSurface->GetSurfaceFormat();
+  RefPtr<DrawTarget> drawTarget = Factory::CreateDrawTargetForCairoSurface(
+      aSurface->CairoSurface(), aSize, &format);
+  if (!drawTarget) {
+    gfxWarning() << "gfxPlatform::CreateDrawTargetForSurface failed in "
+                    "CreateDrawTargetForCairoSurface";
+    return nullptr;
+  }
+  return drawTarget.forget();
+}
 
 void gfxPlatform::PopulateScreenInfo() {
   // We're only going to set some gfxVars here, which is only possible from
@@ -1510,6 +1503,27 @@ void gfxPlatform::PurgeSkiaFontCache() {
   }
 }
 
+already_AddRefed<DrawTarget> gfxPlatform::CreateDrawTargetForBackend(
+    BackendType aBackend, const IntSize& aSize, SurfaceFormat aFormat) {
+  // There is a bunch of knowledge in the gfxPlatform heirarchy about how to
+  // create the best offscreen surface for the current system and situation. We
+  // can easily take advantage of this for the Cairo backend, so that's what we
+  // do.
+  // mozilla::gfx::Factory can get away without having all this knowledge for
+  // now, but this might need to change in the future (using
+  // CreateOffscreenSurface() and CreateDrawTargetForSurface() for all
+  // backends).
+  if (aBackend == BackendType::CAIRO) {
+    RefPtr<gfxASurface> surf =
+        CreateOffscreenSurface(aSize, SurfaceFormatToImageFormat(aFormat));
+    if (!surf || surf->CairoStatus()) {
+      return nullptr;
+    }
+    return CreateDrawTargetForSurface(surf, aSize);
+  }
+  return Factory::CreateDrawTarget(aBackend, aSize, aFormat);
+}
+
 already_AddRefed<DrawTarget> gfxPlatform::CreateOffscreenCanvasDrawTarget(
     const IntSize& aSize, SurfaceFormat aFormat, bool aRequireSoftwareRender) {
   NS_ASSERTION(mPreferredCanvasBackend != BackendType::NONE, "No backend.");
@@ -1529,21 +1543,32 @@ already_AddRefed<DrawTarget> gfxPlatform::CreateOffscreenCanvasDrawTarget(
                   : mPreferredCanvasBackend;
   }
 
+#ifdef XP_WIN
+  // On Windows, the fallback backend (Cairo) should use its image backend.
   RefPtr<DrawTarget> target =
       Factory::CreateDrawTarget(backend, aSize, aFormat);
+#else
+  RefPtr<DrawTarget> target =
+      CreateDrawTargetForBackend(backend, aSize, aFormat);
+#endif
 
   if (target || mFallbackCanvasBackend == BackendType::NONE) {
     return target.forget();
   }
 
+#ifdef XP_WIN
+  // On Windows, the fallback backend (Cairo) should use its image backend.
   return Factory::CreateDrawTarget(mFallbackCanvasBackend, aSize, aFormat);
+#else
+  return CreateDrawTargetForBackend(mFallbackCanvasBackend, aSize, aFormat);
+#endif
 }
 
 already_AddRefed<DrawTarget> gfxPlatform::CreateOffscreenContentDrawTarget(
     const IntSize& aSize, SurfaceFormat aFormat, bool aFallback) {
   BackendType backend = (aFallback) ? mSoftwareBackend : mContentBackend;
   NS_ASSERTION(backend != BackendType::NONE, "No backend.");
-  RefPtr<DrawTarget> dt = Factory::CreateDrawTarget(backend, aSize, aFormat);
+  RefPtr<DrawTarget> dt = CreateDrawTargetForBackend(backend, aSize, aFormat);
 
   if (!dt) {
     return nullptr;
@@ -1592,6 +1617,7 @@ already_AddRefed<DrawTarget> gfxPlatform::CreateDrawTargetForData(
 
 /* static */
 BackendType gfxPlatform::BackendTypeForName(const nsCString& aName) {
+  if (aName.EqualsLiteral("cairo")) return BackendType::CAIRO;
   if (aName.EqualsLiteral("skia")) return BackendType::SKIA;
   return BackendType::NONE;
 }
@@ -1729,6 +1755,11 @@ BackendPrefsData gfxPlatform::GetBackendPrefs() const {
   data.mCanvasBitmask = BackendTypeBit(BackendType::SKIA);
   data.mContentBitmask = BackendTypeBit(BackendType::SKIA);
 
+#ifdef MOZ_WIDGET_GTK
+  data.mCanvasBitmask |= BackendTypeBit(BackendType::CAIRO);
+  data.mContentBitmask |= BackendTypeBit(BackendType::CAIRO);
+#endif
+
   data.mCanvasDefault = BackendType::SKIA;
   data.mContentDefault = BackendType::SKIA;
 
@@ -1755,6 +1786,9 @@ void gfxPlatform::InitBackendPrefs(BackendPrefsData&& aPrefsData) {
   }
 
   uint32_t swBackendBits = BackendTypeBit(BackendType::SKIA);
+#ifdef MOZ_WIDGET_GTK
+  swBackendBits |= BackendTypeBit(BackendType::CAIRO);
+#endif
   mSoftwareBackend = GetContentBackendPref(swBackendBits);
   if (mSoftwareBackend == BackendType::NONE) {
     mSoftwareBackend = BackendType::SKIA;
@@ -1895,9 +1929,6 @@ Maybe<nsTArray<uint8_t>>& gfxPlatform::GetCMSOutputProfileData() {
 }
 
 CMSMode GfxColorManagementMode() {
-  if (gfxVars::WaylandWideGamutOutput()) {
-    return CMSMode::All;
-  }
   const auto mode = StaticPrefs::gfx_color_management_mode();
   if (mode >= 0 && mode <= UnderlyingValue(CMSMode::_ENUM_MAX)) {
     return CMSMode(mode);
@@ -1960,18 +1991,6 @@ void gfxPlatform::InitializeCMS() {
         mCMSOutputProfileData = Some(std::move(outputProfileData));
       }
     }
-  }
-
-  if (XRE_IsParentProcess() &&
-      mCMSOutputProfileStatus == CMSOutputProfileStatus::Loaded) {
-    CMSOutputProfileLoaded();
-  }
-
-  // Untagged content is sRGB, so with a wide output profile it has to be
-  // converted too, or it would show oversaturated.
-  if (gfxVars::WaylandWideGamutOutput() &&
-      mCMSOutputProfileStatus == CMSOutputProfileStatus::Loaded) {
-    gCMSMode = CMSMode::All;
   }
 
   if (!mCMSOutputProfile) {
@@ -2470,13 +2489,25 @@ void gfxPlatform::InitWebRenderConfig() {
     gfxVars::SetUseWebRenderANGLE(true);
   }
 
-  if (gfxConfig::IsEnabled(Feature::WEBRENDER_ANGLE_VULKAN)) {
-    gfxVars::SetAllowVulkanANGLE(true);
-  }
-
   if (gfxConfig::IsEnabled(Feature::WEBRENDER_SHADER_CACHE)) {
     gfxVars::SetUseWebRenderProgramBinaryDisk(true);
-    gfxVars::SetShouldWarmUpWebRenderProgramBinaries(true);
+    bool warmUp = true;
+#ifdef MOZ_WIDGET_ANDROID
+    // Loading cached program binaries on the Samsung Xclipse driver on Android
+    // 14 is slightly faster than compiling shaders from source, so we still
+    // want to keep the disk cache enabled. However, it is slow enough that
+    // eagerly warming up the cache with shaders which may not be required can
+    // negatively impact performance. See bug 2007127.
+    if (jni::GetAPIVersion() == 34) {
+      const nsCOMPtr<nsIGfxInfo> gfxInfo = components::GfxInfo::Service();
+      nsAutoString renderer;
+      gfxInfo->GetAdapterDeviceID(renderer);
+      if (renderer.Find(u"Samsung Xclipse") != -1) {
+        warmUp = false;
+      }
+    }
+#endif
+    gfxVars::SetShouldWarmUpWebRenderProgramBinaries(warmUp);
   }
 
   gfxVars::SetUseWebRenderOptimizedShaders(
@@ -2529,8 +2560,7 @@ void gfxPlatform::InitWebRenderConfig() {
 
   UpdateForceSubpixelAAWherePossible();
 
-#if defined(MOZ_WIDGET_ANDROID) || \
-    defined(MOZ_WIDGET_GTK) && defined(NIGHTLY_BUILD)
+#if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_GTK)
   if (StaticPrefs::gfx_webrender_software_opengl_AtStartup()) {
     gfxVars::SetAllowSoftwareWebRenderOGL(true);
   }
@@ -3119,6 +3149,49 @@ void gfxPlatform::InitWebGLConfig() {
       gfxVars::SetAllowEglRbab(false);
     }
   }
+
+#ifdef MOZ_WIDGET_GTK
+  if (kIsLinux) {
+    FeatureState& feature =
+        gfxConfig::GetFeature(Feature::DMABUF_SURFACE_EXPORT);
+    feature.EnableByDefault();
+    nsCString discardFailureId;
+    int32_t status;
+    if (NS_FAILED(
+            gfxInfo->GetFeatureStatus(nsIGfxInfo::FEATURE_DMABUF_SURFACE_EXPORT,
+                                      discardFailureId, &status)) ||
+        status != nsIGfxInfo::FEATURE_STATUS_OK) {
+#  ifdef NIGHTLY_BUILD
+      if (StaticPrefs::widget_dmabuf_export_force_enabled_AtStartup()) {
+        feature.UserForceEnable("Force-enabled by pref");
+      } else
+#  endif
+      {
+        feature.Disable(FeatureStatus::Blocked, "Blocklisted by gfxInfo",
+                        discardFailureId);
+      }
+    }
+    gfxVars::SetUseDMABufSurfaceExport(feature.IsEnabled());
+  }
+
+  if (kIsLinux) {
+    FeatureState& feature = gfxConfig::GetFeature(Feature::DMABUF_WEBGL);
+    feature.EnableByDefault();
+    if (!StaticPrefs::widget_dmabuf_webgl_enabled_AtStartup()) {
+      feature.UserDisable("Disabled by pref",
+                          "FEATURE_FAILURE_DISABLED_BY_PREF"_ns);
+    }
+    nsCString discardFailureId;
+    int32_t status;
+    if (NS_FAILED(gfxInfo->GetFeatureStatus(nsIGfxInfo::FEATURE_DMABUF_WEBGL,
+                                            discardFailureId, &status)) ||
+        status != nsIGfxInfo::FEATURE_STATUS_OK) {
+      feature.Disable(FeatureStatus::Blocked, "Blocklisted by gfxInfo",
+                      discardFailureId);
+    }
+    gfxVars::SetUseDMABufWebGL(feature.IsEnabled());
+  }
+#endif
 }
 
 void gfxPlatform::InitWebGPUConfig() {
@@ -3934,10 +4007,18 @@ bool gfxPlatform::FallbackFromAcceleration(FeatureStatus aStatus,
         .ForceDisable(aStatus, aMessage, aFailureId);
   }
 
+  // Determine whether or not we are allowed to use Software WebRender in
+  // fallback without the GPU process. Either the pref is false, or the feature
+  // is enabled and we are currently still using it.
+  bool swglFallbackAllowed =
+      !StaticPrefs::
+          gfx_webrender_fallback_software_requires_gpu_process_AtStartup() ||
+      gfxConfig::IsEnabled(Feature::GPU_PROCESS);
+
 #ifdef XP_WIN
   // Before we disable D3D11 and HW_COMPOSITING, we should check if we can
   // fallback from WebRender to Software WebRender + D3D11 compositing.
-  if (gfxVars::AllowSoftwareWebRenderD3D11() &&
+  if (swglFallbackAllowed && gfxVars::AllowSoftwareWebRenderD3D11() &&
       gfxConfig::IsEnabled(Feature::D3D11_COMPOSITING) &&
       !gfxVars::UseSoftwareWebRender()) {
     // Fallback to Software WebRender + D3D11 compositing.
@@ -3946,7 +4027,7 @@ bool gfxPlatform::FallbackFromAcceleration(FeatureStatus aStatus,
     return true;
   }
 
-  if (gfxVars::AllowSoftwareWebRenderD3D11() &&
+  if (swglFallbackAllowed && gfxVars::AllowSoftwareWebRenderD3D11() &&
       gfxVars::UseSoftwareWebRender()) {
     // Fallback from Software WebRender + D3D11 to Software WebRender.
     gfxCriticalNote << "Fallback SW-WR + D3D11 to SW-WR";
@@ -3961,10 +4042,10 @@ bool gfxPlatform::FallbackFromAcceleration(FeatureStatus aStatus,
   }
 #endif
 
-#ifdef MOZ_WIDGET_ANDROID
-  // On Android we check if we can fallback from WebRender to Software WebRender
-  // + OpenGL compositing.
-  if (gfxVars::AllowSoftwareWebRenderOGL() &&
+#if defined(MOZ_WIDGET_ANDROID) || defined(MOZ_WIDGET_GTK)
+  // Before we disable OpenGL and HW_COMPOSITING, we should check if we can
+  // fallback from WebRender to Software WebRender + OpenGL compositing.
+  if (swglFallbackAllowed && gfxVars::AllowSoftwareWebRenderOGL() &&
       gfxConfig::IsEnabled(Feature::OPENGL_COMPOSITING) &&
       !gfxVars::UseSoftwareWebRender()) {
     // Fallback to Software WebRender + OpenGL compositing.
@@ -3972,17 +4053,46 @@ bool gfxPlatform::FallbackFromAcceleration(FeatureStatus aStatus,
     gfxVars::SetUseSoftwareWebRender(true);
     return true;
   }
-#else
-  // Non-Android wants to fallback to Software WebRender.
+#endif
+  // Android does not want to fallback to SW-WR.
+#ifdef MOZ_WIDGET_GTK
+  if (swglFallbackAllowed && gfxVars::AllowSoftwareWebRenderOGL() &&
+      gfxVars::UseSoftwareWebRender()) {
+    // Fallback from Software WebRender + OpenGL to Software WebRender.
+    gfxCriticalNote << "Fallback SW-WR + OpenGL to SW-WR";
+    gfxVars::SetAllowSoftwareWebRenderOGL(false);
+    return true;
+  }
+#endif
+
+#ifndef MOZ_WIDGET_ANDROID
+  // Non-Android wants to fallback to Software WebRender or Basic. Android wants
+  // to fallback to OpenGL.
   if (gfxConfig::IsEnabled(Feature::HW_COMPOSITING)) {
     gfxConfig::GetFeature(Feature::HW_COMPOSITING)
         .ForceDisable(aStatus, aMessage, aFailureId);
   }
 #endif
 
-  if (!gfxVars::UseSoftwareWebRender()) {
+  if (StaticPrefs::gfx_webrender_fallback_software_AtStartup() &&
+      swglFallbackAllowed && !gfxVars::UseSoftwareWebRender()) {
     // Fallback from WebRender to Software WebRender.
     gfxCriticalNote << "Fallback WR to SW-WR";
+    DisableAcceleratedCanvasForFallback(
+        FeatureStatus::UnavailableNoHwCompositing,
+        "Disabled by fallback to Software WebRender",
+        "FEATURE_FAILURE_DISABLED_BY_FALLBACK_SOFTWARE_WEBRENDER"_ns);
+    gfxVars::SetUseSoftwareWebRender(true);
+    return true;
+  }
+
+  if (!gfxVars::UseSoftwareWebRender()) {
+    // Software WebRender may be disabled due to a startup issue with the
+    // blocklist, despite it being our only fallback option based on the prefs.
+    // If WebRender is unable to be initialized, this means that user would
+    // otherwise get stuck with WebRender. As such, force a switch to Software
+    // WebRender in this case.
+    gfxCriticalNoteOnce << "Fallback WR to SW-WR, forced";
     DisableAcceleratedCanvasForFallback(
         FeatureStatus::UnavailableNoHwCompositing,
         "Disabled by fallback to Software WebRender",
@@ -4014,7 +4124,7 @@ bool gfxPlatform::FallbackFromAcceleration(FeatureStatus aStatus,
     MOZ_CRASH("Fallback configurations exhausted");
   }
 
-  // Continue using Software WebRender.
+  // Continue using Software WebRender (disabled fallback to Basic).
   gfxCriticalNoteOnce << "Fallback remains SW-WR";
   return false;
 }
@@ -4063,12 +4173,6 @@ void gfxPlatform::DisableGPUProcess() {
   // We need to initialize the parent process to prepare for WebRender if we
   // did not end up disabling it, despite losing the GPU process.
   wr::RenderThread::Start(GPUProcessManager::Get()->AllocateNamespace());
-#ifdef MOZ_WIDGET_ANDROID
-  if (gfxVars::ForceAImageReaderAndroid() &&
-      !layers::GpuProcessAndroidImageReaderMap::Get()) {
-    layers::GpuProcessAndroidImageReaderMap::Init();
-  }
-#endif
   gfx::CanvasRenderThread::Start();
   image::ImageMemoryReporter::InitForWebRender();
 }

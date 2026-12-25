@@ -252,7 +252,7 @@ private fun BookmarksState.handleEditBookmarkAction(action: EditBookmarkAction):
                     }
             )
 
-        is EditBookmarkAction.UrlChanged ->
+        is EditBookmarkAction.URLChanged ->
             this.copy(
                 bookmarksEditBookmarkState =
                     bookmarksEditBookmarkState?.let {

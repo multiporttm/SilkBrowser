@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+@file:Suppress("TooManyFunctions")
+
 package org.mozilla.fenix.ui.robots
 
 import android.content.Intent
@@ -10,7 +12,6 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.core.net.toUri
-import androidx.preference.R as preferenceR
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions
@@ -24,6 +25,7 @@ import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
 import androidx.test.espresso.matcher.ViewMatchers.hasSibling
 import androidx.test.espresso.matcher.ViewMatchers.isChecked
 import androidx.test.espresso.matcher.ViewMatchers.isCompletelyDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isNotChecked
 import androidx.test.espresso.matcher.ViewMatchers.withClassName
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
@@ -41,6 +43,7 @@ import org.hamcrest.CoreMatchers
 import org.hamcrest.CoreMatchers.endsWith
 import org.hamcrest.Matchers.allOf
 import org.mozilla.fenix.R
+import org.mozilla.fenix.ext.components
 import org.mozilla.fenix.helpers.AppAndSystemHelper.forceCloseApp
 import org.mozilla.fenix.helpers.AppAndSystemHelper.isPackageInstalled
 import org.mozilla.fenix.helpers.Constants.LISTS_MAXSWIPES
@@ -53,6 +56,7 @@ import org.mozilla.fenix.helpers.MatcherHelper.itemContainingText
 import org.mozilla.fenix.helpers.MatcherHelper.itemWithText
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTime
 import org.mozilla.fenix.helpers.TestAssetHelper.waitingTimeShort
+import org.mozilla.fenix.helpers.TestHelper.appContext
 import org.mozilla.fenix.helpers.TestHelper.appName
 import org.mozilla.fenix.helpers.TestHelper.hasCousin
 import org.mozilla.fenix.helpers.TestHelper.mDevice
@@ -191,7 +195,7 @@ class SettingsRobot {
             TAG,
             "verifyEnhancedTrackingProtectionButton: Trying to verify that the \"Enhanced Tracking Protection\" button is visible",
         )
-        onView(withId(preferenceR.id.recycler_view))
+        onView(withId(R.id.recycler_view))
             .perform(
                 RecyclerViewActions.scrollTo<RecyclerView.ViewHolder>(
                     hasDescendant(withText("Enhanced Tracking Protection"))
@@ -277,7 +281,7 @@ class SettingsRobot {
 
     fun verifyOpenLinksInAppsButton() {
         Log.i(TAG, "verifyOpenLinksInAppsButton: Trying to perform scroll to the \"Open links in apps\" button")
-        onView(withId(preferenceR.id.recycler_view))
+        onView(withId(R.id.recycler_view))
             .perform(
                 RecyclerViewActions.scrollTo<RecyclerView.ViewHolder>(
                     hasDescendant(withText(R.string.preferences_open_links_in_apps))
@@ -301,7 +305,7 @@ class SettingsRobot {
 
         val extensions = getStringResource(R.string.preferences_extensions)
         Log.i(TAG, "verifySettingsView: Trying to perform scroll to the \"$extensions\" button")
-        onView(withId(preferenceR.id.recycler_view))
+        onView(withId(R.id.recycler_view))
             .perform(
                 RecyclerViewActions.scrollTo<RecyclerView.ViewHolder>(
                     hasDescendant(withText(R.string.preferences_extensions))
@@ -348,7 +352,7 @@ class SettingsRobot {
     fun verifyAdvancedHeading() {
         val extensions = getStringResource(R.string.preferences_extensions)
         Log.i(TAG, "verifyAdvancedHeading: Trying to perform scroll to the \"$extensions\" button")
-        onView(withId(preferenceR.id.recycler_view))
+        onView(withId(R.id.recycler_view))
             .perform(
                 RecyclerViewActions.scrollTo<RecyclerView.ViewHolder>(
                     hasDescendant(withText(R.string.preferences_extensions))
@@ -363,7 +367,7 @@ class SettingsRobot {
     fun verifyAddons() {
         val extensions = getStringResource(R.string.preferences_extensions)
         Log.i(TAG, "verifyAddons: Trying to perform scroll to the \"$extensions\" button")
-        onView(withId(preferenceR.id.recycler_view))
+        onView(withId(R.id.recycler_view))
             .perform(
                 RecyclerViewActions.scrollTo<RecyclerView.ViewHolder>(
                     hasDescendant(withText(R.string.preferences_extensions))
@@ -384,7 +388,7 @@ class SettingsRobot {
     }
 
     fun verifyLeakCanaryToggle(enabled: Boolean) {
-        onView(withId(preferenceR.id.recycler_view))
+        onView(withId(R.id.recycler_view))
             .perform(
                 RecyclerViewActions.scrollTo<RecyclerView.ViewHolder>(
                     hasDescendant(withText(R.string.preference_leakcanary))
@@ -410,7 +414,7 @@ class SettingsRobot {
     }
 
     fun verifyRemoteDebuggingToggle(enabled: Boolean) {
-        onView(withId(preferenceR.id.recycler_view))
+        onView(withId(R.id.recycler_view))
             .perform(
                 RecyclerViewActions.scrollTo<RecyclerView.ViewHolder>(
                     hasDescendant(withText(R.string.preferences_remote_debugging))
@@ -646,7 +650,7 @@ class SettingsRobot {
             Log.i(TAG, "openAutofillSubMenu: Waiting for $waitingTime ms for the \"Autofill\" button to exist")
             val autofillButton =
                 mDevice.wait(
-                    Until.findObject(textContains(getStringResource(R.string.preferences_autofill))),
+                    Until.findObject(By.textContains(getStringResource(R.string.preferences_autofill))),
                     waitingTime,
                 ) ?: throw AssertionError("Autofill settings button not found after $waitingTime ms")
             Log.i(TAG, "openAutofillSubMenu: Trying to click the \"Autofill\" button")
@@ -657,13 +661,28 @@ class SettingsRobot {
             return SettingsSubMenuAutofillRobot.Transition(composeTestRule)
         }
 
+        fun openAccessibilitySubMenu(
+            interact: SettingsSubMenuAccessibilityRobot.() -> Unit
+        ): SettingsSubMenuAccessibilityRobot.Transition {
+            scrollToElementByText("Accessibility")
+            Log.i(TAG, "openAccessibilitySubMenu: Trying to verify that the \"Accessibility\" button is displayed")
+            onView(withText("Accessibility")).check(matches(isDisplayed()))
+            Log.i(TAG, "openAccessibilitySubMenu: Verified that the \"Accessibility\" button is displayed")
+            Log.i(TAG, "openAccessibilitySubMenu: Trying to click the \"Accessibility\" button")
+            onView(withText("Accessibility")).click()
+            Log.i(TAG, "openAccessibilitySubMenu: Clicked the \"Accessibility\" button")
+
+            SettingsSubMenuAccessibilityRobot().interact()
+            return SettingsSubMenuAccessibilityRobot.Transition()
+        }
+
         fun openLanguageSubMenu(
             localizedText: String = getStringResource(R.string.preferences_language),
             interact: SettingsSubMenuLanguageRobot.() -> Unit,
         ): SettingsSubMenuLanguageRobot.Transition {
             Log.i(TAG, "openLanguageSubMenu: Trying to click the $localizedText button")
             mDevice.waitForIdle()
-            onView(withId(preferenceR.id.recycler_view))
+            onView(withId(R.id.recycler_view))
                 .perform(
                     RecyclerViewActions.actionOnItem<RecyclerView.ViewHolder>(
                         hasDescendant(withText(localizedText)),
@@ -719,9 +738,16 @@ class SettingsRobot {
             composeTestRule: ComposeTestRule,
             interact: SettingsSignInToSyncRobot.() -> Unit,
         ): SettingsSignInToSyncRobot.Transition {
-            Log.i(TAG, "openTurnOnSyncMenu: Trying to click the \"Sign in\" promo card")
-            composeTestRule.onNodeWithTag(AccountSettingsTestTag.SIGN_IN_PROMO_CARD).performClick()
-            Log.i(TAG, "openTurnOnSyncMenu: Clicked the \"Sign in\" promo card")
+            // The legacy "Sign in" branch can be removed once accountSettingsNewUi is enabled by default.
+            if (appContext.components.settings.accountSettingsNewUi) {
+                Log.i(TAG, "openTurnOnSyncMenu: Trying to click the \"Sign in\" promo card")
+                composeTestRule.onNodeWithTag(AccountSettingsTestTag.SIGN_IN_PROMO_CARD).performClick()
+                Log.i(TAG, "openTurnOnSyncMenu: Clicked the \"Sign in\" promo card")
+            } else {
+                Log.i(TAG, "openTurnOnSyncMenu: Trying to click the \"Sync and save your data\" button")
+                onView(withText("Sign in")).click()
+                Log.i(TAG, "openTurnOnSyncMenu: Clicked the \"Sync and save your data\" button")
+            }
 
             SettingsSignInToSyncRobot().interact()
             return SettingsSignInToSyncRobot.Transition(composeTestRule)
@@ -843,13 +869,12 @@ class SettingsRobot {
         }
 
         fun openExperimentsMenu(
-            composeTestRule: ComposeTestRule,
-            interact: SettingsSubMenuExperimentsRobot.() -> Unit,
+            interact: SettingsSubMenuExperimentsRobot.() -> Unit
         ): SettingsSubMenuExperimentsRobot.Transition {
             scrollToElementByText("Nimbus Experiments")
             onView(withText(getStringResource(R.string.preferences_nimbus_experiments))).click()
 
-            SettingsSubMenuExperimentsRobot(composeTestRule).interact()
+            SettingsSubMenuExperimentsRobot().interact()
             return SettingsSubMenuExperimentsRobot.Transition()
         }
 
@@ -911,7 +936,7 @@ private fun aboutFirefoxHeading(): UiObject {
     return itemContainingText("About $appName")
 }
 
-fun swipeToBottom() = onView(withId(preferenceR.id.recycler_view)).perform(ViewActions.swipeUp())
+fun swipeToBottom() = onView(withId(R.id.recycler_view)).perform(ViewActions.swipeUp())
 
 fun clickRateButtonGooglePlay() {
     rateOnGooglePlayHeading().click()

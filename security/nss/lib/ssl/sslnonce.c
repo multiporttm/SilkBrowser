@@ -365,23 +365,6 @@ ssl_LookupSID(PRTime now, const PRIPv6Addr *addr, PRUint16 port, const char *pee
     return sid;
 }
 
-/* RFC 9846, Section 4.6.1: "Clients MUST NOT use tickets for longer than
- * 7 days after issuance, regardless of the ticket_lifetime, and MAY delete
- * tickets earlier based on local policy." NSS caps it at ssl_ticket_lifetime
- * (2 days).
- * RFC 5077, Section 3.3 (TLS 1.2): "A value of zero is reserved to
- * indicate that the lifetime of the ticket is unspecified." */
-static void
-ssl_SetTicketExpirationTime(sslSessionID *sid)
-{
-    PRUint32 hint = sid->u.ssl3.locked.sessionTicket.ticket_lifetime_hint;
-    if (hint) {
-        sid->expirationTime = sid->creationTime +
-                              (PRTime)PR_MIN(ssl_ticket_lifetime, hint) *
-                                  PR_USEC_PER_SEC;
-    }
-}
-
 /*
 ** Add an sid to the cache or return a previously cached entry to the cache.
 ** Although this is static, it is called via ss->sec.cache().
@@ -429,7 +412,11 @@ CacheSID(sslSessionID *sid, PRTime creationTime)
         sid->lastAccessTime = sid->creationTime = creationTime;
     }
     PORT_Assert(sid->expirationTime != 0);
-    ssl_SetTicketExpirationTime(sid);
+    if (!sid->expirationTime) {
+        sid->expirationTime = sid->creationTime + (PR_MIN(ssl_ticket_lifetime,
+                                                          sid->u.ssl3.locked.sessionTicket.ticket_lifetime_hint) *
+                                                   PR_USEC_PER_SEC);
+    }
 
     /*
      * Put sid into the cache.  Bump reference count to indicate that
@@ -497,8 +484,7 @@ LockAndUncacheSID(sslSessionID *zap)
 
 SECStatus
 ReadVariableFromBuffer(sslReader *reader, sslReadBuffer *readerBuffer,
-                       uint8_t lenBytes, SECItem *dest,
-                       SSLResumptionTokenStatus *status)
+                       uint8_t lenBytes, SECItem *dest)
 {
     if (sslRead_ReadVariable(reader, lenBytes, readerBuffer) != SECSuccess) {
         PORT_SetError(SEC_ERROR_INVALID_ARGS);
@@ -509,9 +495,6 @@ ReadVariableFromBuffer(sslReader *reader, sslReadBuffer *readerBuffer,
                              readerBuffer->len };
         SECStatus rv = SECITEM_CopyItem(NULL, dest, &tempItem);
         if (rv != SECSuccess) {
-            if (status) {
-                *status = ssl_resumption_token_internal_error;
-            }
             return rv;
         }
     }
@@ -525,29 +508,18 @@ ReadVariableFromBuffer(sslReader *reader, sslReadBuffer *readerBuffer,
 SECStatus
 ssl_DecodeResumptionToken(sslSocket *ss, sslSessionID *sid,
                           const PRUint8 *encodedToken,
-                          PRUint32 encodedTokenLen,
-                          SSLResumptionTokenStatus *status)
+                          PRUint32 encodedTokenLen)
 {
-    if (status) {
-        *status = ssl_resumption_token_malformed;
-    }
-
     PORT_Assert(encodedTokenLen);
     PORT_Assert(encodedToken);
     PORT_Assert(sid);
     if (!sid || !encodedToken || !encodedTokenLen) {
-        if (status) {
-            *status = ssl_resumption_token_bad_args;
-        }
         PORT_SetError(SEC_ERROR_INVALID_ARGS);
         return SECFailure;
     }
 
     if (encodedToken[0] != SSLResumptionTokenVersion) {
         /* Unknown token format version. */
-        if (status) {
-            *status = ssl_resumption_token_bad_version;
-        }
         PORT_SetError(SSL_ERROR_BAD_RESUMPTION_TOKEN_ERROR);
         return SECFailure;
     }
@@ -604,9 +576,6 @@ ssl_DecodeResumptionToken(sslSocket *ss, sslSessionID *sid,
     SECItem peerCertItem = { siBuffer, (unsigned char *)readerBuffer.buf,
                              readerBuffer.len };
     if (SECITEM_CopyItem(NULL, &sid->peerCertDER, &peerCertItem) != SECSuccess) {
-        if (status) {
-            *status = ssl_resumption_token_internal_error;
-        }
         return SECFailure;
     }
 
@@ -618,17 +587,11 @@ ssl_DecodeResumptionToken(sslSocket *ss, sslSessionID *sid,
     if (readerBuffer.len) {
         SECITEM_AllocArray(NULL, &sid->peerCertStatus, 1);
         if (!sid->peerCertStatus.items) {
-            if (status) {
-                *status = ssl_resumption_token_internal_error;
-            }
             return SECFailure;
         }
         SECItem tempItem = { siBuffer, (unsigned char *)readerBuffer.buf,
                              readerBuffer.len };
         if (SECITEM_CopyItem(NULL, &sid->peerCertStatus.items[0], &tempItem) != SECSuccess) {
-            if (status) {
-                *status = ssl_resumption_token_internal_error;
-            }
             return SECFailure;
         }
     }
@@ -647,9 +610,6 @@ ssl_DecodeResumptionToken(sslSocket *ss, sslSessionID *sid,
     PORT_Assert(readerBuffer.buf);
     sid->urlSvrName = PORT_ZAlloc(readerBuffer.len + 1);
     if (!sid->urlSvrName) {
-        if (status) {
-            *status = ssl_resumption_token_internal_error;
-        }
         return SECFailure;
     }
     PORT_Memcpy((void *)sid->urlSvrName, readerBuffer.buf, readerBuffer.len);
@@ -729,9 +689,6 @@ ssl_DecodeResumptionToken(sslSocket *ss, sslSessionID *sid,
         if (ss) {
             PK11SlotInfo *slot = PK11_GetInternalSlot();
             if (!slot) {
-                if (status) {
-                    *status = ssl_resumption_token_internal_error;
-                }
                 return SECFailure;
             }
             SECItem rawMs = { siBuffer, (unsigned char *)readerBuffer.buf,
@@ -741,17 +698,11 @@ ssl_DecodeResumptionToken(sslSocket *ss, sslSessionID *sid,
                 &rawMs, ss->pkcs11PinArg);
             PK11_FreeSlot(slot);
             if (!msKey) {
-                if (status) {
-                    *status = ssl_resumption_token_internal_error;
-                }
                 return SECFailure;
             }
             SECStatus rv = ssl3_CacheWrappedSecret(ss, sid, msKey);
             PK11_FreeSymKey(msKey);
             if (rv != SECSuccess) {
-                if (status) {
-                    *status = ssl_resumption_token_internal_error;
-                }
                 return SECFailure;
             }
         }
@@ -799,18 +750,15 @@ ssl_DecodeResumptionToken(sslSocket *ss, sslSessionID *sid,
         (char)(sid->u.ssl3.keys.wrapped_master_secret_len > 0);
 
     if (ReadVariableFromBuffer(&reader, &readerBuffer, 2,
-                               &sid->u.ssl3.signedCertTimestamps,
-                               status) != SECSuccess) {
+                               &sid->u.ssl3.signedCertTimestamps) != SECSuccess) {
         return SECFailure;
     }
     if (ReadVariableFromBuffer(&reader, &readerBuffer, 1,
-                               &sid->u.ssl3.alpnSelection,
-                               status) != SECSuccess) {
+                               &sid->u.ssl3.alpnSelection) != SECSuccess) {
         return SECFailure;
     }
     if (ReadVariableFromBuffer(&reader, &readerBuffer, 2,
-                               &sid->u.ssl3.locked.sessionTicket.ticket,
-                               status) != SECSuccess) {
+                               &sid->u.ssl3.locked.sessionTicket.ticket) != SECSuccess) {
         return SECFailure;
     }
     if (!sid->u.ssl3.locked.sessionTicket.ticket.len) {
@@ -825,59 +773,39 @@ ssl_DecodeResumptionToken(sslSocket *ss, sslSessionID *sid,
         return SECFailure;
     }
 
-    if (status) {
-        *status = ssl_resumption_token_usable;
-    }
     return SECSuccess;
 }
 
 PRBool
-ssl_IsResumptionTokenUsable(sslSocket *ss, sslSessionID *sid,
-                            SSLResumptionTokenStatus *status)
+ssl_IsResumptionTokenUsable(sslSocket *ss, sslSessionID *sid)
 {
     PORT_Assert(ss);
     PORT_Assert(sid);
-
-    if (status) {
-        *status = ssl_resumption_token_usable;
-    }
 
     // Check that the ticket didn't expire.
     PRTime endTime = 0;
     NewSessionTicket *ticket = &sid->u.ssl3.locked.sessionTicket;
     if (ticket->ticket_lifetime_hint != 0) {
         endTime = ticket->received_timestamp +
-                  (PRTime)ticket->ticket_lifetime_hint * PR_USEC_PER_SEC;
+                  (PRTime)(ticket->ticket_lifetime_hint * PR_USEC_PER_SEC);
         if (endTime <= ssl_Time(ss)) {
-            if (status) {
-                *status = ssl_resumption_token_ticket_expired;
-            }
             return PR_FALSE;
         }
     }
 
     // Check that the session entry didn't expire.
     if (sid->expirationTime < ssl_Time(ss)) {
-        if (status) {
-            *status = ssl_resumption_token_session_expired;
-        }
         return PR_FALSE;
     }
 
     // Check that the server name (SNI) matches the one set for this session.
     // Don't use the token if there's no server name.
     if (sid->urlSvrName == NULL || PORT_Strcmp(ss->url, sid->urlSvrName) != 0) {
-        if (status) {
-            *status = ssl_resumption_token_name_mismatch;
-        }
         return PR_FALSE;
     }
 
     // This shouldn't be false, but let's check it anyway.
     if (!sid->u.ssl3.keys.resumable) {
-        if (status) {
-            *status = ssl_resumption_token_not_resumable;
-        }
         return PR_FALSE;
     }
 
@@ -1151,7 +1079,11 @@ ssl_CacheExternalToken(sslSocket *ss)
     if (!sid->creationTime) {
         sid->lastAccessTime = sid->creationTime = ssl_Time(ss);
     }
-    ssl_SetTicketExpirationTime(sid);
+    if (!sid->expirationTime) {
+        sid->expirationTime = sid->creationTime + (PR_MIN(ssl_ticket_lifetime,
+                                                          sid->u.ssl3.locked.sessionTicket.ticket_lifetime_hint) *
+                                                   PR_USEC_PER_SEC);
+    }
 
     sslBuffer encodedToken = SSL_BUFFER_EMPTY;
 
@@ -1246,7 +1178,7 @@ ssl_TicketTimeValid(const sslSocket *ss, const NewSessionTicket *ticket)
     }
 
     endTime = ticket->received_timestamp +
-              (PRTime)ticket->ticket_lifetime_hint * PR_USEC_PER_SEC;
+              (PRTime)(ticket->ticket_lifetime_hint * PR_USEC_PER_SEC);
     return endTime > ssl_Time(ss);
 }
 

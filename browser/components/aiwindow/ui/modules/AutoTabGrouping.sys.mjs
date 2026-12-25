@@ -4,7 +4,9 @@
 
 import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+
+ChromeUtils.defineESModuleGetters(lazy, {
   AIWindowToolbarButtons:
     "moz-src:///browser/components/aiwindow/ui/modules/AIWindowToolbarButtons.sys.mjs",
   AutoTabGroupingSuggestions:
@@ -17,21 +19,33 @@ const lazy = XPCOMUtils.declareLazy({
   TabMetrics: "moz-src:///browser/components/tabbrowser/TabMetrics.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-  console: () =>
-    console.createInstance({
-      logModule: "AutoTabGrouping",
-      maxLogLevelPref: "browser.smartwindow.autoTabGrouping.logLevel",
-    }),
-  minTabsPerGroup: {
-    pref: "browser.smartwindow.autoTabGrouping.minTabsPerGroup",
-  },
-  minCandidateTabs: {
-    pref: "browser.smartwindow.autoTabGrouping.minCandidateTabs",
-  },
-  timeoutMs: { pref: "browser.smartwindow.autoTabGrouping.timeoutMs" },
-  disableAutohide: { pref: "ui.popup.disable_autohide", default: false },
 });
 
+ChromeUtils.defineLazyGetter(lazy, "console", () =>
+  console.createInstance({
+    logModule: "AutoTabGrouping",
+    maxLogLevelPref: "browser.smartwindow.autoTabGrouping.logLevel",
+  })
+);
+
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "minTabsPerGroup",
+  "browser.smartwindow.autoTabGrouping.minTabsPerGroup",
+  2
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "minCandidateTabs",
+  "browser.smartwindow.autoTabGrouping.minCandidateTabs",
+  2
+);
+XPCOMUtils.defineLazyPreferenceGetter(
+  lazy,
+  "timeoutMs",
+  "browser.smartwindow.autoTabGrouping.timeoutMs",
+  8000
+);
 const PANEL_ID = "smartwindow-group-tabs-panel";
 const FLYOUT_ID = "smartwindow-group-tabs-flyout";
 const CARD_TAG = "smartwindow-group-tabs-card";
@@ -193,13 +207,8 @@ export const AutoTabGrouping = {
     this._panels.set(win, panel);
 
     // The panel is noautohide so hovering the flyout (a second popup) cannot
-    // roll it up; dismiss it ourselves on Escape, on a click outside both
-    // popups and the toolbar button, and when the window is left behind.
-    const autoHide = () => {
-      if (!lazy.disableAutohide) {
-        panel.hidePopup();
-      }
-    };
+    // roll it up; dismiss it ourselves on Escape or a click outside both popups
+    // and the toolbar button.
     const onMouseDown = event => {
       const target = event.target;
       const trigger = target.closest?.("menupopup")?.triggerNode ?? target;
@@ -210,7 +219,7 @@ export const AutoTabGrouping = {
       ) {
         return;
       }
-      autoHide();
+      panel.hidePopup();
     };
     const onKeyDown = event => {
       if (event.key !== "Escape") {
@@ -225,6 +234,9 @@ export const AutoTabGrouping = {
       panel._restoreFocus = true;
       panel.hidePopup();
     };
+    // The flyout is a preview of the row the user is on, so it has no business
+    // floating over whatever they switched to.
+    const onDeactivate = () => this._hideFlyout(panel);
     const groupsObserver = { observe: () => this._onGroupsChanged(win, panel) };
     let observingGroups = false;
 
@@ -233,8 +245,7 @@ export const AutoTabGrouping = {
       panel._card.focus();
       win.addEventListener("mousedown", onMouseDown, true);
       win.addEventListener("keydown", onKeyDown, true);
-      win.addEventListener("deactivate", autoHide);
-      win.addEventListener("draggableregionleftmousedown", autoHide);
+      win.addEventListener("deactivate", onDeactivate);
       observingGroups = true;
       for (const topic of GROUPS_CHANGED_TOPICS) {
         Services.obs.addObserver(groupsObserver, topic);
@@ -249,8 +260,7 @@ export const AutoTabGrouping = {
       button.setAttribute("aria-expanded", "false");
       win.removeEventListener("mousedown", onMouseDown, true);
       win.removeEventListener("keydown", onKeyDown, true);
-      win.removeEventListener("deactivate", autoHide);
-      win.removeEventListener("draggableregionleftmousedown", autoHide);
+      win.removeEventListener("deactivate", onDeactivate);
       // The panel can be hidden without ever having been shown.
       if (observingGroups) {
         observingGroups = false;

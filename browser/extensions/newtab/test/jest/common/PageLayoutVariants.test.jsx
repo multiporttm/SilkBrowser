@@ -211,6 +211,7 @@ describe("isSideBySideActive", () => {
       "widgets.lists.enabled": false,
       "widgets.system.weather.enabled": true,
       "widgets.weather.enabled": true,
+      "weather.display": "",
       "widgets.weather.size": "small",
     };
     expect(isSideBySideActive(weatherOnly)).toBe(false);
@@ -620,6 +621,10 @@ describe("isSpacesActive", () => {
         "pageLayouts.variant": PAGE_LAYOUT_VARIANTS.NOVA_FULL_WIDTH,
       })
     ).toBe(false);
+  });
+
+  it("is false without Nova, whose stylesheet it depends on", () => {
+    expect(isSpacesActive({ ...spaces, "nova.enabled": false })).toBe(false);
   });
 });
 
@@ -1215,8 +1220,8 @@ describe("the thematic spaces variant", () => {
       "widgets.lists.enabled": true,
       "widgets.system.focusTimer.enabled": true,
       "widgets.focusTimer.enabled": true,
-      "widgets.system.privacy.enabled": true,
-      "widgets.privacy.enabled": true,
+      "widgets.system.stocks.enabled": true,
+      "widgets.stocks.enabled": true,
       "widgets.system.clocks.enabled": true,
       "widgets.clocks.enabled": true,
     };
@@ -1226,17 +1231,17 @@ describe("the thematic spaces variant", () => {
         "crossword",
       ]);
       expect(resolveThematicSpaceWidgets(CONFIG, "living", ALL_ON)).toEqual([
-        "focusTimer",
         "lists",
+        "focusTimer",
       ]);
     });
 
     // So turning a widget on from the customize menu is never invisible.
     it("adds the unassigned widgets to Home", () => {
       expect(resolveThematicSpaceWidgets(CONFIG, "home", ALL_ON)).toEqual([
-        "privacy",
         "pictureOfTheDay",
         "clocks",
+        "stocks",
       ]);
     });
 
@@ -1265,10 +1270,10 @@ describe("the thematic spaces variant", () => {
         "pictureOfTheDay",
       ]);
       expect(resolveThematicSpaceWidgets(config, "living", ALL_ON)).toEqual([
-        "privacy",
         "clocks",
-        "focusTimer",
         "lists",
+        "focusTimer",
+        "stocks",
       ]);
     });
 
@@ -1374,12 +1379,12 @@ describe("the thematic spaces variant", () => {
       it("shows every enabled widget not on Home in the library", () => {
         expect(
           resolveThematicSpaceWidgets(LIBRARY, "living", ALL_ON).sort()
-        ).toEqual(["clocks", "crossword", "focusTimer", "lists", "privacy"]);
+        ).toEqual(["clocks", "crossword", "focusTimer", "lists", "stocks"]);
       });
 
       // How many start on Home is the config's call, not a limit in code.
       it("shows every pinned widget on Home", () => {
-        const pinned = ["lists", "clocks", "privacy", "focusTimer"];
+        const pinned = ["lists", "clocks", "stocks", "focusTimer"];
         const prefs = {
           ...ALL_ON,
           [PREF_HOME_WIDGETS]: JSON.stringify(pinned),
@@ -1397,9 +1402,9 @@ describe("the thematic spaces variant", () => {
           resolveThematicSpaceWidgets(LIBRARY, "home", {
             ...ALL_ON,
             "widgets.lists.enabled": false,
-            [PREF_HOME_WIDGETS]: JSON.stringify(["lists", "clocks", "privacy"]),
+            [PREF_HOME_WIDGETS]: JSON.stringify(["lists", "clocks", "stocks"]),
           }).sort()
-        ).toEqual(["clocks", "privacy"]);
+        ).toEqual(["clocks", "stocks"]);
       });
 
       it("leaves the other spaces to the config", () => {
@@ -1606,6 +1611,7 @@ describe("selectFirstSlotWidget", () => {
       "for an unknown widget",
       { "pageLayouts.widgetFirstContentSlot.widget": "nope" },
     ],
+    ["without Nova", { "nova.enabled": false }],
     ["without stories", { "feeds.section.topstories": false }],
     ["with widgets off", { "widgets.enabled": false }],
     ["with the widget off", { "widgets.crossword.enabled": false }],

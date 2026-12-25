@@ -1436,7 +1436,7 @@ describe("DiscoveryStreamFeed", () => {
         expect(storiesFeedStateSet).toHaveBeenCalledWith("off");
       });
       it("should record off when stories are turned off", async () => {
-        jest.spyOn(feed, "rotateContextId").mockResolvedValue();
+        jest.spyOn(feed, "clearSpocs").mockResolvedValue();
 
         setPref("feeds.section.topstories", false);
         await Promise.resolve();
@@ -1993,6 +1993,7 @@ describe("DiscoveryStreamFeed", () => {
         getClient: jest.fn().mockReturnValue(ADS_CLIENT),
         requestOptions: jest.fn().mockReturnValue(REQUEST_OPTIONS),
       };
+
       globalThis.AdsClient = AdsClient;
 
       await feed.onAction({
@@ -2000,6 +2001,15 @@ describe("DiscoveryStreamFeed", () => {
       });
       expect(AdsClient.isEnabled).toHaveBeenCalledTimes(1);
       expect(AdsClient.getClient).toHaveBeenCalledTimes(1);
+
+      /**
+       * @backward-compat { version 161 }
+       * `Services.vc.compare` in the loadSpocs function is used to alternate between `requestSpocOrImageAds`
+       * or `requestSpocAds`. This tests the former, the subsequent test tests the latter.
+       * This line isn't strictly necessary (the default mock for Services.vc.compare is 0), but helpful to contrast
+       * to the subsequent test.
+       */
+      jest.spyOn(Services.vc, "compare").mockReturnValue(0);
 
       await feed.loadSpocs(feed.store.dispatch);
 
@@ -2014,7 +2024,14 @@ describe("DiscoveryStreamFeed", () => {
       );
     });
 
-    it("Bad categories or MozAdsIabContextTaxonomy should not result in an error", async () => {
+    /**
+     * @backward-compat { version 161 }
+     * `Services.vc.compare` in the loadSpocs function is used to alternate between `requestSpocOrImageAds`
+     * or `requestSpocAds`. This tests that the latter is used when 'Services.vc.compare' < 0 (and this version
+     * is too early). The test is mostly identical to the preceding one.
+     */
+
+    it("should use requestSpocAds if version is before 161", async () => {
       expectConsoleError();
 
       jest.spyOn(feed.cache, "get").mockReturnValue(Promise.resolve());
@@ -2031,9 +2048,37 @@ describe("DiscoveryStreamFeed", () => {
         },
       });
 
-      // Actual spocs are not parsed or used in this test, so mocks can use an empty map.
       const ADS_CLIENT = {
-        requestSpocOrImageAds: jest.fn().mockResolvedValue(new Map([])),
+        requestSpocAds: jest.fn().mockResolvedValue(
+          new Map([
+            [
+              "newtab_stories_1",
+              [
+                {
+                  format: "spoc",
+                  url: "https://spoc.example/",
+                  imageUrl: "https://spoc.example/img.png",
+                  callbacks: { click: "https://spoc.example/click" },
+                  title: "Spoc 1",
+                  domain: "spoc.example",
+                  excerpt: "Excerpt",
+                  sponsor: "Sponsor",
+                  sponsoredByOverride: null,
+                  blockKey: "spocblock1",
+                  caps: { capKey: "cap1", day: 5 },
+                  ranking: {
+                    itemScore: 0.5,
+                    personalizationModels: new Map([
+                      ["arts_and_entertainment", 1],
+                      ["travel", 1],
+                    ]),
+                    priority: 2,
+                  },
+                },
+              ],
+            ],
+          ])
+        ),
       };
 
       const REQUEST_OPTIONS = {
@@ -2046,39 +2091,20 @@ describe("DiscoveryStreamFeed", () => {
         getClient: jest.fn().mockReturnValue(ADS_CLIENT),
         requestOptions: jest.fn().mockReturnValue(REQUEST_OPTIONS),
       };
+
       globalThis.AdsClient = AdsClient;
+
+      // Services.vc.compare provides a different result here.
+      jest.spyOn(Services.vc, "compare").mockReturnValue(-1);
 
       await feed.onAction({
         type: at.INIT,
       });
+      await feed.loadSpocs(feed.store.dispatch);
 
-      // Submit with various malformed `content` fields in spoc placement requests.
-      // These should simply default to being empty where possible.
-      await feed._fetchSpocsWithAdsClient([
-        {
-          content: "test_bad_content",
-          placement: "dummy_placement",
-          count: 4,
-        },
-        {
-          content: {},
-          placement: "dummy_placement",
-          count: 4,
-        },
-
-        {
-          content: {
-            categories: ["test_category"],
-            taxonomy: "something_wrong",
-          },
-          placement: "dummy_placement",
-          count: 4,
-        },
-      ]);
-
-      expect(ADS_CLIENT.requestSpocOrImageAds).toHaveBeenCalledTimes(1);
-      expect(ADS_CLIENT.requestSpocOrImageAds).toHaveBeenCalledWith(
-        [expect.anything(), expect.anything(), expect.anything()],
+      expect(ADS_CLIENT.requestSpocAds).toHaveBeenCalledTimes(1);
+      expect(ADS_CLIENT.requestSpocAds).toHaveBeenCalledWith(
+        [expect.anything()],
         REQUEST_OPTIONS
       );
     });
@@ -2266,11 +2292,10 @@ describe("DiscoveryStreamFeed", () => {
     });
   });
 
-  describe("#rotateContextId", () => {
+  describe("#clearSpocs", () => {
     let defaultState;
     let DiscoveryStream;
     let Prefs;
-    let ContextId;
     beforeEach(() => {
       DiscoveryStream = {
         layout: [],
@@ -2288,11 +2313,6 @@ describe("DiscoveryStreamFeed", () => {
         Prefs,
       };
       feed.store.getState = () => defaultState;
-      ContextId = {
-        rotationEnabled: true,
-        forceRotation: jest.fn(() => Promise.resolve()),
-      };
-      stubGlobals({ ContextId });
     });
 
     const setUnifiedAdsState = values => {
@@ -2301,30 +2321,45 @@ describe("DiscoveryStreamFeed", () => {
           values: {
             "unifiedAds.spocs.enabled": true,
             "unifiedAds.adsFeed.enabled": false,
+            "unifiedAds.endpoint": "https://ads.example/",
+            "unifiedAds.ohttp.enabled": true,
+            // Bug 2068990: this pref is gone, but keep it in the fixture so
+            // these tests fail if a legacy Pocket fall-through comes back.
+            "discoverystream.endpointSpocsClear":
+              "https://spocs.getpocket.com/user",
             ...values,
           },
         },
       });
     };
 
-    it("should not rotate when unified ads spocs are disabled", async () => {
+    it("should not send anything when unified ads spocs are disabled", async () => {
       setUnifiedAdsState({ "unifiedAds.spocs.enabled": false });
       jest.spyOn(feed, "fetchFromEndpoint").mockResolvedValue(null);
 
-      await feed.rotateContextId();
+      await feed.clearSpocs();
 
-      expect(ContextId.forceRotation).not.toHaveBeenCalled();
+      expect(feed.fetchFromEndpoint).not.toHaveBeenCalled();
     });
-    it("should not rotate when AdsFeed handles the rotation", async () => {
+    it("should not send anything with no MARS endpoint", async () => {
+      setUnifiedAdsState({ "unifiedAds.endpoint": "" });
+      jest.spyOn(feed, "fetchFromEndpoint").mockResolvedValue(null);
+
+      await feed.clearSpocs();
+
+      expect(feed.fetchFromEndpoint).not.toHaveBeenCalled();
+    });
+    it("should not send anything when AdsFeed handles the DELETE", async () => {
       setUnifiedAdsState({ "unifiedAds.adsFeed.enabled": true });
       jest.spyOn(feed, "fetchFromEndpoint").mockResolvedValue(null);
 
-      await feed.rotateContextId();
+      await feed.clearSpocs();
 
-      expect(ContextId.forceRotation).not.toHaveBeenCalled();
+      expect(feed.fetchFromEndpoint).not.toHaveBeenCalled();
     });
-    it("should properly call rotateContextId when sponsored content is changed", async () => {
-      jest.spyOn(feed, "rotateContextId").mockReturnValue(Promise.resolve());
+
+    it("should properly call clearSpocs when sponsored content is changed", async () => {
+      jest.spyOn(feed, "clearSpocs").mockReturnValue(Promise.resolve());
       jest.spyOn(feed, "loadSpocs").mockImplementation(() => {});
 
       await feed.onAction({
@@ -2332,7 +2367,7 @@ describe("DiscoveryStreamFeed", () => {
         data: { name: "showSponsored" },
       });
 
-      expect(feed.rotateContextId).not.toHaveBeenCalled();
+      expect(feed.clearSpocs).not.toHaveBeenCalled();
 
       Prefs.values.showSponsored = false;
 
@@ -2341,10 +2376,10 @@ describe("DiscoveryStreamFeed", () => {
         data: { name: "showSponsored" },
       });
 
-      expect(feed.rotateContextId).toHaveBeenCalledTimes(1);
+      expect(feed.clearSpocs).toHaveBeenCalledTimes(1);
     });
-    it("should call rotateContextId when top stories are turned off", async () => {
-      jest.spyOn(feed, "rotateContextId").mockReturnValue(Promise.resolve());
+    it("should call clearSpocs when top stories are turned off", async () => {
+      jest.spyOn(feed, "clearSpocs").mockReturnValue(Promise.resolve());
       Prefs.values["feeds.section.topstories"] = false;
 
       await feed.onAction({
@@ -2352,7 +2387,7 @@ describe("DiscoveryStreamFeed", () => {
         data: { name: "feeds.section.topstories" },
       });
 
-      expect(feed.rotateContextId).toHaveBeenCalledTimes(1);
+      expect(feed.clearSpocs).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -2473,6 +2508,25 @@ describe("DiscoveryStreamFeed", () => {
       ]);
       expect(result.length).toBe(1);
       expect(result[0].url).toBe("https://not_blocked.com");
+    });
+    it("filterRecommendations based on blockedlist by passing feed data", () => {
+      fakeNewTabUtils.blockedLinks.links = [{ url: "https://foo.com" }];
+      fakeNewTabUtils.blockedLinks.isBlocked = site =>
+        fakeNewTabUtils.blockedLinks.links[0].url === site.url;
+
+      const result = feed.filterRecommendations({
+        lastUpdated: 4,
+        data: {
+          recommendations: [{ url: "https://foo.com" }, { url: "test.com" }],
+        },
+      });
+
+      expect(result.lastUpdated).toBe(4);
+      expect(result.data.recommendations).toHaveLength(1);
+      expect(result.data.recommendations[0].url).toBe("test.com");
+      expect(result.data.recommendations).not.toContain(
+        fakeNewTabUtils.blockedLinks.links[0]
+      );
     });
   });
 

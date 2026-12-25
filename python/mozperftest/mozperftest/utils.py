@@ -243,7 +243,7 @@ def install_package(virtualenv_manager, package, ignore_failure=False):
     req.check_if_exists(use_user_site=False)
     # already installed, check if it's in our venv
     if req.satisfied_by is not None:
-        site_packages = os.path.abspath(req.satisfied_by.location)  # noqa: PTH100
+        site_packages = os.path.abspath(req.satisfied_by.location)
         if site_packages.startswith(venv_site_lib):
             # already installed in this venv, we can skip
             return True
@@ -266,7 +266,10 @@ def install_package(virtualenv_manager, package, ignore_failure=False):
 def install_requirements_file(
     virtualenv_manager, requirements_file, ignore_failure=False
 ):
-    """Installs a requirements file using the virtualenv manager.
+    """Installs a package using the virtualenv manager.
+
+    Makes sure the package is really installed when the user already has it
+    in their local installation.
 
     Returns True on success, or re-raise the error. If ignore_failure
     is set to True, ignore the error and return False
@@ -358,6 +361,7 @@ def build_test_list(tests):
 
         p_test = Path(test)
         if ON_TRY and not p_test.resolve().exists():
+            # until we have pathlib.Path.is_relative_to() (3.9)
             for src_path, ci_paths in _TRY_MAPPING.items():
                 src_path = str(src_path)
                 if not test.startswith(src_path):
@@ -514,9 +518,11 @@ def load_class(path):
 
 
 def load_class_from_path(klass_name, path):
-    """Returns the class named `klass_name` from the Python file at `path`.
+    """This function returns a Transformer class with the given path.
 
-    Raises an ImportError if the file or the class can't be found.
+    :param str path: The path points to the custom transformer.
+    :param bool ret_members: If true then return inspect.getmembers().
+    :return Transformer if not ret_members else inspect.getmembers().
     """
     file = pathlib.Path(path)
 
@@ -659,7 +665,7 @@ def create_path(path):
 
 
 def get_pretty_app_name(app):
-    # XXX See bug 1712337, we need a singular point of entry
+    # XXX See bug 1712337, we need a singluar point of entry
     # for the binary to allow us to get the version/app info
     # so that we can get a pretty name on desktop.
     return PRETTY_APP_NAMES[app]
@@ -691,7 +697,7 @@ def archive_files(
         base_dir: Optional base directory to compute relative paths from
 
     Returns:
-        Path to the archive
+        Path to the archive if created/updated, None otherwise
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     archive_path = output_dir / f"{archive_name}.zip"
@@ -792,7 +798,7 @@ def _android_sdk_root():
 
 def _prepend_to_path(directory):
     """Prepend an existing directory to the PATH environment variable, once."""
-    if not Path(directory).is_dir():
+    if not os.path.isdir(directory):
         return
     entries = os.environ.get("PATH", "").split(os.pathsep)
     if directory not in entries:
@@ -807,9 +813,9 @@ def get_adb_path():
     """
     sdk_root = _android_sdk_root()
     if sdk_root:
-        adb_path = Path(sdk_root, "platform-tools", "adb")
-        if adb_path.exists():
-            return str(adb_path)
+        adb_path = os.path.join(sdk_root, "platform-tools", "adb")
+        if os.path.exists(adb_path):
+            return adb_path
     return "adb"
 
 
@@ -821,7 +827,7 @@ def ensure_adb_on_path():
     """
     sdk_root = _android_sdk_root()
     if sdk_root:
-        _prepend_to_path(str(Path(sdk_root, "platform-tools")))
+        _prepend_to_path(os.path.join(sdk_root, "platform-tools"))
 
 
 def ensure_profgen_on_path():
@@ -834,7 +840,7 @@ def ensure_profgen_on_path():
     sdk_root = _android_sdk_root()
     if not sdk_root:
         return
-    for bin_dir in glob.glob(str(Path(sdk_root, "cmdline-tools", "*", "bin"))):
+    for bin_dir in glob.glob(os.path.join(sdk_root, "cmdline-tools", "*", "bin")):
         _prepend_to_path(bin_dir)
 
 
@@ -850,12 +856,12 @@ def ensure_java_on_path():
     if not fetches_dir:
         return
     candidates = glob.glob(
-        str(Path(fetches_dir, "jdk", "*", "Contents", "Home"))
-    ) + glob.glob(str(Path(fetches_dir, "jdk", "*")))
+        os.path.join(fetches_dir, "jdk", "*", "Contents", "Home")
+    ) + glob.glob(os.path.join(fetches_dir, "jdk", "*"))
     for java_home in candidates:
-        if Path(java_home, "bin", "java").is_file():
+        if os.path.isfile(os.path.join(java_home, "bin", "java")):
             os.environ["JAVA_HOME"] = java_home
-            _prepend_to_path(str(Path(java_home, "bin")))
+            _prepend_to_path(os.path.join(java_home, "bin"))
             return
 
 
@@ -863,8 +869,8 @@ def start_test_emulator(verbose=False):
     """Start the Mozilla test emulator when no Android device is connected.
 
     Intended as a fallback when connecting to a device fails. The emulator is
-    started unattended in automation (with host GPU rendering) or after a
-    prompt when run interactively.
+    started unattended in automation (with software rendering, which headless
+    CI workers require) or after a prompt when run interactively.
 
     Returns True if an emulator was started, False if none was (e.g. the
     emulator or AVD is unavailable, or the user declined the prompt).

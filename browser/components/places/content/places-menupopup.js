@@ -440,10 +440,10 @@ function closingPopupEndsDrag(popup) {
       this._rootView.controller.setDataTransfer(event);
       this.setAttribute("dragstart", "true");
       if (canMove) {
-        // Keep the popup from shrinking until it closes, since open submenus
-        // stay where they were anchored. The dragged item only leaves the
-        // popup once the drop's asynchronous move completes, after dragend.
+        // Keep the popup from shrinking while the dragged item moves out of
+        // it, since open submenus stay where they were anchored.
         this.style.minWidth = this.getBoundingClientRect().width + "px";
+        elt._dragSourcePopup = this;
       }
       event.stopPropagation();
     }
@@ -596,7 +596,12 @@ function closingPopupEndsDrag(popup) {
       }
     }
 
-    on_dragend() {
+    on_dragend(event) {
+      let elt = event.target;
+      if (elt._dragSourcePopup) {
+        elt._dragSourcePopup.style.removeProperty("min-width");
+        delete elt._dragSourcePopup;
+      }
       this._cleanupDragDetails();
     }
 
@@ -612,9 +617,7 @@ function closingPopupEndsDrag(popup) {
   /**
    * Custom element for the places popup arrow.
    */
-  class MozPlacesPopupArrow extends MozElements.MozAnchoredPopupMixin(
-    MozPlacesPopup
-  ) {
+  class MozPlacesPopupArrow extends MozPlacesPopup {
     constructor() {
       super();
 
@@ -641,6 +644,33 @@ function closingPopupEndsDrag(popup) {
       this.setAttribute("flip", "both");
       this.setAttribute("side", "top");
       this.setAttribute("position", "bottomright topright");
+    }
+
+    _setSideAttribute(event) {
+      if (!this.anchorNode) {
+        return;
+      }
+
+      var position = event.alignmentPosition;
+      if (position.indexOf("start_") == 0 || position.indexOf("end_") == 0) {
+        // The assigned side stays the same regardless of direction.
+        let isRTL = this.matches(":-moz-locale-dir(rtl)");
+
+        if (position.indexOf("start_") == 0) {
+          this.setAttribute("side", isRTL ? "left" : "right");
+        } else {
+          this.setAttribute("side", isRTL ? "right" : "left");
+        }
+      } else if (
+        position.indexOf("before_") == 0 ||
+        position.indexOf("after_") == 0
+      ) {
+        if (position.indexOf("before_") == 0) {
+          this.setAttribute("side", "bottom");
+        } else {
+          this.setAttribute("side", "top");
+        }
+      }
     }
 
     on_popupshowing(event) {

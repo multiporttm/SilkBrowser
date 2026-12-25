@@ -18,9 +18,6 @@ with Files("**"):
         "web-platform-tests-aam",
     ]
 
-with Files("docs/**"):
-    SCHEDULES.exclusive = ["docs"]
-
 with Files("moz.build"):
     BUG_COMPONENT = ("Testing", "web-platform-tests")
 

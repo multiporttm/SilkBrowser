@@ -297,6 +297,8 @@ class XMLHttpRequestMainThread final : public XMLHttpRequest,
 
   void ResumeTimeout();
 
+  void MaybeLowerChannelPriority();
+
  public:
   bool CanSend(ErrorResult& aRv);
 

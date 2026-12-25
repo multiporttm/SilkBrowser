@@ -1570,7 +1570,8 @@ void EventStateManager::NotifyTargetUserActivation(WidgetEvent* aEvent,
 
   // Do not treat the click on scrollbar as a user interaction with the web
   // content.
-  if ((aEvent->mMessage == ePointerDown || aEvent->mMessage == ePointerUp) &&
+  if (StaticPrefs::dom_user_activation_ignore_scrollbars() &&
+      (aEvent->mMessage == ePointerDown || aEvent->mMessage == ePointerUp) &&
       aTargetContent->IsInNativeAnonymousSubtree()) {
     nsIContent* current = aTargetContent;
     do {
@@ -2795,13 +2796,6 @@ void EventStateManager::MaybeDispatchPointerCancel(
 
 bool EventStateManager::IsEventOutsideDragThreshold(
     const WidgetInputEvent& aEvent) const {
-  const LayoutDeviceIntPoint pt =
-      aEvent.mWidget->WidgetToScreenOffset() + GetEventRefPoint(aEvent);
-  return IsOutsideDragThreshold(pt - mGestureDownPoint);
-}
-
-bool EventStateManager::IsOutsideDragThreshold(
-    const LayoutDeviceIntPoint& aDistance) {
   static int32_t sPixelThresholdX = 0;
   static int32_t sPixelThresholdY = 0;
 
@@ -2818,8 +2812,11 @@ bool EventStateManager::IsOutsideDragThreshold(
     }
   }
 
-  return Abs(aDistance.x) > sPixelThresholdX ||
-         Abs(aDistance.y) > sPixelThresholdY;
+  LayoutDeviceIntPoint pt =
+      aEvent.mWidget->WidgetToScreenOffset() + GetEventRefPoint(aEvent);
+  LayoutDeviceIntPoint distance = pt - mGestureDownPoint;
+  return Abs(distance.x) > sPixelThresholdX ||
+         Abs(distance.y) > sPixelThresholdY;
 }
 
 //
@@ -6588,7 +6585,7 @@ nsresult EventStateManager::DispatchClickEvents(
   MOZ_ASSERT(aMouseUpEvent);
   MOZ_ASSERT(EventCausesClickEvents(*aMouseUpEvent));
   MOZ_ASSERT(aStatus);
-  MOZ_ASSERT(aClickTarget);
+  MOZ_ASSERT(aClickTarget || aOverrideClickTarget);
 
   bool notDispatchToContents =
       (aMouseUpEvent->mButton == MouseButton::eMiddle ||
@@ -6609,7 +6606,7 @@ nsresult EventStateManager::DispatchClickEvents(
 
   // Fire auxclick event if necessary.
   if (fireAuxClick && *aStatus != nsEventStatus_eConsumeNoDefault &&
-      aClickTarget->IsInComposedDoc()) {
+      aClickTarget && aClickTarget->IsInComposedDoc()) {
     rv = InitAndDispatchClickEvent(aMouseUpEvent, aStatus, ePointerAuxClick,
                                    aPresShell, aClickTarget, currentTarget,
                                    false, aOverrideClickTarget);
@@ -6618,7 +6615,7 @@ nsresult EventStateManager::DispatchClickEvents(
   }
 
   // Fire double click event if click count is 2.
-  if (aMouseUpEvent->mClickCount == 2 && !fireAuxClick &&
+  if (aMouseUpEvent->mClickCount == 2 && !fireAuxClick && aClickTarget &&
       aClickTarget->IsInComposedDoc()) {
     rv = InitAndDispatchClickEvent(aMouseUpEvent, aStatus, eMouseDoubleClick,
                                    aPresShell, aClickTarget, currentTarget,
@@ -7303,7 +7300,7 @@ nsresult EventStateManager::DoContentCommandEvent(
       cmd = "cmd_pasteTransferable";
       break;
     case eContentCommandLookUpDictionary:
-      cmd = "cmd_lookUpDictionaryAtPoint";
+      cmd = "cmd_lookUpDictionary";
       break;
     default:
       return NS_ERROR_NOT_IMPLEMENTED;

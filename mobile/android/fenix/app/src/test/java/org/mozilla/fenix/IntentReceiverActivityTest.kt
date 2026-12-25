@@ -20,6 +20,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.test.runTest
 import mozilla.components.feature.intent.processing.IntentProcessor
@@ -35,7 +36,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.fenix.GleanMetrics.Events
-import org.mozilla.fenix.GleanMetrics.ShortcutsMenu
 import org.mozilla.fenix.GleanMetrics.SyncAuth
 import org.mozilla.fenix.components.IntentProcessorType
 import org.mozilla.fenix.components.IntentProcessors
@@ -48,7 +48,7 @@ import org.mozilla.fenix.onboarding.FenixOnboarding
 import org.mozilla.fenix.settings.account.AuthCustomTabActivity
 import org.mozilla.fenix.settings.account.AuthIntentReceiverActivity
 import org.mozilla.fenix.shortcut.NewTabShortcutIntentProcessor
-import org.mozilla.fenix.shortcut.StaticShortcutIntentProcessor
+import org.mozilla.fenix.shortcut.PasswordManagerIntentProcessor
 import org.mozilla.fenix.utils.Settings
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -79,7 +79,7 @@ class IntentReceiverActivityTest {
         every { intentProcessors.fennecPageShortcutIntentProcessor } returns mockIntentProcessor()
         every { intentProcessors.externalDeepLinkIntentProcessor } returns mockIntentProcessor()
         every { intentProcessors.webNotificationsIntentProcessor } returns mockIntentProcessor()
-        every { intentProcessors.staticShortcutIntentProcessors } returns emptyList()
+        every { intentProcessors.passwordManagerIntentProcessor } returns mockIntentProcessor()
         every { settings.isUserPairingCampaignAttributed } returns false
         every { settings.overrideFxAServer } returns ""
         every { settings.overrideSyncTokenServer } returns ""
@@ -135,8 +135,6 @@ class IntentReceiverActivityTest {
             val intent = Intent()
             intent.action = NewTabShortcutIntentProcessor.ACTION_OPEN_PRIVATE_TAB
             assertNull(Events.openedLink.testGetValue())
-            assertNull(ShortcutsMenu.newPrivateTabTapped.testGetValue())
-            assertNull(ShortcutsMenu.newTabTapped.testGetValue())
 
             coEvery { intentProcessors.intentProcessor.process(intent) } returns false
             coEvery { intentProcessors.customTabIntentProcessor.process(intent) } returns false
@@ -148,8 +146,6 @@ class IntentReceiverActivityTest {
             val actualIntent = shadow.peekNextStartedActivity()
 
             assertNotNull(Events.openedLink.testGetValue())
-            assertEquals(1, ShortcutsMenu.newPrivateTabTapped.testGetValue()?.size)
-            assertNull(ShortcutsMenu.newTabTapped.testGetValue())
             assertThat(
                 actualIntent,
                 allOf(
@@ -173,8 +169,6 @@ class IntentReceiverActivityTest {
             val intent = Intent()
             intent.action = NewTabShortcutIntentProcessor.ACTION_OPEN_PRIVATE_TAB
             assertNull(Events.openedLink.testGetValue())
-            assertNull(ShortcutsMenu.newPrivateTabTapped.testGetValue())
-            assertNull(ShortcutsMenu.newTabTapped.testGetValue())
 
             coEvery { intentProcessors.intentProcessor.process(intent) } returns false
             coEvery { intentProcessors.customTabIntentProcessor.process(intent) } returns false
@@ -186,8 +180,6 @@ class IntentReceiverActivityTest {
             val actualIntent = shadow.peekNextStartedActivity()
 
             assertNotNull(Events.openedLink.testGetValue())
-            assertEquals(1, ShortcutsMenu.newPrivateTabTapped.testGetValue()?.size)
-            assertNull(ShortcutsMenu.newTabTapped.testGetValue())
             assertThat(
                 actualIntent,
                 allOf(
@@ -203,10 +195,8 @@ class IntentReceiverActivityTest {
     @Test
     fun `process intent with action OPEN_TAB`() = runTest {
         assertNull(Events.openedLink.testGetValue())
-        assertNull(ShortcutsMenu.newTabTapped.testGetValue())
         val intent = Intent()
         intent.action = NewTabShortcutIntentProcessor.ACTION_OPEN_TAB
-        coEvery { intentProcessors.intentProcessor.process(intent) } returns false
 
         val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
         attachMocks(activity)
@@ -218,8 +208,6 @@ class IntentReceiverActivityTest {
         assertEquals(HomeActivity::class.java.name, actualIntent.component?.className)
         assertEquals(false, actualIntent.getBooleanExtra(HomeActivity.PRIVATE_BROWSING_MODE, false))
         assertNotNull(Events.openedLink.testGetValue())
-        assertEquals(1, ShortcutsMenu.newTabTapped.testGetValue()?.size)
-        assertNull(ShortcutsMenu.newPrivateTabTapped.testGetValue())
     }
 
     @Test
@@ -359,7 +347,7 @@ class IntentReceiverActivityTest {
     @Test
     fun `process intent with action OPEN_PASSWORD_MANAGER`() = runTest {
         val intent = Intent()
-        intent.action = StaticShortcutIntentProcessor.ACTION_OPEN_PASSWORD_MANAGER
+        intent.action = PasswordManagerIntentProcessor.ACTION_OPEN_PASSWORD_MANAGER
 
         val activity = Robolectric.buildActivity(IntentReceiverActivity::class.java, intent).get()
         attachMocks(activity)
@@ -387,9 +375,7 @@ class IntentReceiverActivityTest {
         val snapshot = SyncAuth.pairingLinkOpened.testGetValue()
 
         assertEquals(1, snapshot?.size)
-        val event = snapshot?.single()
-        assertEquals("false", event?.extra?.get("campaign_attributed"))
-        assertEquals("intent", event?.extra?.get("entrypoint"))
+        assertEquals("false", snapshot?.single()?.extra?.get("campaign_attributed"))
     }
 
     @Test
@@ -406,10 +392,7 @@ class IntentReceiverActivityTest {
             assertThat(actualIntent, hasComponent(AuthIntentReceiverActivity::class.java.name))
             assertThat(actualIntent, hasExtraWithKey(CustomTabsIntent.EXTRA_SESSION))
             assertTrue(actualIntent.getBooleanExtra(AuthCustomTabActivity.EXTRA_OPEN_HOME_ON_AUTHENTICATED, false))
-            assertEquals(
-                "https://accounts.firefox.com/pair?embed=customtab#channel_id=test_id&channel_key=test_key&v=2",
-                actualIntent.dataString,
-            )
+            assertEquals(url, actualIntent.dataString)
             assertTrue(activity.isFinishing)
             assertNull(Events.openedLink.testGetValue())
             coVerify(exactly = 0) { intentProcessors.intentProcessor.process(any()) }
@@ -520,10 +503,7 @@ class IntentReceiverActivityTest {
 
             val actualIntent = shadowOf(activity).peekNextStartedActivity()
             assertThat(actualIntent, hasComponent(AuthIntentReceiverActivity::class.java.name))
-            assertEquals(
-                "https://accounts.firefox.com/pair?embed=customtab#channel_id=test_id&channel_key=test_key&v=2",
-                actualIntent.dataString,
-            )
+            assertEquals(url, actualIntent.dataString)
         }
 
     @Test
@@ -543,6 +523,85 @@ class IntentReceiverActivityTest {
             coVerify { intentProcessors.intentProcessor.process(any()) }
         }
 
+    @Test
+    fun `WHEN the uri is on the given fxaServerUrl THEN isFxaPairingLink returns true`() {
+        assertTrue(isFxaPairingLink("$FXA_SERVER_URL$PAIRING_PATH_WITH_CHANNEL".toUri(), FXA_SERVER_URL))
+    }
+
+    @Test
+    fun `WHEN the uri is on a different server to fxaServerUrl THEN isFxaPairingLink returns false`() {
+        assertFalse(
+            isFxaPairingLink("https://accounts.stage.mozaws.net$PAIRING_PATH_WITH_CHANNEL".toUri(), FXA_SERVER_URL)
+        )
+        assertFalse(
+            isFxaPairingLink(
+                "https://accounts.firefox.com.example.com$PAIRING_PATH_WITH_CHANNEL".toUri(),
+                FXA_SERVER_URL,
+            )
+        )
+    }
+
+    @Test
+    fun `WHEN fxaServerUrl has a trailing slash THEN isFxaPairingLink still returns true`() {
+        assertTrue(isFxaPairingLink("$FXA_SERVER_URL$PAIRING_PATH_WITH_CHANNEL".toUri(), "$FXA_SERVER_URL/"))
+    }
+
+    @Test
+    fun `WHEN the uri host differs from fxaServerUrl only in case THEN isFxaPairingLink returns true`() {
+        assertTrue(
+            isFxaPairingLink(
+                "https://Accounts.Firefox.com/pair#channel_id=test_id&channel_key=test_key&v=2".toUri(),
+                FXA_SERVER_URL,
+            )
+        )
+    }
+
+    @Test
+    fun `WHEN the uri scheme differs from fxaServerUrl only in case THEN isFxaPairingLink returns true`() {
+        assertTrue(isFxaPairingLink("HTTPS://accounts.firefox.com/pair".toUri(), FXA_SERVER_URL))
+    }
+
+    @Test
+    fun `WHEN the uri has query parameters THEN isFxaPairingLink returns true`() {
+        assertTrue(isFxaPairingLink("https://accounts.firefox.com/pair?test=value".toUri(), FXA_SERVER_URL))
+    }
+
+    @Test
+    fun `WHEN the uri port differs from fxaServerUrl THEN isFxaPairingLink returns false`() {
+        assertFalse(isFxaPairingLink("https://accounts.firefox.com:8443/pair".toUri(), FXA_SERVER_URL))
+    }
+
+    @Test
+    fun `WHEN the uri or fxaServerUrl spells out the default port THEN isFxaPairingLink returns true`() {
+        assertTrue(isFxaPairingLink("https://accounts.firefox.com:443/pair".toUri(), FXA_SERVER_URL))
+        assertTrue(isFxaPairingLink("https://accounts.firefox.com/pair".toUri(), "$FXA_SERVER_URL:443"))
+    }
+
+    @Test
+    fun `WHEN the uri has no host THEN isFxaPairingLink returns false`() {
+        assertFalse(isFxaPairingLink("/pair".toUri(), FXA_SERVER_URL))
+    }
+
+    @Test
+    fun `WHEN the uri scheme differs from fxaServerUrl THEN isFxaPairingLink returns false`() {
+        assertFalse(
+            isFxaPairingLink(
+                "http://accounts.firefox.com/pair#channel_id=test_id&channel_key=test_key&v=2".toUri(),
+                FXA_SERVER_URL,
+            )
+        )
+    }
+
+    @Test
+    fun `WHEN the uri path is not exactly the pairing path THEN isFxaPairingLink returns false`() {
+        assertFalse(isFxaPairingLink("https://accounts.firefox.com".toUri(), FXA_SERVER_URL))
+        assertFalse(isFxaPairingLink("https://accounts.firefox.com/pair/supp".toUri(), FXA_SERVER_URL))
+        assertFalse(isFxaPairingLink("https://accounts.firefox.com/pairing".toUri(), FXA_SERVER_URL))
+        assertFalse(isFxaPairingLink("https://accounts.firefox.com/pair/".toUri(), FXA_SERVER_URL))
+        assertFalse(isFxaPairingLink("https://accounts.firefox.com/Pair".toUri(), FXA_SERVER_URL))
+        assertFalse(isFxaPairingLink("https://accounts.firefox.com/signin".toUri(), FXA_SERVER_URL))
+    }
+
     private fun attachMocks(activity: Activity) {
         every { activity.components.settings } returns settings
         every { activity.components.analytics } returns mockk(relaxed = true)
@@ -556,5 +615,10 @@ class IntentReceiverActivityTest {
         return mockk {
             coEvery { process(any()) } returns false
         }
+    }
+
+    companion object {
+        private const val FXA_SERVER_URL = "https://accounts.firefox.com"
+        private const val PAIRING_PATH_WITH_CHANNEL = "/pair#channel_id=test_id&channel_key=test_key&v=2"
     }
 }

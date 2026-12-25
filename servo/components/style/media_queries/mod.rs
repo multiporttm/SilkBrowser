@@ -10,6 +10,4 @@ mod media_list;
 mod media_query;
 
 pub use self::media_list::MediaList;
-pub use self::media_query::{
-    MediaCondition, MediaConditionTest, MediaQuery, MediaQueryType, MediaType, Qualifier,
-};
+pub use self::media_query::{MediaQuery, MediaQueryType, MediaType, Qualifier};

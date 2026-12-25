@@ -3,9 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 package org.mozilla.fenix.tabgroups.flow
 
-import org.mozilla.fenix.tabstray.data.TabsTrayItem
 import org.mozilla.fenix.tabstray.redux.action.TabGroupAction
-import org.mozilla.fenix.tabstray.redux.state.initializeTabGroupForm
 
 /** Reducer for the TabGroup flow. */
 object TabGroupFlowReducer {
@@ -19,19 +17,21 @@ object TabGroupFlowReducer {
                 state.copy(backStack = state.popBackStack())
             }
             is TabGroupAction.TabAddedToNewTabGroup -> {
-                state.navigateToCreateTabGroup(tabId = action.tabId)
+                state.navigateToCreateTabGroup(action.tabId)
             }
             is TabGroupAction.TabAddedToExistingTabGroup -> {
                 state.copy(backStack = state.popBackStack())
             }
-            is TabGroupAction.ExistingGroupSelectedForMove -> state.reduceExistingGroupSelectedForMove(action)
-            is TabGroupAction.MoveTabAndDeleteGroupCanceled -> {
+            is TabGroupAction.TabMovedToExistingTabGroup -> {
                 state.copy(backStack = state.popBackStack())
             }
-            is TabGroupAction.MoveTabAndDeleteGroupConfirmed -> {
-                state.resetBackstack()
+            is TabGroupAction.SaveClicked -> {
+                // Resets to root after a save
+                state.copy(
+                    backStack = listOf(TabGroupFlowDestination.Root),
+                    tabPendingNewGroup = null,
+                )
             }
-            is TabGroupAction.SaveClicked -> state.reduceSaveClicked()
             is TabGroupAction.TabGroupsUpdated -> {
                 state.copy(groups = action.tabGroups)
             }
@@ -41,33 +41,16 @@ object TabGroupFlowReducer {
             is TabGroupAction.ThemeChanged -> {
                 state.copy(formState = state.formState?.copy(theme = action.theme, edited = true))
             }
-            is TabGroupAction.EditTabGroupClicked -> state.reduceEditTabGroupClicked(action.group)
-            is TabGroupAction.DeleteClicked -> {
-                state.copy(
-                    backStack = state.backStack + TabGroupFlowDestination.DeleteTabGroupConfirmationDialog(action.group)
-                )
-            }
-            is TabGroupAction.UngroupConfirmationRequested -> {
-                state.copy(
-                    backStack =
-                        state.backStack + TabGroupFlowDestination.UngroupTabGroupConfirmationDialog(action.group)
-                )
-            }
-            is TabGroupAction.CloseTabGroupClicked,
-            is TabGroupAction.DeleteConfirmed,
-            is TabGroupAction.CloseTabAndDeleteGroupConfirmed,
-            is TabGroupAction.UngroupConfirmed -> {
-                state.copy(backStack = listOf(TabGroupFlowDestination.Root))
-            }
-            is TabGroupAction.AddNewTabToGroupClicked -> {
-                state.copy(backStack = state.popBackStack())
-            }
-            is TabGroupAction.TabClosed -> state.reduceTabClosed(action.group)
 
             // no op actions
+            is TabGroupAction.CloseTabAndDeleteGroupConfirmed,
+            is TabGroupAction.CloseTabGroupClicked,
+            is TabGroupAction.DeleteClicked,
+            is TabGroupAction.DeleteConfirmed,
             is TabGroupAction.DragAndDropInitiated,
             TabGroupAction.DragAndDropProcessed,
             is TabGroupAction.DragAndDropTwoTabs,
+            is TabGroupAction.EditTabGroupClicked,
             TabGroupAction.NewGroupAnimationFinished,
             is TabGroupAction.NewGroupCreated,
             TabGroupAction.NewTabGroupFabClicked,
@@ -75,6 +58,7 @@ object TabGroupFlowReducer {
             is TabGroupAction.OpenCreatedTabGroup,
             is TabGroupAction.OpenTabGroupClicked,
             is TabGroupAction.SelectedTabsAddedToGroup,
+            is TabGroupAction.TabClosed,
             is TabGroupAction.TabGroupClicked,
             is TabGroupAction.AddToTabGroup,
             is TabGroupAction.AddToNewTabGroup,
@@ -82,73 +66,18 @@ object TabGroupFlowReducer {
             TabGroupAction.OnboardingDismissed -> state
             TabGroupAction.OnboardingShown -> state
             // Ungroup actions
+            is TabGroupAction.UngroupConfirmationRequested -> state
+            is TabGroupAction.UngroupConfirmed -> state
             is TabGroupAction.UngroupRequested -> state
             // Collections
             is TabGroupAction.CollectionsMigrationCardDismissed -> state
         }
     }
 
-    private fun TabGroupFlowState.reduceExistingGroupSelectedForMove(
-        action: TabGroupAction.ExistingGroupSelectedForMove
-    ): TabGroupFlowState {
-        val sourceGroup = groupEmptiedByMoving(action.tabId)
-        return if (sourceGroup == null) {
-            copy(backStack = popBackStack())
-        } else {
-            copy(
-                backStack =
-                    backStack +
-                        TabGroupFlowDestination.MoveLastTabAndDeleteGroupDialog(
-                            sourceGroupId = sourceGroup.id,
-                            destinationGroupId = action.groupId,
-                            sourceGroupTitle = sourceGroup.title,
-                            destinationGroupTitle = action.groupTitle,
-                        )
-            )
-        }
-    }
-
-    private fun TabGroupFlowState.reduceSaveClicked(): TabGroupFlowState =
-        copy(
-            backStack = popTabGroupFormFlow(),
-            tabPendingNewGroup = null,
-            groupPendingDeletion = null,
-        )
-
-    private fun TabGroupFlowState.resetBackstack(): TabGroupFlowState =
-        copy(
-            backStack = listOf(TabGroupFlowDestination.Root),
-            tabPendingNewGroup = null,
-            groupPendingDeletion = null,
-        )
-
-    private fun TabGroupFlowState.popTabGroupFormFlow(): List<TabGroupFlowDestination> {
-        val expandedIndex = backStack.indexOfLast { it is TabGroupFlowDestination.ExpandedTabGroup }
-        return if (expandedIndex >= 0) {
-            backStack.take(expandedIndex + 1)
-        } else {
-            listOf(TabGroupFlowDestination.Root)
-        }
-    }
-
-    private fun TabGroupFlowState.reduceEditTabGroupClicked(group: TabsTrayItem.TabGroup): TabGroupFlowState =
-        copy(
-            formState = group.initializeTabGroupForm(),
-            backStack = backStack + TabGroupFlowDestination.EditTabGroup,
-        )
-
-    private fun TabGroupFlowState.reduceTabClosed(group: TabsTrayItem.TabGroup): TabGroupFlowState =
-        if (group.tabs.size <= 1) {
-            copy(backStack = backStack + TabGroupFlowDestination.CloseTabAndDeleteGroupConfirmationDialog(group))
-        } else {
-            this
-        }
-
     private fun TabGroupFlowState.navigateToCreateTabGroup(tabId: String) =
         copy(
             formState = initializeTabGroupForm(isStarterTabGroup = false),
             backStack = backStack + TabGroupFlowDestination.EditTabGroup,
             tabPendingNewGroup = tabId,
-            groupPendingDeletion = groupEmptiedByMoving(tabId)?.id,
         )
 }

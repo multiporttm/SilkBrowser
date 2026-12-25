@@ -219,6 +219,7 @@ already_AddRefed<TextureHost> TextureHost::Create(
     case SurfaceDescriptor::TSurfaceTextureDescriptor:
     case SurfaceDescriptor::TSurfaceDescriptorAndroidHardwareBuffer:
     case SurfaceDescriptor::TAndroidImageReaderImageDescriptor:
+    case SurfaceDescriptor::TSurfaceDescriptorSharedGLTexture:
     case SurfaceDescriptor::TSurfaceDescriptorDMABuf:
       result = CreateTextureHostOGL(aDesc, aDeallocator, aBackend, aFlags);
       break;
@@ -419,6 +420,13 @@ void TextureHost::NotifyNotUsed() {
   mActor->NotifyNotUsed(mFwdTransactionId);
 }
 
+void TextureHost::CallNotifyNotUsed() {
+  if (!mActor) {
+    return;
+  }
+  mActor->NotifyNotUsed(mFwdTransactionId);
+}
+
 void TextureHost::MaybeDestroyRenderTexture() {
   if (mExternalImageId.isNothing()) {
     // RenderTextureHost was not created
@@ -455,6 +463,8 @@ void TextureHost::EnsureRenderTexture(
   }
   CreateRenderTexture(mExternalImageId.ref());
 }
+
+TextureSource::TextureSource() : mCompositableCount(0) {}
 
 TextureSource::~TextureSource() = default;
 BufferTextureHost::BufferTextureHost(const BufferDescriptor& aDesc,
@@ -523,7 +533,9 @@ void BufferTextureHost::CreateRenderTexture(
                                                       GetBufferDescriptor());
   }
 
-  OnRenderTextureCreated(texture);
+  if (auto* shmemTextureHost = AsShmemTextureHost()) {
+    shmemTextureHost->OnRenderTextureCreated(texture);
+  }
 
   wr::RenderThread::Get()->RegisterExternalImage(aExternalImageId,
                                                  texture.forget());
@@ -867,6 +879,8 @@ void ShmemTextureHost::DeallocateSharedData() {}
 
 void ShmemTextureHost::ForgetSharedData() {}
 
+void ShmemTextureHost::OnShutdown() { mShmemDeallocRunnable = nullptr; }
+
 ShmemTextureHost::ShmemDeallocRunnable::ShmemDeallocRunnable(
     ISurfaceAllocator* aDeallocator, UniquePtr<mozilla::ipc::Shmem>&& aShmem)
     : Runnable("ShmemDeallocRunnable"),
@@ -929,33 +943,10 @@ size_t ShmemTextureHost::GetBufferSize() const {
   return 0;
 }
 
-class MemoryTextureHost::BufferOwner final {
- public:
-  NS_INLINE_DECL_THREADSAFE_REFCOUNTING(BufferOwner)
-
-  explicit BufferOwner(uint8_t* aBuffer) : mBuffer(aBuffer) {}
-
-  // DEALLOCATE_CLIENT can be set after construction via RecycleTexture.
-  void Forget() { mBuffer = nullptr; }
-
- private:
-  ~BufferOwner() {
-    if (mBuffer) {
-      GfxMemoryImageReporter::WillFree(mBuffer);
-      delete[] mBuffer;
-    }
-  }
-
-  Atomic<uint8_t*> mBuffer;
-};
-
 MemoryTextureHost::MemoryTextureHost(uint8_t* aBuffer,
                                      const BufferDescriptor& aDesc,
                                      TextureFlags aFlags)
     : BufferTextureHost(aDesc, aFlags), mBuffer(aBuffer) {
-  if (aBuffer && !(aFlags & TextureFlags::DEALLOCATE_CLIENT)) {
-    mBufferOwner = MakeRefPtr<BufferOwner>(aBuffer);
-  }
   MOZ_COUNT_CTOR(MemoryTextureHost);
 }
 
@@ -967,30 +958,14 @@ MemoryTextureHost::~MemoryTextureHost() {
 }
 
 void MemoryTextureHost::DeallocateSharedData() {
-  if (mBufferOwner) {
-    mBufferOwner = nullptr;
-  } else if (mBuffer) {
+  if (mBuffer) {
     GfxMemoryImageReporter::WillFree(mBuffer);
-    delete[] mBuffer;
   }
+  delete[] mBuffer;
   mBuffer = nullptr;
 }
 
-void MemoryTextureHost::ForgetSharedData() {
-  if (mBufferOwner) {
-    mBufferOwner->Forget();
-    mBufferOwner = nullptr;
-  }
-  mBuffer = nullptr;
-}
-
-void MemoryTextureHost::OnRenderTextureCreated(
-    wr::RenderTextureHost* aRenderTexture) {
-  if (mBufferOwner) {
-    aRenderTexture->SetDestroyedCallback(
-        [owner = mBufferOwner]() { (void)owner; });
-  }
-}
+void MemoryTextureHost::ForgetSharedData() { mBuffer = nullptr; }
 
 uint8_t* MemoryTextureHost::GetBuffer() const { return mBuffer; }
 uint16_t* MemoryTextureHost::GetBuffer16() const {

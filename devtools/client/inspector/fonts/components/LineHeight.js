@@ -80,7 +80,7 @@ class LineHeight extends PureComponent {
     return FontPropertyValue({
       allowOverflow: true,
       disabled: this.props.disabled,
-      label: getStr("font-inspector-line-height-label"),
+      label: getStr("fontinspector.lineHeightLabelCapitalized"),
       min: 0,
       max: this.historicMax[unit],
       name: "line-height",

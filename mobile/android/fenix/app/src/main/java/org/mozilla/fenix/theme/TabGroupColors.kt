@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.theme.ContainerColorStack
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
@@ -108,19 +109,16 @@ private fun TabGroupColorsGrid(theme: Theme) {
     FirefoxTheme(theme = theme) {
         val tabColors = FirefoxTheme.tabGroupColors
 
-        Column(
-            modifier =
-                Modifier.background(MaterialTheme.colorScheme.background).padding(FirefoxTheme.layout.space.static200)
-        ) {
+        Column(modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(16.dp)) {
             Text(
                 text = "Tab Group Colors",
                 style = MaterialTheme.typography.displayMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
 
-            Spacer(Modifier.height(FirefoxTheme.layout.space.static300))
+            Spacer(Modifier.height(24.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(FirefoxTheme.layout.space.static50)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ContainerColorStack(
                     color1 = tabColors.yellow.primary,
                     color2 = tabColors.yellow.onPrimary,

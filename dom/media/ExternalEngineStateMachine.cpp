@@ -1071,13 +1071,6 @@ void ExternalEngineStateMachine::OnRequestVideo() {
                   mVideoDisplay, aVideo->mImage, TimeStamp::Now(),
                   media::TimeUnit::Invalid(), aVideo->mTime);
             }
-            // The seek and first frame invalidations can run before the frame
-            // of a new size is set here, and the element only applies the
-            // size, and fires `resize`, on an invalidation.
-            if (mVideoDisplay != mLastFrameDisplay) {
-              mLastFrameDisplay = mVideoDisplay;
-              mOnPlaybackEvent.Notify(MediaPlaybackEvent::Invalidate);
-            }
           },
           [this, self](const MediaResult& aError) {
             mVideoDataRequest.Complete();
@@ -1226,9 +1219,7 @@ void ExternalEngineStateMachine::OnEnded() {
 
 void ExternalEngineStateMachine::OnTimeupdate() {
   AssertOnTaskQueue();
-  // While not playing, the engine reports the time of the frame it presents,
-  // e.g. after a paused seek, which isn't the playback position.
-  if (IsSeeking() || mPlayState != MediaDecoder::PLAY_STATE_PLAYING) {
+  if (IsSeeking()) {
     return;
   }
   mCurrentPosition = mEngine->GetCurrentPosition();

@@ -3,7 +3,6 @@ use core::ffi::CStr;
 use std::path::PathBuf;
 
 use crate::auxil::dxgi::result::HResult;
-use crate::auxil::dyn_lib::DynLib;
 use thiserror::Error;
 use windows::{
     core::{Interface, PCSTR, PCWSTR},
@@ -156,7 +155,7 @@ type D3DCompileFn = unsafe extern "system" fn(
 struct FxcLib {
     // `d3dcompile_fn` points into `_lib`, so `_lib` must be held for as long
     // as we want to keep compiling shaders with FXC.
-    _lib: DynLib,
+    _lib: crate::dx12::DynLib,
     d3dcompile_fn: D3DCompileFn,
 }
 
@@ -165,7 +164,7 @@ impl FxcLib {
 
     fn new_dynamic() -> Result<Self, GetContainerError> {
         unsafe {
-            let lib = DynLib::new(Self::PATH)
+            let lib = crate::dx12::DynLib::new(Self::PATH)
                 .map_err(|e| GetContainerError::FailedToLoad(FxcLib::PATH, e))?;
             let d3dcompile_fn: D3DCompileFn = *lib.get::<D3DCompileFn>(c"D3DCompile".to_bytes())?;
 
@@ -254,8 +253,8 @@ fn compile_fxc(
 
     match hr {
         Ok(()) => {
-            let shader_data = super::D3DBlob(shader_data.unwrap());
-            Ok(unsafe { shader_data.as_slice() }.into())
+            let shader_data = shader_data.unwrap();
+            Ok(super::CompiledShader::Fxc(shader_data))
         }
         Err(e) => {
             let mut full_msg = format!("FXC D3DCompile error ({e})");
@@ -289,12 +288,12 @@ impl DxcObj for Dxc::IDxcValidator {
 
 #[derive(Debug)]
 struct DxcLib {
-    lib: DynLib,
+    lib: crate::dx12::DynLib,
 }
 
 impl DxcLib {
     fn new_dynamic(lib_path: PathBuf) -> Result<Self, libloading::Error> {
-        unsafe { DynLib::new(lib_path).map(|lib| Self { lib }) }
+        unsafe { crate::dx12::DynLib::new(lib_path).map(|lib| Self { lib }) }
     }
 
     pub fn create_instance<T: DxcObj>(&self) -> Result<T, crate::DeviceError> {
@@ -448,10 +447,7 @@ fn compile_dxc(
 
     let blob = get_output::<Dxc::IDxcBlob>(&compile_res, Dxc::DXC_OUT_OBJECT)?;
 
-    let bytecode = unsafe {
-        core::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize())
-    };
-    Ok(bytecode.into())
+    Ok(crate::dx12::CompiledShader::Dxc(blob))
 }
 
 /// Prepare a shader module label for use as DXC's input file name.

@@ -2,6 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+buildscript {
+    repositories {
+        gradle.configureMavenRepositories(delegate)
+    }
+
+    dependencies {
+        classpath libs.mozilla.glean.gradle.plugin
+    }
+}
+
 plugins {
     id 'com.android.library'
     alias(libs.plugins.dependency.analysis)
@@ -38,9 +48,13 @@ dependencies {
     implementation project(':components:support-ktx')
     implementation project(':components:support-locale')
     implementation project(':components:support-utils')
+    implementation project(':components:ui-icons')
 
     implementation ComponentsDependencies.mozilla_appservices_nimbus
+    implementation libs.androidx.constraintlayout
+    implementation libs.androidx.coordinatorlayout
     implementation libs.androidx.core
+    implementation libs.androidx.recyclerview
     implementation libs.androidx.work.runtime
     implementation libs.kotlinx.coroutines
 
@@ -69,5 +83,6 @@ nimbus {
 
 ext {
     gleanNamespace = "mozilla.telemetry.glean"
+    gleanPythonEnvDir = gradle.mozconfig.substs.GRADLE_GLEAN_PARSER_VENV
 }
 apply plugin: "org.mozilla.telemetry.glean-gradle-plugin"

@@ -2,6 +2,7 @@
 
 use super::{async_trait, FileError, FileKind, FillSymbolError, FrameSymbolizer, FrameWalker};
 use cachemap2::CacheMap;
+use framehop::Unwinder;
 use memmap2::Mmap;
 use minidump::{MinidumpModuleList, MinidumpSystemInfo, Module};
 use object::read::{macho::FatArch, Architecture};
@@ -30,12 +31,12 @@ pub struct DebugInfoSymbolProviderBuilder {
 type ModuleData = std::borrow::Cow<'static, [u8]>;
 type FHModule = framehop::Module<ModuleData>;
 
-struct UnwinderImpl<A: framehop::Arch> {
-    unwinder: framehop::Unwinder<A, ModuleData>,
-    unwind_cache: PerThread<framehop::Cache<A>>,
+struct UnwinderImpl<U: Unwinder> {
+    unwinder: U,
+    unwind_cache: PerThread<U::Cache>,
 }
 
-impl<A: framehop::Arch> Default for UnwinderImpl<A> {
+impl<U: Unwinder + Default> Default for UnwinderImpl<U> {
     fn default() -> Self {
         UnwinderImpl {
             unwinder: Default::default(),
@@ -44,13 +45,13 @@ impl<A: framehop::Arch> Default for UnwinderImpl<A> {
     }
 }
 
-impl UnwinderImpl<framehop::x86_64::ArchX86_64> {
+impl UnwinderImpl<framehop::x86_64::UnwinderX86_64<ModuleData>> {
     pub fn x86_64() -> Box<dyn UnwinderInterface + Send + Sync> {
         Box::<Self>::default()
     }
 }
 
-impl UnwinderImpl<framehop::aarch64::ArchAarch64> {
+impl UnwinderImpl<framehop::aarch64::UnwinderAarch64<ModuleData>> {
     pub fn aarch64() -> Box<dyn UnwinderInterface + Send + Sync> {
         Box::<Self>::default()
     }
@@ -98,16 +99,17 @@ trait UnwinderInterface {
     fn unwind_frame(&self, walker: &mut (dyn FrameWalker + Send)) -> Option<()>;
 }
 
-impl<A: framehop::Arch> UnwinderInterface for UnwinderImpl<A>
+impl<U: Unwinder<Module = FHModule>> UnwinderInterface for UnwinderImpl<U>
 where
-    A::UnwindRegs: WalkerRegs,
+    U::UnwindRegs: WalkerRegs,
+    U::Cache: Default,
 {
     fn add_module(&mut self, module: FHModule) {
         self.unwinder.add_module(module);
     }
 
     fn unwind_frame(&self, walker: &mut (dyn FrameWalker + Send)) -> Option<()> {
-        let mut regs = A::UnwindRegs::regs_from_walker(walker)?;
+        let mut regs = U::UnwindRegs::regs_from_walker(walker)?;
         let instruction = walker.get_instruction();
         let result = self.unwind_cache.with(|cache| {
             self.unwinder.unwind_frame(
@@ -129,7 +131,7 @@ where
             }
         };
         if let Some(ra) = ra {
-            walker.set_ra(ra.address());
+            walker.set_ra(ra);
         }
         regs.update_walker(walker)?;
         Some(())

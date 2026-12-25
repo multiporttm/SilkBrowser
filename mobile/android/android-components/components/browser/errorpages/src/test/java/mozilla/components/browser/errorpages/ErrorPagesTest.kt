@@ -4,7 +4,6 @@
 
 package mozilla.components.browser.errorpages
 
-import android.annotation.SuppressLint
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import mozilla.components.browser.errorpages.ErrorPages.createUrlEncodedErrorPage
@@ -115,8 +114,6 @@ class ErrorPagesTest {
     }
 
     @Test
-    // Fake credentials in a URL the test sanitizes.
-    @SuppressLint("AuthLeak")
     fun `archiveUrlFor strips user info, query and fragment but keeps the port for archivable error types`() {
         assertEquals(
             "https://example.com:81/path",

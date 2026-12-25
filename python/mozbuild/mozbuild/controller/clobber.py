@@ -10,7 +10,6 @@ import subprocess
 import sys
 from textwrap import TextWrapper
 
-from mach.util import resource_marker
 from mozfile.mozfile import remove as mozfileremove
 from mozpack import path as mozpath
 
@@ -220,10 +219,9 @@ class Clobberer:
                 ),
             )
 
-        print(f"Automatically clobbering {self.topobjdir}", file=fh)
+        print("Automatically clobbering %s" % self.topobjdir, file=fh)
         try:
-            with resource_marker("BuildSetup", "auto clobber"):
-                self.remove_objdir(False)
+            self.remove_objdir(False)
             print("Successfully completed auto clobber.", file=fh)
             return True, True, None
         except OSError as error:

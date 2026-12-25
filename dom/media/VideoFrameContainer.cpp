@@ -28,6 +28,8 @@ VideoFrameContainer::VideoFrameContainer(
       mMutex("nsVideoFrameContainer"),
       mFrameID(0),
       mLastPrincipalHandle(PRINCIPAL_HANDLE_NONE),
+      mPendingPrincipalHandle(PRINCIPAL_HANDLE_NONE),
+      mFrameIDForPendingPrincipalHandle(0),
       mMainThread(aOwner->AbstractMainThread()),
       mSupportsOnly8BitImage(kIsAndroid &&
                              !gfx::gfxVars::AllowGLNorm16Textures()) {
@@ -46,25 +48,21 @@ PrincipalHandle VideoFrameContainer::GetLastPrincipalHandleLocked() {
   return mLastPrincipalHandle;
 }
 
-PrincipalHandle VideoFrameContainer::GetSettledPrincipalHandle() {
-  MutexAutoLock lock(mMutex);
-  return mPendingPrincipalHandle ? PRINCIPAL_HANDLE_NONE : mLastPrincipalHandle;
-}
-
 void VideoFrameContainer::UpdatePrincipalHandleForFrameID(
-    const PendingPrincipalHandle& aPending) {
+    const PrincipalHandle& aPrincipalHandle,
+    const ImageContainer::FrameID& aFrameID) {
   MutexAutoLock lock(mMutex);
-  UpdatePrincipalHandleForFrameIDLocked(aPending);
+  UpdatePrincipalHandleForFrameIDLocked(aPrincipalHandle, aFrameID);
 }
 
 void VideoFrameContainer::UpdatePrincipalHandleForFrameIDLocked(
-    const PendingPrincipalHandle& aPending) {
-  if (mPendingPrincipalHandle &&
-      mPendingPrincipalHandle->mPrincipalHandle == aPending.mPrincipalHandle &&
-      mPendingPrincipalHandle->mProducerID == aPending.mProducerID) {
+    const PrincipalHandle& aPrincipalHandle,
+    const ImageContainer::FrameID& aFrameID) {
+  if (mPendingPrincipalHandle == aPrincipalHandle) {
     return;
   }
-  mPendingPrincipalHandle = Some(aPending);
+  mPendingPrincipalHandle = aPrincipalHandle;
+  mFrameIDForPendingPrincipalHandle = aFrameID;
 }
 
 #ifdef MOZ_WIDGET_ANDROID
@@ -185,18 +183,17 @@ void VideoFrameContainer::SetCurrentFramesLocked(
   mImageContainer->GetCurrentImages(&oldImages);
 
   PrincipalHandle principalHandle = PRINCIPAL_HANDLE_NONE;
-  if (mPendingPrincipalHandle &&
+  if (mPendingPrincipalHandle != PRINCIPAL_HANDLE_NONE &&
       (aImages.IsEmpty() ||
-       (aImages[0].mProducerID == mPendingPrincipalHandle->mProducerID &&
-        aImages[0].mFrameID >= mPendingPrincipalHandle->mFrameID))) {
-    // The new set of images is from the pending handle's producer and has no
-    // FrameIDs prior to the pending handle's. FrameIDs are only comparable
-    // within one producer.
+       aImages[0].mFrameID >= mFrameIDForPendingPrincipalHandle)) {
+    // There are no FrameIDs prior to `mFrameIDForPendingPrincipalHandle`
+    // in the new set of images.
     // This means that the old principal handle has been flushed out and we
     // can notify our video element about this change.
-    principalHandle = mPendingPrincipalHandle->mPrincipalHandle;
-    mLastPrincipalHandle = principalHandle;
-    mPendingPrincipalHandle = Nothing();
+    principalHandle = mPendingPrincipalHandle;
+    mLastPrincipalHandle = mPendingPrincipalHandle;
+    mPendingPrincipalHandle = PRINCIPAL_HANDLE_NONE;
+    mFrameIDForPendingPrincipalHandle = 0;
   }
 
   if (aImages.IsEmpty()) {

@@ -274,9 +274,6 @@ macro_rules! declare_pkcs11_session_functions {
 macro_rules! declare_pkcs11_find_functions {
     () => {
         fn trace_attr(prefix: &str, attr: &CK_ATTRIBUTE, print_value: bool) {
-            if !log::log_enabled!(log::Level::Trace) {
-                return;
-            }
             // Copying out the fields of `attr` avoids making a reference to an unaligned field.
             let typ = attr.type_;
             let typ = match typ {
@@ -304,11 +301,7 @@ macro_rules! declare_pkcs11_find_functions {
             if print_value {
                 let value =
                     unsafe { std::slice::from_raw_parts(attr.pValue as *const u8, attr.ulValueLen as usize) };
-                use std::fmt::Write as _;
-                let mut value_hex = String::with_capacity(value.len() * 2);
-                for b in value {
-                    write!(value_hex, "{b:02x}").expect("writing to a String should not fail");
-                }
+                let value_hex = value.into_iter().map(|b| format!("{b:02x}")).collect::<Vec<String>>().join("");
                 let len = attr.ulValueLen;
                 log_with_thread_id!(
                     trace,

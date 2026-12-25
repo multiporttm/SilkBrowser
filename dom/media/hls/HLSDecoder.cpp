@@ -147,14 +147,13 @@ void HLSResourceCallbacksSupport::NotifyChannelResponse(nsIChannel* aChannel) {
   }
   nsAutoCString contentType;
   aChannel->GetContentType(contentType);
-
-  const bool isManifest = contentType.EqualsLiteral(APPLICATION_MPEGURL) ||
-                          contentType.EqualsLiteral(AUDIO_MPEG_URL) ||
-                          contentType.EqualsLiteral("application/x-mpegurl");
-  if (!isManifest) {
-    mDecoder->RecordMediaUsage(contentType);
+  // Skip HLS manifest responses; only process media segment responses.
+  if (contentType.EqualsLiteral(APPLICATION_MPEGURL) ||
+      contentType.EqualsLiteral(AUDIO_MPEG_URL) ||
+      contentType.EqualsLiteral("application/x-mpegurl")) {
+    return;
   }
-
+  mDecoder->RecordMediaUsage(contentType);
   nsIScriptSecurityManager* secMan = nsContentUtils::GetSecurityManager();
   if (secMan) {
     nsCOMPtr<nsIPrincipal> principal;

@@ -23,15 +23,10 @@ import org.mozilla.gecko.util.GeckoBundle;
  * of the handling, i.e., notifying the user to ask for those crash submission.
  */
 public class CrashPullController {
-  /**
-   * @deprecated Not meant to be instantiated. This constructor will become private.
-   */
-  @Deprecated
-  @DeprecationSchedule(id = "private-api-constructors", version = 167)
+  /** Public constructor for CrashPullController. */
   public CrashPullController() {}
 
   private static final String LOGTAG = "CrashPull";
-  private static final boolean DEBUG = false;
 
   /**
    * Implement this interface to get notification of a remote settings request to submit one or more
@@ -90,7 +85,7 @@ public class CrashPullController {
     @Override // BundleEventListener
     public synchronized void handleMessage(
         final String event, final GeckoBundle message, final EventCallback callback) {
-      if (DEBUG) Log.d(LOGTAG, "handleMessage " + event);
+      Log.d(LOGTAG, "handleMessage " + event);
 
       if (mDelegate == null) {
         if (callback != null) {

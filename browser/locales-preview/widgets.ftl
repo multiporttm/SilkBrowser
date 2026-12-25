@@ -2,68 +2,56 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-## Errors shown on the placeholder of a widget that couldn’t be created, or
-## above the text field for describing a widget. Each has an optional heading
-## that says what went wrong and a message that says what to do.
+# Title of the widgets sidebar panel.
+widget-studio-title = Widget Studio
 
-# Custom widgets are turned off in AI Controls. “AI controls” in the heading
-# refers to the AI controls section of Settings.
-widget-generation-error-blocked =
-    .heading = Your AI controls block custom widgets
-    .message = To create a widget, enable custom widgets in your settings.
+menu-view-widget-studio =
+  .label = Widget Studio
 
-# The account can’t be verified.
-widget-generation-error-auth =
-    .heading = Couldn’t confirm your account
-    .message = Check your connection or sign in again.
+sidebar-menu-widget-studio-label =
+  .label = Widget Studio
 
-# The widget service is unavailable or has no room for more requests, or the
-# widget was made but couldn’t be added.
-widget-generation-error-service =
-    .heading = Something went wrong on our end
-    .message = Try again in a few minutes.
+# Heading and description of the "Custom widgets" group in the AI controls
+# section of Settings, shown to people who turned on custom widgets in Firefox
+# Labs. Custom widgets are small widgets people create from a prompt, for their
+# homepage or sidebar.
+preferences-ai-controls-custom-widgets-group =
+    .label = Custom widgets
+    .description = Create widgets to add to your homepage or sidebar. We don’t store your prompts, widgets, or widget data.
 
-# The account reached its daily limit.
-widget-generation-error-budget =
-    .message = Daily widget limit reached. Try again tomorrow.
+# Label of the dropdown in the AI controls section of Settings that makes
+# custom widgets available, enabled or blocked.
+preferences-ai-controls-custom-widgets-control =
+    .label = Custom widgets
 
-# Too many widgets were requested in a short time.
-widget-generation-error-rate-limit =
-    .heading = Widget creation is temporarily paused
-    .message = Try again in a few minutes.
+# Item in the list of features the "Block AI enhancements?" confirmation
+# dialog will block.
+preferences-ai-controls-block-confirmation-custom-widgets = Custom widgets
 
-# The network blocks the widget service. “VPN” is a virtual private network.
-widget-generation-error-network =
-    .heading = We’re having trouble connecting to the widget service
-    .message = Check your network connection or turn off VPN.
+# Opens the text field for describing a widget to make.
+widget-studio-compose-button =
+  .title = New widget
 
-# The device isn’t connected to the internet.
-widget-generation-error-offline =
-    .heading = Looks like you’re offline
-    .message = Check your connection, then try again.
+# Text field describing the widget to make.
+widget-composer-input =
+  .placeholder = Describe a widget
+  .aria-label = Describe a widget
 
-# The widget couldn’t be made from the AI’s response. Sending the same request
-# again can work.
-widget-generation-error-output =
-    .heading = Couldn’t create this widget
-    .message = Try again, or describe it a different way.
+# Makes the widget the prompt describes.
+widget-composer-submit-button =
+  .title = Create widget
 
-# The widget couldn’t be made from the prompt.
-widget-generation-error-generation =
-    .heading = Couldn’t create this widget
-    .message = Try describing it a different way or adding more details about what it should show or do.
+# Heading of the group in Firefox Labs that holds experiments in the Homepage, for example the custom widgets entry.
+experimental-features-group-custom-widgets =
+  .label = Homepage
 
-# The widget description is longer than the widget service accepts.
-widget-generation-error-prompt-too-long =
-    .heading = Your description is too long
-    .message = Shorten it, then try again.
+# Custom widgets are widgets that people create by describing them to AI.
+experimental-features-custom-widgets =
+    .label = Custom widgets
+experimental-features-custom-widgets-description = Build your own widgets for { -firefox-home-brand-name } or your sidebar just by describing what you want. For example, a habit tracker, word count tool, or dad joke generator. Each widget stays on your device. We don’t store your prompts, widgets, or widget data, and we don’t use your data to train AI. <a data-l10n-name="connect">Share feedback</a>
 
-# The request needs more than a widget can do.
-widget-generation-error-unsupported =
-    .heading = A widget can’t handle that request
-    .message = Try a different idea.
+## Prompt shown in Widget Studio when nobody is signed in.
 
-# The request goes against the acceptable use policy.
-widget-generation-error-policy =
-    .heading = We can’t help with this request
-    .message = Try asking something else.
+widget-studio-sign-in-title = Sign in to create custom widgets
+widget-studio-sign-in-button =
+    .label = Sign in

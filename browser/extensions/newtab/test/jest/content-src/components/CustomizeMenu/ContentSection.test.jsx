@@ -7,6 +7,8 @@ import { INITIAL_STATE } from "common/Reducers.sys.mjs";
 const DEFAULT_PROPS = {
   mayHaveWidgets: false,
   mayHaveWeather: true,
+  mayHaveTimerWidget: false,
+  mayHaveListsWidget: false,
   wallpapersEnabled: false,
   wallpapersUserEnabled: false,
   activeWallpaper: null,
@@ -21,6 +23,10 @@ const DEFAULT_PROPS = {
     showInferredPersonalizationEnabled: false,
     topSitesRowsCount: 1,
   },
+  enabledWidgets: {
+    timerEnabled: false,
+    listsEnabled: false,
+  },
   dispatch: jest.fn(),
   setPref: jest.fn(),
   openPreferences: jest.fn(),
@@ -29,7 +35,8 @@ const DEFAULT_PROPS = {
   pocketRegion: "US",
   mayHaveInferredPersonalization: false,
   mayHaveTopicSections: false,
-  weatherSize: "small",
+  mayHaveWeatherForecast: false,
+  weatherDisplay: "simple",
 };
 
 // WallpaperCategories reads newtabWallpapers.wallpaper from the store;
@@ -133,28 +140,38 @@ describe("ContentSection", () => {
 
   // Bug 1985305 - "Widgets Toggle Section" Layout
 
+  it("renders the Widgets section when mayHaveWidgets = true", () => {
+    const { container } = render(
+      <ContentSection {...DEFAULT_PROPS} mayHaveWidgets={true} />
+    );
+    expect(container.querySelector(".widgets-section")).toBeInTheDocument();
+  });
+
   it("does not render the Widgets section when mayHaveWidgets = false", () => {
     const { container } = render(
       <ContentSection {...DEFAULT_PROPS} mayHaveWidgets={false} />
     );
-    expect(container.querySelector("#widgets-section")).not.toBeInTheDocument();
+    expect(container.querySelector(".widgets-section")).not.toBeInTheDocument();
   });
 
-  it("leaves Weather to the widgets panel when widgets are available", () => {
+  it("places Weather under Widgets when widgets are enabled and doesn't render default Weather placement", () => {
     const { container } = render(
-      <WrapWithProvider state={WALLPAPER_STATE}>
-        <ContentSection
-          {...DEFAULT_PROPS}
-          mayHaveWidgets={true}
-          mayHaveWeather={true}
-          enabledSections={{
-            ...DEFAULT_PROPS.enabledSections,
-            weatherEnabled: true,
-          }}
-        />
-      </WrapWithProvider>
+      <ContentSection
+        {...DEFAULT_PROPS}
+        mayHaveWidgets={true}
+        mayHaveWeather={true}
+        enabledSections={{
+          ...DEFAULT_PROPS.enabledSections,
+          weatherEnabled: true,
+        }}
+      />
     );
 
+    expect(
+      container.querySelector(
+        ".widgets-section #weather-section #weather-toggle"
+      )
+    ).toBeInTheDocument();
     expect(
       container.querySelector(".settings-toggles #weather-section")
     ).not.toBeInTheDocument();
@@ -173,14 +190,102 @@ describe("ContentSection", () => {
       container.querySelector(
         ".settings-toggles #weather-section #weather-toggle"
       )
-    ).toHaveAttribute("data-preference", "widgets.weather.enabled");
+    ).toBeInTheDocument();
+    expect(
+      container.querySelector(".widgets-section #weather-section")
+    ).not.toBeInTheDocument();
   });
 
-  it("should dispatch WIDGETS_ENABLED with widget_size=small for Weather widget", () => {
+  it("renders Lists toggle only when mayHaveListsWidget = true in Widgets section", () => {
+    const { container, rerender } = render(
+      <ContentSection
+        {...DEFAULT_PROPS}
+        mayHaveWidgets={true}
+        mayHaveListsWidget={true}
+        enabledWidgets={{
+          ...DEFAULT_PROPS.enabledWidgets,
+          listsEnabled: true,
+        }}
+      />
+    );
+
+    expect(
+      container.querySelector(
+        ".widgets-section #lists-widget-section #lists-toggle"
+      )
+    ).toBeInTheDocument();
+
+    rerender(
+      <ContentSection
+        {...DEFAULT_PROPS}
+        mayHaveWidgets={true}
+        mayHaveListsWidget={false}
+      />
+    );
+    expect(
+      container.querySelector("#lists-widget-section")
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders Timer toggle only when mayHaveTimerWidget = true in Widgets section", () => {
+    const { container, rerender } = render(
+      <ContentSection
+        {...DEFAULT_PROPS}
+        mayHaveWidgets={true}
+        mayHaveTimerWidget={true}
+        enabledWidgets={{
+          ...DEFAULT_PROPS.enabledWidgets,
+          timerEnabled: true,
+        }}
+      />
+    );
+
+    expect(
+      container.querySelector(
+        ".widgets-section #timer-widget-section #timer-toggle"
+      )
+    ).toBeInTheDocument();
+
+    rerender(
+      <ContentSection
+        {...DEFAULT_PROPS}
+        mayHaveWidgets={true}
+        mayHaveTimerWidget={false}
+      />
+    );
+    expect(
+      container.querySelector("#timer-widget-section")
+    ).not.toBeInTheDocument();
+  });
+
+  it("labels the classic Crossword toggle with its Fluent string", () => {
+    const { container } = render(
+      <ContentSection
+        {...DEFAULT_PROPS}
+        mayHaveWidgets={true}
+        mayHaveCrosswordWidget={true}
+      />
+    );
+
+    const toggle = container.querySelector("#crossword-toggle");
+    expect(toggle).toHaveAttribute(
+      "data-l10n-id",
+      "newtab-custom-widget-crossword-toggle"
+    );
+    expect(toggle).not.toHaveAttribute("label");
+  });
+
+  it("should dispatch WIDGETS_ENABLED with widget_size=large when widgetsMayBeMaximized is false", () => {
     const dispatch = jest.fn();
     const { instance } = renderWithInstance({
       ...DEFAULT_PROPS,
       dispatch,
+      enabledWidgets: {
+        listsEnabled: false,
+        timerEnabled: false,
+        widgetsMaximized: false,
+        widgetsMayBeMaximized: false,
+      },
     });
 
     instance.onPreferenceSelect({
@@ -188,8 +293,8 @@ describe("ContentSection", () => {
         nodeName: "INPUT",
         checked: true,
         dataset: {
-          preference: "widgets.weather.enabled",
-          eventSource: "WEATHER",
+          preference: "widgets.lists.enabled",
+          eventSource: "WIDGET_LISTS",
         },
       },
     });
@@ -197,20 +302,89 @@ describe("ContentSection", () => {
     const enabledCall = dispatch.mock.calls.find(
       ([action]) => action?.type === at.WIDGETS_ENABLED
     );
-    expect(enabledCall?.[0].data).toEqual({
-      widget_name: "weather",
-      widget_source: "customize_panel",
-      enabled: true,
-      widget_size: "small",
-    });
+    expect(enabledCall).toBeTruthy();
+    expect(enabledCall?.[0].data.widget_size).toBe("large");
   });
 
-  it("should dispatch WIDGETS_ENABLED with the weather widget's own size", () => {
+  it("should dispatch WIDGETS_ENABLED with widget_name=stocks when the stocks toggle fires", () => {
     const dispatch = jest.fn();
     const { instance } = renderWithInstance({
       ...DEFAULT_PROPS,
       dispatch,
-      weatherSize: "large",
+      enabledWidgets: {
+        listsEnabled: false,
+        timerEnabled: false,
+        widgetsMaximized: false,
+        widgetsMayBeMaximized: false,
+      },
+    });
+
+    instance.onPreferenceSelect({
+      target: {
+        nodeName: "INPUT",
+        checked: true,
+        dataset: {
+          preference: "widgets.stocks.enabled",
+          eventSource: "WIDGET_STOCKS",
+        },
+      },
+    });
+
+    const enabledCall = dispatch.mock.calls.find(
+      ([action]) => action?.type === at.WIDGETS_ENABLED
+    );
+    expect(enabledCall).toBeTruthy();
+    expect(enabledCall?.[0].data.widget_name).toBe("stocks");
+  });
+
+  it("should dispatch WIDGETS_ENABLED with widget_name=recent_searches when the recent searches toggle fires", () => {
+    const dispatch = jest.fn();
+    const { container, instance } = renderWithInstance({
+      ...DEFAULT_PROPS,
+      dispatch,
+      // The classic-path widget toggles render only when the widgets section
+      // is available and Nova is off.
+      mayHaveWidgets: true,
+      novaEnabled: false,
+      mayHaveRecentSearchesWidget: true,
+      enabledWidgets: {
+        recentSearchesEnabled: false,
+        widgetsMaximized: false,
+        widgetsMayBeMaximized: false,
+      },
+    });
+
+    expect(
+      container.querySelector("#recent-searches-widget-section")
+    ).toBeInTheDocument();
+
+    instance.onPreferenceSelect({
+      target: {
+        nodeName: "INPUT",
+        checked: true,
+        dataset: {
+          preference: "widgets.recentSearches.enabled",
+          eventSource: "WIDGET_RECENT_SEARCHES",
+        },
+      },
+    });
+
+    const enabledCall = dispatch.mock.calls.find(
+      ([action]) => action?.type === at.WIDGETS_ENABLED
+    );
+    expect(enabledCall).toBeTruthy();
+    expect(enabledCall?.[0].data.widget_name).toBe("recent_searches");
+  });
+
+  it("should dispatch WIDGETS_ENABLED with widget_size=small for Weather widget", () => {
+    const dispatch = jest.fn();
+    const { instance } = renderWithInstance({
+      ...DEFAULT_PROPS,
+      dispatch,
+      enabledWidgets: {
+        widgetsMaximized: false,
+        widgetsMayBeMaximized: false,
+      },
     });
 
     instance.onPreferenceSelect({
@@ -227,7 +401,9 @@ describe("ContentSection", () => {
     const enabledCall = dispatch.mock.calls.find(
       ([action]) => action?.type === at.WIDGETS_ENABLED
     );
-    expect(enabledCall?.[0].data.widget_size).toBe("large");
+    expect(enabledCall).toBeTruthy();
+    expect(enabledCall?.[0].data.widget_name).toBe("weather");
+    expect(enabledCall?.[0].data.widget_size).toBe("small");
   });
 
   describe("SectionsMgmtPanel", () => {
@@ -326,6 +502,7 @@ describe("ContentSection", () => {
     });
   });
 
+  // @nova-cleanup(remove-conditional): Remove novaEnabled condition from wallpapers section
   it("drives WallpaperCategories from the wallpaper subpanel props", () => {
     const openWallpapersPanel = jest.fn();
     const closeWallpapersPanel = jest.fn();
@@ -353,7 +530,7 @@ describe("ContentSection", () => {
     );
 
     expect(
-      container.querySelector(".wallpaper-list #wallpaper-list-title")
+      container.querySelector(".wallpaper-list .arrow-button")
     ).toHaveAttribute(
       "data-l10n-id",
       "newtab-wallpaper-category-title-celestial"
@@ -366,8 +543,9 @@ describe("ContentSection", () => {
     expect(closeWallpapersPanel).toHaveBeenCalledTimes(1);
   });
 
-  describe("wallpapers section", () => {
+  describe("wallpapers section (novaEnabled)", () => {
     const NOVA_PROPS = {
+      novaEnabled: true,
       wallpapersEnabled: true,
       toggleWidgetsManagementPanel: jest.fn(),
       showWidgetsManagementPanel: false,
@@ -467,7 +645,8 @@ describe("ContentSection", () => {
       );
     });
 
-    it("renders WidgetsManagementPanel when mayHaveWidgets is true", () => {
+    // @nova-cleanup(remove-conditional): Remove the `.widgets-section` assertion once the novaEnabled condition is removed
+    it("renders WidgetsManagementPanel instead of .widgets-section when novaEnabled and mayHaveWidgets are true", () => {
       const { container } = render(
         <WrapWithProvider state={WALLPAPER_STATE}>
           <ContentSection
@@ -480,36 +659,9 @@ describe("ContentSection", () => {
       expect(
         container.querySelector("#widgets-management-panel")
       ).toBeInTheDocument();
-    });
-
-    it("passes onClose to the WidgetsManagementPanel", () => {
-      const onClose = jest.fn();
-      const { container } = render(
-        <WrapWithProvider
-          state={{
-            ...WALLPAPER_STATE,
-            Prefs: {
-              ...WALLPAPER_STATE.Prefs,
-              values: {
-                ...WALLPAPER_STATE.Prefs.values,
-                widgetStudioAvailable: true,
-              },
-            },
-          }}
-        >
-          <ContentSection
-            {...DEFAULT_PROPS}
-            {...NOVA_PROPS}
-            mayHaveWidgets={true}
-            showWidgetsManagementPanel={true}
-            onClose={onClose}
-          />
-        </WrapWithProvider>
-      );
-
-      fireEvent.click(container.querySelector(".widget-studio-cta moz-button"));
-
-      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(
+        container.querySelector(".widgets-section")
+      ).not.toBeInTheDocument();
     });
 
     describe("web notifications toggle", () => {
@@ -630,6 +782,12 @@ describe("<ContentSection>", () => {
       showInferredPersonalizationEnabled: false,
       topSitesRowsCount: 1,
     },
+    enabledWidgets: {
+      timerEnabled: false,
+      listsEnabled: false,
+      widgetsMaximized: false,
+      widgetsMayBeMaximized: false,
+    },
     wallpapersEnabled: false,
     wallpapersUserEnabled: false,
     activeWallpaper: null,
@@ -638,13 +796,17 @@ describe("<ContentSection>", () => {
     mayHaveInferredPersonalization: false,
     mayHaveWeather: false,
     mayHaveWidgets: false,
-    weatherSize: "small",
+    mayHaveWeatherForecast: false,
+    weatherDisplay: "simple",
+    mayHaveTimerWidget: false,
+    mayHaveListsWidget: false,
     showWallpapersPanel: false,
     wallpapersPanelCategory: null,
     openWallpapersPanel: jest.fn(),
     closeWallpapersPanel: jest.fn(),
     toggleSectionsMgmtPanel: jest.fn(),
     showSectionsMgmtPanel: false,
+    novaEnabled: false,
     browserNovaEnabled: false,
     toggleWidgetsManagementPanel: jest.fn(),
     showWidgetsManagementPanel: false,
@@ -655,9 +817,13 @@ describe("<ContentSection>", () => {
     expect(container.querySelector(".home-section")).toBeInTheDocument();
   });
 
-  it("does not render the theme-picker when browserNovaEnabled is false", () => {
+  it("does not render the theme-picker when browserNovaEnabled is false (novaEnabled does not gate it)", () => {
     const { container } = render(
-      <ContentSection {...DEFAULT_PROPS} browserNovaEnabled={false} />
+      <ContentSection
+        {...DEFAULT_PROPS}
+        novaEnabled={true}
+        browserNovaEnabled={false}
+      />
     );
     expect(container.querySelector("theme-picker")).not.toBeInTheDocument();
   });
@@ -675,5 +841,69 @@ describe("<ContentSection>", () => {
     expect(
       container.querySelector(".themes-mgmt-panel-container")
     ).toBeInTheDocument();
+  });
+
+  describe("inputUserEvent telemetry", () => {
+    function getInstance(extraProps = {}) {
+      const ref = { current: null };
+      render(
+        <ContentSection
+          {...DEFAULT_PROPS}
+          ref={instance => {
+            ref.current = instance;
+          }}
+          {...extraProps}
+        />
+      );
+      return ref.current;
+    }
+
+    it("dispatches WIDGETS_ENABLED with widget_name='crossword' when the crossword toggle fires", () => {
+      const dispatch = jest.fn();
+      const instance = getInstance({ dispatch });
+      instance.inputUserEvent("WIDGET_CROSSWORD", true);
+
+      const enabledCall = dispatch.mock.calls.find(
+        ([action]) => action?.type === at.WIDGETS_ENABLED
+      );
+      expect(enabledCall?.[0].data).toMatchObject({
+        widget_name: "crossword",
+        widget_source: "customize_panel",
+        enabled: true,
+        widget_size: "large",
+      });
+    });
+
+    it("dispatches WIDGETS_ENABLED with widget_name='stocks' when the stocks toggle fires", () => {
+      const dispatch = jest.fn();
+      const instance = getInstance({ dispatch });
+      instance.inputUserEvent("WIDGET_STOCKS", true);
+
+      const enabledCall = dispatch.mock.calls.find(
+        ([action]) => action?.type === at.WIDGETS_ENABLED
+      );
+      expect(enabledCall?.[0].data).toMatchObject({
+        widget_name: "stocks",
+        widget_source: "customize_panel",
+        enabled: true,
+        widget_size: "large",
+      });
+    });
+
+    it("dispatches WIDGETS_ENABLED with widget_name='picture_of_the_day' when the picture toggle fires", () => {
+      const dispatch = jest.fn();
+      const instance = getInstance({ dispatch });
+      instance.inputUserEvent("WIDGET_PICTURE_OF_THE_DAY", true);
+
+      const enabledCall = dispatch.mock.calls.find(
+        ([action]) => action?.type === at.WIDGETS_ENABLED
+      );
+      expect(enabledCall?.[0].data).toMatchObject({
+        widget_name: "picture_of_the_day",
+        widget_source: "customize_panel",
+        enabled: true,
+        widget_size: "large",
+      });
+    });
   });
 });

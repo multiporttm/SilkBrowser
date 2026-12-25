@@ -53,11 +53,11 @@ internal fun UnlockPrivateTabsScreen(
 ) {
     Surface {
         Column(
-            modifier = Modifier.fillMaxSize().padding(bottom = FirefoxTheme.layout.space.static400),
+            modifier = Modifier.fillMaxSize().padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static400))
+            Spacer(modifier = Modifier.height(32.dp))
 
             Header()
 
@@ -69,12 +69,12 @@ internal fun UnlockPrivateTabsScreen(
 @Composable
 private fun Header() {
     Column(
-        modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.static200),
+        modifier = Modifier.padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Logo()
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static300))
+        Spacer(modifier = Modifier.height(24.dp))
 
         Text(
             text = stringResource(id = R.string.pbm_authentication_unlock_private_tabs),
@@ -87,7 +87,7 @@ private fun Header() {
 @Composable
 private fun Logo() {
     Row(
-        modifier = Modifier.padding(FirefoxTheme.layout.space.static400).height(62.dp),
+        modifier = Modifier.padding(32.dp).height(62.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
@@ -115,7 +115,7 @@ private fun Footer(onUnlockClicked: () -> Unit, onLeaveClicked: () -> Unit, show
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.static200).fillMaxWidth(fillWidthFraction),
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(fillWidthFraction),
     ) {
         FilledButton(
             text = stringResource(id = R.string.pbm_authentication_unlock),
@@ -123,7 +123,7 @@ private fun Footer(onUnlockClicked: () -> Unit, onLeaveClicked: () -> Unit, show
             onClick = onUnlockClicked,
         )
 
-        Spacer(modifier = Modifier.height(FirefoxTheme.layout.space.static100))
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (showNegativeButton) {
             TextButton(

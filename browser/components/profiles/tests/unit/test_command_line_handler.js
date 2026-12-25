@@ -6,9 +6,6 @@ https://creativecommons.org/publicdomain/zero/1.0/ */
 const { sinon } = ChromeUtils.importESModule(
   "resource://testing-common/Sinon.sys.mjs"
 );
-const { TestUtils } = ChromeUtils.importESModule(
-  "resource://testing-common/TestUtils.sys.mjs"
-);
 
 const execProcess = sinon.stub();
 const sendCommandLine = sinon.stub().throws(Cr.NS_ERROR_NOT_AVAILABLE);
@@ -43,12 +40,9 @@ add_task(async function test_profiles_update() {
     "@mozilla.org/browser/selectable-profiles-service-clh;1"
   ].createInstance(Ci.nsICommandLineHandler);
 
-  // add_setup's datastore writes send a "local" sps-profiles-updated after a
-  // 200ms delay, which can arrive before or after the "remote" one.
-  let remoteUpdated = TestUtils.topicObserved(
-    "sps-profiles-updated",
-    (subject, data) => data == "remote"
-  );
+  let observer = sinon.stub();
+  Services.obs.addObserver(observer, "sps-profiles-updated");
+  let observerArgsPromise = nextCall(observer);
 
   let cmdLine = Cu.createCommandLine(
     ["--profiles-updated"],
@@ -58,12 +52,21 @@ add_task(async function test_profiles_update() {
 
   clh.handle(cmdLine);
 
-  await remoteUpdated;
+  await observerArgsPromise;
+
+  Assert.equal(observer.callCount, 1, "Should have called the observer");
+  Assert.deepEqual(observer.firstCall.args, [
+    null,
+    "sps-profiles-updated",
+    "remote",
+  ]);
 
   Assert.ok(
     cmdLine.preventDefault,
     "Should have prevented the default handler"
   );
+
+  Services.obs.removeObserver(observer, "sps-profiles-updated");
 });
 
 add_task(async function test_redirect_args() {

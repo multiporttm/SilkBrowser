@@ -139,7 +139,7 @@ bool js::NativeObject::toDictionaryMode(JSContext* cx,
   // mode slot span.
   gc::MemoryReleaseFence(obj->zone());
 
-  gc::MaybeSleepForConcurrentMarkingMutatorDelays(cx);
+  gc::MaybeSleepForConcurrentMarkingDelays(cx);
 
   obj->setShape(shape);
   MOZ_ASSERT(obj->inDictionaryMode());
@@ -824,9 +824,6 @@ void NativeObject::maybeFreeDictionaryPropSlots(JSContext* cx,
     shrinkSlots(cx, oldCapacity, newCapacity);
   }
 
-  // No fence required here: the dictionary mode slot span is part of the slots
-  // allocation.
-
   setDictionaryModeSlotSpan(newSpan);
   map->setFreeList(SHAPE_INVALID_SLOT);
 }
@@ -850,9 +847,6 @@ void NativeObject::setShapeAndRemoveLastSlot(JSContext* cx,
       shrinkSlots(cx, oldCapacity, newCapacity);
     }
   }
-
-  // No fence required while shrinking: if concurrent marking observes the new
-  // shape with the old slot contents the removed slots will not be marked.
 
   setShape(newShape);
 }

@@ -63,12 +63,12 @@ struct MetricOutputTypeTraits<BooleanMetric> {
 
 template <>
 struct MetricOutputTypeTraits<QuantityMetric> {
-  using Output = uint64_t;
+  using Output = int64_t;
 };
 
 template <>
 struct MetricOutputTypeTraits<CounterMetric<CounterType::eBaseOrLabeled>> {
-  using Output = uint32_t;
+  using Output = int32_t;
 };
 
 template <>

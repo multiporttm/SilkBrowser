@@ -70,13 +70,12 @@ class TabsTrayTelemetryMiddlewareTest {
                     privateTabs = emptyList(),
                     selectedPrivateItemIndex = 0,
                     tabGroups = emptyList(),
-                    tabGroupsEnabled = true,
                 )
             )
         )
         assertNotNull(TabsTray.hasInactiveTabs.testGetValue())
         assertNotNull(Metrics.inactiveTabsCount.testGetValue())
-        assertEquals(2u, Metrics.inactiveTabsCount.testGetValue())
+        assertEquals(2L, Metrics.inactiveTabsCount.testGetValue())
     }
 
     @Test
@@ -165,7 +164,7 @@ class TabsTrayTelemetryMiddlewareTest {
         val snapshot = TabsTray.bookmarkSelectedTabs.testGetValue()!!
         assertEquals(1, snapshot.size)
         assertEquals("1", snapshot.single().extra?.getValue("tab_count"))
-        assertEquals(1u, Metrics.bookmarksAdd["tabs_tray"].testGetValue())
+        assertEquals(1, Metrics.bookmarksAdd["tabs_tray"].testGetValue())
 
         eventStore.assertRecorded("bookmark_added")
     }
@@ -180,7 +179,7 @@ class TabsTrayTelemetryMiddlewareTest {
         val snapshot = TabsTray.bookmarkSelectedTabs.testGetValue()!!
         assertEquals(1, snapshot.size)
         assertEquals("2", snapshot.single().extra?.getValue("tab_count"))
-        assertEquals(2u, Metrics.bookmarksAdd["tabs_tray"].testGetValue())
+        assertEquals(2, Metrics.bookmarksAdd["tabs_tray"].testGetValue())
 
         eventStore.assertRecorded("bookmark_added", "bookmark_added")
     }
@@ -385,20 +384,6 @@ class TabsTrayTelemetryMiddlewareTest {
         val snapshot = TabsTray.tabAddedToGroup.testGetValue()!!
         assertEquals(1, snapshot.size)
         assertEquals("1", snapshot.single().extra?.getValue("tab_count"))
-        assertEquals("tabs_tray", snapshot.single().extra?.getValue("access_point"))
-    }
-
-    @Test
-    fun `WHEN a new tab is added to a tab group THEN the metric is reported with count 1`() {
-        assertNull(TabsTray.tabAddedToGroup.testGetValue())
-
-        store.dispatch(TabGroupAction.AddNewTabToGroupClicked(group = createTabGroup()))
-
-        assertNotNull(TabsTray.tabAddedToGroup.testGetValue())
-        val snapshot = TabsTray.tabAddedToGroup.testGetValue()!!
-        assertEquals(1, snapshot.size)
-        assertEquals("1", snapshot.single().extra?.getValue("tab_count"))
-        assertEquals("tabs_tray", snapshot.single().extra?.getValue("access_point"))
     }
 
     @Test
@@ -422,7 +407,6 @@ class TabsTrayTelemetryMiddlewareTest {
         val snapshot = TabsTray.tabAddedToGroup.testGetValue()!!
         assertEquals(1, snapshot.size)
         assertEquals("3", snapshot.single().extra?.getValue("tab_count"))
-        assertEquals("tabs_tray", snapshot.single().extra?.getValue("access_point"))
     }
 
     /** [TabsTray.tabGroupOpened] coverage */
@@ -530,7 +514,7 @@ class TabsTrayTelemetryMiddlewareTest {
 
         store.dispatch(TabGroupAction.AddToNewTabGroup)
 
-        assertEquals(1u, Metrics.tabGroupCreationMode["menu"].testGetValue())
+        assertEquals(1, Metrics.tabGroupCreationMode["menu"].testGetValue())
     }
 
     @Test
@@ -539,7 +523,7 @@ class TabsTrayTelemetryMiddlewareTest {
 
         store.dispatch(TabGroupAction.NewTabGroupFabClicked)
 
-        assertEquals(1u, Metrics.tabGroupCreationMode["fab"].testGetValue())
+        assertEquals(1, Metrics.tabGroupCreationMode["fab"].testGetValue())
     }
 
     @Test
@@ -548,7 +532,7 @@ class TabsTrayTelemetryMiddlewareTest {
 
         store.dispatch(TabGroupAction.NewTabGroupMenuClicked)
 
-        assertEquals(1u, Metrics.tabGroupCreationMode["menu"].testGetValue())
+        assertEquals(1, Metrics.tabGroupCreationMode["menu"].testGetValue())
     }
 
     @Test
@@ -568,79 +552,7 @@ class TabsTrayTelemetryMiddlewareTest {
 
         store.dispatch(TabGroupAction.DragAndDropInitiated(sourceId = "source_id", destinationId = "target_id"))
 
-        assertEquals(1u, Metrics.tabGroupCreationMode["drag_and_drop"].testGetValue())
-    }
-
-    @Test
-    fun `GIVEN a source tab and a target group WHEN DragAndDropInitiated is dispatched THEN a tab added to group event is reported`() {
-        assertNull(TabsTray.tabAddedToGroup.testGetValue())
-
-        store =
-            storeWith(
-                createTab(url = "www.source.com").copy(id = "source_id"),
-                createTabGroup(id = "target_id"),
-            )
-
-        store.dispatch(TabGroupAction.DragAndDropInitiated(sourceId = "source_id", destinationId = "target_id"))
-
-        val event = TabsTray.tabAddedToGroup.testGetValue()!!.single()
-        assertEquals("1", event.extra?.get("tab_count"))
-        assertEquals("tabs_tray", event.extra?.get("access_point"))
-        assertNull(TabsTray.tabMovedToGroup.testGetValue())
-    }
-
-    @Test
-    fun `GIVEN a source group and a target group WHEN DragAndDropInitiated is dispatched THEN a tab moved to group event is reported with the source tab count`() {
-        assertNull(TabsTray.tabMovedToGroup.testGetValue())
-
-        store =
-            storeWith(
-                createTabGroup(
-                    id = "source_id",
-                    tabs = listOf(createTab(url = "www.a.com"), createTab(url = "www.b.com")),
-                ),
-                createTabGroup(id = "target_id"),
-            )
-
-        store.dispatch(TabGroupAction.DragAndDropInitiated(sourceId = "source_id", destinationId = "target_id"))
-
-        val event = TabsTray.tabMovedToGroup.testGetValue()!!.single()
-        assertEquals("2", event.extra?.get("tab_count"))
-        assertEquals("tabs_tray", event.extra?.get("access_point"))
-        assertNull(TabsTray.tabAddedToGroup.testGetValue())
-    }
-
-    @Test
-    fun `GIVEN a source group and a target tab WHEN DragAndDropInitiated is dispatched THEN a tab added to group event is reported with a count of 1`() {
-        store =
-            storeWith(
-                createTabGroup(
-                    id = "source_id",
-                    tabs = listOf(createTab(url = "www.a.com"), createTab(url = "www.b.com")),
-                ),
-                createTab(url = "www.target.com").copy(id = "target_id"),
-            )
-
-        store.dispatch(TabGroupAction.DragAndDropInitiated(sourceId = "source_id", destinationId = "target_id"))
-
-        val event = TabsTray.tabAddedToGroup.testGetValue()!!.single()
-        assertEquals("1", event.extra?.get("tab_count"))
-        assertEquals("tabs_tray", event.extra?.get("access_point"))
-        assertNull(TabsTray.tabMovedToGroup.testGetValue())
-    }
-
-    @Test
-    fun `GIVEN two tabs WHEN DragAndDropInitiated is dispatched THEN no tab added or moved to group event is reported`() {
-        store =
-            storeWith(
-                createTab(url = "www.source.com").copy(id = "source_id"),
-                createTab(url = "www.target.com").copy(id = "target_id"),
-            )
-
-        store.dispatch(TabGroupAction.DragAndDropInitiated(sourceId = "source_id", destinationId = "target_id"))
-
-        assertNull(TabsTray.tabAddedToGroup.testGetValue())
-        assertNull(TabsTray.tabMovedToGroup.testGetValue())
+        assertEquals(1, Metrics.tabGroupCreationMode["drag_and_drop"].testGetValue())
     }
 
     @Test
@@ -1135,10 +1047,4 @@ class TabsTrayTelemetryMiddlewareTest {
 
         assertNotNull(TabsTray.tabGroupEdited.testGetValue())
     }
-
-    private fun storeWith(vararg items: TabsTrayItem) =
-        TabsTrayStore(
-            middlewares = listOf(tabsTrayTelemetryMiddleware),
-            initialState = TabsTrayState(normalTabsState = TabsTrayState.NormalTabsState(items = items.toList())),
-        )
 }

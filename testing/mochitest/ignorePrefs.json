@@ -1,4 +1,5 @@
 [
+  "app.normandy.first_run",
   "app.normandy.user_id",
   "app.update.background.rolledout",
   "app.update.interval",

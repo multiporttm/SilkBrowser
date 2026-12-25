@@ -24,34 +24,33 @@
 #include "include/core/SkSize.h"
 #include "include/core/SkSpan.h"
 #include "include/core/SkSurfaceProps.h"
-#include "include/private/SkAssert.h"
-#include "include/private/SkNoncopyable.h"
-#include "include/private/SkOnlyStackAllocatable.h"
-#include "include/private/SkTArray.h"
+#include "include/private/base/SkAssert.h"
+#include "include/private/base/SkNoncopyable.h"
+#include "include/private/base/SkTArray.h"
 #include "src/core/SkMatrixPriv.h"
 #include "src/shaders/SkShaderBase.h"
 
 #include <cstdint>
 #include <utility>
 
-class GrRecordingContext;
+struct SkArc;
 class SkColorSpace;
+class SkMesh;
+struct SkDrawShadowRec;
+class SkImageFilter;
+class SkRasterHandleAllocator;
+class SkSpecialImage;
+class GrRecordingContext;
 class SkData;
 class SkDrawable;
 class SkImage;
-class SkImageFilter;
-class SkMesh;
 class SkPaint;
 class SkPath;
 class SkPixmap;
 class SkRRect;
-class SkRasterHandleAllocator;
 class SkRecorder;
-class SkSpecialImage;
 class SkSurface;
 class SkVertices;
-struct SkArc;
-struct SkDrawShadowRec;
 enum SkColorType : int;
 enum class SkBlendMode;
 enum class SkScalerContextFlags : uint32_t;
@@ -73,13 +72,11 @@ class Device;
 class Recorder;
 }
 namespace sktext::gpu {
-class Slug;
 class SubRunControl;
+class Slug;
 }
 
 struct SkStrikeDeviceInfo {
-    SK_ONLY_STACK_ALLOCATABLE;
-
     const SkSurfaceProps fSurfaceProps;
     const SkScalerContextFlags fScalerContextFlags;
     // This is a pointer so this can be compiled without SK_GPU_SUPPORT.
@@ -299,8 +296,6 @@ public:
     virtual sk_sp<SkSurface> makeSurface(const SkImageInfo&, const SkSurfaceProps&);
 
     struct CreateInfo {
-        SK_ONLY_STACK_ALLOCATABLE;
-
         CreateInfo(const SkImageInfo& info,
                    SkPixelGeometry geo,
                    SkRasterHandleAllocator* allocator)
@@ -470,8 +465,7 @@ public:
     /**
      * Draw rrect with an optimized path for analytic blurs, if provided by the device.
      */
-    virtual bool drawBlurredRRect(const SkRRect&, const SkPaint&,
-                                  SkV2 localSigma, float deviceSigma) {
+    virtual bool drawBlurredRRect(const SkRRect&, const SkPaint&, float deviceSigma) {
         return false;
     }
 
@@ -643,8 +637,6 @@ private:
 
 class [[nodiscard]] SkAutoDeviceTransformRestore : SkNoncopyable {
 public:
-    SK_ONLY_STACK_ALLOCATABLE;
-
     SkAutoDeviceTransformRestore(SkDevice* device, const SkM44& localToDevice)
         : fDevice(device)
         , fPrevLocalToDevice(device->localToDevice())

@@ -613,9 +613,6 @@ class HttpBaseChannel : public nsHashPropertyBag,
 
   // https://fetch.spec.whatwg.org/#concept-request-tainted-origin
   bool HasRedirectTaintedOrigin() { return LoadTaintedOriginFlag(); }
-  void SetRedirectTaintedOrigin(bool aTainted) {
-    StoreTaintedOriginFlag(aTainted);
-  }
 
   bool ChannelBlockedByOpaqueResponse() const {
     return mChannelBlockedByOpaqueResponse;

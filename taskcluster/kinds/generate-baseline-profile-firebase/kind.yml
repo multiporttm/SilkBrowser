@@ -20,11 +20,8 @@ task-defaults:
         build_platform: android
         build-type: debug
     task-context:
-        from-custom:
-            - source-url
         from-parameters:
             level: level
-            repository_type: repository_type
         substitution-fields:
             - routes
             - scopes
@@ -161,7 +158,7 @@ task-defaults:
                                       "elements": [
                                         {{
                                           "type": "link",
-                                          "url": "{source_url}",
+                                          "url": "${{task.payload.env.GECKO_BASE_REPOSITORY}}/rev/${{task.payload.env.GECKO_HEAD_REV}}",
                                           "text": "Commit"
                                         }},
                                         {{
@@ -170,7 +167,7 @@ task-defaults:
                                         }},
                                         {{
                                           "type": "emoji",
-                                          "name": "{repository_type}"
+                                          "name": "hg"
                                         }}
                                       ]
                                     }}

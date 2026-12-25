@@ -4,6 +4,7 @@
 
 // Base preferences file used by performance harnesses
 /* globals user_pref */
+user_pref("app.normandy.api_url", "https://127.0.0.1/selfsupport-dummy/");
 // Disable Bookmark backups by default.
 user_pref("browser.bookmarks.max_backups", 0);
 user_pref("browser.cache.disk.smart_size.enabled", false);
@@ -77,7 +78,7 @@ user_pref("security.fileuri.strict_origin_policy", false);
 user_pref("toolkit.telemetry.server", "https://127.0.0.1/telemetry-dummy/");
 // Default Glean to "record but don't report" mode, and to never trigger
 // activity-based ping submission. Docs:
-// https://source.firefox.dev/docs/toolkit/components/glean/dev/preferences.html
+// https://firefox-source-docs.mozilla.org/toolkit/components/glean/dev/preferences.html
 user_pref("telemetry.fog.test.localhost_port", -1);
 user_pref("telemetry.fog.test.activity_limit", -1);
 user_pref("telemetry.fog.test.inactivity_limit", -1);

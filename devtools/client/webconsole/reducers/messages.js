@@ -1596,8 +1596,7 @@ function isTextInStackTrace(matchStr, stacktrace) {
   return stacktrace.some(frame =>
     isTextInFrame(matchStr, {
       functionName:
-        frame.functionName ||
-        l10n.getStr("webconsole-stacktrace-anonymous-function"),
+        frame.functionName || l10n.getStr("stacktrace.anonymousFunction"),
       source: frame.filename,
       lineNumber: frame.lineNumber,
       columnNumber: frame.columnNumber,

@@ -43,28 +43,29 @@ impl DenominatorMetric {
     ///
     /// # Arguments
     ///
+    /// * `glean` - The Glean instance this metric belongs to.
     /// * `amount` - The amount to increase by. Should be positive.
     ///
     /// ## Notes
     ///
-    /// Logs an `invalid_value` error if the `amount` is 0.
-    pub fn add(&self, amount: u32) {
+    /// Logs an error if the `amount` is 0 or negative.
+    pub fn add(&self, amount: i32) {
         let metric = self.clone();
         crate::launch_with_glean(move |glean| metric.add_sync(glean, amount))
     }
 
     #[doc(hidden)]
-    pub fn add_sync(&self, glean: &Glean, amount: u32) {
+    pub fn add_sync(&self, glean: &Glean, amount: i32) {
         if !self.should_record(glean) {
             return;
         }
 
-        if amount == 0 {
+        if amount <= 0 {
             record_error(
                 glean,
                 self.meta(),
                 ErrorType::InvalidValue,
-                "Added zero value: 0",
+                format!("Added negative or zero value {}", amount),
                 None,
             );
             return;
@@ -89,7 +90,7 @@ impl DenominatorMetric {
         &self,
         glean: &Glean,
         ping_name: S,
-    ) -> Option<u32> {
+    ) -> Option<i32> {
         let queried_ping_name = ping_name
             .into()
             .unwrap_or_else(|| &self.meta().inner.send_in_pings[0]);
@@ -116,7 +117,7 @@ impl DenominatorMetric {
     /// # Returns
     ///
     /// The number of errors reported.
-    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> u32 {
+    pub fn test_get_num_recorded_errors(&self, error: ErrorType) -> i32 {
         crate::block_on_dispatcher();
 
         crate::core::with_glean(|glean| {
@@ -126,7 +127,7 @@ impl DenominatorMetric {
 }
 
 impl TestGetValue for DenominatorMetric {
-    type Output = u32;
+    type Output = i32;
 
     /// **Test-only API (exported for FFI purposes).**
     ///
@@ -142,7 +143,7 @@ impl TestGetValue for DenominatorMetric {
     /// # Returns
     ///
     /// The stored value or `None` if nothing stored.
-    fn test_get_value(&self, ping_name: Option<String>) -> Option<Self::Output> {
+    fn test_get_value(&self, ping_name: Option<String>) -> Option<i32> {
         crate::block_on_dispatcher();
         crate::core::with_glean(|glean| self.get_value(glean, ping_name.as_deref()))
     }

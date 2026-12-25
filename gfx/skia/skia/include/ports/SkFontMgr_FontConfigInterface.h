@@ -13,8 +13,8 @@
 
 #include <memory>
 
-class SkFontConfigInterface;
 class SkFontMgr;
+class SkFontConfigInterface;
 class SkFontScanner;
 
 /** Creates a SkFontMgr which wraps a SkFontConfigInterface. */

@@ -132,6 +132,9 @@ function autoTouchModeAvailable() {
 }
 
 async function withWindowDensityPane(callback) {
+  await SpecialPowers.pushPrefEnv({
+    set: [["browser.nova.enabled", true]],
+  });
   // browser.uidensity is a sticky pref, so any user value set during the test
   // outlives pushPrefEnv. Start each task from the default (no user value, i.e.
   // automatic) and restore it when we're done.
@@ -154,6 +157,7 @@ async function withWindowDensityPane(callback) {
     await callback({ tab, win, doc });
   } finally {
     BrowserTestUtils.removeTab(tab);
+    await SpecialPowers.popPrefEnv();
   }
 }
 
@@ -181,7 +185,7 @@ async function selectDensityOption(control, value) {
   );
 }
 
-add_task(async function test_window_density_group_visible() {
+add_task(async function test_window_density_group_visible_with_nova() {
   await withWindowDensityPane(async ({ win }) => {
     let group = win.document.querySelector(
       'setting-group[groupid="windowDensity"]'

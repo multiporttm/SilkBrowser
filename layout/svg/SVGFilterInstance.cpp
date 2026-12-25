@@ -72,15 +72,19 @@ bool SVGFilterInstance::ComputeBounds() {
   // units). So really only percentage values should be used in this case.
 
   // Set the user space bounds (i.e. the filter region in user space).
-  SVGAnimatedLengthRect rect(
-      mFilterFrame->GetLengthValue(SVGFilterElement::ATTR_X),
-      mFilterFrame->GetLengthValue(SVGFilterElement::ATTR_Y),
-      mFilterFrame->GetLengthValue(SVGFilterElement::ATTR_WIDTH),
-      mFilterFrame->GetLengthValue(SVGFilterElement::ATTR_HEIGHT));
+  SVGAnimatedLength XYWH[4];
+  static_assert(sizeof(mFilterElement->mLengthAttributes) == sizeof(XYWH),
+                "XYWH size incorrect");
+  memcpy(XYWH, mFilterElement->mLengthAttributes,
+         sizeof(mFilterElement->mLengthAttributes));
+  XYWH[0] = *mFilterFrame->GetLengthValue(SVGFilterElement::ATTR_X);
+  XYWH[1] = *mFilterFrame->GetLengthValue(SVGFilterElement::ATTR_Y);
+  XYWH[2] = *mFilterFrame->GetLengthValue(SVGFilterElement::ATTR_WIDTH);
+  XYWH[3] = *mFilterFrame->GetLengthValue(SVGFilterElement::ATTR_HEIGHT);
   uint16_t filterUnits =
       mFilterFrame->GetEnumValue(SVGFilterElement::FILTERUNITS);
   gfxRect userSpaceBounds = SVGUtils::GetRelativeRect(
-      filterUnits, rect, mTargetBBox, mFilterElement, mMetrics);
+      filterUnits, XYWH, mTargetBBox, mFilterElement, mMetrics);
 
   // Transform the user space bounds to filter space, so we
   // can align them with the pixel boundaries of the offscreen surface.
@@ -130,19 +134,18 @@ float SVGFilterInstance::GetPrimitiveNumber(SVGLength::Axis aAxis,
 }
 
 Point3D SVGFilterInstance::ConvertLocation(const Point3D& aPoint) const {
-  SVGAnimatedLength x, y, width, height;
-  x.Init(SVGLength::Axis::X, 0xff, aPoint.x,
-         SVGLength_Binding::SVG_LENGTHTYPE_NUMBER);
-  y.Init(SVGLength::Axis::Y, 0xff, aPoint.y,
-         SVGLength_Binding::SVG_LENGTHTYPE_NUMBER);
-  // Dummy width/height values
-  width.Init(SVGLength::Axis::X, 0xff, 0,
-             SVGLength_Binding::SVG_LENGTHTYPE_NUMBER);
-  height.Init(SVGLength::Axis::Y, 0xff, 0,
+  SVGAnimatedLength val[4];
+  val[0].Init(SVGLength::Axis::X, 0xff, aPoint.x,
               SVGLength_Binding::SVG_LENGTHTYPE_NUMBER);
-  SVGAnimatedLengthRect rect(&x, &y, &width, &height);
+  val[1].Init(SVGLength::Axis::Y, 0xff, aPoint.y,
+              SVGLength_Binding::SVG_LENGTHTYPE_NUMBER);
+  // Dummy width/height values
+  val[2].Init(SVGLength::Axis::X, 0xff, 0,
+              SVGLength_Binding::SVG_LENGTHTYPE_NUMBER);
+  val[3].Init(SVGLength::Axis::Y, 0xff, 0,
+              SVGLength_Binding::SVG_LENGTHTYPE_NUMBER);
 
-  gfxRect feArea = SVGUtils::GetRelativeRect(mPrimitiveUnits, rect, mTargetBBox,
+  gfxRect feArea = SVGUtils::GetRelativeRect(mPrimitiveUnits, val, mTargetBBox,
                                              nullptr, mMetrics);
   gfxRect r = UserSpaceToFilterSpace(feArea);
   return Point3D(r.x, r.y, GetPrimitiveNumber(SVGLength::Axis::XY, aPoint.z));
@@ -182,25 +185,26 @@ IntRect SVGFilterInstance::ComputeFilterPrimitiveSubregion(
     defaultFilterSubregion = mFilterSpaceBounds;
   }
 
-  SVGAnimatedLengthRect rect(
-      &fE->mLengthAttributes[SVGFilterPrimitiveElement::ATTR_X],
-      &fE->mLengthAttributes[SVGFilterPrimitiveElement::ATTR_Y],
-      &fE->mLengthAttributes[SVGFilterPrimitiveElement::ATTR_WIDTH],
-      &fE->mLengthAttributes[SVGFilterPrimitiveElement::ATTR_HEIGHT]);
-  gfxRect feArea = SVGUtils::GetRelativeRect(mPrimitiveUnits, rect, mTargetBBox,
-                                             fE, mMetrics);
+  gfxRect feArea = SVGUtils::GetRelativeRect(
+      mPrimitiveUnits,
+      &fE->mLengthAttributes[SVGFilterPrimitiveElement::ATTR_X], mTargetBBox,
+      fE, mMetrics);
   Rect region = ToRect(UserSpaceToFilterSpace(feArea));
 
-  if (!rect.mX->IsExplicitlySet()) {
+  if (!fE->mLengthAttributes[SVGFilterPrimitiveElement::ATTR_X]
+           .IsExplicitlySet()) {
     region.x = defaultFilterSubregion.X();
   }
-  if (!rect.mY->IsExplicitlySet()) {
+  if (!fE->mLengthAttributes[SVGFilterPrimitiveElement::ATTR_Y]
+           .IsExplicitlySet()) {
     region.y = defaultFilterSubregion.Y();
   }
-  if (!rect.mWidth->IsExplicitlySet()) {
+  if (!fE->mLengthAttributes[SVGFilterPrimitiveElement::ATTR_WIDTH]
+           .IsExplicitlySet()) {
     region.width = defaultFilterSubregion.Width();
   }
-  if (!rect.mHeight->IsExplicitlySet()) {
+  if (!fE->mLengthAttributes[SVGFilterPrimitiveElement::ATTR_HEIGHT]
+           .IsExplicitlySet()) {
     region.height = defaultFilterSubregion.Height();
   }
 

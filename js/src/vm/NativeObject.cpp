@@ -355,10 +355,7 @@ bool NativeObject::growSlots(JSContext* cx, uint32_t oldCapacity,
   Debug_SetSlotRangeToCrashOnTouch(newSlots + oldCapacity,
                                    newCapacity - oldCapacity);
 
-  // Fence to prevent concurrent marking observing uninitialized slots header
-  // after reading updated slots pointer.
   gc::MemoryReleaseFence(zone());
-
   slots_ = newSlots;
 
   if (cx->runtime()->hasJitRuntime() &&
@@ -403,8 +400,8 @@ bool NativeObject::allocateInitialSlots(JSContext* cx, uint32_t capacity) {
 
   Debug_SetSlotRangeToCrashOnTouch(slots, capacity);
 
-  // Fence between initializing slot data and writing the slots_ pointer to
-  // ensure marking doesn't observe uninitialized memory.
+  // Fence between initializing slot data and writing the slots_ pointer ensure
+  // marking doesn't observe uninitialized memory.
   // todo: may be moot because the object isn't reachable yet
   gc::MemoryReleaseFence(this);
 
@@ -447,17 +444,7 @@ bool NativeObject::growSlotsPure(JSContext* cx, NativeObject* obj,
   // IC code calls this directly.
   AutoUnsafeCallWithABI unsafe;
 
-  uint32_t oldCapacity = obj->numDynamicSlots();
-
-#ifdef JS_GC_CONCURRENT_MARKING
-  if (oldCapacity >= newCapacity) {
-    // The object may already have the required capacity if we skipped shrinking
-    // slots during concurrent marking.
-    return true;
-  }
-#endif
-
-  if (!obj->growSlots(cx, oldCapacity, newCapacity)) {
+  if (!obj->growSlots(cx, obj->numDynamicSlots(), newCapacity)) {
     cx->recoverFromOutOfMemory();
     return false;
   }
@@ -500,54 +487,9 @@ bool NativeObject::addDenseElementPure(JSContext* cx, NativeObject* obj) {
 
 void NativeObject::shrinkSlots(JSContext* cx, uint32_t oldCapacity,
                                uint32_t newCapacity) {
-  shrinkSlotsImpl(cx->nursery(), oldCapacity, newCapacity);
-}
-
-#ifdef JS_GC_CONCURRENT_MARKING
-void NativeObject::shrinkSlotsAfterConcurrentMarking(Nursery& nursery) {
-  MOZ_ASSERT(isTenured());
-  MOZ_ASSERT(zone()->isGCSweeping());
-  MOZ_ASSERT(!zone()->needsMarkingBarrier(JS::Zone::Concurrent));
-
-  if (!hasDynamicSlots()) {
-    return;
-  }
-
-  uint32_t oldCapacity = numDynamicSlots();
-  uint32_t newCapacity = calculateDynamicSlots();
-  MOZ_ASSERT(newCapacity <= oldCapacity);
-  if (newCapacity == oldCapacity) {
-    return;
-  }
-
-  uint32_t dictionarySpan = getSlotsHeader()->dictionarySlotSpan();
-  shrinkSlotsImpl(nursery, oldCapacity, newCapacity);
-
-  if (inDictionaryMode()) {
-    setDictionaryModeSlotSpan(dictionarySpan);
-  }
-}
-#endif
-
-void NativeObject::shrinkSlotsImpl(Nursery& nursery, uint32_t oldCapacity,
-                                   uint32_t newCapacity) {
   MOZ_ASSERT(hasDynamicSlots());
   MOZ_ASSERT(newCapacity < oldCapacity);
   MOZ_ASSERT(oldCapacity == getSlotsHeader()->capacity());
-
-#ifdef JS_GC_CONCURRENT_MARKING
-  // Don't shrink slots that may be accessed by concurrent marking. Instead
-  // record the object so its slots can be shrunk at the start of sweeping.
-  if (zone()->needsMarkingBarrier(JS::Zone::IncrementalAndConcurrent) &&
-      isTenured()) {
-    // If this fails the object keeps its current capacity.
-    auto& objects = zone()->objectsToShrinkSlots();
-    if (objects.empty() || objects.back() != this) {
-      (void)objects.append(this);
-    }
-    return;
-  }
-#endif
 
   ObjectSlots* oldHeaderSlots = ObjectSlots::fromSlots(slots_);
   MOZ_ASSERT(oldHeaderSlots->capacity() == oldCapacity);
@@ -573,13 +515,14 @@ void NativeObject::shrinkSlotsImpl(Nursery& nursery, uint32_t oldCapacity,
   uint32_t newAllocated = ObjectSlots::allocCount(newCapacity);
 
   HeapSlot* allocation = ReallocateCellBuffer<HeapSlot>(
-      nursery, zone(), this, reinterpret_cast<HeapSlot*>(oldHeaderSlots),
-      oldAllocated, newAllocated);
+      cx, this, reinterpret_cast<HeapSlot*>(oldHeaderSlots), oldAllocated,
+      newAllocated);
   if (!allocation) {
     // It's possible for realloc to fail when shrinking an allocation. In this
     // case we continue using the original allocation but still update the
     // capacity to the new requested capacity, which is smaller than the actual
     // capacity.
+    cx->recoverFromOutOfMemory();
     allocation = reinterpret_cast<HeapSlot*>(getSlotsHeader());
   }
 
@@ -1200,11 +1143,6 @@ bool NativeObject::allocDictionarySlot(JSContext* cx, Handle<NativeObject*> obj,
   uint32_t numFixed = obj->numFixedSlots();
   if (slotSpan < numFixed) {
     obj->initFixedSlot(slotSpan, UndefinedValue());
-
-    // Fence between initializing slot data and writing the dictionary mode slot
-    // span to ensure marking doesn't observe uninitialized memory.
-    gc::MemoryReleaseFence(obj->zone());
-
     obj->setDictionaryModeSlotSpan(slotSpan + 1);
     return true;
   }
@@ -1216,11 +1154,6 @@ bool NativeObject::allocDictionarySlot(JSContext* cx, Handle<NativeObject*> obj,
     }
   }
   obj->initDynamicSlot(numFixed, slotSpan, UndefinedValue());
-
-  // Fence between initializing slot data and writing the dictionary mode slot
-  // span to ensure marking doesn't observe uninitialized memory.
-  gc::MemoryReleaseFence(obj->zone());
-
   obj->setDictionaryModeSlotSpan(slotSpan + 1);
   return true;
 }

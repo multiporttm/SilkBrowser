@@ -672,8 +672,7 @@ impl super::Validator {
             | crate::Expression::RayQueryVertexPositions {
                 query,
                 committed: _,
-            }
-            | crate::Expression::RayQueryGetCurrentTMax { query } => {
+            } => {
                 handle.check_dep(query)?;
             }
             crate::Expression::HitObjectQuery {
@@ -852,7 +851,7 @@ impl super::Validator {
                 Ok(())
             }
             crate::Statement::SubgroupBallot { result, predicate } => {
-                validate_expr(predicate)?;
+                validate_expr_opt(predicate)?;
                 validate_expr(result)?;
                 Ok(())
             }
@@ -882,15 +881,6 @@ impl super::Validator {
                     | crate::GatherMode::QuadBroadcast(index) => validate_expr(index)?,
                     crate::GatherMode::QuadSwap(_) => {}
                 }
-                validate_expr(result)?;
-                Ok(())
-            }
-            crate::Statement::SubgroupBallotFindBit {
-                order: _,
-                argument,
-                result,
-            } => {
-                validate_expr(argument)?;
                 validate_expr(result)?;
                 Ok(())
             }

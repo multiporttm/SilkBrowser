@@ -12,8 +12,9 @@
 
     subgrid {
       display: grid;
-      grid-template-columns: subgrid;
+      grid: subgrid / subgrid;
       grid-column: 2 / span 2;
+      grid-row: 1 / span 2;
       background: lightblue;
     }
   </style>
@@ -21,7 +22,7 @@
 
 <body>
 <grid>
-  <item>1</item>
+  <item style="width: 3ch">1</item>
   <subgrid>
     <item style="width: 3ch">2</item>
     <item style="width: 3ch">3</item>

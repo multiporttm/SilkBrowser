@@ -148,15 +148,11 @@ class SVGAnimatedLength {
   void GetAnimValueString(nsAString& aValue) const;
 
   float GetBaseValue(const SVGElement* aSVGElement) const {
-    return std::clamp(mBaseVal * GetPixelsPerUnit(aSVGElement, mBaseUnitType),
-                      std::numeric_limits<float>::lowest(),
-                      std::numeric_limits<float>::max());
+    return mBaseVal * GetPixelsPerUnit(aSVGElement, mBaseUnitType);
   }
 
   float GetAnimValue(const SVGElement* aSVGElement) const {
-    return std::clamp(mAnimVal * GetPixelsPerUnit(aSVGElement, mAnimUnitType),
-                      std::numeric_limits<float>::lowest(),
-                      std::numeric_limits<float>::max());
+    return mAnimVal * GetPixelsPerUnit(aSVGElement, mAnimUnitType);
   }
   float GetAnimValueWithZoom(const SVGElement* aSVGElement) const {
     return mAnimVal * GetPixelsPerUnitWithZoom(aSVGElement, mAnimUnitType);

@@ -35,12 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.modifier.thenConditional
 import mozilla.components.compose.base.theme.AcornTheme
-import mozilla.components.compose.base.theme.PreviewThemeProvider
-import mozilla.components.compose.base.theme.Theme
 import mozilla.components.ui.icons.R as iconsR
 
 /**
@@ -155,10 +152,10 @@ fun ExtendedFloatingActionButton(
 
 @Preview
 @Composable
-private fun ExtendedFloatingActionButtonPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun ExtendedFloatingActionButtonPreview() {
     var expanded by remember { mutableStateOf(true) }
 
-    AcornTheme(theme) {
+    AcornTheme {
         ExtendedFloatingActionButton(
             label = "Primary",
             icon = iconsR.drawable.mozac_ic_plus_24,
@@ -171,10 +168,10 @@ private fun ExtendedFloatingActionButtonPreview(@PreviewParameter(PreviewThemePr
 
 @Preview
 @Composable
-private fun CollapsedFloatingActionButtonPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun CollapsedFloatingActionButtonPreview() {
     var expanded by remember { mutableStateOf(false) }
 
-    AcornTheme(theme) {
+    AcornTheme {
         ExtendedFloatingActionButton(
             label = "Primary",
             icon = iconsR.drawable.mozac_ic_plus_24,
@@ -187,10 +184,10 @@ private fun CollapsedFloatingActionButtonPreview(@PreviewParameter(PreviewThemeP
 
 @Preview
 @Composable
-private fun CustomExtendedFloatingActionButtonPreview(@PreviewParameter(PreviewThemeProvider::class) theme: Theme) {
+private fun CustomExtendedFloatingActionButtonPreview() {
     var expanded by remember { mutableStateOf(true) }
 
-    AcornTheme(theme) {
+    AcornTheme {
         ExtendedFloatingActionButton(
             label = "Surface",
             icon = iconsR.drawable.mozac_ic_plus_24,

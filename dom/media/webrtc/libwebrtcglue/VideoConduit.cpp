@@ -260,6 +260,7 @@ bool operator!=(
              aOther.rtcp_xr.receiver_reference_time_report ||
          aThis.remb != aOther.remb || aThis.tmmbr != aOther.tmmbr ||
          aThis.keyframe_method != aOther.keyframe_method ||
+         aThis.lntf.enabled != aOther.lntf.enabled ||
          aThis.nack.rtp_history_ms != aOther.nack.rtp_history_ms ||
          aThis.ulpfec_payload_type != aOther.ulpfec_payload_type ||
          aThis.red_payload_type != aOther.red_payload_type ||
@@ -290,6 +291,7 @@ bool operator!=(const webrtc::RtpConfig& aThis,
          aThis.payload_name != aOther.payload_name ||
          aThis.payload_type != aOther.payload_type ||
          aThis.raw_payload != aOther.raw_payload ||
+         aThis.lntf.enabled != aOther.lntf.enabled ||
          aThis.nack.rtp_history_ms != aOther.nack.rtp_history_ms ||
          !(aThis.ulpfec == aOther.ulpfec) ||
          aThis.flexfec.payload_type != aOther.flexfec.payload_type ||
@@ -1017,7 +1019,7 @@ Maybe<Ssrc> WebrtcVideoConduit::GetAssociatedLocalRtxSSRC(Ssrc aSsrc) const {
 Maybe<Ssrc> WebrtcVideoConduit::GetAssociatedRemoteRtxSSRC() const {
   MOZ_ASSERT(mCallThread->IsOnCurrentThread());
   if (mRecvStreamConfig.rtp.rtx_ssrc) {
-    return Some(*mRecvStreamConfig.rtp.rtx_ssrc);
+    return Some(mRecvStreamConfig.rtp.rtx_ssrc);
   }
   return Nothing();
 }
@@ -1168,12 +1170,8 @@ void WebrtcVideoConduit::SetRemoteSSRCConfig(uint32_t aSsrc,
 
   mRecvSSRC = mRecvStreamConfig.rtp.remote_ssrc = aSsrc;
   // If we have no associated PT then ensure we don't have an rtx_ssrc set.
-  if (mRecvStreamConfig.rtp.rtx_associated_payload_types.empty() ||
-      aRtxSsrc == 0) {
-    mRecvStreamConfig.rtp.rtx_ssrc = std::nullopt;
-  } else {
-    mRecvStreamConfig.rtp.rtx_ssrc = aRtxSsrc;
-  }
+  mRecvStreamConfig.rtp.rtx_ssrc =
+      mRecvStreamConfig.rtp.rtx_associated_payload_types.empty() ? 0 : aRtxSsrc;
 }
 
 void WebrtcVideoConduit::SetRemoteSSRCAndRestartAsNeeded(uint32_t aSsrc,
@@ -1181,7 +1179,7 @@ void WebrtcVideoConduit::SetRemoteSSRCAndRestartAsNeeded(uint32_t aSsrc,
   MOZ_ASSERT(mCallThread->IsOnCurrentThread());
 
   if (mRecvStreamConfig.rtp.remote_ssrc == aSsrc &&
-      mRecvStreamConfig.rtp.rtx_ssrc.value_or(0) == aRtxSsrc) {
+      mRecvStreamConfig.rtp.rtx_ssrc == aRtxSsrc) {
     return;
   }
 
@@ -1253,7 +1251,7 @@ void WebrtcVideoConduit::UnsetRemoteSSRC(uint32_t aSsrc) {
   mMutex.AssertNotCurrentThreadOwns();
 
   if (mRecvStreamConfig.rtp.remote_ssrc != aSsrc &&
-      mRecvStreamConfig.rtp.rtx_ssrc.value_or(0) != aSsrc) {
+      mRecvStreamConfig.rtp.rtx_ssrc != aSsrc) {
     return;
   }
 
@@ -1491,7 +1489,6 @@ RefPtr<GenericPromise> WebrtcVideoConduit::Shutdown() {
         // Clear the stats send stream stats cache
         mTransitionalSendStreamStats = Nothing();
 
-        UpdateNetworkState(false);
         SetIsShutdown();
 
         return GenericPromise::CreateAndResolve(true, __func__);
@@ -1768,6 +1765,9 @@ void WebrtcVideoConduit::StartTransmitting() {
   CSFLogDebug(LOGTAG, "%s Starting send stream", __FUNCTION__);
 
   mSendStream->Start();
+  // XXX File a bug to consider hooking this up to the state of mtransport
+  mCall->Call()->SignalChannelNetworkState(webrtc::MediaType::VIDEO,
+                                           webrtc::kNetworkUp);
   mEngineTransmitting = true;
 }
 
@@ -1804,6 +1804,9 @@ void WebrtcVideoConduit::StartReceiving() {
   // Start Receiving on the video engine
   mRecvStream->Start();
 
+  // XXX File a bug to consider hooking this up to the state of mtransport
+  mCall->Call()->SignalChannelNetworkState(webrtc::MediaType::VIDEO,
+                                           webrtc::kNetworkUp);
   mEngineReceiving = true;
 }
 
@@ -2058,19 +2061,6 @@ void WebrtcVideoConduit::SetTransportActive(bool aActive) {
 
   // If false, This stops us from sending
   mTransportActive = aActive;
-
-  MOZ_ALWAYS_SUCCEEDS(mCallThread->Dispatch(NS_NewRunnableFunction(
-      __func__,
-      [this, self = RefPtr(this), aActive] { UpdateNetworkState(aActive); })));
-}
-
-void WebrtcVideoConduit::UpdateNetworkState(bool aReady) {
-  MOZ_ASSERT(mCallThread->IsOnCurrentThread());
-  if (mIsShutdown || mNetworkReady == aReady) {
-    return;
-  }
-  mNetworkReady = aReady;
-  mCall->UpdateReadyTransports(webrtc::MediaType::VIDEO, aReady ? 1 : -1);
 }
 
 const std::vector<webrtc::RtpSource>&

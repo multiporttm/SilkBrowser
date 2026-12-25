@@ -31,8 +31,8 @@
 }
 
 #contentTypeImage {
-  height: var(--icon-size);
-  width: var(--icon-size);
+  height: 16px;
+  width: 16px;
   margin: 0;
   margin-inline-end: 5px;
 }

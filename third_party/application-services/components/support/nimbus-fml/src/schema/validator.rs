@@ -8,7 +8,6 @@ use regex::Regex;
 
 use crate::error::FMLError;
 use crate::error::Result;
-use crate::intermediate_representation::PrefBranch;
 use crate::intermediate_representation::{EnumDef, ObjectDef};
 use crate::intermediate_representation::{FeatureDef, FeatureManifest, TypeFinder, TypeRef};
 
@@ -90,8 +89,8 @@ impl<'a> SchemaValidator<'a> {
             // Check the types exist for this property.
             self.validate_type_ref(&path, prop_t)?;
 
+            // Check pref is not in the disallowed prefs list.
             if let Some(pref) = &prop.gecko_pref {
-                // Check pref is not in the disallowed prefs list.
                 for (pref_str, error) in DISALLOWED_PREFS {
                     let regex = Regex::new(pref_str)?;
                     if regex.is_match(&pref.pref()) {
@@ -104,13 +103,6 @@ impl<'a> SchemaValidator<'a> {
                             ),
                         ));
                     }
-                }
-
-                if pref.branch == PrefBranch::User {
-                    return Err(FMLError::ValidationError(
-                        path,
-                        "User branch prefs are disabled. See https://bugzil.la/2066277".into(),
-                    ));
                 }
             }
 
@@ -619,17 +611,13 @@ mod test_gecko_prefs {
         let enums = Default::default();
         let validator = SchemaValidator::new(&enums, &objs);
 
-        // assert!(matches!(
-        //     validator.validate_feature_def(&feature),
-        //     Err(FMLError::ValidationError(path, reason)) if path == "features/Feature/var" && reason == "Pref keys can only be used with Option<Boolean>, Option<Int>, and Option<String>  variables"
-        // ));
-
         assert!(matches!(
             validator.validate_feature_def(&feature),
-            Err(FMLError::ValidationError(path, reason)) if path == "features/Feature/var" && reason == "User branch prefs are disabled. See https://bugzil.la/2066277"
+            Err(FMLError::ValidationError(path, reason)) if path == "features/Feature/var" && reason == "Pref keys can only be used with Option<Boolean>, Option<Int>, and Option<String>  variables"
         ));
 
-        // let validator = SchemaValidator::new(&enums, &objs).with_lax_gecko_pref_validation(true);
-        // assert!(matches!(validator.validate_feature_def(&feature), Ok(())));
+        let validator = SchemaValidator::new(&enums, &objs).with_lax_gecko_pref_validation(true);
+
+        assert!(matches!(validator.validate_feature_def(&feature), Ok(())));
     }
 }

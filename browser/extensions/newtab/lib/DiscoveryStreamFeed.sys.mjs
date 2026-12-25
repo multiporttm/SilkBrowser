@@ -35,6 +35,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const { setTimeout, clearTimeout } = ChromeUtils.importESModule(
   "resource://gre/modules/Timer.sys.mjs"
 );
+// eslint-disable-next-line mozilla/use-static-import
+const { AppConstants } = ChromeUtils.importESModule(
+  "resource://gre/modules/AppConstants.sys.mjs"
+);
 import {
   actionTypes as at,
   actionCreators as ac,
@@ -195,13 +199,7 @@ export class DiscoveryStreamFeed {
 
     // Persistent cache for remote endpoint data.
     this.cache = new lazy.PersistentCache(CACHE_KEY, true);
-    /**
-     * @backward-compat { version 164 }
-     * Bug 2098563 renamed Services.locale.appLocaleAsBCP47 as .appLocale
-     */
-    // @ts-expect-error
-    // eslint-disable-next-line mozilla/valid-services-property
-    this.locale = Services.locale.appLocale ?? Services.locale.appLocaleAsBCP47;
+    this.locale = Services.locale.appLocaleAsBCP47;
     // Internal in-memory cache for parsing json prefs.
     this._prefCache = {};
     this.adsClient = null;
@@ -731,21 +729,17 @@ export class DiscoveryStreamFeed {
     const requests = [];
     for (let { placement: placementId, count, content } of placements) {
       let iabContent = null;
-      if (typeof content?.taxonomy === "string") {
-        // js-style enum strings (eg. "IAB-3.0") must be converted to
-        // rust-style enum names (eg. "IAB3_0") before looking up
-        // the actual enum value (eg. 4)
-        const taxonomy = content.taxonomy.replace("-", "").replace(".", "_");
-        if (Object.hasOwn(lazy.MozAdsIabContentTaxonomy, taxonomy)) {
-          iabContent = new lazy.MozAdsIabContent({
-            categoryIds: Array.isArray(content.categories)
-              ? content.categories
-              : [],
-            taxonomy: lazy.MozAdsIabContentTaxonomy[taxonomy],
-          });
-        } else {
-          console.error("Spoc taxonomy not recognized: ", taxonomy);
-        }
+      if (content) {
+        iabContent = new lazy.MozAdsIabContent({
+          categoryIds: content.categories,
+          taxonomy:
+            lazy.MozAdsIabContentTaxonomy[
+              // js-style enum strings (eg. "IAB-3.0") must be converted to
+              // rust-style enum names (eg. "IAB3_0") before looking up
+              // the actual enum value (eg. 4)
+              content.taxonomy.replace("-", "").replace(".", "_")
+            ],
+        });
       }
 
       requests.push(
@@ -757,7 +751,20 @@ export class DiscoveryStreamFeed {
       );
     }
 
-    const spocs = await this.adsClient.requestSpocOrImageAds(requests, options);
+    /**
+     * @backward-compat { version 161 }
+     * `requestSpocOrImageAds` can return images and spocs (with similar structures) unlike `requestSpocAds`
+     * which invalidly drops would-be images returned from MARS. This requires a vendor of A-S
+     * for the function to exist, and another for it to behave correctly (using the latter).
+     */
+    const adsClientUpdated =
+      Services.vc.compare(AppConstants.MOZ_APP_VERSION, "161.0a1") >= 0;
+    let spocs;
+    if (adsClientUpdated) {
+      spocs = await this.adsClient.requestSpocOrImageAds(requests, options);
+    } else {
+      spocs = await this.adsClient.requestSpocAds(requests, options);
+    }
 
     // The ads-client omits placements it has no ads for; MARS returns them as
     // empty arrays, and loadSpocs concats by placement, so a missing key folds
@@ -769,7 +776,12 @@ export class DiscoveryStreamFeed {
         spocs.entries().map(([placementId, placementSpocs]) => [
           placementId,
           placementSpocs
-            .map(spocWrapped => spocWrapped.v0)
+            .map(spocWrapped => {
+              if (adsClientUpdated) {
+                return spocWrapped.v0;
+              }
+              return spocWrapped;
+            })
             .filter(Boolean)
             .map(spoc => ({
               alt_text: spoc.altText,
@@ -1138,7 +1150,10 @@ export class DiscoveryStreamFeed {
 
         feedPromise
           .then(feed => {
-            newFeeds[url] = feed;
+            // I think we could reduce doing this for cache fetches.
+            // Bug https://bugzilla.mozilla.org/show_bug.cgi?id=1606277
+            // We can remove filterRecommendations once ESR catches up to bug 1932196
+            newFeeds[url] = this.filterRecommendations(feed);
             sendUpdate({
               type: at.DISCOVERY_STREAM_FEED_UPDATE,
               data: {
@@ -1161,6 +1176,29 @@ export class DiscoveryStreamFeed {
         newFeedsPromises.push(feedPromise);
       }
     };
+  }
+
+  // This filters just recommendations using NewTabUtils.blockedLinks only.
+  // This is essentially a sync blocked links filter. filterBlocked is async.
+  // See bug 1606277.
+  filterRecommendations(feed) {
+    if (feed?.data?.recommendations?.length) {
+      const recommendations = feed.data.recommendations.filter(item => {
+        const blocked = lazy.NewTabUtils.blockedLinks.isBlocked({
+          url: item.url,
+        });
+        return !blocked;
+      });
+
+      return {
+        ...feed,
+        data: {
+          ...feed.data,
+          recommendations,
+        },
+      };
+    }
+    return feed;
   }
 
   /**
@@ -1436,27 +1474,13 @@ export class DiscoveryStreamFeed {
     // We need to check this after updatePlacements is called,
     // because some of the spoc logic depends on the result of placement updates.
     if (!this.showSponsoredStories) {
-      // Ensure we rotate the context id when the surface is disabled
-      this.rotateContextId();
+      // Ensure we delete any remote data potentially related to spocs.
+      this.clearSpocs();
     }
     // Placements have changed so consider spocs expired, and reload them.
     await this.cache.set("spocs", {});
     await this.loadSpocs(dispatch);
   }
-
-  /**
-   * @typedef {object} SpocsRequestBody
-   * @property {number} version
-   * @property {object[]} [placements]
-   */
-
-  /**
-   * @typedef {object} UnifiedAdsRequestBody
-   * @property {string} context_id
-   * @property {object} flags
-   * @property {object[]} placements
-   * @property {string[]} blocks
-   */
 
   // eslint-disable-next-line max-statements
   async loadSpocs(sendUpdate, isStartup) {
@@ -1481,7 +1505,7 @@ export class DiscoveryStreamFeed {
         headers.append("content-type", "application/json");
         const state = this.store.getState();
         let endpoint = state.DiscoveryStream.spocs.spocs_endpoint;
-        /** @type {SpocsRequestBody|UnifiedAdsRequestBody} */
+        /** @type {object} */
         let body = {
           version: 2,
           ...(placements.length ? { placements } : {}),
@@ -1705,22 +1729,46 @@ export class DiscoveryStreamFeed {
     });
   }
 
-  async rotateContextId() {
+  async clearSpocs() {
     const state = this.store.getState();
 
-    // Exit if UnifiedAds are not enabled
+    // The legacy Pocket ad server this used to delete from is decommissioned,
+    // so there is nothing to clear unless we are talking to MARS.
     if (!state.Prefs.values[PREF_UNIFIED_ADS_SPOCS_ENABLED]) {
       return;
     }
 
-    // Exit if AdsFeed is enabled (which will handle the rotation request)
-    if (state.Prefs.values[PREF_UNIFIED_ADS_ADSFEED_ENABLED]) {
+    const adsFeedEnabled = state.Prefs.values[PREF_UNIFIED_ADS_ADSFEED_ENABLED];
+    const endpointBaseUrl = state.Prefs.values[PREF_UNIFIED_ADS_ENDPOINT];
+
+    // Exit if there no DELETE endpoint or AdsFeed is enabled (which will handle the DELETE request)
+    if (!endpointBaseUrl || adsFeedEnabled) {
       return;
     }
 
+    // If rotation is enabled, then the module is going to take care of
+    // sending the request to MARS to delete the context_id. Otherwise,
+    // we do it manually here.
     if (lazy.ContextId.rotationEnabled) {
       await lazy.ContextId.forceRotation();
+      return;
     }
+
+    const headers = new Headers();
+    headers.append("content-type", "application/json");
+    const marsOhttpEnabled = state.Prefs.values[PREF_UNIFIED_ADS_OHTTP];
+
+    await this.fetchFromEndpoint(
+      `${endpointBaseUrl}v1/delete_user`,
+      {
+        method: "DELETE",
+        headers,
+        body: JSON.stringify({
+          context_id: await lazy.ContextId.request(),
+        }),
+      },
+      marsOhttpEnabled
+    );
   }
 
   /*
@@ -2865,7 +2913,7 @@ export class DiscoveryStreamFeed {
       case PREF_SYSTEM_TOPSTORIES:
         if (!this.showStories) {
           // Ensure we delete any remote data potentially related to spocs.
-          this.rotateContextId();
+          this.clearSpocs();
           this.recordStoriesFeedState(STORIES_FEED_STATE.OFF);
         }
         if (action.data.value) {

@@ -33,11 +33,8 @@ task-defaults:
             - linux64-rust-macos
             - linux64-rust-size
             - linux64-cbindgen
-            - linux64-mozmake
             - linux64-nasm
             - linux64-node
-            - linux64-darling
-            - macosx64-metal
             - sysroot-x86_64-linux-gnu
 
 macosx64/debug:
@@ -62,41 +59,6 @@ macosx64/debug:
             - builds/releng_base_firefox.py
             - builds/releng_base_mac_64_cross_builds.py
         custom-build-variant-cfg: cross-debug
-    use-sccache: true
-    use-python: "3.11"
-    fetches:
-        toolchain:
-            - linux64-clang
-            - linux64-sccache
-            - macosx64-sdk
-            - sysroot-wasm32-wasi
-            - onnxruntime-x86_64-apple-darwin
-
-macosx64-enterprise/debug:
-    description: "MacOS X x64 Enterprise Cross-compile"
-    index:
-        job-name: macosx64-enterprise-debug
-    attributes:
-        enable-build-signing: true
-        enable-full-crashsymbols: true
-    treeherder:
-        platform: osx-cross-enterprise/debug
-        symbol: Bent
-        tier:
-            by-project:
-                enterprise-firefox: 1
-                enterprise-firefox-try: 1
-                default: 2
-    worker:
-        max-run-time: 5400
-    mozconfig:
-        variant: debug-enterprise
-    run:
-        config:
-            - builds/releng_base_firefox.py
-            - builds/releng_base_mac_64_cross_builds.py
-        custom-build-variant-cfg: cross-debug
-    run-on-projects: ['mozilla-central', 'enterprise-firefox']
     use-sccache: true
     use-python: "3.11"
     fetches:
@@ -140,41 +102,6 @@ macosx64-aarch64/debug:
             - sysroot-wasm32-wasi
             - onnxruntime-aarch64-apple-darwin
 
-macosx64-aarch64-enterprise/debug:
-    description: "MacOS X Aarch64 Enterprise Cross-compile"
-    index:
-        job-name: macosx64-aarch64-enterprise-debug
-    attributes:
-        enable-build-signing: true
-        enable-full-crashsymbols: true
-    treeherder:
-        platform: osx-cross-aarch64-enterprise/debug
-        symbol: Bent
-        tier:
-            by-project:
-                enterprise-firefox: 1
-                enterprise-firefox-try: 1
-                default: 2
-    worker:
-        max-run-time: 5400
-    mozconfig:
-        variant: debug-enterprise
-        platform: macosx64-aarch64
-    run:
-        config:
-            - builds/releng_base_firefox.py
-            - builds/releng_base_mac_64_cross_builds.py
-        custom-build-variant-cfg: cross-debug
-    run-on-projects: ['mozilla-central', 'enterprise-firefox']
-    use-sccache: true
-    fetches:
-        toolchain:
-            - linux64-clang
-            - linux64-sccache
-            - macosx64-sdk
-            - sysroot-wasm32-wasi
-            - onnxruntime-aarch64-apple-darwin
-
 macosx64-aarch64/opt:
     description: "MacOS X Aarch64 Cross-compile"
     index:
@@ -200,40 +127,6 @@ macosx64-aarch64/opt:
             - builds/releng_base_firefox.py
             - builds/releng_base_mac_64_cross_builds.py
     run-on-projects: ['integration']
-    use-sccache: true
-    fetches:
-        toolchain:
-            - linux64-clang
-            - linux64-sccache
-            - macosx64-sdk
-            - sysroot-wasm32-wasi
-            - onnxruntime-aarch64-apple-darwin
-
-macosx64-aarch64-enterprise/opt:
-    description: "MacOS X Aarch64 Enterprise Cross-compile"
-    index:
-        job-name: macosx64-aarch64-enterprise-opt
-    attributes:
-        enable-build-signing: true
-        enable-full-crashsymbols: true
-    treeherder:
-        platform: osx-cross-aarch64-enterprise/opt
-        symbol: Bent
-        tier:
-            by-project:
-                enterprise-firefox: 1
-                enterprise-firefox-try: 1
-                default: 2
-    worker:
-        max-run-time: 7200
-    mozconfig:
-        variant: opt-enterprise
-        platform: macosx64-aarch64
-    run:
-        config:
-            - builds/releng_base_firefox.py
-            - builds/releng_base_mac_64_cross_builds.py
-    run-on-projects: ['mozilla-central', 'enterprise-firefox']
     use-sccache: true
     fetches:
         toolchain:
@@ -295,40 +188,6 @@ macosx64/opt:
             - builds/releng_base_firefox.py
             - builds/releng_base_mac_64_cross_builds.py
     run-on-projects: ['integration']
-    use-sccache: true
-    use-python: "3.11"
-    fetches:
-        toolchain:
-            - linux64-clang
-            - linux64-sccache
-            - macosx64-sdk
-            - sysroot-wasm32-wasi
-            - onnxruntime-x86_64-apple-darwin
-
-macosx64-enterprise/opt:
-    description: "MacOS X x64 Enterprise Cross-compile"
-    index:
-        job-name: macosx64-enterprise-opt
-    attributes:
-        enable-build-signing: true
-        enable-full-crashsymbols: true
-    treeherder:
-        platform: osx-cross-enterprise/opt
-        symbol: Bent
-        tier:
-            by-project:
-                enterprise-firefox: 1
-                enterprise-firefox-try: 1
-                default: 2
-    worker:
-        max-run-time: 7200
-    mozconfig:
-        variant: opt-enterprise
-    run:
-        config:
-            - builds/releng_base_firefox.py
-            - builds/releng_base_mac_64_cross_builds.py
-    run-on-projects: ['mozilla-central', 'enterprise-firefox']
     use-sccache: true
     use-python: "3.11"
     fetches:
@@ -684,8 +543,6 @@ macosx64-devedition/opt:
               dest: x64/xpcshell
             - artifact: target.web-platform.tests.tar.zst
               dest: x64/web-platform
-            - artifact: target.web-platform-test262.tests.tar.zst
-              dest: x64/web-platform-test262
             - artifact: target.updater-dep.tests.tar.zst
               dest: x64/updater-dep
             - artifact: target.crashreporter-symbols.zip
@@ -744,8 +601,6 @@ macosx64-devedition/opt:
               dest: aarch64/xpcshell
             - artifact: target.web-platform.tests.tar.zst
               dest: aarch64/web-platform
-            - artifact: target.web-platform-test262.tests.tar.zst
-              dest: aarch64/web-platform-test262
             - artifact: target.updater-dep.tests.tar.zst
               dest: aarch64/updater-dep
             - artifact: target.crashreporter-symbols.zip
@@ -992,7 +847,6 @@ macosx64-x64-shippable/opt:
     description: "MacOS X x64 Cross-compile"
     use-pgo: macosx64-shippable/opt
     attributes:
-        reproducible: true
         enable-full-crashsymbols: true
         skip-verify-test-packaging: true
         upload-generated-sources: true
@@ -1025,12 +879,41 @@ macosx64-x64-shippable/opt:
             - sysroot-wasm32-wasi
             - onnxruntime-x86_64-apple-darwin
 
+macosx64-reproduced/opt:
+    description: "MacOS X x64 Reproduced"
+    use-pgo: macosx64-shippable/opt
+    shipping-phase: build
+    shipping-product: firefox
+    index:
+        job-name: macosx64-reproduced-opt
+    treeherder:
+        platform: osx-shippable/opt
+        symbol: Bpgo(repr)
+        tier: 1
+    run-on-projects: ['mozilla-central', 'comm-central']
+    worker:
+        max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: repr
+            MOZ_GENERATE_SBOM: "1"
+            SOURCE_DATE_EPOCH: "{build_date}"
+    run:
+        config:
+            - builds/releng_base_firefox.py
+            - builds/releng_base_mac_64_cross_builds.py
+            - taskcluster_nightly.py
+    fetches:
+        toolchain:
+            - linux64-cctools-port
+            - linux64-clang
+            - macosx64-sdk
+            - sysroot-wasm32-wasi
+            - onnxruntime-x86_64-apple-darwin
+
 macosx64-aarch64-shippable/opt:
     description: "MacOS X aarch64 Cross-compile"
     use-pgo: macosx64-aarch64-shippable/opt
-    use-cs-pgo: true
     attributes:
-        reproducible: true
         enable-full-crashsymbols: true
         skip-verify-test-packaging: true
         upload-generated-sources: true
@@ -1051,6 +934,39 @@ macosx64-aarch64-shippable/opt:
             MOZ_GENERATE_SBOM: "1"
             SOURCE_DATE_EPOCH: "{build_date}"
             PERFHERDER_EXTRA_OPTIONS: aarch64
+    mozconfig:
+        platform: macosx64-aarch64
+    run:
+        config:
+            - builds/releng_base_firefox.py
+            - builds/releng_base_mac_64_cross_builds.py
+            - taskcluster_nightly.py
+    fetches:
+        toolchain:
+            - linux64-cctools-port
+            - linux64-clang
+            - macosx64-sdk
+            - sysroot-wasm32-wasi
+            - onnxruntime-aarch64-apple-darwin
+
+macosx64-aarch64-reproduced/opt:
+    description: "MacOS X aarch64 Reproduced"
+    use-pgo: macosx64-aarch64-shippable/opt
+    shipping-phase: build
+    shipping-product: firefox
+    index:
+        job-name: macosx64-aarch64-reproduced-opt
+    treeherder:
+        platform: osx-aarch64-shippable/opt
+        symbol: Bpgo(repr)
+        tier: 1
+    run-on-projects: ['mozilla-central', 'comm-central']
+    worker:
+        max-run-time: 7200
+        env:
+            PERFHERDER_EXTRA_OPTIONS: repr
+            MOZ_GENERATE_SBOM: "1"
+            SOURCE_DATE_EPOCH: "{build_date}"
     mozconfig:
         platform: macosx64-aarch64
     run:
@@ -1165,8 +1081,6 @@ macosx64-shippable/opt:
               dest: x64/xpcshell
             - artifact: target.web-platform.tests.tar.zst
               dest: x64/web-platform
-            - artifact: target.web-platform-test262.tests.tar.zst
-              dest: x64/web-platform-test262
             - artifact: target.updater-dep.tests.tar.zst
               dest: x64/updater-dep
             - artifact: target.crashreporter-symbols.zip
@@ -1225,8 +1139,6 @@ macosx64-shippable/opt:
               dest: aarch64/xpcshell
             - artifact: target.web-platform.tests.tar.zst
               dest: aarch64/web-platform
-            - artifact: target.web-platform-test262.tests.tar.zst
-              dest: aarch64/web-platform-test262
             - artifact: target.updater-dep.tests.tar.zst
               dest: aarch64/updater-dep
             - artifact: target.crashreporter-symbols.zip

@@ -2357,7 +2357,6 @@ nsStyleDisplay::nsStyleDisplay(const nsStyleDisplay& aSource)
       mBaselineSource(aSource.mBaselineSource),
       mWebkitLineClamp(aSource.mWebkitLineClamp),
       mShapeImageThreshold(aSource.mShapeImageThreshold),
-      mZoom(aSource.mZoom),
       mShapeMargin(aSource.mShapeMargin),
       mFitTolerance(aSource.mFitTolerance),
       mShapeOutside(aSource.mShapeOutside),
@@ -2637,7 +2636,6 @@ nsChangeHint nsStyleDisplay::CalcDifference(
   if (mClear != aNewData.mClear || mBreakInside != aNewData.mBreakInside ||
       mBreakBefore != aNewData.mBreakBefore ||
       mBreakAfter != aNewData.mBreakAfter ||
-      mContentVisibility != aNewData.mContentVisibility ||
       mAppearance != aNewData.mAppearance ||
       mDefaultAppearance != aNewData.mDefaultAppearance ||
       mOrient != aNewData.mOrient) {
@@ -2735,11 +2733,6 @@ nsChangeHint nsStyleDisplay::CalcDifference(
         aOldStyle.StylePosition()->NeedsHypotheticalPositionIfAbsPos()) {
       hint |=
           nsChangeHint_NeedReflow | nsChangeHint_ReflowChangesSizeOrPosition;
-    } else if (mWebkitLineClamp.webkit_legacy) {
-      // For legacy -webkit-line-clamp, the specified display must be
-      // -webkit-box. If it has changed, so has whether line-clamp applies,
-      // therefore reflow.
-      hint |= NS_STYLE_HINT_REFLOW;
     } else {
       hint |= nsChangeHint_NeutralChange;
     }
@@ -2773,14 +2766,14 @@ nsChangeHint nsStyleDisplay::CalcDifference(
   // ScrollContainerFrame::DidSetComputedStyle.
   if (!hint && (mWillChange != aNewData.mWillChange ||
                 mOverflowAnchor != aNewData.mOverflowAnchor ||
+                mContentVisibility != aNewData.mContentVisibility ||
                 mContainerType != aNewData.mContainerType ||
                 mContain != aNewData.mContain ||
                 mContainerName != aNewData.mContainerName ||
                 mAnchorName != aNewData.mAnchorName ||
                 mAnchorScope != aNewData.mAnchorScope ||
                 mScrollbarInsetBlock != aNewData.mScrollbarInsetBlock ||
-                mScrollbarInsetInline != aNewData.mScrollbarInsetInline ||
-                mZoom != aNewData.mZoom)) {
+                mScrollbarInsetInline != aNewData.mScrollbarInsetInline)) {
     hint |= nsChangeHint_NeutralChange;
   }
 

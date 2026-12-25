@@ -11,6 +11,7 @@ class EmptyParser(BaseTryParser):
     name = "empty"
     task_configs = [
         "artifact",
+        "browsertime",
         "chemspill-prio",
         "disable-pgo",
         "env",

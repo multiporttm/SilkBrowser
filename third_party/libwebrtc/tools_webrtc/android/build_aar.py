@@ -56,8 +56,7 @@ def _ParseArgs():
         '--build-dir',
         type=os.path.abspath,
         default=DEFAULT_BUILD_DIR,
-        help='Build dir. Must be a direct subdirectory of %s. '
-        'Defaults to %%(default)s.' % SRC_DIR)
+        help='Build dir. By default will create and use temporary dir.')
     parser.add_argument('--output',
                         default='libwebrtc.aar',
                         type=os.path.abspath,
@@ -188,7 +187,10 @@ def Build(build_dir,
         'use_siso': True,
     }
     if use_remoteexec:
-        gn_args['use_remoteexec'] = True
+        gn_args.update({
+            'use_remoteexec': True,
+            'use_reclient': False,
+        })
     arm_version = _GetArmVersion(arch)
     if arm_version:
         gn_args['arm_version'] = arm_version
@@ -269,9 +271,8 @@ def main():
     args = _ParseArgs()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO)
 
-    if pathlib.Path(args.build_dir).parent != pathlib.Path(SRC_DIR):
-        logging.error('--build-dir must be a direct subdirectory of %s.',
-                      SRC_DIR)
+    if not pathlib.Path(args.build_dir).is_relative_to(SRC_DIR):
+        logging.error('--build-dir must be under %s.', SRC_DIR)
         return 1
 
     return BuildAar(args.build_dir, args.arch, args.output,

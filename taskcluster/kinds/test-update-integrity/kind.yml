@@ -158,15 +158,14 @@ tasks:
                         try:
                             version: "140.0esr"
                         default:
-                            by-build-platform:
-                                linux64-aarch64.*:
-                                    version: "140.0esr"
-                                mac.*:
-                                    version: "102.15.1esr"
-                                win.*:
-                                    version: "115.12.0esr"
-                                default:
-                                    version: "68.0esr"
+                            linux64-aarch64.*:
+                                version: "140.0esr"
+                            mac.*:
+                                version: "102.15.1esr"
+                            win.*:
+                                version: "115.12.0esr"
+                            default:
+                                version: "68.0"
                 # Project branches with their own release type, such as
                 # nightly-pine, have no watershed configured here, so the
                 # transform skips them.
@@ -175,7 +174,7 @@ tasks:
         treeherder:
             symbol: UpInt({locale})
             kind: other
-            tier: 1
+            tier: 2
         worker:
             artifacts:
                 - name: public/build

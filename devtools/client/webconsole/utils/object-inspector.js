@@ -49,11 +49,8 @@ loader.lazyRequireGetter(
 /**
  * Create and return an ObjectInspector for the given front.
  *
- * @param {TargetFront} targetFront
- *        The target from which the displayed object comes from.
- * @param {object} frontOrPrimitiveGrip
+ * @param {object} grip
  *        The object grip to create an ObjectInspector for.
- *        It can be a grip (JSON for an actor's form), or a Front instance.
  * @param {object} serviceContainer
  *        Object containing various utility functions
  * @param {object} override
@@ -63,7 +60,6 @@ loader.lazyRequireGetter(
  *        An ObjectInspector for the given grip.
  */
 function getObjectInspector(
-  targetFront,
   frontOrPrimitiveGrip,
   serviceContainer,
   override = {}

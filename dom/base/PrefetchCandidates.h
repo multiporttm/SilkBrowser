@@ -5,8 +5,6 @@
 #ifndef mozilla_dom_PrefetchCandidates_h
 #define mozilla_dom_PrefetchCandidates_h
 
-#include <cstdint>
-
 #include "mozilla/UniquePtr.h"
 #include "nsTArrayForwardDeclare.h"
 

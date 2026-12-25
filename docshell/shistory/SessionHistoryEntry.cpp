@@ -1431,9 +1431,14 @@ nsFrameLoader* SessionHistoryEntry::GetFrameLoader() {
   return SharedInfo()->mFrameLoader;
 }
 
+void SessionHistoryEntry::SetInfo(SessionHistoryInfo* aInfo) {
+  // FIXME Assert that we're not changing shared state!
+  mInfo = std::make_unique<SessionHistoryInfo>(*aInfo);
+}
+
 void SessionHistoryEntry::ReplaceInfo(SessionHistoryInfo* aInfo) {
   const RefPtr<SHEntrySharedParentState> oldState = SharedInfo();
-  mInfo = std::make_unique<SessionHistoryInfo>(*aInfo);
+  SetInfo(aInfo);
   SHEntrySharedParentState* newState = SharedInfo();
   if (newState == oldState) {
     return;
@@ -1733,7 +1738,6 @@ bool ParamTraits<nsILayoutHistoryState*>::Read(
     if (!ReadParam(aReader, &scrollPositionOnly) ||
         !ReadParam(aReader, &keys) || !ReadParam(aReader, &states)) {
       aReader->FatalError("Error reading fields for nsILayoutHistoryState");
-      return false;
     }
 
     if (keys.Length() != states.Length()) {

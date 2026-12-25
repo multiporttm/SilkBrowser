@@ -26,8 +26,7 @@ where
     quirks_mode: QuirksMode,
     custom_media: CMM,
     guard: &'a SharedRwLockReadGuard<'b>,
-    ancestors: SmallVec<[slice::Iter<'a, CssRule>; 3]>,
-    curr: slice::Iter<'a, CssRule>,
+    stack: SmallVec<[slice::Iter<'a, CssRule>; 3]>,
     last_rule_had_children: bool,
     _phantom: ::std::marker::PhantomData<C>,
 }
@@ -51,55 +50,38 @@ where
         guard: &'a SharedRwLockReadGuard<'b>,
         rules: slice::Iter<'a, CssRule>,
     ) -> Self {
+        let mut stack = SmallVec::new();
+        stack.push(rules);
         Self {
             device,
             quirks_mode,
             custom_media,
             guard,
-            ancestors: SmallVec::new(),
-            curr: rules,
+            stack,
             last_rule_had_children: false,
             _phantom: ::std::marker::PhantomData,
         }
     }
 
-    /// Splits off the children of the last rule, leaving this iterator at its next sibling.
-    pub(crate) fn take_children(&mut self) -> Option<Self>
-    where
-        CMM: Copy,
-    {
-        if !self.last_rule_had_children {
-            return None;
-        }
-        let children = self.curr.clone();
-        self.skip_children();
-        Some(Self::new(
-            self.device,
-            self.quirks_mode,
-            self.custom_media,
-            self.guard,
-            children,
-        ))
-    }
-
     /// Skips all the remaining children of the last nested rule processed.
     pub fn skip_children(&mut self) {
         if self.last_rule_had_children {
-            debug_assert!(!self.ancestors.is_empty());
-            self.curr = self.ancestors.pop().unwrap_or_default();
+            self.stack.pop();
             self.last_rule_had_children = false;
         }
     }
 
-    /// Returns the children of `rule`, or `None` if the rule is ineffective.
+    /// Returns the children of `rule`, and whether `rule` is effective.
     pub fn children(
         rule: &'a CssRule,
         device: &'a Device,
         quirks_mode: QuirksMode,
         custom_media_map: &CustomMediaMap,
         guard: &'a SharedRwLockReadGuard<'_>,
-    ) -> Option<&'a [CssRule]> {
-        Some(match *rule {
+        effective: &mut bool,
+    ) -> &'a [CssRule] {
+        *effective = true;
+        match *rule {
             CssRule::Namespace(_)
             | CssRule::FontFace(_)
             | CssRule::CounterStyle(_)
@@ -128,13 +110,15 @@ where
             CssRule::Import(ref import_rule) => {
                 let import_rule = import_rule.read_with(guard);
                 if !C::process_import(guard, device, quirks_mode, custom_media_map, import_rule) {
-                    return None;
+                    *effective = false;
+                    return &[];
                 }
                 import_rule.stylesheet.rules(guard)
             },
             CssRule::Document(ref doc_rule) => {
                 if !C::process_document(guard, device, quirks_mode, doc_rule) {
-                    return None;
+                    *effective = false;
+                    return &[];
                 }
                 doc_rule.rules.read_with(guard).0.as_slice()
             },
@@ -143,13 +127,15 @@ where
             },
             CssRule::Media(ref media_rule) => {
                 if !C::process_media(guard, device, quirks_mode, custom_media_map, media_rule) {
-                    return None;
+                    *effective = false;
+                    return &[];
                 }
                 media_rule.rules.read_with(guard).0.as_slice()
             },
             CssRule::Supports(ref supports_rule) => {
                 if !C::process_supports(guard, device, quirks_mode, supports_rule) {
-                    return None;
+                    *effective = false;
+                    return &[];
                 }
                 supports_rule.rules.read_with(guard).0.as_slice()
             },
@@ -157,7 +143,7 @@ where
             CssRule::Scope(ref rule) => rule.rules.read_with(guard).0.as_slice(),
             CssRule::StartingStyle(ref rule) => rule.rules.read_with(guard).0.as_slice(),
             CssRule::AppearanceBase(ref rule) => rule.rules.read_with(guard).0.as_slice(),
-        })
+        }
     }
 }
 
@@ -171,20 +157,30 @@ where
 
     fn next(&mut self) -> Option<Self::Item> {
         self.last_rule_had_children = false;
-        loop {
-            let Some(rule) = self.curr.next() else {
-                self.curr = self.ancestors.pop()?;
-                continue;
+        while !self.stack.is_empty() {
+            let rule = {
+                let nested_iter = self.stack.last_mut().unwrap();
+                match nested_iter.next() {
+                    Some(r) => r,
+                    None => {
+                        self.stack.pop();
+                        continue;
+                    },
+                }
             };
-            let Some(children) = Self::children(
+
+            let mut effective = true;
+            let children = Self::children(
                 rule,
                 self.device,
                 self.quirks_mode,
                 &self.custom_media,
                 self.guard,
-            ) else {
+                &mut effective,
+            );
+            if !effective {
                 continue;
-            };
+            }
             if !children.is_empty() {
                 debug_assert_eq!(
                     rule.children(self.guard).len(),
@@ -192,11 +188,12 @@ where
                     "Should agree with CssRule::children if effective"
                 );
                 self.last_rule_had_children = true;
-                let parent = std::mem::replace(&mut self.curr, children.iter());
-                self.ancestors.push(parent);
+                self.stack.push(children.iter());
             }
             return Some(rule);
         }
+
+        None
     }
 }
 
@@ -367,3 +364,34 @@ impl NestedRuleIterationCondition for AllRules {
 ///
 /// NOTE: This iterator recurses into `@import` rules.
 pub type EffectiveRulesIterator<'a, 'b, CMM> = RulesIterator<'a, 'b, EffectiveRules, CMM>;
+
+impl<'a, 'b, CMM> EffectiveRulesIterator<'a, 'b, CMM>
+where
+    CMM: Deref<Target = CustomMediaMap>,
+{
+    /// Returns an iterator over the effective children of a rule, even if
+    /// `rule` itself is not effective.
+    pub fn effective_children(
+        device: &'a Device,
+        quirks_mode: QuirksMode,
+        custom_media_map: CMM,
+        guard: &'a SharedRwLockReadGuard<'b>,
+        rule: &'a CssRule,
+    ) -> Self {
+        let children = RulesIterator::<AllRules, CMM>::children(
+            rule,
+            device,
+            quirks_mode,
+            &custom_media_map,
+            guard,
+            &mut false,
+        );
+        EffectiveRulesIterator::new(
+            device,
+            quirks_mode,
+            custom_media_map,
+            guard,
+            children.iter(),
+        )
+    }
+}

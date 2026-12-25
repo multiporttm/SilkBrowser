@@ -442,10 +442,9 @@ class TestPaths(unittest.TestCase):
         ctxt = Context(config=config)
         ctxt.push_source(mozpath.join(config.topsrcdir, "foo", "moz.build"))
 
-        abspath = mozpath.join(config.topobjdir, "qux")
-        path = AbsolutePath(ctxt, f"%{abspath}")
-        self.assertEqual(path, f"%{abspath}")
-        self.assertEqual(path.full_path, abspath)
+        path = AbsolutePath(ctxt, "%/qux")
+        self.assertEqual(path, "%/qux")
+        self.assertEqual(path.full_path, "/qux")
 
         with self.assertRaises(ValueError):
             path = AbsolutePath(ctxt, "%qux")

@@ -42,11 +42,10 @@ linux64-base-toolchains/opt:
             - linux64-gcc-base
             - linux64-rust-base
             - linux64-cbindgen-base
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm-2.14.02
-            - linux64-node-18
+            - linux64-node-12
             - linux64-pkgconf
             - sysroot-x86_64-linux-gnu
             - sysroot-wasm32-wasi-clang-base
@@ -86,11 +85,10 @@ linux64-base-toolchains/debug:
             - linux64-gcc-base
             - linux64-rust-base
             - linux64-cbindgen-base
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-sccache
             - linux64-nasm-2.14.02
-            - linux64-node-18
+            - linux64-node-12
             - linux64-pkgconf
             - sysroot-x86_64-linux-gnu
             - sysroot-wasm32-wasi-clang-base
@@ -127,10 +125,9 @@ linux64-base-toolchains-clang/opt:
             - linux64-clang-base
             - linux64-rust-base
             - linux64-cbindgen-base
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-nasm-2.14.02
-            - linux64-node-18
+            - linux64-node-12
             - linux64-pkgconf
             - linux64-sccache
             - sysroot-x86_64-linux-gnu
@@ -170,10 +167,9 @@ linux64-base-toolchains-clang/debug:
             - linux64-clang-base
             - linux64-rust-base
             - linux64-cbindgen-base
-            - linux64-mozmake
             - linux64-dump_syms
             - linux64-nasm-2.14.02
-            - linux64-node-18
+            - linux64-node-12
             - linux64-pkgconf
             - linux64-sccache
             - sysroot-x86_64-linux-gnu

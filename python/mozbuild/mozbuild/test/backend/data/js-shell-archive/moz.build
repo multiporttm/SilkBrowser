@@ -4,6 +4,6 @@
 JS_SHELL_ARCHIVE_FILES += [
     "!/dist/bin/js",
     "!/dist/bin/libmozglue.so",
-    f"%{TOPOBJDIR}/llvm-symbolizer",
+    "%/usr/bin/llvm-symbolizer",
     "!/dist/bin/fuzz-tests",
 ]

@@ -44,11 +44,6 @@
     <attr name="fenixWordmarkLogo" format="reference" />
     <attr name="awesomeBarIndicatorColor" format="reference|color"/>
     <attr name="awesomeBarIndicatorBookmarkColor" format="reference|color"/>
-    <attr name="customizeMenuBannerShadowColor" format="reference|color" />
-    <attr name="customizeMenuBannerScreenColor" format="reference|color" />
-    <attr name="customizeMenuBannerNotchColor" format="reference|color" />
-    <attr name="customizeMenuBannerCardColor" format="reference|color" />
-    <attr name="customizeMenuBannerPanelColor" format="reference|color" />
 
     <declare-styleable name="TrackingProtectionCategoryItem">
         <attr name="categoryItemTitle" format="reference" />
@@ -58,6 +53,16 @@
     <declare-styleable name="DeleteBrowsingDataItem">
         <attr name="deleteBrowsingDataItemTitle" format="reference" />
         <attr name="deleteBrowsingDataItemSubtitle" format="reference" />
+    </declare-styleable>
+
+    <declare-styleable name="TextPercentageSeekBarPreference">
+        <attr format="integer" name="min"/>
+        <attr name="android:max"/>
+        <attr name="android:layout"/>
+        <attr format="integer" name="seekBarIncrement"/>
+        <attr format="boolean" name="adjustable"/>
+        <attr format="boolean" name="showSeekBarValue"/>
+        <attr format="boolean" name="updatesContinuously"/>
     </declare-styleable>
 
     <declare-styleable name="RadioButtonPreference">

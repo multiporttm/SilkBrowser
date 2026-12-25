@@ -72,14 +72,12 @@ ChromeUtils.defineLazyGetter(this, "SearchTestUtils", () => {
  *
  * @param {string} url
  *   The URL to make a top site.
- * @returns {Promise<Function>}
- *   The cleanup function returned by updateTopSites().
  */
 async function addTopSites(url) {
   for (let i = 0; i < 5; i++) {
     await PlacesTestUtils.addVisits(url);
   }
-  return updateTopSites(sites => {
+  await updateTopSites(sites => {
     return sites && sites[0] && sites[0].url == url;
   });
 }
@@ -123,8 +121,6 @@ async function withHttpServer(
   }
 }
 
-let gUnpinSearchShortcutsRegistered = false;
-
 /**
  * Updates the Top Sites feed.
  *
@@ -132,18 +128,8 @@ let gUnpinSearchShortcutsRegistered = false;
  *   A callback that returns true after Top Sites are successfully updated.
  * @param {boolean} searchShortcuts
  *   True if Top Sites search shortcuts should be enabled.
- * @returns {Promise<Function>}
- *   An async function popping the pref env this pushes. Call it before popping
- *   any pref env pushed earlier.
  */
 async function updateTopSites(condition, searchShortcuts = false) {
-  if (searchShortcuts && !gUnpinSearchShortcutsRegistered) {
-    gUnpinSearchShortcutsRegistered = true;
-    // Top Sites pins the search shortcuts it shows by writing prefs that no
-    // pref env pops, so they would otherwise stay pinned in later test files.
-    registerCleanupFunction(unpinTopSitesSearchShortcuts);
-  }
-
   // Toggle the pref to clear the feed cache and force an update.
   await SpecialPowers.pushPrefEnv({
     set: [
@@ -184,16 +170,6 @@ async function updateTopSites(condition, searchShortcuts = false) {
     );
     await feed?._latestRefreshPromise;
   }
-
-  // TODO Bug 2095218: callers outside browser-engagementTelemetry ignore this.
-  return () => SpecialPowers.popPrefEnv();
-}
-
-function unpinTopSitesSearchShortcuts() {
-  TopSites.unpinAllSearchShortcuts();
-  AboutNewTab.activityStream?.store?.feeds
-    .get("feeds.system.topsites")
-    ?.unpinAllSearchShortcuts();
 }
 
 async function installPersistTestEngines(globalDefault = "Example") {

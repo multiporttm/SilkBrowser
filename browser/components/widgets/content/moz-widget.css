@@ -20,7 +20,7 @@
   box-shadow: var(--card-box-shadow-hover);
 }
 
-:host(:focus-within:state(focus-visible)) {
+:host(:focus-within) {
   outline: var(--focus-outline);
   outline-offset: var(--focus-outline-offset);
   box-shadow: var(--card-box-shadow-hover);
@@ -36,12 +36,6 @@
   inline-size: calc(var(--size-layout-medium) / 2);
   aspect-ratio: 6 / 5;
   --widget-size: small;
-}
-
-:host([collapsed]) {
-  contain: content;
-  aspect-ratio: auto;
-  --widget-size: collapsed;
 }
 
 .widget {
@@ -66,12 +60,7 @@
   block-size: 100%;
 }
 
-:host([loading]) .content {
-  opacity: 0;
-}
-
-.error-overlay,
-.loading-overlay {
+.error-overlay {
   position: absolute;
   inset: 0;
   background: var(--card-background-color);
@@ -107,16 +96,6 @@
   inset-inline-end: var(--space-medium);
   z-index: 1;
   opacity: 0;
-
-  :host([collapsed]) & {
-    position: static;
-    align-self: end;
-    opacity: 1;
-  }
-
-  :host([collapsed]:not([padded])) & {
-    margin: var(--space-medium);
-  }
 }
 
 :host(:hover) #menu-button,
@@ -126,16 +105,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .content {
-    transition: opacity 120ms var(--motion-easing-standard);
-  }
-
   #menu-button {
     transition: opacity 150ms;
   }
 }
 
-@media (forced-colors) {
+@media (forced-colors: active) {
   :host(:hover) {
     border-color: var(--border-color-interactive-hover);
   }

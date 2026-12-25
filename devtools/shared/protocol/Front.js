@@ -132,7 +132,7 @@ class Front extends Pool {
     this._beforeListeners = null;
   }
 
-  async manage(front, form, ctx, type) {
+  async manage(front, form, ctx) {
     if (!front.actorID) {
       throw new Error(
         "Can't manage front without an actor ID.\n" +
@@ -151,17 +151,6 @@ class Front extends Pool {
             : "<no parentFront>"
         }`
       );
-    }
-
-    // Ignore the following check if the parent managing front is already destroyed.
-    if (this.actorID) {
-      // Ensure that each new Front relates to its parent by matching their actor IDs.
-      const prefix = this.actorID.substr(0, this.actorID.lastIndexOf("/"));
-      if (!type?.bypassActorIDCheck && !front.actorID.startsWith(prefix)) {
-        throw new Error(
-          `Parent front (${this.actorID}) can't manage ${front.actorID} because of prefix mismatch: ${prefix}`
-        );
-      }
     }
 
     super.manage(front);

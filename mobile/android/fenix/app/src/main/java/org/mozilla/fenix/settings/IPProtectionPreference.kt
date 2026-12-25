@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import mozilla.components.compose.base.theme.PreviewThemeProvider
 import mozilla.components.compose.base.theme.Theme
 import mozilla.components.compose.base.theme.information
@@ -70,7 +71,7 @@ internal fun IPProtectionPreferenceRow(
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        Spacer(modifier = Modifier.width(FirefoxTheme.layout.space.static100))
+        Spacer(modifier = Modifier.width(8.dp))
 
         if (showBetaBadge) {
             BetaBadge()
@@ -89,7 +90,7 @@ private fun BetaBadge() {
     ) {
         Text(
             text = stringResource(R.string.preferences_ip_protection_beta_badge_label),
-            modifier = Modifier.padding(horizontal = FirefoxTheme.layout.space.static100),
+            modifier = Modifier.padding(horizontal = 8.dp),
             style = FirefoxTheme.typography.subtitle2,
             color = MaterialTheme.colorScheme.onPrimary,
         )

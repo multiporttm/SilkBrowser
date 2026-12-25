@@ -8,10 +8,9 @@ description: >
     to lower case properly.
 author: Caio Lima
 features: [Array.prototype.includes]
-includes: [testIntl.js]
 ---*/
 
-let defaultLocale = getLocaleBaseName(new Intl.DateTimeFormat().resolvedOptions().locale);
+let defaultLocale = new Intl.DateTimeFormat().resolvedOptions().locale;
 
 let supportedNumberingSystems = ["latn", "arab"].filter(nu =>
   new Intl.DateTimeFormat(defaultLocale + "-u-nu-" + nu)

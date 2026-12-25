@@ -131,9 +131,8 @@ export class ADB {
 // certificate covering the given DNS hostnames, signed by the same key
 // the test CA (http2-ca.pem) uses (which is the key in
 // testing/xpcshell/moz-http2/http2-cert.key — pykey's shared default).
-// Uses only Node builtins: `crypto` and `fs`. Exported so tests can reuse
-// its DER helpers in a node child (after `execute(CertGenCode)`).
-export class CertGenCode {
+// Uses only Node builtins: `crypto` and `fs`.
+class CertGenCode {
   static derLen(n) {
     if (n < 0x80) {
       return Buffer.from([n]);
@@ -240,42 +239,10 @@ export class CertGenCode {
     );
   }
 
-  // IPv4/IPv6 literals become iPAddress ([7]) GeneralNames; everything else is
-  // a dNSName ([2]). This lets callers request certs covering an IP address
-  // (used to exercise RFC 9462 DDR certificate verification).
-  static ipv4ToBytes(s) {
-    return Buffer.from(s.split(".").map(x => parseInt(x, 10) & 0xff));
-  }
-  static ipv6ToBytes(s) {
-    let [head, tail] = s.split("::");
-    let headGroups = head ? head.split(":") : [];
-    let tailGroups = tail ? tail.split(":") : [];
-    let missing = 8 - (headGroups.length + tailGroups.length);
-    let groups = [
-      ...headGroups,
-      ...Array(missing > 0 ? missing : 0).fill("0"),
-      ...tailGroups,
-    ];
-    let buf = Buffer.alloc(16);
-    for (let i = 0; i < 8; i++) {
-      let v = parseInt(groups[i] || "0", 16);
-      buf[i * 2] = (v >> 8) & 0xff;
-      buf[i * 2 + 1] = v & 0xff;
-    }
-    return buf;
-  }
-  static sanGeneralName(name) {
-    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(name)) {
-      return CertGenCode.derTLV(0x87, CertGenCode.ipv4ToBytes(name));
-    }
-    if (name.includes(":")) {
-      return CertGenCode.derTLV(0x87, CertGenCode.ipv6ToBytes(name));
-    }
-    return CertGenCode.derTLV(0x82, Buffer.from(name, "ascii"));
-  }
-
   static sanExtension(hostnames) {
-    const names = hostnames.map(h => CertGenCode.sanGeneralName(h));
+    const names = hostnames.map(h =>
+      CertGenCode.derTLV(0x82, Buffer.from(h, "ascii"))
+    );
     return CertGenCode.derSeq(
       CertGenCode.derOID([2, 5, 29, 17]),
       CertGenCode.derOctet(CertGenCode.derSeq(...names))
@@ -309,8 +276,7 @@ export class CertGenCode {
     );
   }
 
-  // extraExtensions: optional array of base64 DER-encoded Extensions to add.
-  static generate(hostnames, extraExtensions = []) {
+  static generate(hostnames) {
     const nodeCrypto = require("crypto");
     const fs = require("fs");
 
@@ -334,14 +300,6 @@ export class CertGenCode {
     const notBefore = new Date(now.getTime() - 5 * 60 * 1000);
     const notAfter = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
 
-    const extensions = [
-      CertGenCode.sanExtension(hostnames),
-      CertGenCode.basicConstraintsExt(),
-      CertGenCode.keyUsageExt(),
-      CertGenCode.ekuExt(),
-      ...extraExtensions.map(ext => Buffer.from(ext, "base64")),
-    ];
-
     const tbs = CertGenCode.derSeq(
       CertGenCode.derCtx(0, CertGenCode.derIntFromNumber(2)),
       CertGenCode.derTLV(0x02, serial),
@@ -354,7 +312,15 @@ export class CertGenCode {
       ),
       CertGenCode.commonName(hostnames[0]),
       spkiDer,
-      CertGenCode.derCtx(3, CertGenCode.derSeq(...extensions))
+      CertGenCode.derCtx(
+        3,
+        CertGenCode.derSeq(
+          CertGenCode.sanExtension(hostnames),
+          CertGenCode.basicConstraintsExt(),
+          CertGenCode.keyUsageExt(),
+          CertGenCode.ekuExt()
+        )
+      )
     );
 
     const sig = nodeCrypto.sign("sha256", tbs, caKey);
@@ -370,12 +336,7 @@ export class CertGenCode {
       certB64.match(/.{1,64}/g).join("\n") +
       "\n-----END CERTIFICATE-----\n";
 
-    return {
-      keyPem: leafKeyPem,
-      certPem,
-      certBase64: certB64,
-      serialHex: serial.toString("hex"),
-    };
+    return { keyPem: leafKeyPem, certPem, certBase64: certB64 };
   }
 }
 
@@ -411,10 +372,6 @@ export async function startOnSharedPort(start, claim, stop, maxRetries = 20) {
 }
 
 export class BaseNodeServer {
-  /// Base64 DER-encoded Extensions added to certs generated for hostnames.
-  /// Set before start().
-  extraCertExtensions = [];
-
   protocol() {
     return this._protocol;
   }
@@ -457,13 +414,10 @@ export class BaseNodeServer {
     this.processId = this.processId || (await NodeServer.fork());
     await this.execute(CertGenCode);
     let result = await this.execute(
-      `CertGenCode.generate(${JSON.stringify(hostnames)}, ${JSON.stringify(
-        this.extraCertExtensions
-      )})`
+      `CertGenCode.generate(${JSON.stringify(hostnames)})`
     );
     this._keyPem = result.keyPem;
     this._certPem = result.certPem;
-    this._certSerial = result.serialHex;
     this._domain = hostnames[0];
   }
 
@@ -568,11 +522,6 @@ export class BaseNodeServer {
         );
       }
     }
-  }
-
-  /// Hex serial number of the cert generated for hostnames, if any.
-  certSerial() {
-    return this._certSerial;
   }
 
   // Pushes the generated TLS material into the node child as globals so
@@ -905,12 +854,11 @@ export class NodeHTTPSServer extends BaseNodeServer {
 // HTTP2
 
 class NodeHTTP2ServerCode extends BaseNodeHTTPServerCode {
-  static async startServer(port, allowHTTP1) {
+  static async startServer(port) {
     const fs = require("fs");
     const options = {
       key: global.tlsKey || fs.readFileSync(__dirname + "/http2-cert.key"),
       cert: global.tlsCert || fs.readFileSync(__dirname + "/http2-cert.pem"),
-      allowHTTP1,
     };
     const http2 = require("http2");
     global.server = http2.createSecureServer(
@@ -940,8 +888,6 @@ class NodeHTTP2ServerCode extends BaseNodeHTTPServerCode {
 export class NodeHTTP2Server extends BaseNodeServer {
   _protocol = "https";
   _version = "h2";
-  // When true, also accepts HTTP/1.1 clients. Must be set before start().
-  allowHTTP1 = false;
   /// Starts the server
   /// @port - default 0
   ///    when provided, will attempt to listen on that port.
@@ -955,107 +901,13 @@ export class NodeHTTP2Server extends BaseNodeServer {
     await this.execute(NodeHTTP2ServerCode);
     await this.execute(ADB);
     await this._pushGeneratedTLSMaterial();
-    this._port = await this.execute(
-      `NodeHTTP2ServerCode.startServer(${port}, ${this.allowHTTP1})`
-    );
+    this._port = await this.execute(`NodeHTTP2ServerCode.startServer(${port})`);
     await this.execute(`global.path_handlers = {};`);
   }
 
   async sessionCount() {
     let count = this.execute(`NodeHTTP2ServerCode.sessionCount()`);
     return count;
-  }
-}
-
-// HTTP2 server using the vendored node-http2 library instead of Node's http2
-// module. The library can be patched to produce protocol errors on demand.
-
-class NodeLegacyHTTP2ServerCode extends BaseNodeHTTPServerCode {
-  static async startServer(port) {
-    const fs = require("fs");
-    global.http2Lib = require(`${__dirname}/../node-http2`);
-    const options = {
-      key: global.tlsKey || fs.readFileSync(__dirname + "/http2-cert.key"),
-      cert: global.tlsCert || fs.readFileSync(__dirname + "/http2-cert.pem"),
-    };
-    global.server = global.http2Lib.createServer(
-      options,
-      NodeLegacyHTTP2ServerCode.handleRequest
-    );
-    // Clients tearing down connections cause socket errors; ignore them.
-    global.server.on("connection", socket => socket.on("error", () => {}));
-    // CONNECT is only supported over HTTP/2.
-    global.server.on("connect", (req, clientSocket) => {
-      clientSocket.write("HTTP/1.1 404 Not Found\r\n\r\n");
-      clientSocket.destroy();
-    });
-    // Handlers can throw from timers, which must not take the server down.
-    process.on("uncaughtException", e => {
-      console.log(`NodeLegacyHTTP2Server uncaught exception: ${e.stack}`);
-    });
-    // The library wraps an https.Server, which is what listens and accepts.
-    return ADB.listenAndForwardPort(global.server._server, port);
-  }
-
-  static handleRequest(req, res) {
-    try {
-      if (req.method == "CONNECT") {
-        if (global.connect_handler) {
-          return global.connect_handler(req, res);
-        }
-        res.writeHead(405);
-        res.end();
-        return undefined;
-      }
-      if (global.request_handler) {
-        return global.request_handler(req, res);
-      }
-      return BaseNodeHTTPServerCode.globalHandler(req, res);
-    } catch (e) {
-      console.log(`NodeLegacyHTTP2Server handler exception: ${e.stack}`);
-      try {
-        res.writeHead(500, { "content-type": "text/plain" });
-        res.end(`handler exception: ${e.message}`);
-      } catch (_) {
-        // The response may already be unusable.
-      }
-    }
-    return undefined;
-  }
-}
-
-export class NodeLegacyHTTP2Server extends BaseNodeServer {
-  _protocol = "https";
-  _version = "h2";
-  /// Starts the server
-  /// @port - default 0
-  ///    when provided, will attempt to listen on that port.
-  async start(port = 0, hostnames) {
-    if (!this._skipCert) {
-      await this.installCert(hostnames);
-    }
-    this.processId = this.processId || (await NodeServer.fork());
-
-    await this.execute(BaseNodeHTTPServerCode);
-    await this.execute(NodeLegacyHTTP2ServerCode);
-    await this.execute(ADB);
-    await this._pushGeneratedTLSMaterial();
-    this._port = await this.execute(
-      `NodeLegacyHTTP2ServerCode.startServer(${port})`
-    );
-    await this.execute(`global.path_handlers = {};`);
-  }
-
-  /// Handles every request that isn't a CONNECT, instead of the path handlers.
-  /// @handler : function(req, resp)
-  async setRequestHandler(handler) {
-    return this.execute(`global.request_handler = ${handler.toString()}`);
-  }
-
-  /// Handles CONNECT requests, making the server act as a proxy.
-  /// @handler : function(req, resp)
-  async setConnectHandler(handler) {
-    return this.execute(`global.connect_handler = ${handler.toString()}`);
   }
 }
 
@@ -1904,15 +1756,6 @@ export class HTTP3Server {
   reverse_proxy_port() {
     return this._reverse_proxy_port;
   }
-  failed_port() {
-    return this._failed_port;
-  }
-  ech_port() {
-    return this._ech_port;
-  }
-  ech_config() {
-    return this._ech_config;
-  }
   domain() {
     return `localhost`;
   }
@@ -1925,17 +1768,15 @@ export class HTTP3Server {
     }
   }
 
-  /// @env - extra environment variables for the server process.
-  async start(path, dbPath, env) {
-    let command = `/forkH3Server?path=${path}&dbPath=${dbPath}`;
-    if (env) {
-      command += `&env=${encodeURIComponent(JSON.stringify(env))}`;
-    }
-    let result = await NodeServer.sendCommand("", command);
+  async start(path, dbPath) {
+    let result = await NodeServer.sendCommand(
+      "",
+      `/forkH3Server?path=${path}&dbPath=${dbPath}`
+    );
     this.processId = result.id;
 
     const lineMatch = result.output.match(
-      /HTTP3 server listening on ports ([\d, ]+ and \d+)\.(?: EchConfig is @([^@]*)@)?/
+      /HTTP3 server listening on ports ([\d, ]+ and \d+)\./
     );
     if (!lineMatch) {
       throw new Error(
@@ -1946,9 +1787,6 @@ export class HTTP3Server {
     // Remove the ports.length guard once esr140 (5-port binary) is EOL.
     const ports = lineMatch[1].match(/\d+/g).map(Number);
     this._port = ports[0];
-    this._failed_port = ports[1];
-    this._ech_port = ports[2];
-    this._ech_config = lineMatch[2];
     if (ports.length >= 6) {
       this._reverse_proxy_port = ports[3];
       this._no_response_port = ports[4];

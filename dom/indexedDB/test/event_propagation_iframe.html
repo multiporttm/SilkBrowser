@@ -9,7 +9,6 @@
   <script type="text/javascript">
 
     let testGenerator = testSteps();
-    let db;
 
     function ok(val, message) {
       val = val ? "true" : "false";
@@ -28,10 +27,7 @@
 
     function finishTest() {
       testGenerator.return();
-      db?.close();
-      indexedDB.deleteDatabase(window.location.pathname).onsuccess = () => {
-        window.parent.postMessage("SimpleTest.finish();", "*");
-      };
+      window.parent.postMessage("SimpleTest.finish();", "*");
     }
 
     const eventChain = [
@@ -84,7 +80,7 @@
       request.onupgradeneeded = grabEventAndContinueHandler;
       let event = yield undefined;
 
-      db = event.target.result;
+      let db = event.target.result;
       db.onerror = errorEventCounter;
       db.addEventListener("error", errorEventCounter, true);
 

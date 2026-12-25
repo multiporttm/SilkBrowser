@@ -1,46 +1,27 @@
-// AudioWorkletProcessor that detects silence and notifies the main thread on
-// state change. Require sustained silence before transitioning from non-silent
-// to silent so brief resampling/FIFO underruns do not emit spurious state
-// transitions.
-const SILENCE_DURATION_SEC = 0.05;
-
+// AudioWorkletProcessor that detects silence and notifies the main thread on state change.
 class SilenceDetector extends AudioWorkletProcessor {
   constructor() {
     super();
     // Assume silence and no input until the first buffer is processed.
     this.isSilent = true;
     this.hasInput = false;
-    this.silentFrames = 0;
-  }
-
-  detectSilence(hasInput, input) {
-    // Disconnected input immediately counts as silence.
-    if (!hasInput) {
-      this.silentFrames = 0;
-      return true;
-    }
-
-    // Any non-zero sample immediately exits silence.
-    const channel = input[0];
-    if (channel.some((sample) => sample !== 0)) {
-      this.silentFrames = 0;
-      return false;
-    }
-
-    // Already silent; stay silent without accumulating frames further.
-    if (this.isSilent) {
-      return true;
-    }
-
-    // Wait for sustained silence before transitioning from audible to silent.
-    this.silentFrames += channel.length;
-    return this.silentFrames >= sampleRate * SILENCE_DURATION_SEC;
   }
 
   process(inputs, outputs, parameters) {
     const input = inputs[0];
     const currentHasInput = input && input.length > 0;
-    const isCurrentlySilent = this.detectSilence(currentHasInput, input);
+
+    // Detect silence state (no input counts as silence)
+    let isCurrentlySilent = true;
+    if (currentHasInput) {
+      const channel = input[0];
+      for (let i = 0; i < channel.length; i++) {
+        if (channel[i] !== 0) {
+          isCurrentlySilent = false;
+          break;
+        }
+      }
+    }
 
     // Check if state changed
     const hasInputChanged = this.hasInput !== currentHasInput;
@@ -61,9 +42,7 @@ class SilenceDetector extends AudioWorkletProcessor {
       });
     }
 
-    // Keep the processor alive even if `process()` runs before an input is
-    // connected, or after input stops.
-    return true;
+    return currentHasInput;
   }
 }
 

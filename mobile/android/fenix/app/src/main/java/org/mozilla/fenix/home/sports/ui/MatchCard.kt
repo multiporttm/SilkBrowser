@@ -29,7 +29,6 @@ import org.mozilla.fenix.home.sports.MatchCard as MatchCardState
 import org.mozilla.fenix.home.sports.MatchStatus
 import org.mozilla.fenix.home.sports.SportCardErrorState
 import org.mozilla.fenix.home.sports.fake.FakeMatchCardScenario
-import org.mozilla.fenix.home.sports.isLive
 import org.mozilla.fenix.theme.FirefoxTheme
 
 /**
@@ -49,7 +48,7 @@ fun MatchCard(
     state: MatchCardState,
     errorState: SportCardErrorState?,
     onRefresh: (LiveMatchRefreshSource) -> Unit,
-    onMatchClicked: () -> Unit,
+    onMatchClicked: (String, String, String) -> Unit,
     modifier: Modifier = Modifier,
     pageNumber: Int? = null,
     pageCount: Int? = null,
@@ -70,6 +69,7 @@ fun MatchCard(
             MatchCardHeader(
                 match = sportHeaderMatch,
                 label = state.label,
+                modifier = Modifier.padding(horizontal = MatchContentHorizontalPadding),
                 pageNumber = pageNumber,
                 pageCount = pageCount,
             )
@@ -97,13 +97,13 @@ private val MatchContentHorizontalPadding: Dp
 internal fun MatchBody(
     match: Match,
     errorState: SportCardErrorState?,
-    onMatchClicked: () -> Unit,
+    onMatchClicked: (String, String, String) -> Unit,
     onRefresh: (LiveMatchRefreshSource) -> Unit,
 ) {
     if (errorState != null && match.matchStatus.isLive()) {
         SportsWidgetErrorCard(
             state = errorState,
-            onRefresh = onRefresh,
+            onRefresh = { onRefresh(LiveMatchRefreshSource.LIVE_MATCH_CARD_ERROR_BUTTON) },
         )
     } else {
         val rowContentDescription = matchBodyContentDescription(match = match)
@@ -111,8 +111,10 @@ internal fun MatchBody(
         Row(
             modifier =
                 Modifier.fillMaxWidth()
-                    .clickable(onClick = onMatchClicked)
                     .padding(horizontal = MatchContentHorizontalPadding)
+                    .clickable(
+                        onClick = { onMatchClicked(match.home.name, match.away.name, "${match.date} ${match.time}") }
+                    )
                     .clearAndSetSemantics {
                         contentDescription = rowContentDescription
                     },
@@ -220,7 +222,7 @@ private fun MatchCardPreview(@PreviewParameter(MatchCardPreviewProvider::class) 
                 state = preview.state,
                 errorState = null,
                 onRefresh = {},
-                onMatchClicked = {},
+                onMatchClicked = { _, _, _ -> },
             )
         }
     }
@@ -235,7 +237,7 @@ private fun MatchCardErrorPreview(@PreviewParameter(MatchCardPreviewProvider::cl
                 state = preview.state,
                 errorState = SportCardErrorState.LoadFailed,
                 onRefresh = {},
-                onMatchClicked = {},
+                onMatchClicked = { _, _, _ -> },
             )
         }
     }

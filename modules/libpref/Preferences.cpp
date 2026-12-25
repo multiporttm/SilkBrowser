@@ -4668,23 +4668,13 @@ void PreferencesImpl::SetupTelemetryPref() {
 #endif  // MOZ_WIDGET_ANDROID
 
 /* static */
-already_AddRefed<Preferences> Preferences::GetInstanceForService(
-    nsresult* aRv /* = nullptr*/) {
+already_AddRefed<Preferences> Preferences::GetInstanceForService() {
   if (sPreferences) {
-    if (aRv) {
-      *aRv = NS_OK;
-    }
     return do_AddRef(sPreferences);
   }
 
   if (sShutdown) {
-    if (aRv) {
-      *aRv = NS_ERROR_NOT_AVAILABLE;
-    }
     return nullptr;
-  }
-  if (aRv) {
-    *aRv = NS_OK;
   }
 
   sPreferences = new Preferences();
@@ -4705,9 +4695,6 @@ already_AddRefed<Preferences> Preferences::GetInstanceForService(
 
   nsresult rv = PreferencesImpl::InitInitialObjects(/* isStartup */ true);
   if (NS_FAILED(rv)) {
-    if (aRv) {
-      *aRv = rv;
-    }
     sPreferences = nullptr;
     return nullptr;
   }
@@ -4734,9 +4721,6 @@ already_AddRefed<Preferences> Preferences::GetInstanceForService(
     nsCOMPtr<nsIObserverService> observerService =
         services::GetObserverService();
     if (!observerService) {
-      if (aRv) {
-        *aRv = NS_ERROR_FAILURE;
-      }
       sPreferences = nullptr;
       return nullptr;
     }
@@ -4750,9 +4734,6 @@ already_AddRefed<Preferences> Preferences::GetInstanceForService(
                                  true);
 
     if (NS_FAILED(rv)) {
-      if (aRv) {
-        *aRv = rv;
-      }
       sPreferences = nullptr;
       return nullptr;
     }
@@ -6166,7 +6147,13 @@ nsresult PreferencesImpl::InitInitialObjects(bool aIsStartup) {
 #ifdef MOZ_WIDGET_ANDROID
     // Try to load an architecture-specific greprefs.js first. This will be
     // present in FAT AAR builds of GeckoView on Android.
-    rv = pref_ReadPrefFromJar(jarReader, ANDROID_CPU_ARCH "/greprefs.js");
+    const char* abi = getenv("MOZ_ANDROID_CPU_ABI");
+    if (abi) {
+      nsAutoCString path;
+      path.AppendPrintf("%s/greprefs.js", abi);
+      rv = pref_ReadPrefFromJar(jarReader, path.get());
+    }
+
     if (NS_FAILED(rv)) {
       // Fallback to toplevel greprefs.js if arch-specific load fails.
       rv = pref_ReadPrefFromJar(jarReader, "greprefs.js");
@@ -6175,19 +6162,25 @@ nsresult PreferencesImpl::InitInitialObjects(bool aIsStartup) {
     // Load jar:$gre/omni.jar!/greprefs.js.
     rv = pref_ReadPrefFromJar(jarReader, "greprefs.js");
 #endif
-    // Failures to read from the omnijar must return NS_ERROR_OMNIJAR_CORRUPT;
-    // see Preferences::GetInitResult().
-    NS_ENSURE_SUCCESS(rv, NS_ERROR_OMNIJAR_CORRUPT);
+    NS_ENSURE_SUCCESS(rv, rv);
 
     // Load jar:$gre/omni.jar!/defaults/pref/*.js.
     rv = pref_ReadDefaultPrefs(jarReader, "defaults/pref/*.js$");
-    NS_ENSURE_SUCCESS(rv, NS_ERROR_OMNIJAR_CORRUPT);
+    NS_ENSURE_SUCCESS(rv, rv);
 
 #ifdef MOZ_BACKGROUNDTASKS
     if (BackgroundTasks::IsBackgroundTaskMode()) {
       rv = pref_ReadDefaultPrefs(jarReader, "defaults/backgroundtasks/*.js$");
-      NS_ENSURE_SUCCESS(rv, NS_ERROR_OMNIJAR_CORRUPT);
+      NS_ENSURE_SUCCESS(rv, rv);
     }
+#endif
+
+#ifdef MOZ_WIDGET_ANDROID
+    // Load jar:$gre/omni.jar!/defaults/pref/$MOZ_ANDROID_CPU_ABI/*.js.
+    nsAutoCString path;
+    path.AppendPrintf("jar:$gre/omni.jar!/defaults/pref/%s/*.js$", abi);
+    pref_ReadDefaultPrefs(jarReader, path.get());
+    NS_ENSURE_SUCCESS(rv, rv);
 #endif
   } else {
     // Load $gre/greprefs.js.
@@ -6251,7 +6244,7 @@ nsresult PreferencesImpl::InitInitialObjects(bool aIsStartup) {
   if (appJarReader) {
     rv = appJarReader->FindInit("defaults/preferences/*.js$",
                                 getter_Transfers(find));
-    NS_ENSURE_SUCCESS(rv, NS_ERROR_OMNIJAR_CORRUPT);
+    NS_ENSURE_SUCCESS(rv, rv);
     prefEntries.Clear();
     while (NS_SUCCEEDED(find->FindNext(&entryName, &entryNameLen))) {
       prefEntries.AppendElement(Substring(entryName, entryNameLen));
@@ -6268,7 +6261,7 @@ nsresult PreferencesImpl::InitInitialObjects(bool aIsStartup) {
     if (BackgroundTasks::IsBackgroundTaskMode()) {
       rv = appJarReader->FindInit("defaults/backgroundtasks/*.js$",
                                   getter_Transfers(find));
-      NS_ENSURE_SUCCESS(rv, NS_ERROR_OMNIJAR_CORRUPT);
+      NS_ENSURE_SUCCESS(rv, rv);
       prefEntries.Clear();
       while (NS_SUCCEEDED(find->FindNext(&entryName, &entryNameLen))) {
         prefEntries.AppendElement(Substring(entryName, entryNameLen));
@@ -7386,7 +7379,6 @@ static const PrefListEntry sDynamicPrefOverrideList[]{
     PREF_LIST_ENTRY("media.cubeb.backend"),
     PREF_LIST_ENTRY("media.cubeb.output_device"),
     PREF_LIST_ENTRY("media.getusermedia.fake-camera-name"),
-    PREF_LIST_ENTRY("media.getusermedia.fake-microphone-name"),
     PREF_LIST_ENTRY("media.hls.server.url"),
     PREF_LIST_ENTRY("media.peerconnection.nat_simulator.filtering_type"),
     PREF_LIST_ENTRY("media.peerconnection.nat_simulator.mapping_type"),

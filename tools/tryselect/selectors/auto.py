@@ -3,36 +3,15 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 
-import sys
-
-from gecko_taskgraph.util.bugbug import SUPPORTED_PROJECTS
 from taskgraph.util.python_path import find_object
 
 from ..cli import BaseTryParser
-from ..push import get_try_project, get_try_remote, push_to_try
+from ..push import push_to_try
 from ..util.dicttools import merge
 
-UNSUPPORTED_REMOTE = """
-error: `mach try auto` can't push to '{remote}'.
-
-It relies on bugbug to select tasks, which only supports these projects: {supported}.
-Use another selector instead, e.g. `mach try fuzzy`.
-""".strip()
-
-# How many of the tests bugbug considers relevant to run, from the fewest to the
-# most, with the confidence threshold each corresponds to.
-TEST_LOADS = {
-    "quick": "very_high",
-    "light": "high",
-    "normal": "medium",
-    "heavy": "low",
-    "heaviest": "very_low",
-}
-
 TRY_AUTO_PARAMETERS = {
-    "bugbug_confidence_threshold": "medium",
     "filters": ["try_auto"],
-    "optimize_strategies": "gecko_taskgraph.optimize:tryselect.bugbug_reduced_manifests_config_selection",  # noqa
+    "optimize_strategies": "gecko_taskgraph.optimize:tryselect.bugbug_reduced_manifests_config_selection_medium",  # noqa
     "optimize_target_tasks": True,
     "test_manifest_loader": "bugbug",
     "try_mode": "try_auto",
@@ -59,17 +38,6 @@ class AutoParser(BaseTryParser):
                 "help": "Override the default optimization strategy. Valid values "
                 "are the experimental strategies defined at the bottom of "
                 "`taskcluster/gecko_taskgraph/optimize/__init__.py`.",
-            },
-        ],
-        [
-            ["--test-load"],
-            {
-                "default": None,
-                "choices": list(TEST_LOADS),
-                "help": "How many of the tests relevant to the push to run, "
-                "trading cost for completeness: `quick` only runs those most "
-                "likely to fail, `heaviest` also those least likely to fail "
-                "(default: normal).",
             },
         ],
         [
@@ -108,7 +76,7 @@ class AutoParser(BaseTryParser):
                 self.error(f"object at '{args.strategy}' must be a dict")
 
 
-def run(  # noqa: PLR0913
+def run(
     metrics,
     message="{msg}",
     stage_changes=False,
@@ -116,23 +84,12 @@ def run(  # noqa: PLR0913
     write_task_config=False,
     closed_tree=False,
     strategy=None,
-    test_load=None,
     tasks_regex=None,
     tasks_regex_exclude=None,
     try_config_params=None,
     push_to_vcs=False,
     **ignored,
 ):
-    if not (stage_changes or dry_run or write_task_config):
-        remote = get_try_remote()
-        if remote and get_try_project(remote) not in SUPPORTED_PROJECTS:
-            print(
-                UNSUPPORTED_REMOTE.format(
-                    remote=remote, supported=", ".join(sorted(SUPPORTED_PROJECTS))
-                )
-            )
-            sys.exit(1)
-
     metrics.mach_try.task_config_generation_duration.start()
     msg = message.format(msg="Tasks automatically selected.")
 
@@ -142,9 +99,6 @@ def run(  # noqa: PLR0913
 
     if strategy:
         params["optimize_strategies"] = strategy
-
-    if test_load:
-        params["bugbug_confidence_threshold"] = TEST_LOADS[test_load]
 
     if tasks_regex or tasks_regex_exclude:
         params.setdefault("try_task_config", {})["tasks-regex"] = {}

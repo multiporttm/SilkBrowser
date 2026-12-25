@@ -28,23 +28,23 @@ class ia2AccessibleRelation final : public IAccessibleRelation {
   DECL_IUNKNOWN
 
   // IAccessibleRelation
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_relationType(
-      /* [retval][out] */ BSTR* relationType) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_relationType(
+      /* [retval][out] */ BSTR* relationType);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_localizedRelationType(
-      /* [retval][out] */ BSTR* localizedRelationType) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_localizedRelationType(
+      /* [retval][out] */ BSTR* localizedRelationType);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_nTargets(
-      /* [retval][out] */ long* nTargets) override;
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_nTargets(
+      /* [retval][out] */ long* nTargets);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_target(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_target(
       /* [in] */ long targetIndex,
-      /* [retval][out] */ IUnknown** target) override;
+      /* [retval][out] */ IUnknown** target);
 
-  /* [propget] */ HRESULT STDMETHODCALLTYPE get_targets(
+  virtual /* [propget] */ HRESULT STDMETHODCALLTYPE get_targets(
       /* [in] */ long maxTargets,
       /* [length_is][size_is][out] */ IUnknown** target,
-      /* [retval][out] */ long* nTargets) override;
+      /* [retval][out] */ long* nTargets);
 
   inline bool HasTargets() const { return mTargets.Length(); }
 

@@ -6,7 +6,7 @@ let lazy = {};
 
 ChromeUtils.defineLazyGetter(lazy, "logConsole", () => {
   return console.createInstance({
-    logModule: "TaskbarTabs",
+    prefix: "TaskbarTabs",
     maxLogLevel: "Warn",
   });
 });

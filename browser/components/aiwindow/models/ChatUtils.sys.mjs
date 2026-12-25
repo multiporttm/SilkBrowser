@@ -8,7 +8,6 @@ import {
   expandUrlTokens,
   URL_TOKEN_REGEX,
 } from "moz-src:///browser/components/aiwindow/ui/modules/UrlTokenizer.sys.mjs";
-import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 
 // Important! Changing or removing this value requires a security review.
 //
@@ -17,7 +16,8 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
 // in the places database for a single places database used as an example.
 const MAX_METADATA_LENGTH = 100;
 
-const lazy = XPCOMUtils.declareLazy({
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
   getSmartPageName:
     "chrome://browser/content/aiwindow/modules/TrustedInternalURLs.mjs",
   MemoriesManager:
@@ -26,12 +26,13 @@ const lazy = XPCOMUtils.declareLazy({
   MODEL_FEATURES: "moz-src:///browser/components/aiwindow/models/Utils.sys.mjs",
   loadPrompt:
     "moz-src:///browser/components/aiwindow/models/PromptLoader.sys.mjs",
-  md: () => {
-    const { MarkdownIt } = ChromeUtils.importESModule(
-      "chrome://browser/content/multilineeditor/prosemirror.bundle.mjs"
-    );
-    return new MarkdownIt({ html: false, linkify: true });
-  },
+});
+
+ChromeUtils.defineLazyGetter(lazy, "md", () => {
+  const { MarkdownIt } = ChromeUtils.importESModule(
+    "chrome://browser/content/multilineeditor/prosemirror.bundle.mjs"
+  );
+  return new MarkdownIt({ html: false, linkify: true });
 });
 
 let _savedLoadPromptDescriptor = null;
@@ -162,7 +163,7 @@ export async function constructRealTimeInfoInjectionMessage(
     await getCurrentTabMetadata(contextMentions);
   const isoTimestamp = getLocalIsoTime();
   const datePart = isoTimestamp?.split("T")[0] ?? "";
-  const locale = Services.locale.appLocale;
+  const locale = Services.locale.appLocaleAsBCP47;
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const hasTabInfo = Boolean(url || title || description) && !isNewPageUrl(url);
 

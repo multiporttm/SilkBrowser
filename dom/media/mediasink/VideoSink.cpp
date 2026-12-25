@@ -691,9 +691,8 @@ void VideoSink::MaybeResolveEndPromise() {
         self->mEndPromiseHolder.ResolveIfExists(true, __func__);
         self->mUpdateScheduler.CompleteRequest();
       };
-      auto rejectEndPromise = resolveEndPromise;
       mUpdateScheduler.Ensure(target, std::move(resolveEndPromise),
-                              std::move(rejectEndPromise));
+                              std::move(resolveEndPromise));
     } else {
       mEndPromiseHolder.ResolveIfExists(true, __func__);
     }

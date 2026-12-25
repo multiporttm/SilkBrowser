@@ -885,13 +885,7 @@ export class GeckoDriver {
       this.#currentSession = null;
     }
 
-    // On Android, the atexit handlers are never executed and therefore the code
-    // coverage counters never get dumped. Now is our chance to do it before the
-    // process maybe gets killed.
-    // While this would be theoretically correct to do on other systems as well,
-    // it isn't needed and degrades performances, especially in the Marionette
-    // unit tests which create and delete many sessions.
-    if (AppConstants.MOZ_CODE_COVERAGE && AppConstants.platform === "android") {
+    if (AppConstants.MOZ_CODE_COVERAGE) {
       lazy.PerTestCoverageUtils.afterSuiteSync();
     }
   }
@@ -2219,7 +2213,7 @@ export class GeckoDriver {
         !lazy.isWebdriverSafeNavigationURL(targetEntry.URI, browsingContext)
       ) {
         throw new lazy.error.UnsupportedOperationError(
-          lazy.truncate`Navigation to "${targetEntry.URI.spec}" is not allowed for privileged pages`
+          lazy.truncate`Navigation to "${targetEntry.URI.spec}" is not allowed in this context`
         );
       }
     }
@@ -2269,7 +2263,7 @@ export class GeckoDriver {
         !lazy.isWebdriverSafeNavigationURL(targetEntry.URI, browsingContext)
       ) {
         throw new lazy.error.UnsupportedOperationError(
-          lazy.truncate`Navigation to "${targetEntry.URI.spec}" is not allowed for privileged pages`
+          lazy.truncate`Navigation to "${targetEntry.URI.spec}" is not allowed in this context`
         );
       }
     }
@@ -2610,7 +2604,7 @@ export class GeckoDriver {
       !lazy.isWebdriverSafeNavigationURL(targetURL.URI, browsingContext)
     ) {
       throw new lazy.error.UnsupportedOperationError(
-        lazy.truncate`Navigation to "${targetURL.href}" is not allowed for privileged pages`
+        lazy.truncate`Navigation to "${targetURL.href}" is not allowed in this context`
       );
     }
 
@@ -3166,7 +3160,7 @@ export class GeckoDriver {
       )
     ) {
       throw new lazy.error.UnsupportedOperationError(
-        lazy.truncate`Refreshing "${browsingContext.currentURI.spec}" is not allowed for privileged pages`
+        lazy.truncate`Refreshing "${browsingContext.currentURI.spec}" is not allowed in this context`
       );
     }
 

@@ -26,7 +26,9 @@ const SummaryGraphPath = createFactory(
 
 const {
   getFormattedTitle,
+  getFormatStr,
   getStr,
+  numberWithDecimals,
 } = require("resource://devtools/client/inspector/animation/utils/l10n.js");
 
 class SummaryGraph extends PureComponent {
@@ -53,91 +55,79 @@ class SummaryGraph extends PureComponent {
 
   getTitleText(state) {
     const getTime = time =>
-      getStr("animation-inspector-time-seconds", { time: time / 1000 });
+      getFormatStr("player.timeLabel", numberWithDecimals(time / 1000, 2));
     const getTimeOrInfinity = time =>
-      time === Infinity
-        ? getStr("animation-inspector-infinity")
-        : getTime(time);
+      time === Infinity ? getStr("player.infiniteDurationText") : getTime(time);
+
+    let text = "";
 
     // Adding the name.
-    const lines = [getFormattedTitle(state)];
+    text += getFormattedTitle(state);
+    text += "\n";
 
     // Adding the delay.
     if (state.delay) {
-      lines.push(
-        getStr("animation-inspector-tooltip-delay", {
-          delay: getTime(state.delay),
-        })
-      );
+      text += getStr("player.animationDelayLabel") + " ";
+      text += getTime(state.delay);
+      text += "\n";
     }
 
     // Adding the duration.
-    lines.push(
-      getStr("animation-inspector-tooltip-duration", {
-        duration: getTimeOrInfinity(state.duration),
-      })
-    );
+    text += getStr("player.animationDurationLabel") + " ";
+    text += getTimeOrInfinity(state.duration);
+    text += "\n";
 
     // Adding the endDelay.
     if (state.endDelay) {
-      lines.push(
-        getStr("animation-inspector-tooltip-end-delay", {
-          endDelay: getTime(state.endDelay),
-        })
-      );
+      text += getStr("player.animationEndDelayLabel") + " ";
+      text += getTime(state.endDelay);
+      text += "\n";
     }
 
     // Adding the iteration count (the infinite symbol, or an integer).
     if (state.iterationCount !== 1) {
-      lines.push(
-        getStr("animation-inspector-tooltip-iteration-count", {
-          count: state.iterationCount || getStr("animation-inspector-infinity"),
-        })
-      );
+      text += getStr("player.animationIterationCountLabel") + " ";
+      text +=
+        state.iterationCount || getStr("player.infiniteIterationCountText");
+      text += "\n";
     }
 
     // Adding the iteration start.
     if (state.iterationStart !== 0) {
-      lines.push(
-        getStr("animation-inspector-tooltip-iteration-start", {
-          iterationStart: state.iterationStart,
-          time: getTimeOrInfinity(state.iterationStart * state.duration),
-        })
+      text += getFormatStr(
+        "player.animationIterationStartLabel2",
+        state.iterationStart,
+        getTimeOrInfinity(state.iterationStart * state.duration)
       );
+      text += "\n";
     }
 
     // Adding the easing if it is not "linear".
     if (state.easing && state.easing !== "linear") {
-      lines.push(
-        getStr("animation-inspector-tooltip-overall-easing", {
-          easing: state.easing,
-        })
-      );
+      text += getStr("player.animationOverallEasingLabel") + " ";
+      text += state.easing;
+      text += "\n";
     }
 
     // Adding the fill mode.
     if (state.fill && state.fill !== "none") {
-      lines.push(
-        getStr("animation-inspector-tooltip-fill", { fill: state.fill })
-      );
+      text += getStr("player.animationFillLabel") + " ";
+      text += state.fill;
+      text += "\n";
     }
 
     // Adding the direction mode if it is not "normal".
     if (state.direction && state.direction !== "normal") {
-      lines.push(
-        getStr("animation-inspector-tooltip-direction", {
-          direction: state.direction,
-        })
-      );
+      text += getStr("player.animationDirectionLabel") + " ";
+      text += state.direction;
+      text += "\n";
     }
 
     // Adding the playback rate if it's different than 1.
     if (state.playbackRate !== 1) {
-      lines.push(
-        getStr("animation-inspector-tooltip-playback-rate", {
-          rate: state.playbackRate,
-        })
-      );
+      text += getStr("player.animationRateLabel") + " ";
+      text += state.playbackRate;
+      text += "\n";
     }
 
     // Adding the animation-timing-function
@@ -146,11 +136,9 @@ class SummaryGraph extends PureComponent {
       state.animationTimingFunction &&
       state.animationTimingFunction !== "ease"
     ) {
-      lines.push(
-        getStr("animation-inspector-tooltip-timing-function", {
-          timingFunction: state.animationTimingFunction,
-        })
-      );
+      text += getStr("player.animationTimingFunctionLabel") + " ";
+      text += state.animationTimingFunction;
+      text += "\n";
     }
 
     // Adding a note that the animation is running on the compositor thread if
@@ -159,17 +147,17 @@ class SummaryGraph extends PureComponent {
       if (
         state.propertyState.every(propState => propState.runningOnCompositor)
       ) {
-        lines.push(getStr("animation-inspector-all-properties-on-compositor"));
+        text += getStr("player.allPropertiesOnCompositorTooltip");
       } else if (
         state.propertyState.some(propState => propState.runningOnCompositor)
       ) {
-        lines.push(getStr("animation-inspector-some-properties-on-compositor"));
+        text += getStr("player.somePropertiesOnCompositorTooltip");
       }
     } else if (state.isRunningOnCompositor) {
-      lines.push(getStr("animation-inspector-running-on-compositor"));
+      text += getStr("player.runningOnCompositorTooltip");
     }
 
-    return lines.join("\n");
+    return text;
   }
 
   render() {

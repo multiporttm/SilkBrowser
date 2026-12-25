@@ -4,7 +4,6 @@
 
 package org.mozilla.focus.biometrics
 
-import android.annotation.SuppressLint
 import android.content.Context
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
@@ -18,8 +17,6 @@ import org.junit.Test
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.spy
 
-// Lint reads the stubs and verifications on mocks below as real calls.
-@SuppressLint("CommitTransaction")
 class BiometricAuthenticationFragmentTest {
     private lateinit var biometricPromptAuth: BiometricPromptAuth
     private lateinit var fragment: BiometricAuthenticationFragment

@@ -6,20 +6,11 @@
 'use strict';
 
 promise_test(async () => {
-  const availability = await SemanticEmbedder.availability(embedderOptions());
+  const availability = await SemanticEmbedder.availability();
   assert_in_array(availability, kValidAvailabilities);
-}, 'SemanticEmbedder.availability() returns a valid value with an embeddingSpace');
-
-promise_test(async t => {
-  await promise_rejects_js(t, TypeError, SemanticEmbedder.availability());
-  await promise_rejects_js(t, TypeError, SemanticEmbedder.availability({}));
-  await promise_rejects_js(t, TypeError, SemanticEmbedder.availability(null));
-  await promise_rejects_js(t, TypeError,
-                           SemanticEmbedder.availability(undefined));
-}, 'SemanticEmbedder.availability() requires an embeddingSpace');
+}, 'SemanticEmbedder.availability() returns a valid value with no options');
 
 promise_test(async () => {
-  const availability = await SemanticEmbedder.availability(
-      {embeddingSpace: 'unsupported-embedding-space'});
-  assert_equals(availability, 'unavailable');
-}, 'SemanticEmbedder.availability() is "unavailable" for an unknown embeddingSpace');
+  const availability = await SemanticEmbedder.availability({});
+  assert_in_array(availability, kValidAvailabilities);
+}, 'SemanticEmbedder.availability() returns a valid value with empty options');

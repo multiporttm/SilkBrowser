@@ -401,7 +401,12 @@ PK11_NewSlotInfo(SECMODModule *mod)
     slot->wrapMechanism = CKM_INVALID_MECHANISM;
     slot->refKeys[0] = CK_INVALID_HANDLE;
     slot->reason = PK11_DIS_NONE;
+    slot->readOnly = PR_TRUE;
+    slot->needLogin = PR_FALSE;
+    slot->hasRandom = PR_FALSE;
     slot->defRWSession = PR_FALSE;
+    slot->protectedAuthPath = PR_FALSE;
+    slot->flags = 0;
     slot->session = CK_INVALID_HANDLE;
     slot->slotID = 0;
     slot->defaultFlags = 0;
@@ -1316,47 +1321,6 @@ pk11_GetValidationFlags(PK11SlotInfo *slot, CK_VALIDATION_AUTHORITY_TYPE auth)
     return validation_flags;
 }
 
-PRBool
-pk11_HasRandom(PK11SlotInfo *slot)
-{
-    PR_Lock(slot->nssTokenLock);
-    PRBool hasRandom = (slot->tokenInfo.flags & CKF_RNG) ? PR_TRUE : PR_FALSE;
-    PR_Unlock(slot->nssTokenLock);
-    return hasRandom;
-}
-
-// Returns the value of an unsigned long if it fits in a 32-bit int, and
-// PR_INT32_MAX otherwise.
-static int
-UnsignedLongToIntOrMaxInt(unsigned long value)
-{
-    if (value <= (unsigned long)PR_INT32_MAX) {
-        return (int)value;
-    }
-    return PR_INT32_MAX;
-}
-
-// Obtains a copy of the cached CK_TOKEN_INFO on the given slot, without
-// touching the token.
-void
-pk11_CopyTokenInfo(PK11SlotInfo *slot, CK_TOKEN_INFO *info)
-{
-    PR_Lock(slot->nssTokenLock);
-    PORT_Memcpy(info, &slot->tokenInfo, sizeof(CK_TOKEN_INFO));
-    PR_Unlock(slot->nssTokenLock);
-}
-
-// Sets the cached CK_TOKEN_INFO on the given slot.
-static void
-pk11_SetTokenInfo(PK11SlotInfo *slot, CK_TOKEN_INFO *info)
-{
-    PR_Lock(slot->nssTokenLock);
-    PORT_Memcpy(&slot->tokenInfo, info, sizeof(CK_TOKEN_INFO));
-    PR_Unlock(slot->nssTokenLock);
-}
-
-#define PK11_MAX_FREE_KEYS 800
-
 /*
  * initialize a new token
  * unlike initialize slot, this can be called multiple times in the lifetime
@@ -1364,43 +1328,55 @@ pk11_SetTokenInfo(PK11SlotInfo *slot, CK_TOKEN_INFO *info)
  * that is not going to change unless the card or token changes.
  */
 SECStatus
-PK11_InitToken(PK11SlotInfo *slot)
+PK11_InitToken(PK11SlotInfo *slot, PRBool loadCerts)
 {
     CK_RV crv;
     SECStatus rv;
     PRStatus status;
     NSSToken *nssToken;
-    CK_TOKEN_INFO tokenInfo = { 0 };
 
     /* set the slot flags to the current token values */
     if (!slot->isThreadSafe)
         PK11_EnterSlotMonitor(slot);
-    crv = PK11_GETTAB(slot)->C_GetTokenInfo(slot->slotID, &tokenInfo);
+    crv = PK11_GETTAB(slot)->C_GetTokenInfo(slot->slotID, &slot->tokenInfo);
     if (!slot->isThreadSafe)
         PK11_ExitSlotMonitor(slot);
     if (crv != CKR_OK) {
         PORT_SetError(PK11_MapError(crv));
         return SECFailure;
     }
-    pk11_SetTokenInfo(slot, &tokenInfo);
 
     /* set the slot flags to the current token values */
     slot->series++; /* allow other objects to detect that the
                      * slot is different */
+    slot->flags = slot->tokenInfo.flags;
+    slot->needLogin = ((slot->tokenInfo.flags & CKF_LOGIN_REQUIRED) ? PR_TRUE : PR_FALSE);
+    slot->readOnly = ((slot->tokenInfo.flags & CKF_WRITE_PROTECTED) ? PR_TRUE : PR_FALSE);
+
+    slot->hasRandom = ((slot->tokenInfo.flags & CKF_RNG) ? PR_TRUE : PR_FALSE);
+    slot->protectedAuthPath =
+        ((slot->tokenInfo.flags & CKF_PROTECTED_AUTHENTICATION_PATH)
+             ? PR_TRUE
+             : PR_FALSE);
     pk11_SetLastLoginCheck(slot, 0);
     slot->lastState = 0;
+    /* on some platforms Active Card incorrectly sets the
+     * CKF_PROTECTED_AUTHENTICATION_PATH bit when it doesn't mean to. */
+    if (slot->isActiveCard) {
+        slot->protectedAuthPath = PR_FALSE;
+    }
     (void)PK11_MakeString(NULL, slot->token_name,
-                          (char *)tokenInfo.label, sizeof(tokenInfo.label));
-    slot->minPassword = UnsignedLongToIntOrMaxInt(tokenInfo.ulMinPinLen);
-    slot->maxPassword = UnsignedLongToIntOrMaxInt(tokenInfo.ulMaxPinLen);
-    PORT_Memcpy(slot->serial, tokenInfo.serialNumber, sizeof(slot->serial));
+                          (char *)slot->tokenInfo.label, sizeof(slot->tokenInfo.label));
+    slot->minPassword = slot->tokenInfo.ulMinPinLen;
+    slot->maxPassword = slot->tokenInfo.ulMaxPinLen;
+    PORT_Memcpy(slot->serial, slot->tokenInfo.serialNumber, sizeof(slot->serial));
 
     nssToken = PK11Slot_GetNSSToken(slot);
     nssToken_UpdateName(nssToken); /* null token is OK */
     (void)nssToken_Destroy(nssToken);
 
-    slot->defRWSession = (PRBool)(!(tokenInfo.flags & CKF_WRITE_PROTECTED) &&
-                                  tokenInfo.ulMaxSessionCount == 1);
+    slot->defRWSession = (PRBool)((!slot->readOnly) &&
+                                  (slot->tokenInfo.ulMaxSessionCount == 1));
     rv = PK11_ReadMechanismList(slot);
     if (rv != SECSuccess)
         return rv;
@@ -1410,16 +1386,13 @@ PK11_InitToken(PK11SlotInfo *slot)
 
     /* initialize the maxKeyCount value */
     PR_Lock(slot->freeListLock);
-    if (tokenInfo.ulMaxSessionCount == 0 ||
-        tokenInfo.ulMaxSessionCount == CK_UNAVAILABLE_INFORMATION) {
-        slot->maxKeyCount = PK11_MAX_FREE_KEYS;
-    } else if (tokenInfo.ulMaxSessionCount < 20) {
+    if (slot->tokenInfo.ulMaxSessionCount == 0) {
+        slot->maxKeyCount = 800; /* should be #define or a config param */
+    } else if (slot->tokenInfo.ulMaxSessionCount < 20) {
         /* don't have enough sessions to keep that many keys around */
         slot->maxKeyCount = 0;
     } else {
-        int halfMaxSessionCount =
-            UnsignedLongToIntOrMaxInt(tokenInfo.ulMaxSessionCount / 2);
-        slot->maxKeyCount = PR_MIN(halfMaxSessionCount, PK11_MAX_FREE_KEYS);
+        slot->maxKeyCount = slot->tokenInfo.ulMaxSessionCount / 2;
     }
     PR_Unlock(slot->freeListLock);
 
@@ -1482,7 +1455,7 @@ PK11_InitToken(PK11SlotInfo *slot)
     slot->validationFIPSFlags =
         pk11_GetValidationFlags(slot, CKV_AUTHORITY_TYPE_NIST_CMVP);
 
-    if (!slot->isInternal && pk11_HasRandom(slot)) {
+    if (!(slot->isInternal) && (slot->hasRandom)) {
         /* if this slot has a random number generater, use it to add entropy
          * to the internal slot. */
         PK11SlotInfo *int_slot = PK11_GetInternalSlot();
@@ -1537,9 +1510,7 @@ PK11_TokenRefresh(PK11SlotInfo *slot)
     /* set the slot flags to the current token values */
     if (!slot->isThreadSafe)
         PK11_EnterSlotMonitor(slot);
-    PR_Lock(slot->nssTokenLock);
     crv = PK11_GETTAB(slot)->C_GetTokenInfo(slot->slotID, &slot->tokenInfo);
-    PR_Unlock(slot->nssTokenLock);
     if (!slot->isThreadSafe)
         PK11_ExitSlotMonitor(slot);
     if (crv != CKR_OK) {
@@ -1547,6 +1518,19 @@ PK11_TokenRefresh(PK11SlotInfo *slot)
         return SECFailure;
     }
 
+    slot->flags = slot->tokenInfo.flags;
+    slot->needLogin = ((slot->tokenInfo.flags & CKF_LOGIN_REQUIRED) ? PR_TRUE : PR_FALSE);
+    slot->readOnly = ((slot->tokenInfo.flags & CKF_WRITE_PROTECTED) ? PR_TRUE : PR_FALSE);
+    slot->hasRandom = ((slot->tokenInfo.flags & CKF_RNG) ? PR_TRUE : PR_FALSE);
+    slot->protectedAuthPath =
+        ((slot->tokenInfo.flags & CKF_PROTECTED_AUTHENTICATION_PATH)
+             ? PR_TRUE
+             : PR_FALSE);
+    /* on some platforms Active Card incorrectly sets the
+     * CKF_PROTECTED_AUTHENTICATION_PATH bit when it doesn't mean to. */
+    if (slot->isActiveCard) {
+        slot->protectedAuthPath = PR_FALSE;
+    }
     return SECSuccess;
 }
 
@@ -1622,7 +1606,7 @@ PK11_InitSlot(SECMODModule *mod, CK_SLOT_ID slotID, PK11SlotInfo *slot)
     }
     /* if the token is present, initialize it */
     if ((slotInfo.flags & CKF_TOKEN_PRESENT) != 0) {
-        rv = PK11_InitToken(slot);
+        rv = PK11_InitToken(slot, PR_TRUE);
         /* the only hard failures are on permanent devices, or function
          * verify failures... function verify failures are already handled
          * by tokenInit */
@@ -1645,10 +1629,11 @@ PK11_InitSlot(SECMODModule *mod, CK_SLOT_ID slotID, PK11SlotInfo *slot)
 
 /*
  * determine if the token is present. If the token is present, make sure
- * we have a valid session handle.
+ * we have a valid session handle. Also set the value of needLogin
+ * appropriately.
  */
 static PRBool
-pk11_IsPresentCertLoad(PK11SlotInfo *slot)
+pk11_IsPresentCertLoad(PK11SlotInfo *slot, PRBool loadCerts)
 {
     CK_SLOT_INFO slotInfo;
     CK_SESSION_INFO sessionInfo;
@@ -1714,7 +1699,7 @@ pk11_IsPresentCertLoad(PK11SlotInfo *slot)
         return PR_TRUE;
 
     /* initialize the token info state */
-    if (PK11_InitToken(slot) != SECSuccess) {
+    if (PK11_InitToken(slot, loadCerts) != SECSuccess) {
         return PR_FALSE;
     }
 
@@ -1727,7 +1712,7 @@ pk11_IsPresentCertLoad(PK11SlotInfo *slot)
 PRBool
 PK11_IsPresent(PK11SlotInfo *slot)
 {
-    return pk11_IsPresentCertLoad(slot);
+    return pk11_IsPresentCertLoad(slot, PR_TRUE);
 }
 
 /* is the slot disabled? */
@@ -1799,11 +1784,7 @@ PK11_GetDefaultFlags(PK11SlotInfo *slot)
 PRBool
 PK11_IsReadOnly(PK11SlotInfo *slot)
 {
-    PR_Lock(slot->nssTokenLock);
-    PRBool readOnly =
-        (slot->tokenInfo.flags & CKF_WRITE_PROTECTED) ? PR_TRUE : PR_FALSE;
-    PR_Unlock(slot->nssTokenLock);
-    return readOnly;
+    return slot->readOnly;
 }
 
 PRBool
@@ -1843,11 +1824,7 @@ PK11_IsInternalKeySlot(PK11SlotInfo *slot)
 PRBool
 PK11_NeedLogin(PK11SlotInfo *slot)
 {
-    PR_Lock(slot->nssTokenLock);
-    PRBool needLogin =
-        (slot->tokenInfo.flags & CKF_LOGIN_REQUIRED) ? PR_TRUE : PR_FALSE;
-    PR_Unlock(slot->nssTokenLock);
-    return needLogin;
+    return slot->needLogin;
 }
 
 PRBool
@@ -1874,36 +1851,33 @@ PK11_GetTokenURI(PK11SlotInfo *slot)
     char label[32 + 1], manufacturer[32 + 1], serial[16 + 1], model[16 + 1];
     PK11URIAttribute attrs[4];
     size_t nattrs = 0;
-    CK_TOKEN_INFO tokenInfo = { 0 };
 
-    pk11_CopyTokenInfo(slot, &tokenInfo);
-
-    PK11_MakeString(NULL, label, (char *)tokenInfo.label,
-                    sizeof(tokenInfo.label));
+    PK11_MakeString(NULL, label, (char *)slot->tokenInfo.label,
+                    sizeof(slot->tokenInfo.label));
     if (*label != '\0') {
         attrs[nattrs].name = PK11URI_PATTR_TOKEN;
         attrs[nattrs].value = label;
         nattrs++;
     }
 
-    PK11_MakeString(NULL, manufacturer, (char *)tokenInfo.manufacturerID,
-                    sizeof(tokenInfo.manufacturerID));
+    PK11_MakeString(NULL, manufacturer, (char *)slot->tokenInfo.manufacturerID,
+                    sizeof(slot->tokenInfo.manufacturerID));
     if (*manufacturer != '\0') {
         attrs[nattrs].name = PK11URI_PATTR_MANUFACTURER;
         attrs[nattrs].value = manufacturer;
         nattrs++;
     }
 
-    PK11_MakeString(NULL, serial, (char *)tokenInfo.serialNumber,
-                    sizeof(tokenInfo.serialNumber));
+    PK11_MakeString(NULL, serial, (char *)slot->tokenInfo.serialNumber,
+                    sizeof(slot->tokenInfo.serialNumber));
     if (*serial != '\0') {
         attrs[nattrs].name = PK11URI_PATTR_SERIAL;
         attrs[nattrs].value = serial;
         nattrs++;
     }
 
-    PK11_MakeString(NULL, model, (char *)tokenInfo.model,
-                    sizeof(tokenInfo.model));
+    PK11_MakeString(NULL, model, (char *)slot->tokenInfo.model,
+                    sizeof(slot->tokenInfo.model));
     if (*model != '\0') {
         attrs[nattrs].name = PK11URI_PATTR_MODEL;
         attrs[nattrs].value = model;
@@ -2001,7 +1975,7 @@ PK11_GetSlotInfo(PK11SlotInfo *slot, CK_SLOT_INFO *info)
     return SECSuccess;
 }
 
-// Obtains the CK_TOKEN_INFO from the token itself.
+/*  return the token info structure */
 SECStatus
 PK11_GetTokenInfo(PK11SlotInfo *slot, CK_TOKEN_INFO *info)
 {
@@ -2036,38 +2010,35 @@ PRBool
 pk11_MatchUriTokenInfo(PK11SlotInfo *slot, PK11URI *uri)
 {
     const char *value;
-    CK_TOKEN_INFO tokenInfo = { 0 };
-
-    pk11_CopyTokenInfo(slot, &tokenInfo);
 
     value = PK11URI_GetPathAttribute(uri, PK11URI_PATTR_TOKEN);
     if (value) {
-        if (!pk11_MatchString(value, (char *)tokenInfo.label,
-                              sizeof(tokenInfo.label))) {
+        if (!pk11_MatchString(value, (char *)slot->tokenInfo.label,
+                              sizeof(slot->tokenInfo.label))) {
             return PR_FALSE;
         }
     }
 
     value = PK11URI_GetPathAttribute(uri, PK11URI_PATTR_MANUFACTURER);
     if (value) {
-        if (!pk11_MatchString(value, (char *)tokenInfo.manufacturerID,
-                              sizeof(tokenInfo.manufacturerID))) {
+        if (!pk11_MatchString(value, (char *)slot->tokenInfo.manufacturerID,
+                              sizeof(slot->tokenInfo.manufacturerID))) {
             return PR_FALSE;
         }
     }
 
     value = PK11URI_GetPathAttribute(uri, PK11URI_PATTR_SERIAL);
     if (value) {
-        if (!pk11_MatchString(value, (char *)tokenInfo.serialNumber,
-                              sizeof(tokenInfo.serialNumber))) {
+        if (!pk11_MatchString(value, (char *)slot->tokenInfo.serialNumber,
+                              sizeof(slot->tokenInfo.serialNumber))) {
             return PR_FALSE;
         }
     }
 
     value = PK11URI_GetPathAttribute(uri, PK11URI_PATTR_MODEL);
     if (value) {
-        if (!pk11_MatchString(value, (char *)tokenInfo.model,
-                              sizeof(tokenInfo.model))) {
+        if (!pk11_MatchString(value, (char *)slot->tokenInfo.model,
+                              sizeof(slot->tokenInfo.model))) {
             return PR_FALSE;
         }
     }
@@ -2079,25 +2050,19 @@ pk11_MatchUriTokenInfo(PK11SlotInfo *slot, PK11URI *uri)
 PRBool
 PK11_NeedUserInit(PK11SlotInfo *slot)
 {
-    PR_Lock(slot->nssTokenLock);
-    // NB: Unlike e.g. PK11_NeedLogin, which returns true when the flag
-    // (CKF_LOGIN_REQUIRED) is set, this returns true when the flag
-    // (CKF_USER_PIN_INITIALIZED) is false.
-    PRBool needUserInit =
-        (slot->tokenInfo.flags & CKF_USER_PIN_INITIALIZED) ? PR_FALSE : PR_TRUE;
-    PR_Unlock(slot->nssTokenLock);
+    PRBool needUserInit = (PRBool)((slot->flags & CKF_USER_PIN_INITIALIZED) == 0);
 
-    // Tokens (notably including softoken) may be shared by multiple processes.
-    // See if another process has initialized this token since its information
-    // was cached.
     if (needUserInit) {
-        CK_TOKEN_INFO tokenInfo = { 0 };
-        if (PK11_GetTokenInfo(slot, &tokenInfo) == SECSuccess) {
-            pk11_SetTokenInfo(slot, &tokenInfo);
-            return (tokenInfo.flags & CKF_USER_PIN_INITIALIZED) ? PR_FALSE : PR_TRUE;
+        CK_TOKEN_INFO info;
+        SECStatus rv;
+
+        /* see if token has been initialized off line */
+        rv = PK11_GetTokenInfo(slot, &info);
+        if (rv == SECSuccess) {
+            slot->flags = info.flags;
         }
     }
-    return needUserInit;
+    return (PRBool)((slot->flags & CKF_USER_PIN_INITIALIZED) == 0);
 }
 
 static PK11SlotInfo *pk11InternalKeySlot = NULL;
@@ -2190,7 +2155,7 @@ PK11_DoesMechanism(PK11SlotInfo *slot, CK_MECHANISM_TYPE type)
      * tell us we're looking form someone that has implemented get
      * random bits */
     if (type == CKM_FAKE_RANDOM) {
-        return pk11_HasRandom(slot);
+        return slot->hasRandom;
     }
 
     /* for most mechanism, bypass the linear lookup */
@@ -2309,8 +2274,8 @@ PK11_GetAllTokens(CK_MECHANISM_TYPE type, PRBool needRW, PRBool loadCerts,
         for (i = 0; i < mlp->module->slotCount; i++) {
             PK11SlotInfo *slot = mlp->module->slots[i];
 
-            if (pk11_IsPresentCertLoad(slot)) {
-                if (needRW && PK11_IsReadOnly(slot))
+            if (pk11_IsPresentCertLoad(slot, loadCerts)) {
+                if (needRW && slot->readOnly)
                     continue;
                 if ((type == CKM_INVALID_MECHANISM) || PK11_DoesMechanism(slot, type)) {
                     if (pk11_LoginStillRequired(slot, wincx)) {
@@ -2455,7 +2420,7 @@ PK11_GetBestSlotMultipleWithAttributes(CK_MECHANISM_TYPE *type,
             if (doExit)
                 continue;
 
-            if (listNeedLogin && PK11_NeedLogin(le->slot)) {
+            if (listNeedLogin && le->slot->needLogin) {
                 rv = PK11_Authenticate(le->slot, PR_TRUE, wincx);
                 if (rv != SECSuccess)
                     continue;
@@ -2709,7 +2674,7 @@ PK11_ResetToken(PK11SlotInfo *slot, char *sso_pwd)
 
     /* finally bring the token back up. PK11_InitToken takes the slot monitor
      * itself, so it must be called without the monitor held. */
-    PK11_InitToken(slot);
+    PK11_InitToken(slot, PR_TRUE);
     if (crv != CKR_OK) {
         PORT_SetError(PK11_MapError(crv));
         return SECFailure;

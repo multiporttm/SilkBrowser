@@ -12,6 +12,7 @@ import { recordCustomizePanelTransitions } from "content-src/lib/customize-panel
 import { connect } from "react-redux";
 import React from "react";
 
+const PREF_NOVA_ENABLED = "nova.enabled";
 // eslint-disable-next-line no-shadow
 import { CSSTransition } from "react-transition-group";
 
@@ -52,13 +53,10 @@ export class _CustomizeMenu extends React.PureComponent {
     this.onExited = this.onExited.bind(this);
     this.onCancel = this.onCancel.bind(this);
     this.onDialogClick = this.onDialogClick.bind(this);
-    this.closeWithoutRestoringFocus =
-      this.closeWithoutRestoringFocus.bind(this);
     this.personalizeButtonRef = React.createRef();
     this.dialogRef = React.createRef();
     this.closeButtonRef = React.createRef();
     this._hadLockedPrefs = false;
-    this._skipFocusRestore = false;
   }
 
   componentDidMount() {
@@ -77,7 +75,6 @@ export class _CustomizeMenu extends React.PureComponent {
 
   componentDidUpdate(prevProps) {
     if (this.props.showing && !prevProps.showing) {
-      this._skipFocusRestore = false;
       if (this.props.Prefs.values.browserNovaEnabled) {
         loadThemePickerElements();
       }
@@ -127,13 +124,6 @@ export class _CustomizeMenu extends React.PureComponent {
     }
   }
 
-  // Used by the buttons that open the Custom Widgets sidebar, which takes focus
-  // itself.
-  closeWithoutRestoringFocus() {
-    this._skipFocusRestore = true;
-    this.props.onClose();
-  }
-
   onEntered() {
     if (this.closeButtonRef.current) {
       this.closeButtonRef.current.focus();
@@ -145,10 +135,9 @@ export class _CustomizeMenu extends React.PureComponent {
       this.dialogRef.current.close();
     }
     this.props.closeSubpanels();
-    if (this.personalizeButtonRef.current && !this._skipFocusRestore) {
+    if (this.personalizeButtonRef.current) {
       this.personalizeButtonRef.current.focus();
     }
-    this._skipFocusRestore = false;
   }
 
   render() {
@@ -158,7 +147,9 @@ export class _CustomizeMenu extends React.PureComponent {
     const activationWindowClass = activationWindowVariant
       ? `activation-window-variant-${activationWindowVariant}`
       : "";
-    // Browser-wide Nova gate for the theme picker.
+    // @nova-cleanup(remove-pref): remove nova pref
+    const novaEnabled = this.props.Prefs.values[PREF_NOVA_ENABLED];
+    // Browser-wide Nova gate for the theme picker (distinct from novaEnabled).
     const { browserNovaEnabled, lockedPrefs } = this.props.Prefs.values;
     const { activeSubpanel } = this.props;
 
@@ -171,17 +162,39 @@ export class _CustomizeMenu extends React.PureComponent {
           in={!this.props.showing}
           appear={true}
         >
-          <moz-button
-            ref={this.personalizeButtonRef}
-            className={`open-customization-button${activationWindowClass ? ` ${activationWindowClass}` : ""}`}
-            data-l10n-id="newtab-customize-panel-label"
-            aria-haspopup="dialog"
-            aria-expanded={this.props.showing ? "true" : "false"}
-            onClick={() => this.props.onOpen()}
-            iconsrc="chrome://global/skin/icons/edit-outline.svg"
-            iconposition="end"
-            type="primary"
-          ></moz-button>
+          {
+            // @nova-cleanup(remove-conditional): replace with moz-button only
+            novaEnabled ? (
+              <moz-button
+                ref={this.personalizeButtonRef}
+                className={`open-customization-button${activationWindowClass ? ` ${activationWindowClass}` : ""}`}
+                data-l10n-id="newtab-customize-panel-label"
+                aria-haspopup="dialog"
+                aria-expanded={this.props.showing ? "true" : "false"}
+                onClick={() => this.props.onOpen()}
+                iconsrc="chrome://global/skin/icons/edit-outline.svg"
+                iconposition="end"
+                type="primary"
+              ></moz-button>
+            ) : (
+              <button
+                ref={this.personalizeButtonRef}
+                className={`${activationWindowClass} personalize-button`}
+                data-l10n-id="newtab-customize-panel-icon-button"
+                aria-haspopup="dialog"
+                aria-expanded={this.props.showing}
+                onClick={() => this.props.onOpen()}
+              >
+                <label data-l10n-id="newtab-customize-panel-icon-button-label" />
+                <div>
+                  <img
+                    alt=""
+                    src="chrome://global/skin/icons/edit-outline.svg"
+                  />
+                </div>
+              </button>
+            )
+          }
         </CSSTransition>
         <CSSTransition
           nodeRef={this.dialogRef}
@@ -194,7 +207,8 @@ export class _CustomizeMenu extends React.PureComponent {
         >
           <dialog
             ref={this.dialogRef}
-            className="customize-menu"
+            // @nova-cleanup(remove-conditional): Remove nova-enabled class
+            className={`customize-menu ${novaEnabled ? "nova-enabled" : ""}`}
             data-l10n-id="newtab-settings-dialog-label"
             onCancel={this.onCancel}
             onClick={this.onDialogClick}
@@ -217,6 +231,7 @@ export class _CustomizeMenu extends React.PureComponent {
                 openPreferences={this.props.openPreferences}
                 setPref={this.props.setPref}
                 enabledSections={this.props.enabledSections}
+                enabledWidgets={this.props.enabledWidgets}
                 wallpapersEnabled={this.props.wallpapersEnabled}
                 wallpapersUserEnabled={this.props.wallpapersUserEnabled}
                 activeWallpaper={this.props.activeWallpaper}
@@ -228,13 +243,32 @@ export class _CustomizeMenu extends React.PureComponent {
                 mayHaveWeather={this.props.mayHaveWeather}
                 mayHaveWebNotifications={this.props.mayHaveWebNotifications}
                 mayHaveWidgets={this.props.mayHaveWidgets}
-                weatherSize={this.props.weatherSize}
+                mayHaveWeatherForecast={this.props.mayHaveWeatherForecast}
+                weatherDisplay={this.props.weatherDisplay}
+                // @nova-cleanup(remove-conditional): Delete the eight
+                // mayHave*Widget props forwarded below once the classic widget
+                // toggle block in ContentSection.jsx is deleted. Keep
+                // enabledWidgets: its widgetsMaximized and widgetsMayBeMaximized
+                // members are read by the widget size telemetry in
+                // ContentSection.jsx.
+                mayHaveTimerWidget={this.props.mayHaveTimerWidget}
+                mayHaveListsWidget={this.props.mayHaveListsWidget}
+                mayHaveClocksWidget={this.props.mayHaveClocksWidget}
+                mayHavePrivacyWidget={this.props.mayHavePrivacyWidget}
+                mayHaveCrosswordWidget={this.props.mayHaveCrosswordWidget}
+                mayHaveStocksWidget={this.props.mayHaveStocksWidget}
+                mayHavePictureOfTheDayWidget={
+                  this.props.mayHavePictureOfTheDayWidget
+                }
+                mayHaveRecentSearchesWidget={
+                  this.props.mayHaveRecentSearchesWidget
+                }
                 dispatch={this.props.dispatch}
-                onClose={this.closeWithoutRestoringFocus}
                 toggleSectionsMgmtPanel={this.props.toggleSectionsMgmtPanel}
                 showSectionsMgmtPanel={
                   activeSubpanel === CUSTOMIZE_SUBPANELS.SECTIONS
                 }
+                novaEnabled={novaEnabled}
                 browserNovaEnabled={browserNovaEnabled}
                 toggleThemesPanel={this.props.toggleThemesPanel}
                 showThemesPanel={activeSubpanel === CUSTOMIZE_SUBPANELS.THEMES}

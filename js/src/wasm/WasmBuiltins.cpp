@@ -43,7 +43,6 @@
 #include "vm/BigIntType.h"
 #include "vm/ErrorObject.h"
 #include "wasm/WasmCodegenTypes.h"
-#include "wasm/WasmComponentBuiltins.h"
 #include "wasm/WasmDebug.h"
 #include "wasm/WasmDebugFrame.h"
 #include "wasm/WasmGcObject.h"
@@ -409,7 +408,7 @@ constexpr SymbolicAddressSignature SASigArrayCopy = {
 #ifdef ENABLE_WASM_JSPI
 constexpr SymbolicAddressSignature SASigContNew = {
     SymbolicAddress::ContNew, _RoN, _FailOnNullPtr,
-    _ThrowReported,           4,    {_PTR, _RoN, _PTR, _I32, _END}};
+    _ThrowReported,           3,    {_PTR, _RoN, _PTR, _END}};
 constexpr SymbolicAddressSignature SASigContNewEmpty = {
     SymbolicAddress::ContNewEmpty,
     _RoN,
@@ -485,8 +484,7 @@ ABIType ToABIType(MIRType type) {
 }
 
 ABIFunctionType ToABIType(const SymbolicAddressSignature& sig) {
-  MOZ_ASSERT_IF(sig.failureMode != FailureMode::Infallible &&
-                    sig.failureMode != FailureMode::FailOnInstanceFlag,
+  MOZ_ASSERT_IF(sig.failureMode != FailureMode::Infallible,
                 ToABIType(sig.failureMode) == ToABIType(sig.retType));
   int abiType = 0;
   for (int i = 0; i < sig.numArgs; i++) {
@@ -771,6 +769,20 @@ static void WasmHandleRequestTierUp(Instance* instance) {
   }
 }
 
+#ifdef JS_HW_SHADOW_STACK
+// Advance the tracked shadow stack pointer by exactly one entry with the
+// provided return address.
+static void UnwindShadowStackEntry(ResumeFromException* rfe,
+                                   uintptr_t returnAddress) {
+  if (!rfe->shadowStackPointer) {
+    return;
+  }
+
+  MOZ_RELEASE_ASSERT(*rfe->shadowStackPointer == returnAddress);
+  rfe->shadowStackPointer++;
+}
+#endif
+
 // Unwind the activation in response to a thrown exception. This function is
 // responsible for notifying the debugger of each unwound frame.
 //
@@ -811,11 +823,20 @@ void wasm::HandleExceptionWasm(JSContext* cx, JitFrameIter& iter,
   // re-added to the map of live frames, right as it becomes trash).
   iter.asWasm().setIsLeavingFrames();
 
-  // If an import call into another same-compartment realm threw an exception,
-  // cx->realm is still the callee's realm. That callee's frame is gone, so
-  // switch to the innermost frame's realm now, before allocating the wrapped
-  // exception object, instead of waiting for the loop below.
-  cx->setRealmForJitExceptionHandler(iter.asWasm().instance()->realm());
+#ifdef JS_HW_SHADOW_STACK
+  if (activation->isWasmTrapping()) {
+    const TrapData& trapData = activation->wasmTrapData();
+    if (trapData.unwoundFrame) {
+      // wasm::StartUnwinding() unwound the frame where the trap occurred.
+      UnwindShadowStackEntry(rfe,
+                             reinterpret_cast<uintptr_t>(trapData.unwoundPC));
+    }
+  } else {
+    // Non-trapping iteration starts after the Wasm exit frame.
+    UnwindShadowStackEntry(rfe, reinterpret_cast<uintptr_t>(
+                                    iter.asWasm().resumePCinCurrentFrame()));
+  }
+#endif
 
   // Get (or wrap) the exception that we'll search for catch handlers for.
   Rooted<WasmExceptionObject*> wasmExn(cx,
@@ -829,29 +850,24 @@ void wasm::HandleExceptionWasm(JSContext* cx, JitFrameIter& iter,
   // in a continuation's entry function): it has no iterated frame, so it must
   // be freed when we cross the first stack switch.
   wasm::ContStack* wasmPreviousStack = iter.asWasm().unwoundContStack();
-
-  // When we iterate out of a continuation stack, we need to defer freeing it
-  // for one iteration. This is because the activation's exit FP keeps pointing
-  // into it until we advance past the first frame of the new stack.
-  wasm::ContStack* wasmStackToFree = nullptr;
-  auto freeUnwoundStack = [&]() {
-    if (!wasmStackToFree) {
-      return;
-    }
-    MOZ_RELEASE_ASSERT(
-        !activation->hasWasmExitFP() ||
-        !wasmStackToFree->hasStackAddress(uintptr_t(activation->wasmExitFP())));
-    ContStack::unwind(wasmStackToFree->handlers());
-    wasmStackToFree = nullptr;
-  };
-#else
-  auto freeUnwoundStack = [&]() {};
 #endif
-  // Ensure any early returns also free an unwound stack.
-  auto ensureFreeUnwoundStack =
-      mozilla::MakeScopeExit([&]() { freeUnwoundStack(); });
 
-  for (; !iter.done() && iter.isWasm(); ++iter, freeUnwoundStack()) {
+  auto advanceFrame = [&] {
+#ifdef JS_HW_SHADOW_STACK
+    auto returnAddress =
+        reinterpret_cast<uintptr_t>(iter.asWasm().frame()->returnAddress());
+#endif
+    ++iter;
+#ifdef JS_HW_SHADOW_STACK
+    // We don't want to unwind past the shadow stack entry of the frame
+    // we will resume in.
+    if (!iter.done()) {
+      UnwindShadowStackEntry(rfe, returnAddress);
+    }
+#endif
+  };
+
+  for (; !iter.done() && iter.isWasm(); advanceFrame()) {
     // Wasm code can enter same-compartment realms, so reset cx->realm to
     // this frame's realm.
     WasmFrameIter& wasmFrame = iter.asWasm();
@@ -861,19 +877,14 @@ void wasm::HandleExceptionWasm(JSContext* cx, JitFrameIter& iter,
 #ifdef ENABLE_WASM_JSPI
     wasm::ContStack* wasmStack = wasmFrame.contStack();
     if (wasmFrame.currentFrameStackSwitched()) {
-      MOZ_RELEASE_ASSERT(!wasmStackToFree);
-      wasmStackToFree = wasmPreviousStack;
+      if (wasmPreviousStack) {
+        ContStack::unwind(wasmPreviousStack->handlers());
+      }
       wasmPreviousStack = wasmStack;
     } else {
       MOZ_RELEASE_ASSERT(wasmStack == wasmPreviousStack);
     }
 #endif
-
-    // This frame has semantically returned already, so it can't catch the
-    // exception and the debugger has already been notified of it being left.
-    if (wasmFrame.currentFrameIsReturnCallFallback()) {
-      continue;
-    }
 
     // Only look for an exception handler if there's a catchable exception.
     if (wasmExn) {
@@ -884,6 +895,14 @@ void wasm::HandleExceptionWasm(JSContext* cx, JitFrameIter& iter,
           FindNonDelegateTryNote(code, pc, &codeBlock);
 
       if (tryNote) {
+        // Skip tryNote if pc is at return stub generated by
+        // wasmCollapseFrameSlow.
+        CallSite site;
+        if (code.lookupCallSite((void*)pc, &site) &&
+            site.kind() == CallSiteKind::ReturnStub) {
+          continue;
+        }
+
         cx->clearPendingException();
         wasmFrame.instance()->setPendingException(wasmExn);
 
@@ -909,9 +928,6 @@ void wasm::HandleExceptionWasm(JSContext* cx, JitFrameIter& iter,
           rfe->stackTarget = &cx->wasm().mainStackTarget();
           rfe->baseHandlers = nullptr;
         }
-#  ifdef JS_HW_SHADOW_STACK
-        rfe->shadowStackSwitchPointer = wasmFrame.shadowStackSwitchPointer();
-#  endif
 #endif  // ENABLE_WASM_JSPI
 
         // Maintain the invariant that trapping and exit frame state is always
@@ -1783,7 +1799,7 @@ void* wasm::AddressOf(SymbolicAddress imm, ABIFunctionType* abiType) {
       return FuncCast(Instance::arrayCopy, *abiType);
 #ifdef ENABLE_WASM_JSPI
     case SymbolicAddress::ContNew:
-      *abiType = Args_General_GeneralGeneralGeneralInt32;
+      *abiType = Args_General3;
       MOZ_ASSERT(*abiType == ToABIType(SASigContNew));
       return FuncCast(Instance::contNew, *abiType);
     case SymbolicAddress::ContNewEmpty:

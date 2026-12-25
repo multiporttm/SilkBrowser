@@ -8,7 +8,6 @@
 #include "src/sksl/SkSLGraphiteModules.h"
 
 #include "include/core/SkTypes.h"
-#include "include/private/SkOnce.h"
 
 // We include minified SkSL module code and pass it directly to the compiler.
 #if defined(SK_ENABLE_OPTIMIZE_SIZE) || !defined(SK_DEBUG)
@@ -21,16 +20,12 @@
 
 namespace SkSL::Loader {
 
-void LoadGraphiteModules() {
-    static SkOnce once;
-    once([] {
+GraphiteModules GetGraphiteModules() {
 #define M(name) SKSL_MINIFIED_##name
-        SetGraphiteModuleData(GraphiteModules{
-                M(sksl_graphite_frag),
-                M(sksl_graphite_vert),
-        });
-#undef M
-    });
+    return GraphiteModules{
+            M(sksl_graphite_frag),
+            M(sksl_graphite_vert),
+    };
 }
 
 }  // namespace SkSL::Loader

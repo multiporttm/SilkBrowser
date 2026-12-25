@@ -255,7 +255,7 @@ nsHtml5StreamParser::nsHtml5StreamParser(nsHtml5TreeOpExecutor* aExecutor,
 #endif
   mTokenizer->setInterner(&mAtomTable);
   mTokenizer->setEncodingDeclarationHandler(this);
-  if (aMode == NORMAL || aMode == VIEW_SOURCE_HTML) {
+  if (aMode == NORMAL) {
     mTokenizer->setProcessingInstructionsEnabled(
         mozilla::StaticPrefs::dom_template_for_enabled());
   }
@@ -515,11 +515,10 @@ nsresult nsHtml5StreamParser::SniffStreamBytes(Span<const uint8_t> aFromSegment,
           kCharsetFromFinalAutoDetectionWouldHaveBeenUTF8InitialWasASCII &&
       mCharsetSource <= kCharsetFromFinalUserForcedAutoDetection) {
     if (mMode == PLAIN_TEXT || mMode == VIEW_SOURCE_PLAIN) {
-      mTreeBuilder->MaybeComplainAboutCharset(
-          "html-parser-encoding-detector-reload-plain", true, 0);
+      mTreeBuilder->MaybeComplainAboutCharset("EncDetectorReloadPlain", true,
+                                              0);
     } else {
-      mTreeBuilder->MaybeComplainAboutCharset(
-          "html-parser-encoding-detector-reload", true, 0);
+      mTreeBuilder->MaybeComplainAboutCharset("EncDetectorReload", true, 0);
     }
   }
 
@@ -1727,31 +1726,28 @@ const Encoding* nsHtml5StreamParser::PreferredForInternalEncodingDecl(
   const Encoding* newEncoding = Encoding::ForLabel(aEncoding);
   if (!newEncoding) {
     // the encoding name is bogus
-    mTreeBuilder->MaybeComplainAboutCharset(
-        "html-parser-encoding-meta-unsupported", true,
-        mTokenizer->getLineNumber());
+    mTreeBuilder->MaybeComplainAboutCharset("EncMetaUnsupported", true,
+                                            mTokenizer->getLineNumber());
     return nullptr;
   }
 
   if (newEncoding == UTF_16BE_ENCODING || newEncoding == UTF_16LE_ENCODING) {
-    mTreeBuilder->MaybeComplainAboutCharset("html-parser-encoding-meta-utf16",
-                                            true, mTokenizer->getLineNumber());
+    mTreeBuilder->MaybeComplainAboutCharset("EncMetaUtf16", true,
+                                            mTokenizer->getLineNumber());
     newEncoding = UTF_8_ENCODING;
   }
 
   if (newEncoding == X_USER_DEFINED_ENCODING) {
     // WebKit/Blink hack for Indian and Armenian legacy sites
-    mTreeBuilder->MaybeComplainAboutCharset(
-        "html-parser-encoding-meta-user-defined", true,
-        mTokenizer->getLineNumber());
+    mTreeBuilder->MaybeComplainAboutCharset("EncMetaUserDefined", true,
+                                            mTokenizer->getLineNumber());
     newEncoding = WINDOWS_1252_ENCODING;
   }
 
   if (newEncoding == REPLACEMENT_ENCODING) {
     // No line number, because the replacement encoding doesn't allow
     // showing the lines.
-    mTreeBuilder->MaybeComplainAboutCharset(
-        "html-parser-encoding-meta-replacement", true, 0);
+    mTreeBuilder->MaybeComplainAboutCharset("EncMetaReplacement", true, 0);
   }
 
   return newEncoding;
@@ -1776,20 +1772,17 @@ bool nsHtml5StreamParser::internalEncodingDeclaration(nsHtml5String aEncoding) {
 
   if (!mLookingForMetaCharset) {
     if (mInitialEncodingWasFromParentFrame) {
-      mTreeBuilder->MaybeComplainAboutCharset(
-          "html-parser-encoding-meta-too-late-frame", true,
-          mTokenizer->getLineNumber());
+      mTreeBuilder->MaybeComplainAboutCharset("EncMetaTooLateFrame", true,
+                                              mTokenizer->getLineNumber());
     } else {
-      mTreeBuilder->MaybeComplainAboutCharset(
-          "html-parser-encoding-meta-too-late", true,
-          mTokenizer->getLineNumber());
+      mTreeBuilder->MaybeComplainAboutCharset("EncMetaTooLate", true,
+                                              mTokenizer->getLineNumber());
     }
     return false;
   }
   if (mTemplatePushedOrHeadPopped) {
-    mTreeBuilder->MaybeComplainAboutCharset(
-        "html-parser-encoding-meta-after-head-in-kilobyte", false,
-        mTokenizer->getLineNumber());
+    mTreeBuilder->MaybeComplainAboutCharset("EncMetaAfterHeadInKilobyte", false,
+                                            mTokenizer->getLineNumber());
   }
 
   if (mForceAutoDetection && encoding->IsAsciiCompatible()) {
@@ -2303,21 +2296,18 @@ bool nsHtml5StreamParser::ProcessLookingForMetaCharset(bool aEof) {
         // Chances are no Web author will fix anything due to this message, so
         // this is here to help understanding issues when debugging sites made
         // by someone else.
-        mTreeBuilder->MaybeComplainAboutCharset(
-            "html-parser-encoding-speculation-fail-2022", false,
-            mTokenizer->getLineNumber());
+        mTreeBuilder->MaybeComplainAboutCharset("EncSpeculationFail2022", false,
+                                                mTokenizer->getLineNumber());
       } else {
         if (mCharsetSource == kCharsetFromMetaTag) {
           mTreeBuilder->MaybeComplainAboutCharset(
-              "html-parser-encoding-speculation-fail-meta", false,
-              mTokenizer->getLineNumber());
+              "EncSpeculationFailMeta", false, mTokenizer->getLineNumber());
         } else if (mCharsetSource == kCharsetFromXmlDeclaration) {
           // This intentionally refers to the line number of how far ahead
           // the document was parsed even though the bogo XML decl is always
           // on line 1.
           mTreeBuilder->MaybeComplainAboutCharset(
-              "html-parser-encoding-speculation-fail-xml", false,
-              mTokenizer->getLineNumber());
+              "EncSpeculationFailXml", false, mTokenizer->getLineNumber());
         }
       }
 
@@ -2458,23 +2448,21 @@ void nsHtml5StreamParser::ParseAvailableData() {
             mAtEOF = true;
             if (!mForceAutoDetection && !requestedReload) {
               if (mCharsetSource == kCharsetFromParentFrame) {
-                mTreeBuilder->MaybeComplainAboutCharset(
-                    "html-parser-encoding-no-declaration-frame", false, 0);
+                mTreeBuilder->MaybeComplainAboutCharset("EncNoDeclarationFrame",
+                                                        false, 0);
               } else if (mCharsetSource == kCharsetFromXmlDeclaration) {
                 // We know the bogo XML decl is always on the first line.
-                mTreeBuilder->MaybeComplainAboutCharset(
-                    "html-parser-encoding-xml-decl", false, 1);
+                mTreeBuilder->MaybeComplainAboutCharset("EncXmlDecl", false, 1);
               } else if (
                   mCharsetSource >=
                       kCharsetFromInitialAutoDetectionWouldHaveBeenUTF8 &&
                   mCharsetSource <=
                       kCharsetFromInitialAutoDetectionWouldNotHaveBeenUTF8DependedOnTLD) {
                 if (mMode == PLAIN_TEXT || mMode == VIEW_SOURCE_PLAIN) {
-                  mTreeBuilder->MaybeComplainAboutCharset(
-                      "html-parser-encoding-no-decl-plain", true, 0);
+                  mTreeBuilder->MaybeComplainAboutCharset("EncNoDeclPlain",
+                                                          true, 0);
                 } else {
-                  mTreeBuilder->MaybeComplainAboutCharset(
-                      "html-parser-encoding-no-decl", true, 0);
+                  mTreeBuilder->MaybeComplainAboutCharset("EncNoDecl", true, 0);
                 }
               }
 
@@ -2485,10 +2473,10 @@ void nsHtml5StreamParser::ParseAvailableData() {
                 if (mCharsetSource == kCharsetFromParentFrame) {
                   if (mMode == PLAIN_TEXT || mMode == VIEW_SOURCE_PLAIN) {
                     mTreeBuilder->MaybeComplainAboutCharset(
-                        "html-parser-encoding-error-frame-plain", true, 0);
+                        "EncErrorFramePlain", true, 0);
                   } else {
-                    mTreeBuilder->MaybeComplainAboutCharset(
-                        "html-parser-encoding-error-frame", true, 0);
+                    mTreeBuilder->MaybeComplainAboutCharset("EncErrorFrame",
+                                                            true, 0);
                   }
                 } else if (
                     mCharsetSource >= kCharsetFromXmlDeclaration &&
@@ -2496,8 +2484,7 @@ void nsHtml5StreamParser::ParseAvailableData() {
                           kCharsetFromFinalAutoDetectionWouldHaveBeenUTF8InitialWasASCII &&
                       mCharsetSource <=
                           kCharsetFromFinalUserForcedAutoDetection)) {
-                  mTreeBuilder->MaybeComplainAboutCharset(
-                      "html-parser-encoding-error", true, 0);
+                  mTreeBuilder->MaybeComplainAboutCharset("EncError", true, 0);
                 }
               }
             }
@@ -2715,10 +2702,8 @@ void nsHtml5StreamParser::ContinueAfterScriptsOrEncodingCommitment(
 
       nsContentUtils::ReportToConsole(
           nsIScriptError::warningFlag, "DOM Events"_ns,
-          mExecutor->GetDocument(), FluentResourceFile::DOM,
-          "dom-parser-speculation-failed"_ns,
-          {{"url"_ns,
-            "https://developer.mozilla.org/docs/Glossary/speculative_parsing"_ns}},
+          mExecutor->GetDocument(), PropertiesFile::DOM_PROPERTIES,
+          "SpeculationFailed2", nsTArray<nsString>(),
           SourceLocation(mExecutor->GetDocument()->GetDocumentURI(),
                          speculation->GetStartLineNumber(),
                          speculation->GetStartColumnNumber()));

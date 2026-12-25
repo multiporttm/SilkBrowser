@@ -15,8 +15,6 @@
 namespace mozilla::dom {
 enum class RenderBlockingStatusType : uint8_t;
 
-inline constexpr nsLiteralString kResourceTimingName = u"resource"_ns;
-
 #define IMPL_RESOURCE_TIMING_TAO_PROTECTED_TIMING_PROP(name)                \
   DOMHighResTimeStamp name(nsIPrincipal& aSubjectPrincipal) const {         \
     bool allowed = !mTimingData->RedirectCountReal()                        \
@@ -158,7 +156,7 @@ class PerformanceResourceTiming : public PerformanceEntry {
       return 0;
     }
     // Resource is cached.
-    if (!mTimingData->HasTransferredData()) {
+    if (!mTimingData->TransferSize()) {
       return 0;
     }
     auto encodedBodySize = EncodedBodySize(aSubjectPrincipal);

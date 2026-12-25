@@ -109,8 +109,6 @@ class GPUProcessManager final : public GPUProcessHost::Listener {
 
   bool IsGPUReady() const;
 
-  bool IsDecodingVideoOnGpuProcess() const { return mDecodeVideoOnGpuProcess; }
-
   already_AddRefed<CompositorSession> CreateTopLevelCompositor(
       nsIWidget* aWidget, CSSToLayoutDeviceScale aScale,
       const CompositorOptions& aOptions, bool aUseExternalSurfaceSize,
@@ -137,11 +135,11 @@ class GPUProcessManager final : public GPUProcessHost::Listener {
   // Release compositor-thread resources referred to by |aID|.
   //
   // Must run on the content main thread.
-  void UnmapLayerTreeId(LayersId aLayersId, GeckoChildID aOwningId);
+  void UnmapLayerTreeId(LayersId aLayersId, base::ProcessId aOwningId);
 
   // Checks to see if aLayersId and aRequestingPID have been mapped by
   // MapLayerTreeId
-  bool IsLayerTreeIdMapped(LayersId aLayersId, GeckoChildID aRequestingId);
+  bool IsLayerTreeIdMapped(LayersId aLayersId, base::ProcessId aRequestingId);
 
   // Allocate an ID that can be used to refer to a layer tree and
   // associated resources that live only on the compositor thread.
@@ -162,7 +160,7 @@ class GPUProcessManager final : public GPUProcessHost::Listener {
   //
   // Note that a layer tree id is always allocated, even if this returns false.
   bool AllocateAndConnectLayerTreeId(PCompositorBridgeChild* aCompositorBridge,
-                                     GeckoChildID aOtherChildID,
+                                     base::ProcessId aOtherPid,
                                      LayersId aEmbedderLayersId,
                                      LayersId* aOutLayersId,
                                      CompositorOptions* aOutCompositorOptions);

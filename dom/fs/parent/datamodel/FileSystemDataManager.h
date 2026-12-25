@@ -18,7 +18,6 @@
 #include "mozilla/dom/quota/ClientDirectoryLockHandle.h"
 #include "mozilla/dom/quota/CommonMetadata.h"
 #include "mozilla/dom/quota/ForwardDecls.h"
-#include "mozilla/dom/quota/WriteLease.h"
 #include "nsCOMPtr.h"
 #include "nsISupportsUtils.h"
 #include "nsString.h"
@@ -37,8 +36,6 @@ class FileSystemManagerParent;
 namespace fs {
 struct FileId;
 class FileSystemChildMetadata;
-class SnapshotGroup;
-class SnapshotState;
 }  // namespace fs
 
 namespace quota {
@@ -142,10 +139,6 @@ class FileSystemDataManager
 
   RefPtr<BoolPromise> OnClose();
 
-  // Called on the data-manager queue; waits only for quota IO, without yielding
-  // to later file system requests.
-  Result<quota::WriteLease, nsresult> AcquireWriteLease();
-
   Result<bool, QMResult> IsLocked(const FileId& aFileId) const;
 
   Result<bool, QMResult> IsLocked(const EntryId& aEntryId) const;
@@ -156,32 +149,13 @@ class FileSystemDataManager
 
   Result<FileId, QMResult> LockShared(const EntryId& aEntryId);
 
-  // Returns true if abort cleanup discarded the temporary file's accounting.
-  bool UnlockShared(const EntryId& aEntryId, const FileId& aFileId,
+  void UnlockShared(const EntryId& aEntryId, const FileId& aFileId,
                     bool aAbort);
 
   void DeprecateSharedLocks(const EntryId& aEntryId, const FileId& aFileId);
 
   bool IsLockedWithDeprecatedSharedLock(const EntryId& aEntryId,
                                         const FileId& aFileId) const;
-
-  /**
-   * The Files returned by getFile() read the main file in place. Their
-   * snapshot state joins the group of the main file. The holder of the
-   * exclusive lock invalidates the group before each write and a writable
-   * commit invalidates it, so reads started afterwards fail instead of
-   * observing the modified file.
-   */
-  RefPtr<SnapshotGroup> GetOrCreateSnapshotGroup(const FileId& aFileId);
-
-  void RegisterSnapshot(const FileId& aFileId, RefPtr<SnapshotState> aState);
-
-  // For a file that stops being the main file of its entry. Reads started
-  // afterwards fail with aStatus: NS_ERROR_FILE_NOT_FOUND when the file was
-  // removed, as if it were missing, and NS_ERROR_DOM_FILE_NOT_READABLE_ERR
-  // when a new version replaced it, as the File API requires for a changed
-  // snapshot state.
-  void InvalidateSnapshots(const FileId& aFileId, nsresult aStatus);
 
   FileMode GetMode(bool aKeepData) const;
 
@@ -204,8 +178,6 @@ class FileSystemDataManager
   struct BackgroundThreadAccessible {
     nsTHashSet<FileSystemManagerParent*> mActors;
     nsTHashSet<FileSystemAccessHandle*> mAccessHandles;
-    // Held while BeginOpen initializes the database, which may write to it.
-    quota::WriteLease mOpenWriteLease;
   };
   ThreadBound<BackgroundThreadAccessible> mBackgroundThreadAccessible;
 
@@ -213,8 +185,6 @@ class FileSystemDataManager
   nsTHashSet<EntryId> mExclusiveLocks;
   nsTHashMap<EntryId, uint32_t> mSharedLocks;
   nsTHashMap<EntryId, nsTArray<FileId>> mDeprecatedLocks;
-  // Live getFile() snapshots per main file, keyed by FileId::Value().
-  nsTHashMap<nsCString, RefPtr<SnapshotGroup>> mSnapshots;
   NS_DECL_OWNINGEVENTTARGET
   const RefPtr<quota::QuotaManager> mQuotaManager;
   const NotNull<nsCOMPtr<nsISerialEventTarget>> mBackgroundTarget;
