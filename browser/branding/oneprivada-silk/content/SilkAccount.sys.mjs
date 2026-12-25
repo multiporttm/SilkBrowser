@@ -8,10 +8,19 @@
 
 import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+
+const lazy = {};
+ChromeUtils.defineESModuleGetters(lazy, {
+  PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+});
+
 const SERVER_PREF = "silk.account.server";
 const SEEN_PREF = "silk.account.lastClip";
 const ORIGIN = "chrome://silk-account";
 const REALM = "Silk account";
+const TABS_PREF = "silk.account.syncTabs";
+const DEVICE_PREF = "silk.account.device";
 const POLL_MS = 5000;
 
 const encoder = new TextEncoder();
@@ -70,12 +79,77 @@ async function request(path, { token, body } = {}) {
   return result;
 }
 
+// Web pages open in windows that aren't private.
+function openTabs() {
+  const tabs = [];
+  for (const window of Services.wm.getEnumerator("navigator:browser")) {
+    if (lazy.PrivateBrowsingUtils.isWindowPrivate(window)) {
+      continue;
+    }
+    for (const tab of window.gBrowser?.tabs ?? []) {
+      const uri = tab.linkedBrowser.currentURI;
+      if (uri.schemeIs("http") || uri.schemeIs("https")) {
+        tabs.push({
+          title: tab.label.slice(0, 200),
+          url: uri.spec.slice(0, 2000),
+        });
+      }
+    }
+  }
+  return tabs.slice(0, 50);
+}
+
+async function encrypt(text, key) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    unbase64(key),
+    "AES-GCM",
+    false,
+    ["encrypt"]
+  );
+  const data = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    cryptoKey,
+    encoder.encode(text)
+  );
+  return base64(await new Blob([iv, data]).arrayBuffer());
+}
+
+function deviceId() {
+  let id = Services.prefs.getStringPref(DEVICE_PREF, "");
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b =>
+      b.toString(16).padStart(2, "0")
+    ).join("");
+    Services.prefs.setStringPref(DEVICE_PREF, id);
+  }
+  return id;
+}
+
+async function sendTabs(body, token) {
+  const response = await fetch(serverUrl("tabs?device=" + deviceId()), {
+    method: "POST",
+    credentials: "omit",
+    headers: {
+      "Content-Type": "text/plain",
+      Authorization: "Bearer " + token,
+    },
+    body,
+  });
+  if (!response.ok) {
+    throw new Error("tabs " + response.status);
+  }
+}
+
 const savedLogins = () =>
   Services.logins.searchLoginsAsync({ origin: ORIGIN, httpRealm: REALM });
 
 export const SilkAccount = {
   _timer: null,
   _started: false,
+  // What the server last got, to send only changes.
+  _sentTabs: null,
 
   async current() {
     const [login] = await savedLogins();
@@ -110,6 +184,7 @@ export const SilkAccount = {
       ""
     );
     await Services.logins.addLoginAsync(login);
+    this._sentTabs = null;
     Services.prefs.clearUserPref(SEEN_PREF);
     this._schedule(0);
   },
@@ -118,6 +193,7 @@ export const SilkAccount = {
     const account = await this.current();
     await this._forget();
     if (account) {
+      await sendTabs("", account.token);
       await request("logout", { token: account.token, body: {} });
     }
   },
@@ -159,10 +235,43 @@ export const SilkAccount = {
         );
         await this._copy(data, account.key);
       }
+      await this._syncTabs(account);
     } catch (error) {
       console.error(error);
     }
     this._schedule(POLL_MS);
+  },
+
+  get syncsTabs() {
+    return Services.prefs.getBoolPref(TABS_PREF, true);
+  },
+
+  async setSyncsTabs(on) {
+    Services.prefs.setBoolPref(TABS_PREF, on);
+    this._sentTabs = null;
+    const account = await this.current();
+    if (account) {
+      await this._syncTabs(account);
+    }
+  },
+
+  async _syncTabs({ key, token }) {
+    const tabs = this.syncsTabs ? openTabs() : [];
+    const list = JSON.stringify(tabs);
+    if (list == this._sentTabs) {
+      return;
+    }
+    const device = { win: "Windows", macosx: "Mac" }[AppConstants.platform];
+    await sendTabs(
+      this.syncsTabs
+        ? await encrypt(
+            JSON.stringify({ device: device || "Computer", tabs }),
+            key
+          )
+        : "",
+      token
+    );
+    this._sentTabs = list;
   },
 
   async _copy(data, key) {

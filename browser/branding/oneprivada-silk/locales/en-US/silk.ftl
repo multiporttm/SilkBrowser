@@ -47,6 +47,7 @@ silk-account-password =
     .aria-label = Password
 silk-account-sign-in = Sign in
 silk-account-create = Create account
+silk-account-sync-tabs = Show this computer’s open tabs on my phone (private windows are never shared)
 silk-account-sign-out = Sign out
 silk-account-signed-in = Signed in as { $username }
 silk-account-how = On your phone, open silk-browser.pages.dev/iOS/, and send some text or a picture. While Silk is open here, it’s copied to this computer’s clipboard.

@@ -53,6 +53,10 @@ addEventListener("DOMContentLoaded", () => {
       $("password").value = "";
     });
   });
+  $("sync-tabs").checked = SilkAccount.syncsTabs;
+  $("sync-tabs").addEventListener("change", event =>
+    attempt(() => SilkAccount.setSyncsTabs(event.target.checked))
+  );
   $("sign-out").addEventListener("click", () =>
     attempt(() => SilkAccount.signOut())
   );
