@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - multiport/hopeful-heisenberg-yulvgx
+      - multiport/silk-stable
     paths:
       - .github/workflows/oneprivada-silk.yml
       - browser/branding/oneprivada-silk/**
