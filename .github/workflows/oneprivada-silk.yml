@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: oneprivada-silk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   MOZCONFIG: browser/config/mozconfigs/oneprivada-silk-ci
