@@ -127,6 +127,8 @@ jobs:
           test -n "$app"
           ditto "$app" "stage/$(basename "$app")"
           hdiutil detach "$PWD/mounted"
+          # Extended attributes from the disk image make codesign refuse the app.
+          xattr -cr stage
           app=$(echo stage/*.app)
 
           notarize() {
