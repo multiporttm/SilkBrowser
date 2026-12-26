@@ -1,20 +1,20 @@
 <img src="./browser/branding/oneprivada-silk/content/silk-mark.svg" alt="" width="96">
 
-# OnePrivada Silk
+# OnePrivada Surf
 
 A privacy-first desktop web browser by Multiport, built from the
-[Firefox](https://firefox.com/) source code. Silk is not made or endorsed by
+[Firefox](https://firefox.com/) source code. Surf is not made or endorsed by
 Mozilla.
 
 ## Features
 
-- **Blocking:** Firefox's tracking protection is set to Strict, and the
+- **Blocking:** Surf's tracking protection is set to Strict, and the
   first-run screen offers [uBlock Origin](https://github.com/gorhill/uBlock),
   already ticked. NordPass is ticked too.
 - **Private defaults:** DuckDuckGo search with suggestions, HTTPS-Only
   Mode, Global Privacy Control, DNS over HTTPS with a system fallback, telemetry
   and studies off, and no sponsored content.
-- **Pick your look:** Chrome, Brave, Edge, Safari or Silk's own. Change it later
+- **Pick your look:** Chrome, Brave, Edge, Safari or Surf's own. Change it later
   under Settings → Appearance → Browser look.
 - **PortAI in the sidebar:** AI chat from
   [portai.multiportllc.com](https://portai.multiportllc.com/).
@@ -31,13 +31,13 @@ Mozilla.
 ## Download
 
 Installers for Apple Silicon Macs and 64-bit Windows are published on the
-[Releases page](https://github.com/multiporttm/SilkBrowser/releases) once a build
+[Releases page](https://github.com/multiporttm/SurfBrowser/releases) once a build
 succeeds. They are not signed with Apple or Microsoft certificates, so macOS and
 Windows warn before opening them.
 
 ## Build it
 
-On an Apple Silicon Mac, this downloads Mozilla's prebuilt engine, adds Silk's
+On an Apple Silicon Mac, this downloads Mozilla's prebuilt engine, adds Surf's
 changes and installs the app. It needs Apple's command line tools and Python
 3.10 or newer. Apps built this way cannot update themselves.
 
