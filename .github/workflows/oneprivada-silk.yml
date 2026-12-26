@@ -190,6 +190,9 @@ jobs:
   release:
     name: Publish release and update
     needs: [windows, macos]
+    # A Mac failure doesn't hold back Windows. Running the failed job again
+    # adds the Mac files to the release.
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -217,22 +220,35 @@ jobs:
             echo "::warning::Not published: the SILK_UPDATE_KEY secret is not set."
             exit 0
           fi
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $tag already exists. Raise tools/silk/release.txt to publish."
-            exit 0
+          mac=artifacts/oneprivada-silk-macos-update/silk-mac-app.tar
+          [ -f "$mac" ] || echo "::warning::The Mac build failed, so this is Windows only."
+          exists=
+          if assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+              --json assets --jq '.assets[].name' 2>/dev/null); then
+            if [ ! -f "$mac" ] || grep -q '\.dmg$' <<< "$assets"; then
+              echo "Release $tag already exists. Raise tools/silk/release.txt to publish."
+              exit 0
+            fi
+            exists=1
           fi
           (umask 077 && printf '%s\n' "$SILK_UPDATE_KEY" > "$RUNNER_TEMP/key.pem")
           url=https://github.com/$GITHUB_REPOSITORY/releases/download/$tag
-          python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
-            --release "$release" --url-base "$url" --out out \
-            --target Darwin_aarch64-gcc3 \
-            --package artifacts/oneprivada-silk-macos-update/silk-mac-app.tar
+          if [ -f "$mac" ]; then
+            python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
+              --release "$release" --url-base "$url" --out out \
+              --target Darwin_aarch64-gcc3 --package "$mac"
+            cp artifacts/oneprivada-silk-macos/*.dmg out/
+          fi
+          if [ -n "$exists" ]; then
+            rm "$RUNNER_TEMP/key.pem"
+            gh release upload "$tag" out/* --repo "$GITHUB_REPOSITORY"
+            exit 0
+          fi
           python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
             --release "$release" --url-base "$url" --out out \
             --target WINNT_x86_64-msvc-x64 \
             --package artifacts/oneprivada-silk-windows-update/*.zip
           rm "$RUNNER_TEMP/key.pem"
-          cp artifacts/oneprivada-silk-macos/*.dmg out/
           find artifacts/oneprivada-silk-windows -name '*.installer.exe' \
             -exec cp {} out/OnePrivadaSilk-win64-setup.exe \;
           gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" \
