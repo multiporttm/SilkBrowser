@@ -77,18 +77,18 @@ pref("browser.newtabpage.activity-stream.default.sites", "https://duckduckgo.com
 // Internal pages are shown and typed as com.surf/ in place of about:.
 pref("browser.aboutPageAlias", "com.surf/");
 
-// The policies in Silk's own policies.json, plus the one build-mac.sh sets.
+// The policies in Surf's own policies.json, plus the one build-mac.sh sets.
 pref("browser.policies.bundled", "DisableFirefoxStudies,DisableTelemetry,AppUpdateURL,DisableAppUpdate,EnableTrackingProtection,SearchEngines,ExtensionSettings");
 pref("silk.lookPicker", true);
 
 // The built-in game.
-pref("browser.pageAlias", "com.surf/8bitgame=resource://silk-game/index.html,com.silk/login=chrome://branding/content/account.xhtml,com.surf/login=chrome://branding/content/account.xhtml");
+pref("browser.pageAlias", "com.surf/8bitgame=resource://silk-game/index.html,com.surf/login=chrome://branding/content/account.xhtml,com.silk/login=chrome://branding/content/account.xhtml");
 
-// Where the Silk account lives.
+// Where the Surf account lives.
 pref("silk.account.server", "https://silk-browser.pages.dev");
 
-// The Silk website answers to this address inside Silk.
-pref("browser.siteAlias", "silk.oneprivada.me=silk-browser.pages.dev");
+// The Surf website answers to this address inside Surf.
+pref("browser.siteAlias", "surf.oneprivada.me=silk-browser.pages.dev");
 
 // A playing video moves into a floating window when you switch tabs.
 pref("media.videocontrols.picture-in-picture.enable-when-switching-tabs.enabled", true);

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The Silk account on this computer. While signed in, text or a picture sent
+// The Surf account on this computer. While signed in, text or a picture sent
 // from the account's phone is copied to the clipboard here. It arrives encrypted with a
 // key derived from the password, which the server never receives.
 
@@ -18,7 +18,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const SERVER_PREF = "silk.account.server";
 const SEEN_PREF = "silk.account.lastClip";
 const ORIGIN = "chrome://silk-account";
-const REALM = "Silk account";
+const REALM = "Surf account";
 const TABS_PREF = "silk.account.syncTabs";
 const DEVICE_PREF = "silk.account.device";
 const POLL_MS = 5000;

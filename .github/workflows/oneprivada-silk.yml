@@ -1,4 +1,4 @@
-name: OnePrivada Silk installers
+name: OnePrivada Surf installers
 on:
   workflow_dispatch:
   push:
@@ -168,16 +168,16 @@ jobs:
 
           tar -C stage -cf silk-mac-app.tar .
           ln -s /Applications stage/Applications
-          hdiutil create -volname "OnePrivada Silk" -srcfolder stage -format UDZO OnePrivadaSilk-arm64.dmg
+          hdiutil create -volname "OnePrivada Surf" -srcfolder stage -format UDZO OnePrivadaSurf-arm64.dmg
           if [ -n "$MAC_CERT_P12" ]; then
-            codesign --sign "$identity" --timestamp OnePrivadaSilk-arm64.dmg
-            notarize OnePrivadaSilk-arm64.dmg
-            xcrun stapler staple OnePrivadaSilk-arm64.dmg
+            codesign --sign "$identity" --timestamp OnePrivadaSurf-arm64.dmg
+            notarize OnePrivadaSurf-arm64.dmg
+            xcrun stapler staple OnePrivadaSurf-arm64.dmg
           fi
       - uses: actions/upload-artifact@v4
         with:
           name: oneprivada-silk-macos
-          path: OnePrivadaSilk-arm64.dmg
+          path: OnePrivadaSurf-arm64.dmg
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -250,7 +250,7 @@ jobs:
             --package artifacts/oneprivada-silk-windows-update/*.zip
           rm "$RUNNER_TEMP/key.pem"
           find artifacts/oneprivada-silk-windows -name '*.installer.exe' \
-            -exec cp {} out/OnePrivadaSilk-win64-setup.exe \;
+            -exec cp {} out/OnePrivadaSurf-win64-setup.exe \;
           gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "OnePrivada Silk $release" \
-            --notes "OnePrivada Silk $release"
+            --target "$GITHUB_SHA" --title "OnePrivada Surf $release" \
+            --notes "OnePrivada Surf $release"
