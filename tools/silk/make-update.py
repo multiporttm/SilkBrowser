@@ -151,7 +151,7 @@ def main():
     args.add_argument("--package", required=True, type=Path)
     args.add_argument("--key", required=True, type=Path)
     args.add_argument("--target", required=True, help="The updater's BUILD_TARGET")
-    args.add_argument("--release", required=True, help="Silk release number")
+    args.add_argument("--release", required=True, help="Surf release number")
     args.add_argument("--url-base", required=True)
     args.add_argument("--out", required=True, type=Path)
     args = args.parse_args()
@@ -185,7 +185,7 @@ def main():
     (args.out / name).write_bytes(data)
     update = {
         "type": "minor",
-        "displayVersion": f"Silk {args.release}",
+        "displayVersion": f"Surf {args.release}",
         "appVersion": ini["Version"],
         "platformVersion": ini["Version"],
         "buildID": ini["BuildID"],
