@@ -1,0 +1,157 @@
+# Publishes a release using a Mac app that an earlier run built but failed to
+# package. Only Windows is built again.
+name: OnePrivada Silk finish release
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - multiport/silk-stable
+    paths:
+      - .github/workflows/oneprivada-silk-finish.yml
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  BUILD_RUN: "51831013487"
+  MOZCONFIG: browser/config/mozconfigs/oneprivada-silk-ci
+  MOZ_NOSPAM: 1
+
+jobs:
+  windows:
+    name: Windows .exe
+    if: >-
+      github.repository == 'multiporttm/SilkBrowser' &&
+      !contains(github.event.head_commit.message, '[mac only]')
+    runs-on: windows-latest
+    timeout-minutes: 355
+    env:
+      MOZBUILD_STATE_PATH: C:\mb
+      MOZ_OBJDIR: D:/obj
+      MOZILLABUILD: C:\mozilla-build\
+      MSYSTEM: MSYS
+      MSYS2_PATH_TYPE: inherit
+      CHERE_INVOKING: "1"
+    steps:
+      - name: Keep Unix line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+      - uses: actions/checkout@v4
+      - name: Update Rust
+        run: rustup update stable && rustup default stable
+      - name: Install MozillaBuild
+        run: |
+          curl.exe -fsSLo MozillaBuildSetup.exe https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-Latest.exe
+          Start-Process -Wait .\MozillaBuildSetup.exe -ArgumentList '/S'
+          Remove-Item MozillaBuildSetup.exe
+      - name: Build and package
+        run: |
+          $env:PATH = "C:\mozilla-build\python3;C:\mozilla-build\python3\Scripts;C:\mozilla-build\bin;$env:PATH"
+          C:\mozilla-build\msys2\usr\bin\bash.exe -lc 'echo "mk_add_options MOZ_OBJDIR=$MOZ_OBJDIR" > mozconfig.ci && echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci && echo "ac_add_options --disable-maintenance-service" >> mozconfig.ci && export MOZCONFIG=mozconfig.ci && ./mach --no-interactive build && ./mach --no-interactive package'
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-windows
+          path: D:/obj/dist/**/*.installer.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-windows-update
+          path: D:/obj/dist/*.win64.zip
+          if-no-files-found: error
+  macos:
+    name: Package the saved Mac app
+    if: github.repository == 'multiporttm/SilkBrowser'
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: oneprivada-silk-macos-unsigned
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Sign and make the dmg
+        run: |
+          set -eo pipefail
+          mkdir mounted stage
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mounted" ./*.mac.dmg
+          app=$(find mounted -maxdepth 1 -type d -name '*.app' | head -1)
+          test -n "$app"
+          ditto "$app" "stage/$(basename "$app")"
+          hdiutil detach "$PWD/mounted"
+          xattr -cr stage
+          app=$(echo stage/*.app)
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          tar -C stage -cf silk-mac-app.tar .
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "OnePrivada Silk" -srcfolder stage -format UDZO OnePrivadaSilk-arm64.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-macos
+          path: OnePrivadaSilk-arm64.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-macos-update
+          path: silk-mac-app.tar
+          if-no-files-found: error
+
+  release:
+    name: Publish release and update
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            browser/branding/oneprivada-silk
+            modules/libmar
+            other-licenses/nsis/Contrib/CityHash
+            tools/silk
+            tools/update-packaging
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: oneprivada-silk-windows*
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: oneprivada-silk-macos*
+      - name: Sign and publish
+        env:
+          SILK_UPDATE_KEY: ${{ secrets.SILK_UPDATE_KEY }}
+        run: |
+          release=$(cat tools/silk/release.txt)
+          tag=silk-$release
+          if [ -z "$SILK_UPDATE_KEY" ]; then
+            echo "::warning::Not published: the SILK_UPDATE_KEY secret is not set."
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Raise tools/silk/release.txt to publish."
+            exit 0
+          fi
+          (umask 077 && printf '%s\n' "$SILK_UPDATE_KEY" > "$RUNNER_TEMP/key.pem")
+          url=https://github.com/$GITHUB_REPOSITORY/releases/download/$tag
+          python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
+            --release "$release" --url-base "$url" --out out \
+            --target Darwin_aarch64-gcc3 \
+            --package artifacts/oneprivada-silk-macos-update/silk-mac-app.tar
+          python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
+            --release "$release" --url-base "$url" --out out \
+            --target WINNT_x86_64-msvc-x64 \
+            --package artifacts/oneprivada-silk-windows-update/*.zip
+          rm "$RUNNER_TEMP/key.pem"
+          cp artifacts/oneprivada-silk-macos/*.dmg out/
+          find artifacts/oneprivada-silk-windows -name '*.installer.exe' \
+            -exec cp {} out/OnePrivadaSilk-win64-setup.exe \;
+          gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" \
+            --target 6e9491d67d56ef443fd62f7b44a5275961655740 --title "OnePrivada Silk $release" \
+            --notes "OnePrivada Silk $release"
