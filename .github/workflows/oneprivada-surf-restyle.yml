@@ -1,0 +1,43 @@
+# Gives a published Mac disk image the styled installer window, without
+# building again.
+name: OnePrivada Surf restyle installer
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - multiport/silk-stable
+    paths:
+      - .github/workflows/oneprivada-surf-restyle.yml
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    if: github.repository == 'multiporttm/SurfBrowser'
+    runs-on: macos-26-intel
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: silk-2
+      DMG: OnePrivadaSurf-arm64.dmg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/silk/dmg
+      - name: Remake the disk image
+        run: |
+          set -eo pipefail
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$DMG" --dir old
+          mkdir mounted stage
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mounted" "old/$DMG"
+          app=$(find mounted -maxdepth 1 -type d -name '*.app' | head -1)
+          test -n "$app"
+          ditto "$app" "stage/$(basename "$app")"
+          hdiutil detach "$PWD/mounted"
+          app=$(echo stage/*.app)
+          codesign --verify --deep --strict "$app"
+          python3 -m venv "$RUNNER_TEMP/dmg"
+          "$RUNNER_TEMP/dmg/bin/pip" install --quiet dmgbuild==2.0.0
+          "$RUNNER_TEMP/dmg/bin/dmgbuild" -s tools/silk/dmg/settings.py \
+            -D app="$app" -D here="$PWD/tools/silk/dmg" "OnePrivada Surf" "$DMG"
+          gh release upload "$TAG" "$DMG" --repo "$GITHUB_REPOSITORY" --clobber
