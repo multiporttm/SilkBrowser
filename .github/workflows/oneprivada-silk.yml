@@ -167,8 +167,13 @@ jobs:
           codesign --verify --deep --strict "$app"
 
           tar -C stage -cf silk-mac-app.tar .
-          ln -s /Applications stage/Applications
-          hdiutil create -volname "OnePrivada Surf" -srcfolder stage -format UDZO OnePrivadaSurf-arm64.dmg
+          # dmgbuild lays out the window: background, icon places and an
+          # Applications shortcut.
+          python3 -m venv "$RUNNER_TEMP/dmg"
+          "$RUNNER_TEMP/dmg/bin/pip" install --quiet dmgbuild==2.0.0
+          "$RUNNER_TEMP/dmg/bin/dmgbuild" -s tools/silk/dmg/settings.py \
+            -D app="$app" -D here="$PWD/tools/silk/dmg" \
+            "OnePrivada Surf" OnePrivadaSurf-arm64.dmg
           if [ -n "$MAC_CERT_P12" ]; then
             codesign --sign "$identity" --timestamp OnePrivadaSurf-arm64.dmg
             notarize OnePrivadaSurf-arm64.dmg
