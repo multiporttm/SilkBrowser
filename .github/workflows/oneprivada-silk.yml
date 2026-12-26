@@ -30,7 +30,7 @@ jobs:
   windows:
     name: Windows .exe
     if: >-
-      github.repository == 'multiporttm/SilkBrowser' &&
+      github.repository == 'multiporttm/SurfBrowser' &&
       !contains(github.event.head_commit.message, '[mac only]')
     runs-on: windows-latest
     timeout-minutes: 355
@@ -72,7 +72,7 @@ jobs:
 
   macos:
     name: macOS .dmg (Apple Silicon)
-    if: github.repository == 'multiporttm/SilkBrowser'
+    if: github.repository == 'multiporttm/SurfBrowser'
     # GitHub's Intel Mac, building for Apple Silicon: its Apple Silicon machines
     # have not been picking up jobs.
     runs-on: macos-26-intel

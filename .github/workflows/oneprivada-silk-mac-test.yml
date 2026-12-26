@@ -14,7 +14,7 @@ permissions:
 jobs:
   start:
     name: ${{ matrix.machine }}
-    if: github.repository == 'multiporttm/SilkBrowser'
+    if: github.repository == 'multiporttm/SurfBrowser'
     strategy:
       fail-fast: false
       matrix:
