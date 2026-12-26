@@ -54,11 +54,30 @@ jobs:
           curl.exe -fsSLo MozillaBuildSetup.exe https://ftp.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-Latest.exe
           Start-Process -Wait .\MozillaBuildSetup.exe -ArgumentList '/S'
           Remove-Item MozillaBuildSetup.exe
+      # Compiled objects are kept between runs.
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - uses: actions/cache/restore@v4
+        with:
+          path: sccache
+          key: windows-sccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: windows-sccache-
       - name: Build and package
+        timeout-minutes: 320
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}/sccache
+          SCCACHE_CACHE_SIZE: 4500M
+          SCCACHE_IDLE_TIMEOUT: "0"
         run: |
           $env:PATH = "C:\mozilla-build\python3;C:\mozilla-build\python3\Scripts;C:\mozilla-build\bin;$env:PATH"
-          C:\mozilla-build\msys2\usr\bin\bash.exe -lc 'echo "mk_add_options MOZ_OBJDIR=$MOZ_OBJDIR" > mozconfig.ci && echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci && echo "ac_add_options --disable-maintenance-service" >> mozconfig.ci && export MOZCONFIG=mozconfig.ci && ./mach --no-interactive build && ./mach --no-interactive package'
+          C:\mozilla-build\msys2\usr\bin\bash.exe -lc 'echo "mk_add_options MOZ_OBJDIR=$MOZ_OBJDIR" > mozconfig.ci && echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci && echo "ac_add_options --disable-maintenance-service" >> mozconfig.ci && echo "ac_add_options --with-ccache=$(cygpath -m "$SCCACHE_PATH")" >> mozconfig.ci && export MOZCONFIG=mozconfig.ci && ./mach --no-interactive build && ./mach --no-interactive package'
           exit $LASTEXITCODE
+      # Saved even when the build fails or runs out of time, so the next run
+      # carries on from it.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: sccache
+          key: windows-sccache-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         with:
           name: oneprivada-silk-windows
@@ -94,15 +113,36 @@ jobs:
           ./mach python taskcluster/scripts/misc/unpack-sdk.py "$SDK_URL" "$SDK_SHA512" \
             Library/Developer/CommandLineTools/SDKs/MacOSX27.3.sdk "$PWD/MacOSX.sdk"
           test -f MacOSX.sdk/SDKSettings.plist
+      # Compiled objects are kept between runs. A first build may run out of
+      # time; running it again then finishes it.
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - uses: actions/cache/restore@v4
+        with:
+          path: sccache
+          key: mac-sccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mac-sccache-
       - name: Build and package
+        timeout-minutes: 330
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}/sccache
+          SCCACHE_CACHE_SIZE: 4500M
+          SCCACHE_IDLE_TIMEOUT: "0"
         run: |
           echo "mk_add_options MOZ_OBJDIR=$PWD/obj-ls" > mozconfig.ci
           echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci
           echo "ac_add_options --with-macos-sdk=$PWD/MacOSX.sdk" >> mozconfig.ci
           echo "ac_add_options --target=aarch64-apple-darwin" >> mozconfig.ci
+          echo "ac_add_options --with-ccache=$SCCACHE_PATH" >> mozconfig.ci
           export MOZCONFIG=$PWD/mozconfig.ci
           ./mach --no-interactive build
           ./mach --no-interactive package
+      # Saved even when the build fails or runs out of time, so the next run
+      # carries on from it.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: sccache
+          key: mac-sccache-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Keep the unsigned disk image in case a later step fails
         uses: actions/upload-artifact@v4
         with:
