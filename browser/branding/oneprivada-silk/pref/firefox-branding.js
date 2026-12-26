@@ -100,3 +100,6 @@ pref("dom.ipc.processCount.webIsolated", 1);
 pref("browser.sessionhistory.max_total_viewers", 2);
 pref("browser.cache.memory.capacity", 65536);
 pref("browser.tabs.min_inactive_duration_before_unload", 300000);
+
+// No Mozilla accounts: Surf's own account is at com.surf/login.
+pref("identity.fxaccounts.enabled", false);

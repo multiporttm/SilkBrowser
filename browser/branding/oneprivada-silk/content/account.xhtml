@@ -20,7 +20,7 @@
       <img src="chrome://branding/content/about-logo.svg" alt="" />
       <h1 data-l10n-id="silk-account-heading"></h1>
       <form id="sign-in" hidden="hidden">
-        <p data-l10n-id="silk-account-intro"></p>
+        <p class="intro" data-l10n-id="silk-account-intro"></p>
         <input
           id="username"
           required="required"
@@ -36,23 +36,22 @@
           minlength="10"
           data-l10n-id="silk-account-password"
         />
-        <div class="actions">
-          <button
-            type="submit"
-            value="login"
-            class="primary"
-            data-l10n-id="silk-account-sign-in"
-          ></button>
-          <button
-            type="submit"
-            value="signup"
-            data-l10n-id="silk-account-create"
-          ></button>
-        </div>
+        <button
+          type="submit"
+          value="login"
+          class="primary"
+          data-l10n-id="silk-account-sign-in"
+        ></button>
+        <button
+          type="submit"
+          value="signup"
+          data-l10n-id="silk-account-create"
+        ></button>
+        <p class="note" data-l10n-id="silk-account-note"></p>
       </form>
       <section id="signed-in" hidden="hidden">
         <p id="who" data-l10n-id="silk-account-signed-in"></p>
-        <p data-l10n-id="silk-account-how"></p>
+        <p class="intro" data-l10n-id="silk-account-how"></p>
         <label
           ><input id="sync-tabs" type="checkbox" />
           <span data-l10n-id="silk-account-sync-tabs"></span

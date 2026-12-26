@@ -8,23 +8,35 @@
 
 body {
   display: flex;
+  align-items: center;
   justify-content: center;
-  text-align: center;
+  min-height: 100vh;
+  margin: 0;
+  background: light-dark(#f4f1ff, #16102b);
 }
 
 main {
-  max-width: 420px;
-  padding: var(--space-xxlarge);
+  box-sizing: border-box;
+  width: min(380px, 100% - 2 * var(--space-large));
+  padding: 32px;
+  text-align: center;
+  background: light-dark(#ffffff, #231a40);
+  border-radius: 20px;
+  box-shadow: 0 12px 40px rgb(29 11 69 / 0.12);
 
   img {
-    width: 96px;
+    width: 64px;
   }
 
-  input:not([type="checkbox"]) {
-    box-sizing: border-box;
-    width: 100%;
-    margin-block: var(--space-xsmall);
-    padding: var(--space-small) var(--space-medium);
+  h1 {
+    margin-block: var(--space-medium) 0;
+    font-size: 1.6em;
+    font-weight: var(--font-weight-bold);
+  }
+
+  p {
+    margin-block: var(--space-small) var(--space-large);
+    line-height: 1.5;
   }
 
   [hidden] {
@@ -32,14 +44,68 @@ main {
   }
 }
 
-label {
-  display: block;
-  margin-block-end: var(--space-large);
+form,
+section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-medium);
 }
 
-.actions {
+input:not([type="checkbox"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  margin: 0;
+  padding-inline: var(--space-large);
+  border-radius: 10px;
+}
+
+button {
+  min-height: 40px;
+  margin: 0;
+  border-radius: 9999px;
+}
+
+button.primary {
+  color: #fff;
+  background: #7042e0;
+  border-color: #7042e0;
+
+  &:hover {
+    color: #fff;
+    background: #5f34c9;
+  }
+}
+
+button[value="signup"] {
+  background: transparent;
+  border-color: transparent;
+}
+
+.intro,
+.note {
+  color: var(--text-color-deemphasized);
+}
+
+p.intro {
+  margin-block: 0 var(--space-small);
+}
+
+p.note {
+  margin-block: 0;
+  font-size: var(--font-size-small);
+}
+
+label {
   display: flex;
-  justify-content: center;
   gap: var(--space-small);
-  margin-block-start: var(--space-medium);
+  text-align: start;
+}
+
+#status:empty {
+  display: none;
+}
+
+#status {
+  margin-block-end: 0;
 }

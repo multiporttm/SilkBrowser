@@ -874,24 +874,51 @@ let perDeviceSyncEnabled = Services.prefs.getBoolPref(
   false
 );
 
+// Surf has its own account in place of a Mozilla one.
+const hasSurfAccount = Services.prefs.getBoolPref("silk.lookPicker", false);
+if (hasSurfAccount) {
+  window.MozXULElement.insertFTLIfNeeded("branding/silk.ftl");
+}
+Preferences.addSetting({
+  id: "surfAccount",
+  onUserClick: () =>
+    window.browsingContext.topChromeWindow.openTrustedLinkIn(
+      "chrome://branding/content/account.xhtml",
+      "tab"
+    ),
+});
+
 SettingGroupManager.registerGroups({
   defaultBrowserSync: createDefaultBrowserConfig({
     includeIsDefaultPane: false,
     hiddenFromSearch: true,
   }),
-  accountDisabled: {
-    hidden: accountsEnabled,
-    items: [
-      {
-        id: "fxaAccountDisabled",
-        control: "moz-fieldset",
-        l10nId: "account-disabled-group",
-        iconSrc: "chrome://browser/skin/preferences/mozilla-logo.svg",
-        supportPage: "managed-browser-firefox",
+  accountDisabled: hasSurfAccount
+    ? {
+        hidden: accountsEnabled,
+        l10nId: "silk-account-settings",
         headingLevel: 2,
+        items: [
+          {
+            id: "surfAccount",
+            control: "moz-box-button",
+            l10nId: "silk-account-settings-button",
+          },
+        ],
+      }
+    : {
+        hidden: accountsEnabled,
+        items: [
+          {
+            id: "fxaAccountDisabled",
+            control: "moz-fieldset",
+            l10nId: "account-disabled-group",
+            iconSrc: "chrome://browser/skin/preferences/mozilla-logo.svg",
+            supportPage: "managed-browser-firefox",
+            headingLevel: 2,
+          },
+        ],
       },
-    ],
-  },
   account: {
     l10nId: "account-group-label2",
     headingLevel: 2,
