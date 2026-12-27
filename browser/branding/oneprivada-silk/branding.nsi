@@ -10,7 +10,7 @@
 # instead of BrandFullName and typically should not be modified.
 !define BrandFullNameInternal "OnePrivada Surf"
 !define BrandFullName         "OnePrivada Surf"
-!define CompanyName           "OnePrivada"
+!define CompanyName           "Multiport"
 !define URLInfoAbout          "https://silk-browser.pages.dev/"
 !define HelpLink              "https://silk-browser.pages.dev/"
 
