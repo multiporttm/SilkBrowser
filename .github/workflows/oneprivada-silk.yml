@@ -65,7 +65,7 @@ jobs:
         timeout-minutes: 320
         env:
           SCCACHE_DIR: ${{ github.workspace }}/sccache
-          SCCACHE_CACHE_SIZE: 4500M
+          SCCACHE_CACHE_SIZE: 3000M
           SCCACHE_IDLE_TIMEOUT: "0"
         run: |
           $env:PATH = "C:\mozilla-build\python3;C:\mozilla-build\python3\Scripts;C:\mozilla-build\bin;$env:PATH"
@@ -230,13 +230,68 @@ jobs:
           path: silk-mac-app.tar
           if-no-files-found: error
 
+  linux:
+    name: Ubuntu .deb
+    if: >-
+      github.repository == 'multiporttm/SurfBrowser' &&
+      !contains(github.event.head_commit.message, '[mac only]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v4
+      - name: Update Rust
+        run: rustup update stable && rustup default stable
+      # Compiled objects are kept between runs.
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - uses: actions/cache/restore@v4
+        with:
+          path: sccache
+          key: linux-sccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: linux-sccache-
+      - name: Build and package
+        timeout-minutes: 320
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}/sccache
+          SCCACHE_CACHE_SIZE: 2500M
+          SCCACHE_IDLE_TIMEOUT: "0"
+        run: |
+          echo "mk_add_options MOZ_OBJDIR=$PWD/obj-surf" > mozconfig.ci
+          echo ". \"\$topsrcdir/$MOZCONFIG\"" >> mozconfig.ci
+          echo "ac_add_options --with-ccache=$SCCACHE_PATH" >> mozconfig.ci
+          export MOZCONFIG=$PWD/mozconfig.ci
+          ./mach --no-interactive build
+          ./mach --no-interactive package
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: sccache
+          key: linux-sccache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Make the .deb
+        run: |
+          ./tools/silk/make-deb.sh obj-surf/dist/*.tar.xz \
+            "$(cat tools/silk/release.txt)" OnePrivadaSurf-linux-amd64.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-linux
+          path: OnePrivadaSurf-linux-amd64.deb
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-silk-linux-update
+          path: obj-surf/dist/*.tar.xz
+          if-no-files-found: error
+
   # Publishes a release, and with it the update, whenever the number in
   # tools/silk/release.txt has no release yet.
   release:
     name: Publish release and update
-    needs: [windows, macos]
-    # A Mac failure doesn't hold back Windows. Running the failed job again
-    # adds the Mac files to the release.
+    needs: [windows, macos, linux]
+    # A Mac or Ubuntu failure doesn't hold back Windows. Running the failed
+    # job again adds its files to the release.
     if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -265,37 +320,49 @@ jobs:
             echo "::warning::Not published: the SILK_UPDATE_KEY secret is not set."
             exit 0
           fi
-          mac=artifacts/oneprivada-silk-macos-update/silk-mac-app.tar
-          [ -f "$mac" ] || echo "::warning::The Mac build failed, so this is Windows only."
+          assets=
           exists=
           if assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
               --json assets --jq '.assets[].name' 2>/dev/null); then
-            if [ ! -f "$mac" ] || grep -q '\.dmg$' <<< "$assets"; then
-              echo "Release $tag already exists. Raise tools/silk/release.txt to publish."
-              exit 0
-            fi
             exists=1
           fi
           (umask 077 && printf '%s\n' "$SILK_UPDATE_KEY" > "$RUNNER_TEMP/key.pem")
           url=https://github.com/$GITHUB_REPOSITORY/releases/download/$tag
-          if [ -f "$mac" ]; then
-            python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
-              --release "$release" --url-base "$url" --out out \
-              --target Darwin_aarch64-gcc3 --package "$mac"
-            cp artifacts/oneprivada-silk-macos/*.dmg out/
-          fi
-          if [ -n "$exists" ]; then
-            rm "$RUNNER_TEMP/key.pem"
-            gh release upload "$tag" out/* --repo "$GITHUB_REPOSITORY"
-            exit 0
-          fi
-          python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
-            --release "$release" --url-base "$url" --out out \
-            --target WINNT_x86_64-msvc-x64 \
-            --package artifacts/oneprivada-silk-windows-update/*.zip
+          mkdir -p out
+          # Adds a platform's files, unless it wasn't built or is already there.
+          # Usage: add <installer> <installer name> <update package> <target>
+          add() {
+            if [ ! -f "$1" ] || [ ! -f "$3" ]; then
+              echo "::warning::No $4 files: its build failed."
+            elif grep -qxF "$2" <<< "$assets"; then
+              echo "$2 is already in $tag."
+            else
+              cp "$1" "out/$2"
+              python3 tools/silk/make-update.py --key "$RUNNER_TEMP/key.pem" \
+                --release "$release" --url-base "$url" --out out \
+                --target "$4" --package "$3"
+            fi
+          }
+          first() { find "$1" -type f -name "$2" 2>/dev/null | head -1; }
+          add "$(first artifacts/oneprivada-silk-windows '*.installer.exe')" \
+            OnePrivadaSurf-win64-setup.exe \
+            "$(first artifacts/oneprivada-silk-windows-update '*.zip')" \
+            WINNT_x86_64-msvc-x64
+          add "$(first artifacts/oneprivada-silk-macos '*.dmg')" \
+            OnePrivadaSurf-arm64.dmg \
+            "$(first artifacts/oneprivada-silk-macos-update 'silk-mac-app.tar')" \
+            Darwin_aarch64-gcc3
+          add "$(first artifacts/oneprivada-silk-linux '*.deb')" \
+            OnePrivadaSurf-linux-amd64.deb \
+            "$(first artifacts/oneprivada-silk-linux-update '*.tar.xz')" \
+            Linux_x86_64-gcc3
           rm "$RUNNER_TEMP/key.pem"
-          find artifacts/oneprivada-silk-windows -name '*.installer.exe' \
-            -exec cp {} out/OnePrivadaSurf-win64-setup.exe \;
-          gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "OnePrivada Surf $release" \
-            --notes "OnePrivada Surf $release"
+          if [ -z "$(ls -A out)" ]; then
+            echo "Release $tag already exists. Raise tools/silk/release.txt to publish."
+          elif [ -n "$exists" ]; then
+            gh release upload "$tag" out/* --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" out/* --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "OnePrivada Surf $release" \
+              --notes "OnePrivada Surf $release"
+          fi
