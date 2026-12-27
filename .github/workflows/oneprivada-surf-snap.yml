@@ -1,0 +1,53 @@
+# Sends an Ubuntu build to the Snap Store's edge channel. For now it takes the
+# build from release 4's run, before that release is published.
+name: OnePrivada Surf snap
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - multiport/hopeful-heisenberg-yulvgx
+    paths:
+      - .github/workflows/oneprivada-surf-snap.yml
+      - tools/silk/snap/**
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  snap:
+    if: github.repository == 'multiporttm/SurfBrowser'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/silk/snap
+      - uses: actions/download-artifact@v4
+        with:
+          name: oneprivada-silk-linux
+          path: tools/silk/snap
+          run-id: "52146645368"
+          github-token: ${{ github.token }}
+      - name: Name the snap's version
+        run: |
+          mv tools/silk/snap/OnePrivadaSurf-linux-amd64.deb tools/silk/snap/surf.deb
+          version=$(dpkg-deb -f tools/silk/snap/surf.deb Version)
+          sed -i "s/^version: .*/version: \"$version\"/" \
+            tools/silk/snap/snap/snapcraft.yaml
+      - uses: snapcore/action-build@v1
+        id: build
+        with:
+          path: tools/silk/snap
+      # Kept so it can be tried with "snap install --dangerous".
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-surf-snap
+          path: ${{ steps.build.outputs.snap }}
+      - uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          release: edge

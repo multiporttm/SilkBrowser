@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OnePrivada Surf
+GenericName=Web Browser
+Comment=A private web browser
+Exec=oneprivada-surf %u
+Icon=${SNAP}/meta/gui/oneprivada-surf.png
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=oneprivada-silk
