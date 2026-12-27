@@ -1,0 +1,47 @@
+# Sends the newest release's Ubuntu build to the Snap Store's edge channel.
+name: OnePrivada Surf snap
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - multiport/silk-stable
+    paths:
+      - .github/workflows/oneprivada-surf-snap.yml
+      - tools/silk/snap/**
+
+permissions:
+  contents: read
+
+jobs:
+  snap:
+    if: github.repository == 'multiporttm/SurfBrowser'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/silk/snap
+      - name: Fetch the newest .deb
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" \
+            --pattern OnePrivadaSurf-linux-amd64.deb \
+            --output tools/silk/snap/surf.deb
+          version=$(dpkg-deb -f tools/silk/snap/surf.deb Version)
+          sed -i "s/^version: .*/version: \"$version\"/" \
+            tools/silk/snap/snap/snapcraft.yaml
+      - uses: snapcore/action-build@v1
+        id: build
+        with:
+          path: tools/silk/snap
+      # Kept so it can be tried with "snap install --dangerous".
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneprivada-surf-snap
+          path: ${{ steps.build.outputs.snap }}
+      - uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          release: edge

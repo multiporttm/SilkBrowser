@@ -1,0 +1,67 @@
+# Packages the published Ubuntu .deb as a snap; nothing is compiled here.
+# The workflow puts the .deb next to this folder as surf.deb.
+name: oneprivada-surf
+title: OnePrivada Surf
+summary: A private web browser
+description: |
+  OnePrivada Surf is a private web browser by Multiport, built from the
+  Firefox source code. It isn't affiliated with or endorsed by Mozilla.
+version: "0"
+website: https://silk-browser.pages.dev/
+source-code: https://github.com/multiporttm/SurfBrowser
+license: MPL-2.0
+base: core24
+grade: stable
+confinement: strict
+compression: lzo
+
+platforms:
+  amd64:
+
+apps:
+  oneprivada-surf:
+    command: opt/oneprivada-surf/oneprivada-silk
+    extensions: [gnome]
+    plugs:
+      - audio-playback
+      - audio-record
+      - browser-sandbox
+      - camera
+      - cups-control
+      - home
+      - joystick
+      - network
+      - network-bind
+      - opengl
+      - removable-media
+      - screen-inhibit-control
+      - upower-observe
+
+plugs:
+  # The browser's own sandbox needs this; the store reviews it by hand.
+  browser-sandbox:
+    interface: browser-support
+    allow-sandbox: true
+
+parts:
+  surf:
+    plugin: dump
+    source: surf.deb
+    source-type: deb
+    stage-packages:
+      - libdbus-glib-1-2
+      - libxtst6
+    override-build: |
+      craftctl default
+      # The store delivers updates, so Surf's own updater is turned off.
+      python3 - <<'PY'
+      import json, os, pathlib
+      path = pathlib.Path(os.environ["CRAFT_PART_INSTALL"],
+                          "opt/oneprivada-surf/distribution/policies.json")
+      data = json.loads(path.read_text())
+      data["policies"]["DisableAppUpdate"] = True
+      path.write_text(json.dumps(data, indent=2))
+      PY
+    prime:
+      - -etc/apparmor.d
+      - -usr/bin/oneprivada-surf
