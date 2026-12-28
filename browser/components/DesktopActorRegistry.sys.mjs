@@ -96,6 +96,16 @@ let JSWINDOWACTORS = {
     remoteTypes: ["parent"],
   },
 
+  SurfAddons: {
+    child: {
+      esModuleURI: "chrome://branding/content/SurfAddonsChild.sys.mjs",
+      events: {
+        DOMContentLoaded: {},
+      },
+    },
+    matches: ["https://addons.mozilla.org/*"],
+  },
+
   AboutLogins: {
     parent: {
       esModuleURI:

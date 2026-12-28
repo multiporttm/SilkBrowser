@@ -25,6 +25,7 @@ browser.jar:
   content/branding/account.js
   content/branding/account.xhtml
   content/branding/SilkAccount.sys.mjs
+  content/branding/SurfAddonsChild.sys.mjs
   content/branding/chrome-back.svg
   content/branding/chrome-extensions.svg
   content/branding/chrome-forward.svg
