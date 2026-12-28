@@ -78,7 +78,7 @@ cat > "$root/DEBIAN/control" <<EOF
 Package: $name
 Version: $version+surf$release
 Architecture: amd64
-Maintainer: Multiport <support@multiportllc.com>
+Maintainer: OnePrivada <support@multiportllc.com>
 Installed-Size: $(du -sk "$root" | cut -f1)
 Depends: libgtk-3-0t64 | libgtk-3-0, libasound2t64 | libasound2, libx11-xcb1, libdbus-1-3, libxtst6
 Recommends: libavcodec-extra | libavcodec61 | libavcodec60
