@@ -7,7 +7,16 @@
       "Category": "strict"
     },
     "SearchEngines": {
-      "Default": "DuckDuckGo"
+      "Add": [
+        {
+          "Name": "OpenSearch",
+          "Alias": "@os",
+          "URLTemplate": "https://opensearch.multiportllc.com/?q={searchTerms}",
+          "IconURL": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjOGI2ZGZmIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNDUyN2Q5Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CiAgPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTgiIGZpbGw9InVybCgjZykiLz4KICA8cGF0aCBkPSJNNDYuODYgMzAuN0ExNSAxNSAwIDEgMSAzMy4zIDE3LjE0IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iNS41IiBmaWxsPSIjZmZmIi8+CiAgPGNpcmNsZSBjeD0iNDUuNSIgY3k9IjE4LjUiIHI9IjUiIGZpbGw9IiM2ZWYwZDIiLz4KPC9zdmc+Cg==",
+          "Description": "Private web search by Multiport"
+        }
+      ],
+      "Default": "OpenSearch"
     },
     "ExtensionSettings": {
       "uBlock0@raymondhill.net": {

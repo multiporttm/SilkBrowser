@@ -16,7 +16,7 @@ silk-look-menu =
 silk-welcome-title = Welcome
 silk-welcome-heading = Welcome to { -brand-full-name }
 silk-welcome-blocking = Strict tracking protection blocks trackers and known scam sites. Add uBlock Origin to block ads.
-silk-welcome-search = Searches go to DuckDuckGo, and { -brand-short-name } sends no usage data about you.
+silk-welcome-search = Searches go to OpenSearch, and { -brand-short-name } sends no usage data about you.
 silk-welcome-ai = PortAI, a private AI chat, is in the sidebar.
 silk-welcome-start = Get started
 
